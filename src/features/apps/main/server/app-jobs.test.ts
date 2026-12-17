@@ -47,6 +47,7 @@ export const runs = () => Object.fromEntries(db.query('SELECT * FROM runs').map(
 export const stop = (id) => jobs.get(id).stop()
 export const about = (filter, context) => ({ filter, caller: context.caller, session: context.session, aborted: context.signal.aborted })
 export const variables = (environment, { session }) => session.variables(environment)
+export const oldTestBatches = (output, { session }) => session.oldTestBatches(output)
 export const inDataDir = (_, { session }) => session.run({ command: 'node', args: ['-e', ''], log: join(dataDir, 'logs', 'a.log') }).then((job) => job.done)
 export const wait = (_, { signal }) => new Promise((done) => signal.addEventListener('abort', () => { save('wait', 'aborted'); done('aborted') }))
 export const never = () => new Promise(() => {})
@@ -140,7 +141,8 @@ describe.skipIf(!NODE)('an app and its jobs in sessions', { timeout: 40_000 }, (
             info: async () => ({ id, title: 'Fix the cart', project: '/shop', branch: 'main', environments: [{ id: 'local', name: 'Local', session: true }] }),
             folder: found.folder,
             jobs: found.jobs,
-            marks: new FolderMarks({ cwd: () => found.folder, dir: join(paths.root, 'marks', id) })
+            marks: new FolderMarks({ cwd: () => found.folder, dir: join(paths.root, 'marks', id) }),
+            oldTestBatches: async (output?: number) => [{ id: 'b1', number: 3, ...(output === 3 && { output: 'Running 1 test' }) }]
           }
         )
       },
@@ -193,6 +195,14 @@ describe.skipIf(!NODE)('an app and its jobs in sessions', { timeout: 40_000 }, (
     rmSync(appFiles('s2'), { recursive: true })
     symlinkSync(folder('s2'), appFiles('s2'))
     await expect(call('about', [null], 's2')).rejects.toThrow("The app's folder in this session's files leads out of them.")
+  })
+
+  it('gives the test batches Renshi kept to Testing alone', async () => {
+    expect(await call('oldTestBatches', [undefined])).toEqual([])
+    settings = { ...settings, apps: [{ ...settings.apps[0], app: 'vqa/testing' }] }
+    expect(await call('oldTestBatches', [undefined])).toEqual([{ id: 'b1', number: 3 }])
+    expect(await call('oldTestBatches', [3])).toEqual([{ id: 'b1', number: 3, output: 'Running 1 test' }])
+    await expect(call('oldTestBatches', [-1])).rejects.toThrow('session: output')
   })
 
   it("gives the variables' names, never a value", async () => {

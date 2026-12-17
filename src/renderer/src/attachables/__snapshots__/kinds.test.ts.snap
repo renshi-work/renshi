@@ -148,12 +148,12 @@ exports[`renderer kind questions (K1) > inline text 1`] = `
 exports[`renderer kind questions (K1) > open 1`] = `
 {
   "batch": {
-    "sent": "reveal",
-    "unsent": "reveal",
+    "sent": "thunk",
+    "unsent": "thunk",
   },
   "cases": {
-    "sent": "reveal",
-    "unsent": "reveal",
+    "sent": "thunk",
+    "unsent": "thunk",
   },
   "dl": {
     "sent": "reveal",

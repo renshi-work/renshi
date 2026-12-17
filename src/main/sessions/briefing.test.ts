@@ -177,6 +177,26 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
       await expect(chatBriefing(session(first), first, { peers: [] }, connectors)).toMatchFileSnapshot('__snapshots__/briefing-general-app-pages.md')
     })
 
+    it('tells of the built-in test tools only while they stand in for the Testing app, installed there and down', () => {
+      const first = chat(1, QA_PROFILE_ID)
+      const now = () => chatBriefing(session(first), first, { peers: [] }, [])
+      const testing = (error?: string): AppInstallation => ({
+        ...install('t', 'vqa/testing', 'Testing'),
+        views: [{ id: 'v', name: 'Testing', place: 'sessions', path: '/' }],
+        connectors: { tests: { tools: [], ...(error && { error }) } }
+      })
+      configureApps({ settings: () => settings, folderArtifacts: () => [], projects: () => [{ path: PROJECT, name: 'shop', addedAt: 0, git: true }] } as unknown as AppsHost)
+      try {
+        expect(now()).not.toContain('# Automated tests')
+        settings.apps = [testing()]
+        expect(now()).not.toContain('# Automated tests')
+        settings.apps = [testing('The build failed.')]
+        expect(now()).toContain('# Automated tests\nThe project has a Playwright test suite (config playwright.config.ts')
+      } finally {
+        configureApps({ settings: () => settings, folderArtifacts: () => [], projects: () => [] } as unknown as AppsHost)
+      }
+    })
+
     it('says nothing of them without a declared page, without a profile, nor of an app being built', () => {
       const before = (profile: string) => chatBriefing(session(chat(1, profile)), chat(1, profile), { peers: [] }, [])
       const general = before(GENERAL_PROFILE_ID)

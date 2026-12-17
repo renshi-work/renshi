@@ -48,7 +48,6 @@ export const SETTINGS_TOOLS = [
   'set_run_command',
   'set_project_instructions',
   'set_app_repository',
-  'set_test_config',
   'set_project_avatar',
   'set_project_pinned',
   'set_new_session_folder',
@@ -136,7 +135,7 @@ export const PROJECT_ACCESS = {
   baseBranch: { internal: 'Deprecated: moved into the default environment on load.' },
   setupScript: tools('set_setup_script', 'run_setup_script'),
   runScript: tools('set_run_command'),
-  testConfig: tools('set_test_config'),
+  testConfig: { internal: 'Before the Testing app: the Playwright config chosen in Project settings, now only the start of its setting `config`.' },
   skillValues: tools('set_skill_values'),
   /** Field by field: PROJECT_IDENTITY_ACCESS. */
   browserIdentities: tools('set_browser_identity'),

@@ -1,6 +1,6 @@
-import type { AppSession } from '@renshi/app-sdk/server'
+import type { AppSession, OldTestBatch } from '@renshi/app-sdk/server'
 import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite'
-import type { BatchRow, Problem } from './types'
+import type { Problem } from './types'
 
 /** What the logic needs from around it: Renshi gives it in `server.ts`, the tests with a folder and real commands. */
 export interface Host {
@@ -10,8 +10,11 @@ export interface Host {
   dataDir: string
   /** The config chosen behind the gear for a project. */
   chosenConfig(project: string): string | undefined
-  /** The batches of before Testing was an app, which Renshi keeps. New ones are numbered after them. */
-  oldBatches(session: AppSession): Promise<BatchRow[]>
+  /**
+   * The batches of before Testing was an app, which Renshi keeps (`session.oldTestBatches`). New ones are numbered after
+   * them. `output`: the number of the one whose output comes too.
+   */
+  oldBatches(session: AppSession, output?: number): Promise<OldTestBatch[]>
 }
 
 /** Why tests could not be listed or run; the message is for the person and the agent alike. */

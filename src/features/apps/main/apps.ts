@@ -26,6 +26,8 @@ import {
   previewInstallation,
   savedConnectors,
   slugOfName,
+  startingSettings,
+  TESTING_APP,
   USER_PUBLISHER,
   viewProblem
 } from '../shared'
@@ -136,7 +138,8 @@ setServerJobs((source, data) => ({
     return found === 'draft' ? undefined : found
   },
   filesDir: (session) => sessionLink(data, session, appSessionFilesDir(session, source), appsHost().sessionFolders(session)!.files),
-  look: () => noteData(source, data)
+  look: () => noteData(source, data),
+  tookOverTests: () => source.kind === 'installation' && installation(source.installationId)?.app === TESTING_APP
 }))
 
 /** The app's server.ts, built first if it was not yet (or `again`: its files may have changed); undefined when it has none. */
@@ -394,6 +397,8 @@ export async function createInstallation(appId: string, options: AppInstallOptio
   )
   const keyChecks = withChecks(preview?.keyChecks, options.checks ?? {})
   const servers = savedConnectors(preview)
+  // An included app that took over a setting of Renshi's starts with what the user chose there.
+  const settings = preview?.settings ?? startingSettings(appId, getSettings().projects ?? {})
   const added: AppInstallation = {
     id,
     app: appId,
@@ -406,7 +411,7 @@ export async function createInstallation(appId: string, options: AppInstallOptio
     ...(Object.keys(keyChecks).length && { keyChecks }),
     ...(servers && connectorsToSave(Object.fromEntries(Object.entries(servers).map(([name, state]) => [name, { ...state, seenAt: Date.now() }])))),
     ...(preview?.allowed && { system: true as const }),
-    ...(preview?.settings && { settings: preview.settings }),
+    ...(settings && { settings }),
     views: view ? [view] : []
   }
   // The first installation made from an artifact starts with what its preview saved.

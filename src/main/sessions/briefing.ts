@@ -19,7 +19,7 @@ import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing, projectIdentities } from '../../features/browsers/main'
 import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
 import { serverTitle } from '../../features/apps/shared'
-import { appPagesBriefing, connectorBriefing, hasPreviewSkills } from '../../features/apps/main'
+import { appPagesBriefing, builtInTestsReason, connectorBriefing, hasPreviewSkills, testingConfigOf } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
@@ -307,7 +307,9 @@ function appRepositorySection(path: string | undefined): string {
 }
 
 /** The project's Playwright config, as the session's tests use it (features/tests). */
-const testConfig = (meta: SessionMeta) => pickConfig(getProject(meta.project)?.tests, getSettings().projects[meta.project]?.testConfig)
+/** The built-in tests' config, only while they stand in for the Testing app (which says what it does in its own server's line). */
+const testConfig = (meta: SessionMeta) =>
+  builtInTestsReason(meta.project) ? pickConfig(getProject(meta.project)?.tests, testingConfigOf(meta.project) ?? getSettings().projects[meta.project]?.testConfig) : undefined
 
 /** The name the user asked to be called in onboarding (Settings → General). */
 function userSection(): string {

@@ -15,7 +15,7 @@ import { registerTestTools } from '../../features/tests/main'
 import { registerFindingTools, type FindingToolsContext } from '../../features/findings/main'
 import { registerAgentArtifactTools, registerCreateArtifactTool } from '../../features/agent-artifacts/main'
 import type { AppServer, McpUrls } from '../../shared/core/app-servers'
-import { connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
+import { builtInTestsReason, connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
 import { SERVER_NAME } from '../../features/apps/shared'
 import { registerAskTool, registerSettingsTools, type SettingsToolsContext } from './settings-server'
 import type { Chat } from '../chats/chat'
@@ -83,8 +83,10 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'qa', register: (server, ctx) => registerFindingTools(server, findingsContext(ctx)) },
   {
     server: 'qa',
-    register: (server, { session, chat, signal, approveProjectCode }) =>
-      registerTestTools(server, { tests: session.tests, chatId: chat.id, signal, approveRun: (toolName, change) => approveProjectCode(toolName, { change }) })
+    // Only where the Testing app is installed and cannot start: its own server has these tools (never both in one chat).
+    register: (server, { session, chat, signal, approveProjectCode }) => {
+      if (builtInTestsReason(session.meta.project)) registerTestTools(server, { tests: session.tests, chatId: chat.id, signal, approveRun: (toolName, change) => approveProjectCode(toolName, { change }) })
+    }
   },
   { server: 'qa', register: (server, { chat, signal }) => registerBrowserTools(server, { browsers: chat.browsers.agent, signal }) },
   {

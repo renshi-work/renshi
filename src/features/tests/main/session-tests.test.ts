@@ -319,6 +319,49 @@ describe('SessionTests', () => {
     expect(running.runs.map((r) => r.status)).toEqual(['passed', 'did-not-run', 'did-not-run'])
   })
 
+  it('hands its batches to the Testing app as they are: who started them, files by their full path, one output', async () => {
+    const dir = join(root, '.renshi', 'sessions', 's1', 'test-batches', 'b1')
+    mkdirSync(join(dir, 'output'), { recursive: true })
+    writeFileSync(join(dir, 'output.log'), 'Running 1 test\n')
+    writeFileSync(join(dir, 'output', 'shot.png'), '')
+    const shot = { name: 'screenshot', contentType: 'image/png', path: 'output/shot.png' }
+    const kept: TestBatch = {
+      kind: 'test-batch',
+      id: 'b1',
+      dir,
+      createdAt: 1,
+      number: 4,
+      startedBy: CHAT,
+      byAgent: true,
+      status: 'failed',
+      config: 'playwright.config.ts',
+      environment: 'Staging',
+      command: 'npx playwright test',
+      selected: true,
+      log: 'output.log',
+      runs: [
+        {
+          caseId: 'a',
+          title: 'a',
+          describes: [],
+          file: 'a.spec.ts',
+          line: 1,
+          status: 'failed',
+          results: [{ project: '', status: 'failed', outcome: 'unexpected', retry: 0, durationMs: 5, errors: [{ message: 'no' }], attachments: [shot, { ...shot, path: '../../secret.png' }] }]
+        }
+      ]
+    }
+    const { tests } = fakeSession(root, { batches: [kept] })
+    const [plain] = await tests.kept()
+    expect(plain).not.toHaveProperty('output')
+    expect(plain).not.toHaveProperty('kind')
+    expect(plain).toMatchObject({ id: 'b1', number: 4, startedBy: 'agent', status: 'failed', environment: 'Staging', dir })
+    expect(plain.runs[0].results[0].attachments).toEqual([{ ...shot, path: join(dir, 'output', 'shot.png') }])
+    expect((await tests.kept(4))[0].output).toBe('Running 1 test\n')
+    // Nothing changed in what Renshi keeps.
+    expect(kept.runs[0].results[0].attachments[0].path).toBe('output/shot.png')
+  })
+
   it("attaches listed cases to the chat's next message, with cases.json in their folder", async () => {
     const { tests, attachables, drafts } = fakeSession(root)
     await tests.attach(CHAT, [LOGIN.id])

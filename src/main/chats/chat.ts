@@ -17,7 +17,7 @@ import { fromReported, listCommands } from './commands'
 import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
-import { agentFileServers, ChatApps } from '../../features/apps/main'
+import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
 import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
@@ -886,12 +886,16 @@ export class Chat implements RunnerHost {
   /** The connectors the current agent process was given, and the user's apps then. Unset once it ended by itself. */
   private given?: { connectors: ChatConnectors; apps: string }
 
-  /** What the user decides of the apps, with a version of each, and the ones being built in this session. */
+  /**
+   * What the user decides of the apps, with a version of each, and the ones being built in this session; and whether the
+   * built-in test tools stand in for the Testing app here (they and its server trade places).
+   */
   private appsNow(): string {
     const { apps, appPreviews } = getSettings()
     return JSON.stringify([
       apps.map((a) => [a.id, a.app, a.name, a.updatedAt, a.keys?.length, Object.entries(savedConnectors(a) ?? {}).map(([name, { agents, off }]) => [name, agents, off])]),
-      Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id)
+      Object.entries(appPreviews ?? {}).filter(([, preview]) => preview.sessionId === this.session.id),
+      !!builtInTestsReason(this.session.project)
     ])
   }
 

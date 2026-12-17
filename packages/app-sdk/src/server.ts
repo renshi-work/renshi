@@ -41,4 +41,4 @@ export interface ServerModule {
 export type SettingChoices = (id: string, project?: string) => SettingChoice[] | string[] | Promise<SettingChoice[] | string[]>
 
 export type { SettingChoice, SettingValue }
-export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef, ToolMaker } from './session'
+export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, OldTestBatch, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef, ToolMaker } from './session'

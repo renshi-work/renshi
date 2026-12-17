@@ -16,7 +16,11 @@ import type { AppSource } from '../../shared'
 export interface AppFileRoots {
   /** `dataDir` of server.ts: `<app data>/files`. The database beside it is never an app file. */
   data: string
-  session?: SessionFolders & { app: string }
+  session?: SessionFolders & {
+    app: string
+    /** For Testing, which took the built-in tests over: the folder their batches were kept in, read-only (its pages show them). */
+    kept?: string
+  }
 }
 
 /** A session's own folder (a worktree, or the project's) and its files folder (`.renshi/sessions/<id>`). */
@@ -50,7 +54,9 @@ export function appFile(roots: AppFileRoots, path: string): string {
   checkPath(path)
   const target = resolve(roots.data, path)
   const { session } = roots
-  const found = within(roots.data, dirname(roots.data), target) ?? (session && within(session.app, session.files, target))
+  const found =
+    within(roots.data, dirname(roots.data), target) ??
+    (session && (within(session.app, session.files, target) ?? (session.kept ? within(session.kept, session.files, target) : undefined)))
   if (!found) throw new Error(`${named(path)} is not one of this app's files.`)
   return found
 }

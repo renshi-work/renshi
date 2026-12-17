@@ -94,7 +94,23 @@ describe('the list of tests', () => {
 
 describe('a batch', () => {
   it('is there at once, fills as tests end, and is numbered after those of before', async () => {
-    const p = await project({ tests: [pays, { ...refunds, ms: 1500 }, { ...finds, result: 'skipped' }] }, { oldBatches: async () => [{ id: 'old', number: 7, name: 'All tests', status: 'passed', startedBy: 'person', createdAt: 1, counts: { total: 1, passed: 1, failed: 0, flaky: 0, skipped: 0, notRun: 0 } }] })
+    const p = await project({ tests: [pays, { ...refunds, ms: 1500 }, { ...finds, result: 'skipped' }] }, {
+      oldBatches: async (_session, output) => [
+        {
+          ...(output === 7 && { output: 'Running 1 test' }),
+          id: 'old',
+          number: 7,
+          startedBy: 'person',
+          status: 'passed',
+          createdAt: 1,
+          config: 'playwright.config.ts',
+          command: 'npx playwright test',
+          selected: false,
+          dir: '/kept/old',
+          runs: [{ caseId: 'a', title: 'Pays', describes: [], file: 'tests/pay.spec.ts', line: 1, status: 'passed', results: [] }]
+        }
+      ]
+    })
     await p.lists.list(p.session)
     const { number } = await p.runs.start(p.session, {}, 'person')
     expect(await states(p)).toEqual([
@@ -108,6 +124,10 @@ describe('a batch', () => {
     expect((await p.reads.result(p.session, 8, await p.id('Refunds'))).projects[0].tries[0]).toMatchObject({ verdict: 'running' })
     await p.runs.wait(p.session.id, number, 20_000)
     expect((await states(p))[0][2]).toBe('2 passed, 1 skipped')
+    // The one of before opens through the same reads, read only.
+    expect(await p.reads.batch(p.session, 7)).toMatchObject({ number: 7, old: true, results: [{ title: 'Pays', verdict: 'passed' }] })
+    expect(await p.reads.output(p.session, 7)).toBe('Running 1 test')
+    expect((await p.reads.result(p.session, 7, 'a')).batch).toMatchObject({ number: 7, old: true })
     expect((await p.reads.marks(p.session)).active).toEqual([])
   })
 

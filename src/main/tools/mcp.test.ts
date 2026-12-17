@@ -28,7 +28,14 @@ vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
 
 // The vendor's server behind an app's connector: what it lists is what the chat may use (connector.test.ts).
-vi.mock('../../features/apps/main', async (actual) => ({ ...(await actual<object>()), connectorRefusal: () => undefined, connectorServer: () => listing(['search', 'read']) }))
+// The Testing app works unless a test says it cannot start (then the built-in test tools stand in for it).
+const testing = vi.hoisted(() => ({ down: undefined as string | undefined }))
+vi.mock('../../features/apps/main', async (actual) => ({
+  ...(await actual<object>()),
+  connectorRefusal: () => undefined,
+  connectorServer: () => listing(['search', 'read']),
+  builtInTestsReason: () => testing.down
+}))
 
 /** A server with those tools. */
 function listing(names: string[]) {
@@ -87,6 +94,18 @@ describe('the tools each chat gets', () => {
       expect(await toolsOn('qa', p, 'copilot')).toEqual(seen['claude qa'])
     })
   }
+
+  it('gives the built-in test tools only while they stand in for the Testing app, which cannot start', async () => {
+    const TEST_TOOLS = ['list_test_cases', 'run_tests', 'wait_for_test_batch']
+    const qa = await toolsOn('qa', PROFILES.QA, 'claude')
+    expect(qa).toEqual(expect.not.arrayContaining(TEST_TOOLS))
+    testing.down = 'The build failed.'
+    try {
+      expect(await toolsOn('qa', PROFILES.QA, 'claude')).toEqual([...(qa as string[]).slice(0, 2), ...TEST_TOOLS, ...(qa as string[]).slice(2)])
+    } finally {
+      testing.down = undefined
+    }
+  })
 
   it('only Codex gets ask_user, and only with a profile', async () => {
     expect(await toolsOn('settings', PROFILES.QA, 'codex')).toContain('ask_user')

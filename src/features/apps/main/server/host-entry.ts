@@ -107,7 +107,8 @@ function sessionOf({ grant, ...session }: NonNullable<WireContext['session']>): 
     run: (command) => ask({ op: 'run', command }),
     variables: (environment) => ask({ op: 'variables', environment }),
     mark: () => ask({ op: 'mark' }),
-    changedSince: (mark) => ask({ op: 'changedSince', mark })
+    changedSince: (mark) => ask({ op: 'changedSince', mark }),
+    oldTestBatches: (output) => ask({ op: 'oldTestBatches', output })
   }
 }
 

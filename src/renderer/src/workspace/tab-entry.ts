@@ -41,6 +41,8 @@ export type WorkspaceSession = Pick<SessionData, 'meta' | 'artifacts' | 'agentAr
 export interface TabSession {
   data: WorkspaceSession
   project: Project | undefined
+  /** The installed apps (the test tabs stand in for the Testing app only while it cannot start). */
+  apps: Settings['apps']
 }
 
 /** What decides whether the launcher and the + menu offer a tab. */

@@ -4,9 +4,9 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { isFilesFolderName } from '../../../../shared/core/legacy-names'
 import { servedMediaType } from '../../../../shared/core/media'
 import { readFileContent, serveFile } from '../../../files/main'
-import { appKey, type PagePlace, type AppSource } from '../../shared'
+import { appKey, TESTING_APP, type PagePlace, type AppSource } from '../../shared'
 import { appsHost } from '../host'
-import { appDataDir } from '../keys/holders'
+import { appDataDir, installation } from '../keys/holders'
 import { appFile, appFolderIn, existingAppFile, sessionFile, type AppFileRoots } from './app-files'
 
 /** An app's files for its pages (app-files.ts has the rules): shown (`fileUrl`), read, opened and revealed. */
@@ -15,8 +15,13 @@ import { appFile, appFolderIn, existingAppFile, sessionFile, type AppFileRoots }
 export function appFileRoots({ source, sessionId }: PagePlace): AppFileRoots {
   const data = join(appDataDir(source), 'files')
   const folders = sessionId ? appsHost().sessionFolders(sessionId) : undefined
-  return { data, ...(folders && { session: { ...folders, app: appFolderIn(folders.files, source) } }) }
+  if (!folders) return { data }
+  const kept = source.kind === 'installation' && installation(source.installationId)?.app === TESTING_APP && join(folders.files, KEPT_TEST_BATCHES)
+  return { data, session: { ...folders, app: appFolderIn(folders.files, source), ...(kept && { kept }) } }
 }
+
+/** Where Renshi's built-in tests kept their batches in a session's files (their kind's `folder`). */
+const KEPT_TEST_BATCHES = 'test-batches'
 
 /**
  * The app's own folder in a session's files, made: what its server.ts writes there (`AppSession.filesDir`) its pages

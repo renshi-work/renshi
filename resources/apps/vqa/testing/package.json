@@ -26,6 +26,7 @@
     "repository": true,
     "places": ["sessions"],
     "single": true,
+    "preinstalled": true,
     "views": [{ "name": "Testing", "path": "/", "icon": "flask-conical" }],
     "settings": [
       {

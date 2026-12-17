@@ -65,6 +65,54 @@ export interface ChangedFile {
   removed?: number
 }
 
+/**
+ * A test batch Renshi's built-in tests ran in the session before the Testing app took them over: kept by Renshi as it
+ * was, read-only. Only Testing (`vqa/testing`) gets them (`AppSession.oldTestBatches`).
+ */
+export interface OldTestBatch {
+  id: string
+  /** 1, 2, 3… in the session. */
+  number: number
+  createdAt: number
+  finishedAt?: number
+  startedBy: 'person' | 'agent'
+  status: 'running' | 'passed' | 'failed' | 'errored' | 'stopped'
+  /** The Playwright config, relative to the session's folder. */
+  config: string
+  /** The environment's name. */
+  environment?: string
+  command: string
+  /** False when the whole suite ran. */
+  selected: boolean
+  /** Why it stopped before or outside the tests. */
+  error?: string
+  /** Its folder in the session's files, absolute: its files are there, shown by the pages with `fileUrl`. */
+  dir: string
+  runs: {
+    caseId: string
+    title: string
+    describes: string[]
+    /** Relative to the session's folder. */
+    file: string
+    line: number
+    status: 'pending' | 'running' | 'passed' | 'failed' | 'flaky' | 'skipped' | 'did-not-run'
+    /** The last try in each Playwright project ('' when the config names none). */
+    results: {
+      project: string
+      status: 'passed' | 'failed' | 'timedOut' | 'skipped' | 'interrupted'
+      /** Playwright's verdict over the tries: `flaky` passed on a later one, `test.fail()` makes a failure `expected`. */
+      outcome: 'expected' | 'unexpected' | 'flaky' | 'skipped'
+      retry: number
+      durationMs: number
+      errors: { message: string; location?: { file: string; line: number; column: number } }[]
+      /** `path` absolute, in `dir`. */
+      attachments: { name: string; contentType: string; path: string }[]
+    }[]
+  }[]
+  /** What Playwright printed, its last 512 KB: only on the batch `oldTestBatches` was asked the output of. */
+  output?: string
+}
+
 /** The session a call comes from, as a tool and a server.ts function get it (the last argument of a function: its `context`). */
 export interface AppSession extends SessionInfo {
   /** Its folder: a worktree, or the project's own. */
@@ -83,6 +131,11 @@ export interface AppSession extends SessionInfo {
   mark(): Promise<string>
   /** What changed in the folder since a mark; undefined when the mark is gone. */
   changedSince(mark: string): Promise<ChangedFile[] | undefined>
+  /**
+   * The test batches Renshi kept in this session from before the Testing app (`OldTestBatch`); none for any other app.
+   * `output`: the number of the one whose output comes too.
+   */
+  oldTestBatches(output?: number): Promise<OldTestBatch[]>
 }
 
 /** Who called: a page of the app, or an agent through one of the app's servers. */

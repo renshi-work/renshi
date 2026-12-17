@@ -68,6 +68,14 @@ describe("an app's files", () => {
     expect(() => appFile(roots, join(roots.session.app, 'secret.png'))).toThrow()
   })
 
+  it('gives Testing the batches Renshi kept before it took the tests over, and no other app', () => {
+    const shot = put(join(roots.session.files, 'test-batches', 'b1', 'output', 'shot.png'))
+    expect(() => appFile(roots, shot)).toThrow("not one of this app's files")
+    const testing = { ...roots, session: { ...roots.session, kept: join(roots.session.files, 'test-batches') } }
+    expect(appFile(testing, shot)).toBe(shot)
+    expect(() => appFile(testing, join(roots.session.files, 'recordings', 'b.png'))).toThrow("not one of this app's files")
+  })
+
   it('keeps a folder of its own in a session, by installation or preview', () => {
     expect(appFolderIn('/s', linear)).toBe(join('/s', 'apps', 'linear-1'))
     expect(appFolderIn('/s', { kind: 'artifact', sessionId: 's1', artifactId: '../x' })).toBe(join('/s', 'apps', 'preview-___x'))

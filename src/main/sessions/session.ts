@@ -7,7 +7,7 @@ import type { ProviderId } from '../../shared/core/agents'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, ChatOptions, NewChatOptions, SessionData } from '../../shared/core/sessions'
 import type { TranscriptItem } from '../../shared/core/transcript'
-import { SessionAppItems } from '../../features/apps/main'
+import { SessionAppItems, testingConfigOf } from '../../features/apps/main'
 import { nodeGit, type PullRequestState } from '../../features/changes/main'
 import {
   activeChat,
@@ -277,7 +277,7 @@ export class Session {
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
       cwd: () => this.meta.cwd,
-      config: () => pickConfig(getProject(this.meta.project)?.tests, getSettings().projects[this.meta.project]?.testConfig),
+      config: () => pickConfig(getProject(this.meta.project)?.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
       environment: () => this.meta.environment?.name,
       reporterDir: join(app.getPath('userData'), 'playwright'),
       runner: nodePlaywright(this.jobs)

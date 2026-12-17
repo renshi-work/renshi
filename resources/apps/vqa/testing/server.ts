@@ -58,7 +58,7 @@ export async function openTrace(number: number, test: string, context?: ToolCont
   const result = await t.reads.result(session, number, test)
   const trace = result.projects.flatMap((p) => [...p.tries].reverse()).find((x) => x.trace)?.trace
   if (!trace) throw new Error('This test kept no trace.')
-  const playwright = installedPlaywright(session.folder, t.reads.found(session, number).config)
+  const playwright = installedPlaywright(session.folder, (await t.reads.batch(session, number)).config)
   if (!playwright) throw new Error('Playwright is not installed in this folder.')
   await session.run(showTraceCommand(playwright, trace.path))
 }
@@ -67,7 +67,7 @@ export async function openTrace(number: number, test: string, context?: ToolCont
 export const batch = (number: number, context?: ToolContext): Promise<BatchView> => testing().reads.batch(sessionOf(context), number)
 
 /** What Playwright printed for a batch. */
-export const output = (number: number, context?: ToolContext): string => testing().reads.output(sessionOf(context), number)
+export const output = (number: number, context?: ToolContext): Promise<string> => testing().reads.output(sessionOf(context), number)
 
 /** What the browser said, from the trace of a failure, read once when it is opened. */
 export const readTrace = (number: number, test: string, context?: ToolContext): Promise<void> => testing().reads.readTrace(sessionOf(context), number, test)

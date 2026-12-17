@@ -67,7 +67,7 @@ Rules:
 - Leave out what you do not know rather than inventing it; list open questions in a final \`## Open questions\` section.
 
 ## After writing
-Stop and tell the user the document is ready for review in the Artifacts tab, with a one-line summary (number of cases, what is not covered). Do not write automated tests or run the cases unless asked.
+Stop and tell the user the document is ready for review in the Artifacts tab, with a one-line summary (number of cases, what is not covered). Do not write automated tests or run the cases unless asked. Automated tests are the Testing app's: when the user asks for them, use its skill (\`testing:write-tests\`, or \`testing:set-up\` in a project without Playwright tests) and its tools (\`run_tests\`, \`read_test_result\`); without Testing, say it is in the Marketplace.
 
 When the user's comments arrive, edit the same file (re-read it first: the user may have edited it), then answer each comment with \`reply_to_comment\` (what you changed, or a question); the user resolves them.`
 
@@ -101,7 +101,7 @@ Run version checks in the shell named under "This computer" in your instructions
    - It runs at the start of every session: keep it fast, never waiting for input, and safe to run twice.
    Then run it with \`run_setup_script\`, which runs it in this session's folder exactly as a new session would. If it fails, fix it (\`set_setup_script\`) and run it again until it passes. When the project already has a script, run it first and only change it if it fails or misses something.
 5. **Run command** (\`set_run_command\`): the command that starts the app locally, when they test a local server.
-6. **Playwright config** (\`set_test_config\`): only when the project has several.
+6. **Playwright config**: only when the project has several, the Testing app's setting \`config\` for this project (\`set_app_setting\`).
 7. **App repository** (\`set_app_repository\`): when this project only holds tests and the app's code is elsewhere on the computer.
 8. **Project instructions** (\`set_project_instructions\`): test accounts (by variable name), important flows, things to avoid. Keep what is already there.
 9. **Browser identities** (\`set_browser_identity\`): one per role the testers sign in as (an admin, a customer…), from what you found: a name ("Admin") and what it is ("Ops admin with every permission"; the same text in every project that has it). An identity of that name already on this computer is reused. The user signs in once in a browser opened on it (the + of the workspace): say so, and give the link.

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import type { SessionInfo } from '@renshi/app-sdk'
-import type { JobEnd, LostJob, SessionCommand, SessionJob } from '@renshi/app-sdk/server'
+import type { JobEnd, LostJob, OldTestBatch, SessionCommand, SessionJob } from '@renshi/app-sdk/server'
 import type { JobAsk, JobCaller, SessionJobs } from '../../../../main/jobs/session-jobs'
 import { containedPath, isArray, readJson, writeJsonAtomic } from '../../../../main/platform'
 import type { FolderMarks } from '../../../../main/platform/folder-marks'
@@ -21,6 +21,8 @@ export interface AppHostSession {
   folder: string
   jobs: Pick<SessionJobs, 'start' | 'variables'>
   marks: Pick<FolderMarks, 'mark' | 'changedSince'>
+  /** The test batches Renshi's built-in tests kept in it (`AppSession.oldTestBatches`). */
+  oldTestBatches(output?: number): Promise<OldTestBatch[]>
 }
 
 /** Who calls a function of server.ts: a page (the user's own press), or an agent's chat with how its user is asked (`Chat.approveJob`). */
@@ -62,6 +64,8 @@ export interface AppJobsHost {
   filesDir(session: string): string
   /** Looks whether the app's database changed, for its pages. */
   look(): void
+  /** It is Testing, which took over the built-in tests: it alone reads the batches they kept. */
+  tookOverTests(): boolean
 }
 
 /** While a job runs its app writes what comes of it with no call Renshi would see: it looks this often. */
@@ -86,7 +90,8 @@ const SESSION_ASK = z.discriminatedUnion('op', [
   z.object({ op: z.literal('run'), command: COMMAND }),
   z.object({ op: z.literal('variables'), environment: plain(200).optional() }),
   z.object({ op: z.literal('mark') }),
-  z.object({ op: z.literal('changedSince'), mark: z.string().max(200) })
+  z.object({ op: z.literal('changedSince'), mark: z.string().max(200) }),
+  z.object({ op: z.literal('oldTestBatches'), output: z.number().int().positive().optional() })
 ])
 
 const isLost = (value: unknown): value is LostJob => z.object({ id: z.string(), session: z.string() }).safeParse(value).success
@@ -226,6 +231,8 @@ export class SessionLink {
         return { value: await session.marks.mark() }
       case 'changedSince':
         return { value: await session.marks.changedSince(ask.mark) }
+      case 'oldTestBatches':
+        return { value: this.jobs.host.tookOverTests() ? await session.oldTestBatches(ask.output) : [] }
     }
   }
 

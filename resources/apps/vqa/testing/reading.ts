@@ -10,6 +10,7 @@ import { installedPlaywright } from './playwright'
 import { programPath } from './programs'
 import type { RawTry } from './reporter'
 import { batches as batchTable, results as resultTable, sessions, type TryRow } from './schema'
+import { oldResult, oldRow, oldView } from './old'
 import { liveTry, serverOutput, tryOf } from './steps'
 import { readsTraces, readTraceCommand, traceFacts } from './trace'
 import type { BatchRow, BatchView, Cases, Change, History, Mark, Marks, MissingVariables, ResultRow, TestResult, Try, Verdict } from './types'
@@ -179,8 +180,14 @@ export function reading(host: Host, lists: Listings, runs: Batches) {
   async function list(session: AppSession): Promise<BatchRow[]> {
     runs.recover(session.id)
     const own = db.select().from(batchTable).where(eq(batchTable.sessionId, session.id)).orderBy(desc(batchTable.number)).all()
-    const old = (await host.oldBatches(session)).map((b) => ({ ...b, old: true })).sort((a, b) => b.number - a.number)
+    const old = (await host.oldBatches(session)).map(oldRow).sort((a, b) => b.number - a.number)
     return [...own.map(rowOf), ...old]
+  }
+
+  /** A batch of before Testing was an app, when `number` is not one of its own. */
+  async function oldBatch(session: AppSession, number: number, output = false) {
+    if (runs.find(session.id, number)) return undefined
+    return (await host.oldBatches(session, output ? number : undefined)).find((b) => b.number === number)
   }
 
   function found(session: AppSession, number: number): BatchRecord {
@@ -191,14 +198,17 @@ export function reading(host: Host, lists: Listings, runs: Batches) {
   }
 
   async function batch(session: AppSession, number: number): Promise<BatchView> {
+    const old = await oldBatch(session, number)
+    if (old) return oldView(old)
     const row = found(session, number)
     const changed = ACTIVE.includes(row.status) ? 0 : (await changesSince(session, row)).length
     return { ...rowOf(row), config: row.config, command: row.command, outputFile: join(row.dir, 'output.log'), results: runs.resultsOf(row.id).map(resultRowOf), changedSince: changed || undefined }
   }
 
   /** What Playwright printed: a batch's Output. */
-  const output = (session: AppSession, number: number) => {
-    const text = read(join(found(session, number).dir, 'output.log')) ?? ''
+  const output = async (session: AppSession, number: number): Promise<string> => {
+    const old = await oldBatch(session, number, true)
+    const text = old ? (old.output ?? '') : (read(join(found(session, number).dir, 'output.log')) ?? '')
     return text.length > 200_000 ? `…\n${text.slice(-200_000)}` : text
   }
 
@@ -257,6 +267,8 @@ export function reading(host: Host, lists: Listings, runs: Batches) {
 
   async function result(session: AppSession, number: number, id: string): Promise<TestResult> {
     folders.set(session.id, session.folder)
+    const old = await oldBatch(session, number)
+    if (old) return oldResult(old, id)
     const row = found(session, number)
     const all = runs.resultsOf(row.id)
     const mine = all.find((r) => r.caseId === id)

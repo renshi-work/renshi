@@ -250,6 +250,18 @@ export function openAbsentAppPage(sessionId: string, request: AppPageRequest & {
   dispatchPills(sessionId, { type: 'open', key })
 }
 
+/**
+ * A page of an included app that took over a part of Renshi, opened from what that part left in a session (Testing: the
+ * test batches and cases of before it): in the app where it is installed (its view's pill there moves to the page), else
+ * a tab saying it is not installed, with Install, which becomes the page once it is.
+ */
+export function openTakenOverPage(sessionId: string, { app, appName, path, kept }: { app: string; appName: string; path: string; kept: string }): void {
+  const installation = readSettings().apps.find((a) => a.app === app)
+  if (installation) return showAppPage(sessionId, { installationId: installation.id, path, name: kept })
+  // No installation has the app's id: the tab finds the one installed later by the app (`pageInstallation`).
+  openAbsentAppPage(sessionId, { installationId: app, path, name: kept, absent: { app, appName, kept } })
+}
+
 appsClient.on('openPages', ({ sessionId, pages: requests }) => openAppPages(sessionId, requests, 'agent'))
 
 // ---- closing ----

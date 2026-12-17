@@ -1,6 +1,6 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { StoredSkills } from '../../skills/shared'
-import type { Project } from '../../../shared/core/projects'
+import type { Project, ProjectSettings } from '../../../shared/core/projects'
 import { appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart } from '../shared'
 import { dataChanged } from './data/data'
 import type { SessionFolders } from './files/app-files'
@@ -13,8 +13,8 @@ import { setServerAllowed, setServerLists, setServerSettings } from './server/se
  * src/main/index.ts). What a chat gives its apps' tools and connectors is `ChatAppsHost` (./connector/chat-apps.ts).
  */
 export interface AppsHost {
-  /** The settings now (the apps read their part). */
-  settings(): AppsSettingsPart
+  /** The settings now (the apps read their part, and the Playwright config each project chose before Testing: its start). */
+  settings(): AppsSettingsPart & { projects?: Record<string, Pick<ProjectSettings, 'testConfig'>> }
   /** Changes them through core's `applySettingsAction` (the rules are ./settings.ts). */
   apply(action: AppAction): void
   /** The environment an agent runs with outside any project (Settings → Variables included). */

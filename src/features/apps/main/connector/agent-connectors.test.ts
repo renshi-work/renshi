@@ -9,7 +9,11 @@ const fs = vi.hoisted(() => ({ existsSync: vi.fn(() => false), readFileSync: vi.
 vi.mock('node:fs', async (actual) => ({ ...(await actual<object>()), ...fs }))
 vi.mock('../electron', () => ({ userData: () => '/nowhere' }))
 const apps = vi.hoisted(() => ({ installed: [{ id: 'i1', app: 'x/y', name: 'Y' }] as Record<string, unknown>[], previews: {} as Record<string, AppPreviewState> }))
-vi.mock('../host', () => ({ agentEnv: () => ({}), getSettings: () => ({ apps: apps.installed, appPreviews: apps.previews }) }))
+vi.mock('../host', () => ({
+  agentEnv: () => ({}),
+  getSettings: () => ({ apps: apps.installed, appPreviews: apps.previews }),
+  knownProject: (path: string) => ({ path, git: true })
+}))
 // A holder's manifest (an installation's by its app, else `manifest`) and keys, set per test.
 const holders = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
@@ -74,6 +78,18 @@ describe('an app that only lives in sessions', () => {
     const given = (project: string) => [chatConnectors('deepseek', qa, '', { id: 's1', project }, {}).servers.length, chatApps('deepseek', qa, project, {}).length]
     expect(given('/p')).toEqual([2, 2])
     expect(given('/other')).toEqual([0, 0])
+  })
+})
+
+describe('Testing', () => {
+  it('leaves its tools out while it cannot start, the built-in test tools standing in for them', () => {
+    holders.manifests['vqa/testing'] = { name: 'Testing', places: ['sessions'], mcp: { tests: { tools: 'mcp/tests.ts' } } }
+    const testing = (state: object) => [{ id: 't', app: 'vqa/testing', name: 'Testing', connectors: { tests: state }, views: [{ id: 'v', name: 'Testing', path: '', place: 'sessions' }] }]
+    const given = () => chatConnectors('deepseek', qa, '', { id: 's1', project: '/p' }, {}).servers.map((s) => s.server)
+    apps.installed = testing({ tools: [{ name: 'run_tests' }] })
+    expect(given()).toEqual(['tests'])
+    apps.installed = testing({ tools: [], error: 'The build failed.' })
+    expect(given()).toEqual([])
   })
 })
 

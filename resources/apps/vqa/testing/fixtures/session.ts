@@ -103,6 +103,8 @@ export function fakeSession(files: Record<string, string>): FakeSession {
       git(['add', '-A'], index)
       return git(['write-tree'], index)
     },
+    // Renshi's built-in tests kept none here.
+    oldTestBatches: async () => [],
     async changedSince(mark) {
       const now = await session.mark()
       const status = { A: 'added', M: 'modified', D: 'deleted' } as const

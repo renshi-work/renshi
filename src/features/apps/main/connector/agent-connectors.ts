@@ -15,6 +15,9 @@ import {
   isRemoteServer,
   serverService,
   siteOf,
+  testingDown,
+  TESTING_APP,
+  TESTING_SERVER,
   type AgentConnectors,
   type AppConnectorState,
   type AppHolder,
@@ -27,7 +30,7 @@ import type { ProviderId } from '../../../../shared/core/agents'
 import { APP_SERVER_NAME_MAX, appServerName } from '../../../../shared/core/app-server-name'
 import { codexTomlServers } from '../../../../shared/core/codex-config'
 import type { AgentProfile } from '../../../../shared/core/profiles'
-import { agentEnv, getSettings } from '../host'
+import { agentEnv, getSettings, knownProject } from '../host'
 import { holderServers, missingServerKeys, serverNames } from './connector'
 import { appInProject, holder, holderManifest, holderScope, sourceHolder } from '../keys/holders'
 
@@ -329,6 +332,8 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
       const state = connectorOf(found, name)
       // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
       if (!found || state?.off || state?.error === 'missing' || missingServerKeys(id, def).length) return []
+      // Testing that cannot start: the built-in test tools stand in for its server (never both in one chat).
+      if (found.installation?.app === TESTING_APP && name === TESTING_SERVER && testingDown(settings.apps, session.project, knownProject(session.project))) return []
       return building && (!state?.tools || state.error) ? [] : [{ found, name, def, state, building }]
     })
   })

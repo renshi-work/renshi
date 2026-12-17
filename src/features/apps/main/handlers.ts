@@ -32,6 +32,7 @@ import {
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
 import { callFromPage, pageClosed, toolFromPage } from './page-calls'
+import { testsRunEvent } from './testing'
 import type { SessionAppItems } from './session-items'
 import { appDir, discardDownload, downloadDir } from './sharing/folders'
 import { appSkills, installNameProblem, sourceSkills } from './skills'
@@ -45,6 +46,8 @@ export interface AppsHandlersHost {
   pendingKeys(requestId: string): { request: AppKeyRequest; resolve(saved: boolean): void } | undefined
   /** The app items of the session the chat belongs to. */
   sessionApps(chatId: ChatId): SessionAppItems
+  /** Usage the built-in feature sent before an included app took it over: counts only (`testsRunEvent`). */
+  track(event: 'tests_run', properties: { cases: number }): void
 }
 
 /** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */
@@ -66,7 +69,12 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),
-    call: (source, name, args, from) => callFromPage(source, name, args, from),
+    call: async (source, name, args, from) => {
+      const result = await callFromPage(source, name, args, from)
+      const run = testsRunEvent(source, name, args)
+      if (run) host.track('tests_run', run)
+      return result
+    },
     tool: (source, server, name, input, from) => toolFromPage(source, server, name, input, from),
     pageClosed: (page) => pageClosed(page),
     settingChoices: (source, id, project) => settingChoices(source, id, project),

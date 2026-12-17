@@ -105,7 +105,6 @@ describe('Settings page registry', () => {
       'project-notes',
       'project-worktrees',
       'project-setup',
-      'project-tests',
       'project-run',
       'project-avatar',
       'project-pinned',

@@ -329,11 +329,13 @@ async function createWindow() {
 function usedBefore(from: SessionManager): UsageFacts {
   const { onboarded, projects } = getSettings()
   const all = from.list()
-  const has = (kind: Attachable['kind']) => all.some((meta) => from.session(meta.id).attachables.list.some((a) => a.kind === kind))
+  const has = (kind: Attachable['kind'], sent = false) =>
+    all.some((meta) => from.session(meta.id).attachables.list.some((a) => a.kind === kind && (!sent || ('sent' in a && !!a.sent))))
   return {
     newUser: !onboarded && !all.length,
     testBatch: has('test-batch'),
-    testCases: has('test-cases'),
+    // Went out with a message: one only ticked and taken off again is no proof.
+    testCases: has('test-cases', true),
     testConfig: Object.values(projects).some((p) => !!p.testConfig)
   }
 }
@@ -436,7 +438,8 @@ configureApps({
       },
       folder: session.meta.cwd,
       jobs: session.jobs,
-      marks: session.marks
+      marks: session.marks,
+      oldTestBatches: (output) => session.tests.kept(output)
     }
   },
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
@@ -683,7 +686,8 @@ function registerIpc() {
     CONTRACTS.apps,
     appsHandlers({
       pendingKeys: (requestId) => sessions().pendingAppKeys(requestId),
-      sessionApps: (chatId) => sessions().chatSession(chatId).apps
+      sessionApps: (chatId) => sessions().chatSession(chatId).apps,
+      track
     })
   )
   contracts.implement(

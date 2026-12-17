@@ -294,8 +294,8 @@ function OpenWorkspacePanel({
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
   const git = status === undefined ? undefined : status !== null
-  const absentKey = absentWorkspaceTabs({ data, project }).join(' ')
-  const unofferedKey = unofferedWorkspaceTabs({ data, project, git }).join(' ')
+  const absentKey = absentWorkspaceTabs({ data, project, apps: settings.apps }).join(' ')
+  const unofferedKey = unofferedWorkspaceTabs({ data, project, git, apps: settings.apps }).join(' ')
   const absent = useMemo(() => (absentKey ? (absentKey.split(' ') as WorkspaceTab[]) : []), [absentKey])
   const unoffered = useMemo(() => (unofferedKey ? (unofferedKey.split(' ') as WorkspaceTab[]) : []), [unofferedKey])
   // The palette lists the same views as the + menu.
