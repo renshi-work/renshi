@@ -5,6 +5,7 @@ import {
   SANDBOXED,
   agentDefaults,
   agentPermission,
+  catalogModel,
   effortLabel,
   fitOptions,
   modelCapabilities,
@@ -14,6 +15,8 @@ import {
   resolvedDefaults,
   startingEffort,
   type AgentCatalogs,
+  type EffortOption,
+  type FastOption,
   type AgentSettings,
   type LoadoutModel,
   type ModelValue
@@ -75,14 +78,29 @@ export function defaultPermissionLine(catalogs: AgentCatalogs, settings: AgentSe
     .join(' · ')
 }
 
-/** What turning Fast on costs, under its label; undefined where there is nothing to add. */
-export const FAST_HINTS: Record<ProviderId, string | undefined> = { claude: undefined, codex: 'Uses more of your plan', copilot: undefined, deepseek: undefined }
+/** A model's effort levels as its agent names and describes them ("Extra high" where it gives no name). */
+export function effortOptions(catalogs: AgentCatalogs, provider: ProviderId, model: string): EffortOption[] {
+  const listed = catalogModel(catalogs, provider, model)
+  return modelCapabilities(catalogs, provider, model).efforts.map((id) => {
+    const own = listed?.effortOptions?.find((o) => o.id === id)
+    return { id, name: own?.name ?? effortLabel(id), ...(own?.description && { description: own.description }) }
+  })
+}
+
+/** An effort level's name as the model's agent gives it, else `effortLabel`. */
+export const effortName = (catalogs: AgentCatalogs, provider: ProviderId, model: string, effort: string): string =>
+  catalogModel(catalogs, provider, model)?.effortOptions?.find((o) => o.id === effort)?.name ?? effortLabel(effort)
+
+/** A model's Fast as its agent names and describes it: "Fast", with nothing under it, where it says nothing. */
+export function fastOption(catalogs: AgentCatalogs, provider: ProviderId, model: string): FastOption {
+  return catalogModel(catalogs, provider, model)?.fastOption ?? { name: 'Fast' }
+}
 
 /** "High · Fast": the options a model runs with, only those it has ("" for a model with none). */
 export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string {
   const { effort, fast } = fitOptions(catalogs, value)
   const levels = modelCapabilities(catalogs, value.provider, value.model).efforts.length > 0
-  return [levels && effortLabel(effort), fast && 'Fast'].filter(Boolean).join(' · ')
+  return [levels && effortName(catalogs, value.provider, value.model, effort), fast && fastOption(catalogs, value.provider, value.model).name].filter(Boolean).join(' · ')
 }
 
 /**

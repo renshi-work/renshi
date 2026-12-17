@@ -1055,6 +1055,7 @@ function ChatView({
                     permission={chosenPermission}
                     onChange={configure}
                     onEditDefaults={onEditDefaults}
+                    onConfigure={() => onSettings('agents', `agent:${chat.provider}`)}
                   />
                   <PermissionsMenu
                     value={chat.permissionMode}

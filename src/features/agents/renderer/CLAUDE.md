@@ -13,11 +13,12 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
   mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected" or "Needs an update") and "Add agent…" (Settings →
   Agents) while one is not set up. Switching resets model, effort and Fast to that agent's defaults
   (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode the user chose.
-- `ModelPicker` lists only that agent's models (`useCatalogs`), its loadout models first (those its connection still
-  offers), then the model's own effort levels and Fast, neither shown (nor on the button) on a model without them, and
-  "Edit defaults". "New" and "No longer listed" come from `modelChoices`. Opening it calls `refreshCatalog` (main decides
-  whether the list is stale); its heading names the Codex workspace when the account has several (`chosenWorkspace`);
-  `CatalogNote.tsx` shows the agent's words when it could not say its models, with "Try again".
+- `ModelPicker` lists only that agent's models as read in this run (`useCatalogs`), in its CLI's words: each a name
+  over its description (`CutText`: cut on one line, whole after 1 s), its loadout models first, then the model's
+  levels (`effortOptions`, with descriptions: `w-64`) and Fast (`fastOption`), neither on a model without them, and
+  "Edit defaults". While read: one loading line; failed: `CatalogState.tsx`'s error, "Try again" and "Configure
+  ‹agent›" (`onConfigure`). The button keeps a picked model's name; none yet: "Loading models…" or "No model". Opening
+  it calls `refreshCatalog`; its heading names the Codex workspace when there are several (`chosenWorkspace`).
 - Picking fits the rest (`pick-options.ts`: `pickModel`, `pickAgent`, the rules of `shared/capabilities.ts` main uses
   too). What the model or agent cannot keep is told by one toast (`tellDropped`), once main has the change; never in the
   picker, on load or on restore. A loadout slot brings its own effort and Fast.

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, PROVIDER_IDS, permissionModes, type AgentSettings } from '../shared'
-import { PERMISSION_HINTS, defaultPermissionLine, newSlot, optionsLabel, permissionNote } from './pickers'
-import { TEST_CATALOGS } from '../shared/testing/catalogs'
+import { PERMISSION_HINTS, defaultPermissionLine, effortOptions, fastOption, newSlot, optionsLabel, permissionNote } from './pickers'
+import { LOADING_CATALOGS, TEST_CATALOGS } from '../shared/testing/catalogs'
+import type { AgentCatalogs, CatalogModel } from '../shared'
 
 const settings: AgentSettings = { defaultProvider: 'claude', agents: structuredClone(DEFAULT_AGENTS), loadout: [], connections: structuredClone(DEFAULT_CONNECTIONS) }
 
@@ -54,5 +55,31 @@ describe('options', () => {
   it('adds a loadout slot fitted to its model, without Fast', () => {
     const own = { ...settings, agents: { ...settings.agents, claude: { model: 'claude-opus-5-5', effort: 'xhigh', fast: true } } }
     expect(newSlot(TEST_CATALOGS, own, 'claude', 'claude-opus-4-6')).toEqual({ provider: 'claude', model: 'claude-opus-4-6', effort: 'high', fast: false })
+  })
+
+  it('names the levels and Fast as the agent does, describing them where it does', () => {
+    const gpt: CatalogModel = {
+      id: 'gpt-9',
+      label: 'GPT-9',
+      efforts: ['low', 'xhigh'],
+      effortOptions: [{ id: 'low', description: 'Fast responses' }, { id: 'xhigh', name: 'Deep', description: 'Thinks long' }],
+      fast: true,
+      fastOption: { name: 'Priority', description: '2x speed, increased usage' },
+      auto: false
+    }
+    const catalogs: AgentCatalogs = { ...TEST_CATALOGS, codex: { state: 'live', models: [gpt], complete: true, remembered: [] } }
+    expect(effortOptions(catalogs, 'codex', 'gpt-9')).toEqual([
+      { id: 'low', name: 'Low', description: 'Fast responses' },
+      { id: 'xhigh', name: 'Deep', description: 'Thinks long' }
+    ])
+    expect(fastOption(catalogs, 'codex', 'gpt-9')).toEqual({ name: 'Priority', description: '2x speed, increased usage' })
+    expect(optionsLabel(catalogs, { provider: 'codex', model: 'gpt-9', effort: 'xhigh', fast: true })).toBe('Deep · Priority')
+    // Claude Code names no Fast and describes none.
+    expect(fastOption(TEST_CATALOGS, 'claude', 'claude-opus-5-5')).toEqual({ name: 'Fast' })
+  })
+
+  it('adds a loadout slot at the model’s own default effort when none was picked, and as asked on an unread list', () => {
+    expect(newSlot(TEST_CATALOGS, settings, 'claude', 'claude-opus-4-7')).toEqual({ provider: 'claude', model: 'claude-opus-4-7', effort: 'xhigh', fast: false })
+    expect(newSlot(LOADING_CATALOGS, settings, 'claude', 'claude-opus-4-7')).toEqual({ provider: 'claude', model: 'claude-opus-4-7', effort: 'medium', fast: false })
   })
 })

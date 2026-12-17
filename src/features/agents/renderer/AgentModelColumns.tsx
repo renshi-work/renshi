@@ -8,7 +8,7 @@ import { AgentBetaBadge } from './AgentBetaBadge'
 import { StatusDot } from '@/components/StatusDot'
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
-import { CatalogNote, CatalogSpinner } from './CatalogNote'
+import { CatalogError, CatalogSpinner } from './CatalogState'
 import { MODEL_DRAG_TYPE, newSlot, type ModelDrag } from './pickers'
 import { refreshCatalog, useCatalogs } from './use-catalogs'
 import { cn } from '@/lib/utils'
@@ -80,7 +80,7 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
                       </button>
                     )
                   })}
-                {usable && listed && <CatalogNote provider={provider} catalog={catalogs[provider]} className="py-2 pr-1 pl-3" />}
+                {usable && listed && catalogs[provider].state === 'failed' && <CatalogError provider={provider} catalog={catalogs[provider]} className="p-3" />}
               </div>
             ) : (
               <Button variant="quiet" className="m-1" onClick={() => onConfigure(provider)}>

@@ -126,6 +126,7 @@ function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettin
           tellDropped(dropped)
         }}
         onEditDefaults={() => onSettings('models')}
+        onConfigure={() => onSettings('agents')}
       />
       <PermissionsMenu
         // Its notes are about a chat that began; what each mode does is all a routine needs.
