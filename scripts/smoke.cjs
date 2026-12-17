@@ -211,6 +211,24 @@ async function walk(app, win, errors, page) {
     await (await find(win.getByRole('menuitem', { name: 'Private' }), 'the Private item')).click()
     await find(address, 'the address bar')
   })
+  // The same through the + menu's New browser submenu (the name field opens once the whole menu has closed); the
+  // identity browser closed, only the Private one is left.
+  await step('browser new identity from the +', async () => {
+    await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
+    await (await find(win.getByRole('menuitem', { name: /^New browser/ }), 'the New browser submenu')).hover()
+    await (await find(win.getByRole('menuitem', { name: 'New identity…' }), 'the New identity… item')).click()
+    const field = win.getByRole('combobox', { name: 'Identity name' }).or(win.getByRole('textbox', { name: 'Identity name' }))
+    await find(field, 'the identity name field')
+    await win.waitForTimeout(300)
+    if (!(await field.first().isVisible())) throw new Error('the identity name field closed by itself')
+    await win.keyboard.type('Smoke plus')
+    await win.keyboard.press('Enter')
+    const close = win.locator('[aria-label="Close Smoke plus"]')
+    await find(address, 'the address bar of the identity browser')
+    await (await find(close, 'the close button of the identity browser')).click()
+    await gone(close, 'the identity browser')
+    await find(win.getByRole('tab', { name: /^Private/ }), 'the Private browser pill')
+  })
   // Every workspace tab opened from the + after the pills, then checked as the selected pill; those the + leaves out in
   // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository, the
   // test tabs only stand in for the Testing app when it cannot start.
