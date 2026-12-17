@@ -1,4 +1,5 @@
 import { Navigate, useParams, type RouteObject } from 'react-router'
+import { agentRoutes } from './agent/routes'
 import { NothingOpen, ConversationPage } from './conversation'
 import { MailSettings } from './settings'
 import { MailShell } from './shell'
@@ -11,12 +12,16 @@ import { BOXES, type Box } from './types'
  *   /folder/<path>                                               a folder of the user's, its server path encoded
  *   /<box>/<thread>, /folder/<path>/<thread>                    a conversation opened there
  *   /settings                                                    the name shown, the signature, images, the servers
+ *   /agent/list, /agent/review, /agent/action, /set/<id>         the agent's pages in the chat, Open in Mail (`agent/routes.tsx`)
  *
  * Renshi's row has Back / Forward / Reload: the pages draw no back arrow and no refresh button.
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/inbox" replace /> },
   { path: '/settings', element: <MailSettings /> },
+  // ---- Mail, next M4: the agent's pages in the chat and Open in Mail (agent/routes.tsx)
+  ...agentRoutes,
+  // ---- end M4
   {
     path: '/folder/:folder',
     element: <MailShell />,

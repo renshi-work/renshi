@@ -47,10 +47,24 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
   message or in a window), `dock.tsx` (the window, the bars, ⌘K's "This message"), `recipients.tsx`, `attachments.tsx`.
   Open windows are kept in `useStored('compose.windows')`; a reply kept as a draft shows under its message again when
   its conversation opens. A draft's added files are the database's: `saveDraft` keeps them.
+- The text is `MailEditor` (`writer.tsx`): Renshi's editor in `mode="mail"`, `RichTextToolbar` in the foot beside Send,
+  and `ask` calling `write()` (Ask agent ✦ on a selection, ⌘J at the caret) with `compose/ask.ts`'s context: the
+  subject, the answered message's own words (≤20,000 characters, no quoted history, no signature), the reply so far
+  without the user's signature. A new message has From with several mailboxes (`compose/from.ts`: a refused one listed,
+  not choosable, "Password refused"; the signature follows it). `ComposeOutside` stands in for `ComposeProvider` in a
+  page without it (a mailto link then says to open Mail).
+- The agent's pages in a chat (`agent/`, `agent/routes.tsx`; SDK 1.6 `ToolDef.page`): compact, no `MailShell`, laid out
+  by `@container`. `/agent/list` (Conversations), `/agent/review` (Reply review: the email folded with `reading.tsx`,
+  the draft in `MailEditor`, Send / Save draft / Skip / Archive, Change… sent to the chat, the agent's new version as a
+  word diff to Keep or Revert, then Done), `/agent/action` (Confirm, then Undo). Each draws from `useToolCall()`'s saved
+  data and the live set, action and drafts (`agentSet`, `agentAction`, `draftOf`), never running the tool again. Their
+  buttons are the page-only tools (`agent/tools.ts`); each tells the agent where it stands with `chat.setContext`
+  (`agent/data.ts`). Open in Mail leaves the frame for `/set/<id>` (404 once expired).
 - `types.ts` is the contract between both sides; `text.ts`, `format.ts`, `safe-html.ts` and `compose/people.ts` are pure.
 
 ## Tests
 
 `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
 `RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-pages.test.ts` and `mail-compose.test.ts` the pages' pure
-parts (the sanitiser on a tree of its own, times, people).
+parts (the sanitiser on a tree of its own, times, people, the writing help's context, From);
+`mail-agent-pages.test.ts` the chat pages' logic (`agent/data.ts`, `agent/diff.ts`).
