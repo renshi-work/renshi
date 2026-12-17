@@ -26,7 +26,8 @@ import { ResultStore } from '../../features/interactive-results/main'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
 const tracked: Array<[string, Record<string, unknown>]> = []
-vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
+const { logged } = vi.hoisted(() => ({ logged: [] as string[] }))
+vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: (_area: string, line: string) => logged.push(line), line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
 
@@ -1069,6 +1070,36 @@ describe('a chat’s model, options and permissions', () => {
     await t.chat.send([{ text: 'First' }])
     expect(t.runners).toHaveLength(0)
     expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
+  })
+
+  it('the agent’s own words on a failed read reach the window, never the app log', async () => {
+    const codex = CATALOGS.codex
+    Object.assign(CATALOGS, { codex: { ...codex, state: 'failed', error: 'token for me@example.com expired' } })
+    try {
+      logged.length = 0
+      const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
+      await t.chat.send([{ text: 'First' }])
+      expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models: token for me@example.com expired')
+      expect(logged.join('\n')).toContain('Could not read Codex’s models.')
+      expect(logged.join('\n')).not.toContain('me@example.com')
+    } finally {
+      Object.assign(CATALOGS, { codex })
+    }
+  })
+
+  it('an effort or Fast picked on the agent’s default before the first message is kept for the model it shows', async () => {
+    const claude = CATALOGS.claude
+    Object.assign(CATALOGS, { claude: { ...claude, defaultModel: 'claude-opus-5-5' } })
+    try {
+      const t = open({ chat: { model: '', effort: '' } })
+      t.chat.configure({ effort: 'xhigh' })
+      t.chat.configure({ fast: true })
+      expect([t.meta.effort, t.meta.fast]).toEqual(['xhigh', true])
+      await t.chat.send([{ text: 'First' }])
+      expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-opus-5-5', 'xhigh', true])
+    } finally {
+      Object.assign(CATALOGS, { claude })
+    }
   })
 
   const modes = (t: ReturnType<typeof open>) => [t.meta.permissionMode, t.meta.chosenPermission]

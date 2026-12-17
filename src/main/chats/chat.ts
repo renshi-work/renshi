@@ -76,6 +76,19 @@ interface BriefingNews {
 /** A briefing of which the agent has nothing left. */
 const NOTHING: Briefing = { sections: [] }
 
+/**
+ * A turn on the agent's default model whose list could not be read: the window shows the CLI's words, the app log only
+ * that it failed (an agent's message may hold an account or a key: `features/agents/main/catalog/CLAUDE.md`).
+ */
+class ModelsUnread extends Error {
+  readonly logged: string
+  constructor(provider: ProviderId, words?: string) {
+    const failed = `Could not read ${AGENT_NAMES[provider]}’s models`
+    super(words ? `${failed}: ${words}` : `${failed}.`)
+    this.logged = `${failed}.`
+  }
+}
+
 const union = (a: SectionId[] = [], b: SectionId[]): SectionId[] => [...new Set([...a, ...b])]
 
 const variableIn = (briefing: Briefing, key: string) => factsOf(briefing, 'variables')?.variables.find((v) => v.key === key)
@@ -1009,12 +1022,13 @@ export class Chat implements RunnerHost {
     this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
   }
 
-  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
+  /** `logged`: what the app log keeps of the error, when the window's words must stay out of it (an agent's own message). */
+  turnEnded(runnerError?: string, cause?: TurnErrorCause, logged = runnerError) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
-        appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
+        appLog.error('agent', `${this.meta.provider}: ${logged}`)
         this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
@@ -1038,7 +1052,7 @@ export class Chat implements RunnerHost {
     }
     this.stopRequested = false
     if (error) {
-      appLog.error('agent', `${this.meta.provider}: ${error}`)
+      appLog.error('agent', `${this.meta.provider}: ${logged}`)
       this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
@@ -1316,7 +1330,7 @@ export class Chat implements RunnerHost {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi', err instanceof ModelsUnread ? err.logged : message)
     }
   }
 
@@ -1434,7 +1448,9 @@ export class Chat implements RunnerHost {
     // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
     if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
       const effort = meta.effort || defaults().effort
-      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
+      // A chat on its agent's default (no model yet) is fitted to the model it will run: the one its picker shows.
+      const model = chatModel(getSettings(), { provider: meta.provider, model: meta.model || defaults().model })
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model, effort, fast: !!meta.fast })
       meta.effort = fitted.effort
       meta.fast = fitted.fast || undefined
     }
@@ -1470,7 +1486,7 @@ export class Chat implements RunnerHost {
     await refreshCatalog(provider)
     const catalog = agentCatalogs()[provider]
     const { model, effort } = resolvedDefaults(getSettings(), provider, agentCatalogs())
-    if (!model) throw new Error(`Could not read ${AGENT_NAMES[provider]}’s models${catalog.error ? `: ${catalog.error}` : '.'}`)
+    if (!model) throw new ModelsUnread(provider, catalog.error)
     // No process has the chat yet (or it restarts for the model): set, not configured.
     const fitted = fitOptions(agentCatalogs(), { provider, model: chatModel(getSettings(), { provider, model }), effort: this.meta.effort || effort, fast: !!this.meta.fast })
     Object.assign(this.meta, { model, effort: fitted.effort, fast: fitted.fast || undefined })
