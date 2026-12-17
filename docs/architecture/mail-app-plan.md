@@ -1,6 +1,6 @@
 # Mail: an included app for any mailbox
 
-Status: agreed on 2026-12-16, designed (68 screens, "Renshi Mail" on claude.ai), waiting for the design's review. Ticket: DUC-1467.
+Status: agreed on 2026-12-16, designed (74 screens, "Renshi Mail" on claude.ai), first review's comments applied on 2026-12-17; multitasking still open. Ticket: DUC-1467.
 
 ## What it is
 
@@ -59,7 +59,7 @@ once and stays readable offline. Archive and the rest show at once and go back i
 
 ## Decided in the design
 
-- The open conversation's actions (Archive, Delete, Move to, Mark as unread, Star, Start, ⋯) are in the row over it; a
+- The open conversation's actions (Archive, Delete, Move to, Mark as unread, Star, Attach to chat, ⋯) are in the row over it; a
   message's own are in its ⋯. Reply, the only filled button, is under the last message and opens in that place. Reply
   all shows only with someone else to answer.
 - New message takes the reading pane (`/new`), the whole pane under 768 px.
@@ -68,7 +68,21 @@ once and stays readable offline. Archive and the rest show at once and go back i
 - No "Found:" line at sign-in: "Goes only to imap…, smtp…" already says it.
 - When only sending is refused, the dialog shows the Outgoing server with the refusal: a refused key that was hidden must
   then show (to add to the dialog if it does not).
-- Shortcuts are in the tooltips, no list of them.
+- No Start button: **Attach to chat** is in the toolbar. With chats in progress its press lists them under "New
+  session"; with none it is a plain button that starts a session with the email. Several selected: the same button.
+- The usual mail apps' keys (J/K, E, #, V, S, ⇧U, R, A, F, C, /, G then I…, Z), each in its button's tooltip, all on
+  one sheet opened by `?`.
+- Gmail and Google Workspace: three numbered steps under the App password field, and the line about 2-Step
+  Verification. Google's own refusal of an account password is said under the field.
+- Renshi's Install dialog drops Source, Publisher and License (they are on the app's page); "Not reviewed by Renshi"
+  stays for an app from somebody else's repository.
+
+## Framework changes this needs
+
+- `AttachToChatButton` in `@renshi/app`: core's `AddToChatButton` for an app item (today apps only get the menu item).
+- An app declares its keys (manifest or SDK); Renshi lists them under the app in Settings, Shortcuts.
+- `describeKeys` gains numbered `steps` beside its `line`.
+- `InstallAppDialog` without `AppFactRows`.
 
 ## Not in the first version
 
