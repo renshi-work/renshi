@@ -742,7 +742,11 @@ function registerIpc() {
     CONTRACTS.apps,
     appsHandlers({
       pendingKeys: (requestId) => sessions().pendingAppKeys(requestId),
-      sessionApps: (chatId) => sessions().chatSession(chatId).apps
+      sessionApps: (chatId) => sessions().chatSession(chatId).apps,
+      attachFile: async (chatId, file) => {
+        const [id] = await sessions().chatSession(chatId).uploads.add(chatId, [file])
+        return id
+      }
     })
   )
   contracts.implement(

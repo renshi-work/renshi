@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
+import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
 import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
@@ -98,13 +98,18 @@ export function frameLink(
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),
+    saveFile: (file: AppFile) => port.ask('saveFile', { file }) as Promise<boolean>,
+    saveFiles: (files: AppFile[]) => port.ask('saveFiles', { files }) as Promise<boolean>,
+    openFile: async (file: AppFile) => void (await port.ask('openFile', { file })),
     setCount: (count: number | undefined) => port.tell('setCount', { count }),
     setTitle: (title: string | undefined) => port.tell('setTitle', { title }),
     // The drag relay (../drag.ts) hands the item to Renshi with the drag's start; Renshi names its app. In the page the drag
     // carries the item under Renshi's type, as in Renshi's window (without a source).
     dragStart: (item: AppItemData, data: DataTransfer) => {
       dragItem(item)
-      data.setData(APP_OBJECT_DRAG_TYPE, JSON.stringify(item))
+      // A file's bytes go up with the drag's start only, not into the page's own drop zones.
+      const { file: _bytes, ...inPage } = item
+      data.setData(APP_OBJECT_DRAG_TYPE, JSON.stringify(inPage))
       data.effectAllowed = 'copy'
     },
     dragEnd: ignore,

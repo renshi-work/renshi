@@ -32,3 +32,13 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `lucide-react`, recharts, date-fns) are the renderer's own copies.
 - A preview starts sessions in the project of the session it is built in; `send` creates the session with its prompt
   sent.
+- Files (SDK 1.4, `AppFile`: name, type, base64 bytes): `saveFile`, `saveFiles`, `openFile` go up as frame ops
+  (`shared/frame.ts`, checked by `appFileSchema`), run by `AppFrameHost` only on the user's press in the frame
+  (`host/user-acts.ts`), then `apps.saveFile` / `saveFiles` / `openFile` to main (`main/files.ts`, Electron's dialogs
+  and `shell.openPath` in `main/electron.ts`). Names go through `safeAppFileName`; 50 MB a file, `saveFiles` 100
+  files and 200 MB. `saveFile`: Renshi's Save dialog, the name proposed in Downloads. `saveFiles`: a folder picked,
+  each file created there (`wx`), a name taken numbered ("report 2.pdf"), never written over nor through a link.
+- `openFile` opens only `openableAppFile` kinds (`OPENABLE_EXTENSIONS` but zip: documents and pictures), else rejects
+  with `NOT_OPENABLE` ("Save it to open it"). The copy goes in the app's data folder, `opened/<time>-<random>/`,
+  swept after a day (each `openFile`; an uninstall takes the folder). `openAppSettings()` opens the installation's
+  page with its Change key dialog (`CHANGE_KEY_TARGET`).

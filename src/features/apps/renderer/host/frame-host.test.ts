@@ -18,6 +18,9 @@ const apps = vi.hoisted(() => ({
   sql: vi.fn(async () => [{ one: 1 }]),
   call: vi.fn(async () => 'called'),
   report: vi.fn(),
+  saveFile: vi.fn(async () => true),
+  saveFiles: vi.fn(async () => false),
+  openFile: vi.fn(async () => {}),
   on: vi.fn(hear('apps'))
 }))
 const actions = vi.hoisted(() => ({
@@ -153,6 +156,38 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     const { raw: previewPage } = await frame(preview, { userActed: () => true })
     await rawAsk(previewPage, { ...start, id: 96 })
     expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+  })
+
+  it("saves and opens a page's files as its own app, only on the user's press in the page", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    // On its own, the page writes nothing anywhere and opens nothing.
+    for (const [i, ask] of [{ op: 'saveFile', file }, { op: 'saveFiles', files: [file] }, { op: 'openFile', file }].entries())
+      expect(await rawAsk(raw, { ...ask, id: 60 + i })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press in the page") })
+    expect(apps.saveFile).not.toHaveBeenCalled()
+    expect(apps.saveFiles).not.toHaveBeenCalled()
+    expect(apps.openFile).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { op: 'saveFile', id: 70, file: { ...file, path: '/etc' }, source: jira })).toMatchObject({ ok: true, value: true })
+    expect(apps.saveFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'saveFiles', id: 71, files: [file, file] })).toMatchObject({ ok: true, value: false })
+    expect(apps.saveFiles).toHaveBeenCalledWith(linear, [file, file])
+    expect(await rawAsk(raw, { op: 'openFile', id: 72, file })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+  })
+
+  it("hands an item that is a file over with its bytes, only on the user's press", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const item = { title: 'Q3 plan.pdf', text: '', file: { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' } }
+    expect(await rawAsk(raw, { op: 'attach', id: 80, item })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    expect(await rawAsk(raw, { op: 'startSession', id: 81, item, options: {} })).toMatchObject({ ok: false })
+    expect(actions.attach).not.toHaveBeenCalled()
+    expect(actions.start).not.toHaveBeenCalled()
+    acted = true
+    await rawAsk(raw, { op: 'attach', id: 82, item, chat: 'c1' })
+    expect(actions.attach).toHaveBeenCalledWith({ ...item, source: linear }, 'c1')
   })
 
   it('refuses an op the table does not name, and a payload that does not match', async () => {

@@ -422,8 +422,18 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path } = item
-    return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }) }
+    const { title, id, key, kind, meta, text, url, path, file } = item
+    return {
+      title,
+      text,
+      ...(id && { id }),
+      ...(key && { key }),
+      ...(kind && { kind }),
+      ...(meta && { meta }),
+      ...(url && { url }),
+      ...(path && { path }),
+      ...(file && { file: fileOf(file) })
+    }
   }
   /**
    * Into the chat named, else the one on screen; `'new'`, or neither, starts a session with it. Into a chat not on screen,
@@ -519,10 +529,12 @@ function moduleOf(runtime: AppRuntime) {
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
     openUrl: (url: string) => link.openUrl(url),
-    // SDK 1.4's files: not wired yet.
-    saveFile: (_file: AppFile) => Promise.reject(new Error('saveFile is not available yet.')),
-    saveFiles: (_files: AppFile[]) => Promise.reject(new Error('saveFiles is not available yet.')),
-    openFile: (_file: AppFile) => Promise.reject(new Error('openFile is not available yet.')),
+    /** SDK 1.4: Renshi's Save dialog, the name proposed; false when the user cancels. From a press, the bytes at hand. */
+    saveFile: (file: AppFile) => link.saveFile(fileOf(file)),
+    /** SDK 1.4: a folder the user picks, each file under a free name. */
+    saveFiles: (files: AppFile[]) => link.saveFiles(files.map(fileOf)),
+    /** SDK 1.4: a document or a picture in the computer's app for its kind; rejects any other kind ("Save it to open it"). */
+    openFile: (file: AppFile) => link.openFile(fileOf(file)),
     /**
      * Whether the page shows inside Renshi's Notifications screen: AppToolbar draws nothing there, a link to another page
      * opens the app full window, and the page must leave the keyboard alone (no window-level key handlers).
@@ -554,6 +566,9 @@ function moduleOf(runtime: AppRuntime) {
     }
   } satisfies AppModule
 }
+
+/** A page's file, its own fields only, the bytes as given (main checks them). */
+const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type !== undefined && { type }) })
 
 const viewSessions = new WeakMap<RenshiSession[], ViewSession[]>()
 /** The same array for the same sessions, so a view's effects on it run only when they change. */

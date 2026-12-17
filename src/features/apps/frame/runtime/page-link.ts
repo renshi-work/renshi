@@ -1,5 +1,5 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
+import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { FrameAttached, FrameChat } from '../../shared/frame'
 import type { PageCommands } from '../commands'
@@ -63,6 +63,10 @@ export interface PageLink {
   removeView(id: string): Promise<void>
   openAppSettings(): void
   openUrl(url: string): void
+  /** SDK 1.4's files: saved where the user picks, or opened in the computer's app (each on the user's press). */
+  saveFile(file: AppFile): Promise<boolean>
+  saveFiles(files: AppFile[]): Promise<boolean>
+  openFile(file: AppFile): Promise<void>
   setCount(count: number | undefined): void
   setTitle(title: string | undefined): void
   /** An item's drag starts: what the message box reads at the drop. */

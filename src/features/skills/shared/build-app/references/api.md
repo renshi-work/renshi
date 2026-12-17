@@ -222,6 +222,7 @@ useCommands([
     assignee, labels, comments when loaded, and link (markdown). Build it from what the page already loaded: never fetch on
     drag. The pill's card shows its start, so put the description first.
   - `url`: its page on the web. `path`: its page in this app (`/issues/ENG-12`): a click on the pill opens it there.
+  - `file` (SDK 1.4, `"sdk": "^1.4"`): an item that IS a file (an email's attachment): `{ name, type?, data }`, its bytes as base64, 50 MB at most. It goes into the chat as the file itself (an upload the agent reads), not as a pill of the app; `title` is still required (the file's name). Attach it, start a session with it or drag it only from the user's press, with the bytes already loaded.
   - Offer items on rows and pages, and on their sub-objects (comments) too: `const item = issueItem(issue)` in data.ts, used everywhere below.
 - `startSession(item, options?)`: opens a new Renshi session with the item's pill in the composer, followed by `options.prompt`,
   for the user to send.
@@ -247,7 +248,14 @@ useCommands([
   - `useAppViews()` → `{ id, name, place, project?, path }[]`: `place` is `'sidebar'` or `'sessions'`, `path` the page it opens.
   - `addAppView({ name, path, place? })`: opens Renshi's Add view dialog, filled in; the user adds the view. Not on the `/settings` page nor in Notifications.
   - `renameAppView(id, name, path?)` (`path` when the page's own path changed with its name), `removeAppView(id)`.
-- `openAppSettings()`: the installation's page in Settings, where the user changes its keys (for a "Change token" button on a refused request). Nothing in a preview.
+- `openAppSettings()`: the installation's page in Settings with its Change key dialog open (SDK 1.4; before, the page alone), for a "Change key" button on a refused request or on the app's own `/settings`. Nothing in a preview.
+
+## Files (SDK 1.4)
+A file is `{ name, type?, data }`: its name (Renshi makes it safe: no folder, no leading dot), its media type (`application/pdf`), its bytes as base64. 50 MB a file. The page never names a path: the user picks where, or Renshi does. Each call needs the user's press in the page (a click handler), within a few seconds: have the bytes before the press (or fetch them fast), else it rejects.
+- `saveFile(file)` → `Promise<boolean>`: Renshi's Save dialog, the name proposed, in Downloads; `false` when the user cancels.
+- `saveFiles(files)` → `Promise<boolean>`: a folder the user picks, each file saved there under its name, a name already taken numbered ("report 2.pdf"): nothing is written over. 100 files, 200 MB in all.
+- `openFile(file)` → `Promise<void>`: opens a document or a picture (PDF, images, text, CSV, JSON, Office files) in the computer's app for it. Any other kind (a program, a script, HTML, an archive, no extension) rejects with "Renshi opens only documents and pictures from an app. Save it to open it.": show that, and offer Save.
+- An item that is a file: `file` on the item (above).
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.
 

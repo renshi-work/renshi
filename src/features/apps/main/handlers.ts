@@ -6,7 +6,10 @@ import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
 import { applySettingsAction } from './host'
-import { appFolder, fetchScope } from './keys/holders'
+import { appDataDir, appFolder, fetchScope } from './keys/holders'
+import { join } from 'node:path'
+import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files'
+import { pageFiles } from './electron'
 import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
 import {
   addRepository,
@@ -42,6 +45,8 @@ export interface AppsHandlersHost {
   pendingKeys(requestId: string): { request: AppKeyRequest; resolve(saved: boolean): void } | undefined
   /** The app items of the session the chat belongs to. */
   sessionApps(chatId: ChatId): SessionAppItems
+  /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
+  attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
 }
 
 /** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */
@@ -50,6 +55,9 @@ const keyed = <T>(asked: Promise<T>): Promise<T | AppNoKey> =>
     if (err instanceof NoKeyError) return { noKey: err.message }
     throw err
   })
+
+/** Beside an app's database: the files it opened (`openFile`), each kept a day. */
+const OPENED_FOLDER = 'opened'
 
 /** Main's side of `window.api.apps`. */
 export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
@@ -91,7 +99,12 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     refreshConnector: (holderId) => refreshConnector(holderId),
     agentConnectors: (holderId) => agentConnectors(holderId),
     watchPreviewNotifications: (holderId, version, showing) => watchPreviewNotifications(holderId, version, showing),
-    attachItem: async (chatId, object, started) => host.sessionApps(chatId).attach(chatId, object, started),
+    // An item that is a file goes in as the file itself: an upload, made from its bytes alone.
+    attachItem: async (chatId, object, started) =>
+      object.file ? host.attachFile(chatId, appFileUpload(object.file)) : host.sessionApps(chatId).attach(chatId, object, started),
+    saveFile: (_source, file) => saveAppFile(file, pageFiles),
+    saveFiles: (_source, files) => saveAppFiles(files, pageFiles),
+    openFile: (source, file) => openAppFile(file, join(appDataDir(source), OPENED_FOLDER), pageFiles),
     pageShown: (sessionId, page) => setShownPage(sessionId, page)
   }
 }

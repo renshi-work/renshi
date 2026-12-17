@@ -363,11 +363,17 @@ export interface AppViewActions {
   open(installationId: string, path?: string, from?: AppOpenedFrom): void
   /** "Create app": a new session page whose first message calls the `build-app` skill. */
   build(): void
-  /** "App settings": the installation's page in Settings → Apps (`target`: `tab:connector` opens that tab). */
+  /**
+   * "App settings": the installation's page in Settings → Apps (`target`: `tab:connector` opens that tab,
+   * `CHANGE_KEY_TARGET` its Change key dialog).
+   */
   settings(installationId: string, target?: string): void
   /** A view where it lives: its sidebar screen; a sessions view (no one session) full screen, back to Settings. */
   openView(installationId: string, view: AppView): void
 }
+/** The installation's page with its Change key dialog open (an app's `openAppSettings()`, SDK 1.4). */
+export const CHANGE_KEY_TARGET = 'change-key'
+
 let actions: AppViewActions | null = null
 export const setAppViewActions = (next: AppViewActions) => void (actions = next)
 export const appViewActions = () => actions

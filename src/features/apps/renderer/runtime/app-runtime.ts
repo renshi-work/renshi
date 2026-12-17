@@ -1,12 +1,12 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppSource } from '../../shared'
+import { appKey, type AppFile, type AppItemData, type AppNoKey, type AppObject, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { FrameAttached } from '../../shared/frame'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
 import type { RenshiSession } from '../../frame/runtime/page-link'
 import { applySettings } from '@/hooks/use-settings'
-import { appViewActions } from '../views/app-views'
+import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
 import { appsClient, changesClient } from '../client'
 import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
@@ -77,11 +77,28 @@ const subscribeProjects = (listener: () => void) => {
 /** Renshi's projects as App gave them: subscribe and read. */
 export const renshiProjects = { subscribe: (listener: () => void) => subscribeProjects(listener), get: () => projects }
 
-/** The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app, never the page). */
+/**
+ * The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app, never the page). A
+ * file's name, type and bytes only: main makes it an upload (SDK 1.4).
+ */
 export function appObject(item: AppItemData, source: AppSource): AppObject {
-  const { title, id, key, kind, meta, text, url, path } = item
-  return { title, text, ...(id && { id }), ...(key && { key }), ...(kind && { kind }), ...(meta && { meta }), ...(url && { url }), ...(path && { path }), source }
+  const { title, id, key, kind, meta, text, url, path, file } = item
+  return {
+    title,
+    text,
+    ...(id && { id }),
+    ...(key && { key }),
+    ...(kind && { kind }),
+    ...(meta && { meta }),
+    ...(url && { url }),
+    ...(path && { path }),
+    ...(file && { file: fileOf(file) }),
+    source
+  }
 }
+
+/** A page's file, its own fields only. */
+export const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type && { type }) })
 
 /** What `legacyApi`'s kept reads call: core's clients. */
 export function legacyHost(refused: (message: string) => void): LegacyApiHost {
@@ -144,9 +161,14 @@ export function appActions(source: AppSource, builtIn?: string) {
       if (installationId) await applySettings({ type: 'app.view.remove', installation: installationId, view: id })
     },
     openAppSettings: () => {
-      if (installationId) appViewActions()?.settings(installationId)
+      // Where its key is changed: the page, its Change key dialog open (SDK 1.4).
+      if (installationId) appViewActions()?.settings(installationId, CHANGE_KEY_TARGET)
     },
     openUrl: (url: string) => report(systemClient.openExternal(url), 'Could not open the link'),
+    // SDK 1.4's files: main writes them where the user picks, or opens a copy (`main/files.ts`).
+    saveFile: (file: AppFile) => appsClient.saveFile(source, fileOf(file)),
+    saveFiles: (files: AppFile[]) => appsClient.saveFiles(source, files.map(fileOf)),
+    openFile: (file: AppFile) => appsClient.openFile(source, fileOf(file)),
     /** The project of the session a preview is built in. */
     currentProject: () => (builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined)
   }

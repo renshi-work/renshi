@@ -126,7 +126,7 @@ export interface AppModule {
   /** `path`: the page it shows now, when the app's link to it changed (a path made of its name). */
   renameAppView(id: string, name: string, path?: string): Promise<void>
   removeAppView(id: string): Promise<void>
-  /** The installation's page in Settings, where its key is changed. */
+  /** The installation's page in Settings, where its key is changed: its Change key dialog open (SDK 1.4). */
   openAppSettings(): void
   /** In the computer's browser. */
   openUrl(url: string): void

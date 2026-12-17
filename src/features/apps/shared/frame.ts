@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import { commandKeys } from './commands'
+import { appFileSchema, appFilesSchema } from './files'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppView, SessionAppItem } from './types'
 
@@ -29,7 +30,9 @@ const item = z.object({
   meta: text(2_000).optional(),
   text: text(1_000_000),
   url: text(8_000).optional(),
-  path: text(8_000).optional()
+  path: text(8_000).optional(),
+  /** An item that is a file (SDK 1.4): it goes into the chat as an upload of the session, never with a path. */
+  file: appFileSchema.optional()
 })
 
 const request = z.object({
@@ -139,6 +142,13 @@ export const FRAME_OPS = {
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
+  /**
+   * SDK 1.4's files, each on the user's press in the frame: saved where they pick (Renshi's Save dialog; a folder for
+   * several, no file written over), or opened in the computer's app for its kind (documents and pictures only).
+   */
+  saveFile: z.object({ file: appFileSchema }),
+  saveFiles: z.object({ files: appFilesSchema }),
+  openFile: z.object({ file: appFileSchema }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
   /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
@@ -233,6 +243,9 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'legacyApi',
   'startSession',
   'attach',
+  'saveFile',
+  'saveFiles',
+  'openFile',
   'renameView',
   'removeView',
   'focus',

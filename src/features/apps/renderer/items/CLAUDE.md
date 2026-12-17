@@ -26,3 +26,8 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
 - Sessions linked to an item (`useLinkedSessions`) come from the app items attached or sent in each session, by key,
   per installation (`SessionMeta.appItems`). Main calls the app's server.ts `onSession` when a session starts on its
   item, from anywhere, or a message carrying one goes out.
+- An item that is a file (`AppItemData.file`, SDK 1.4: an email's attachment): attach, Start session and a drag hand
+  its name, type and bytes (base64, 50 MB at most: `shared/files.ts`) to main's `attachItem`, which makes it an Upload
+  of the session from the bytes alone (`appFileUpload` in `main/files.ts`, the uploads' own limits): the chat gets
+  the file, not an app-item pill. Never a path or a source from the page. Attach and Start session with a file need the
+  user's press in the frame (`AppFrameHost`), as a drag out does.
