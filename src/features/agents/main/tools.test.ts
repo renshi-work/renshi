@@ -3,9 +3,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentSettings, type LoadoutModel } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 import { configureAgents, type AgentsHost } from './host'
 import { agentModelsPatch } from './settings'
 import { agentSettingsLines, registerAgentTools, type AgentChange, type AgentToolName } from './tools'
+
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), agentCatalogs: () => TEST_CATALOGS }))
 
 /** The agents' tools of the `settings` server, called as an agent calls them, on a fake host that checks each action as core's writer does. */
 async function harness(settings: AgentSettings) {
@@ -132,7 +135,7 @@ describe('agentSettingsLines', () => {
     expect(models.slice(1)).toEqual([
       '  1. Claude Code claude-opus-5-5 [effort xhigh; fast on]',
       '  2. Claude Code claude-haiku-4-5-20251001 [no effort levels]',
-      '  3. Codex gpt-5.5 [effort xhigh]'
+      '  3. Codex gpt-5.5 [effort medium]'
     ])
     const offered = agents.filter((line) => line.startsWith('- Models'))
     expect(offered[0]).toContain('claude-opus-5-5 [low, medium, high, xhigh, max; fast]')

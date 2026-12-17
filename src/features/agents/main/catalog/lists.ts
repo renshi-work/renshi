@@ -1,6 +1,6 @@
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import { isRecord } from '../../../../main/platform'
-import { CLAUDE_ALIASES, CLAUDE_ALIAS_MODELS, type CatalogModel, type EffortOption } from '../../shared'
+import { CLAUDE_ALIASES, CLAUDE_ALIAS_MODELS, type AgentPolicy, type CatalogModel, type EffortOption } from '../../shared'
 import { optionOf, selectChoices } from '../acp-tools'
 
 /**
@@ -22,11 +22,6 @@ export interface AgentList {
   policy?: AgentPolicy
 }
 
-/** An organization's limits on the agent. */
-export interface AgentPolicy {
-  /** False: Full access is turned off. */
-  fullAccess: boolean
-}
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 const rows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter(isRecord) : [])

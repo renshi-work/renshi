@@ -36,7 +36,18 @@ const { titleFromMessage, forkConversation } = vi.hoisted(() => ({
   titleFromMessage: vi.fn<(text: string, options?: { provider: string }) => Promise<string | null>>(async () => null),
   forkConversation: vi.fn<() => Promise<string>>(async () => Promise.reject(new Error('No conversation in this test')))
 }))
-vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage, forkConversation }))
+/** Claude Code's list as read: what these tests pick from. */
+const { CATALOGS } = vi.hoisted(() => {
+  const claude = (id: string, efforts: string[], auto: boolean, fast = false) => ({ id, label: id, efforts, fast, auto })
+  const loading = { state: 'loading', models: [], complete: false, remembered: [] }
+  const models = [
+    claude('claude-opus-5-5', ['low', 'medium', 'high', 'xhigh', 'max'], true, true),
+    claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
+    { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
+  ]
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [] }, codex: loading, copilot: loading, deepseek: loading } }
+})
+vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage, forkConversation, agentCatalogs: () => CATALOGS }))
 
 // The branch's rename after the first message: the test says when it lands and with what name.
 const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<string | null>>(async () => null) }))

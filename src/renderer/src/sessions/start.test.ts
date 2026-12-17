@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import type { AppObject } from '../../../features/apps/shared'
-import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { PROVIDER_IDS, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
@@ -12,6 +12,9 @@ import { unsentOf, type Unsent } from './unsent'
 import { NO_PROJECT } from '../../../shared/core/no-project'
 import type { NewSessionRetry } from '@/screens/NewSession'
 import { createSessionStarter, type DraftDoc, type StarterPorts } from './start'
+
+/** No agent's list read yet: the models are as saved. */
+const CATALOGS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, { state: 'loading', models: [], complete: false, remembered: [] }])) as unknown as AgentCatalogs
 
 // Today's session start flows, as App.tsx ran them before they moved here (S1, R18–R21): which client call with which
 // options, what goes in the draft, what is opened, and what happens with no agent, no project, a failed start or a
@@ -69,7 +72,7 @@ function setup(state: State = {}) {
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
-    catalogs: () => FALLBACK_CATALOGS,
+    catalogs: () => CATALOGS,
     projects: () => state.projects ?? [P1, P2],
     orderedProjects: () => state.projects ?? [P1, P2],
     sessions: () => state.sessions ?? [],
@@ -181,7 +184,7 @@ function setup(state: State = {}) {
 
 /** What a blank session started in `path` asks main for. */
 function blankRequest(path: string, settings = DEFAULT_SETTINGS, providers = READY): CreateSessionOptions {
-  const model = startingModel(settings, providers, FALLBACK_CATALOGS)
+  const model = startingModel(settings, providers, CATALOGS)
   return {
     project: path,
     provider: model.provider,

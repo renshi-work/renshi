@@ -40,9 +40,8 @@ chat. Also their connections, models, logos and pickers.
 
 - Model and effort are always explicit, never "the CLI's default": `agentDefaults()` (`shared/defaults.ts`) fills any
   empty `Settings.agents` value and any chat saved without one.
-- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`; `main/catalog/CLAUDE.md`).
-  Only a `complete` one says a model is gone.
-  `shared/models.ts` is the fallback, never marked new.
+- Only the list the agent gave in this run is offered (`main/catalog.ts`, `main/catalog/CLAUDE.md`): `loading`,
+  `live` or `failed` with its words. Only a `complete` one says a model is gone. Tests: `shared/testing/catalogs.ts`.
 - A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
   (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
 - `Runner.update`: Claude Code takes model, effort, Fast and mode live (background work goes on), ACP an effort; else

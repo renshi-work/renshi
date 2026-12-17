@@ -86,19 +86,35 @@ export interface CatalogModel extends ModelCapabilities {
   newSince?: number
 }
 
-/** An agent's models: what its installed CLI lists, else the last list saved, else the one shipped with Renshi. */
+/** An organization's limits on an agent (Codex's managed policy). */
+export interface AgentPolicy {
+  /** False: Full access is turned off. */
+  fullAccess: boolean
+}
+
+/**
+ * An agent's models: what its installed CLI answered in this run of the app, never a list shipped with Renshi nor one
+ * saved by an earlier run. `loading`: not read yet (or read again after a failure); `failed`: it could not say, `error`
+ * in its words.
+ */
 export interface AgentCatalog {
-  source: 'live' | 'saved' | 'fallback'
-  /** In the agent's order. Never empty for an agent with a fallback list. */
+  state: 'loading' | 'live' | 'failed'
+  /** In the agent's order; empty unless `live`. */
   models: CatalogModel[]
   /** The agent lists every model it runs: only then is a model missing from `models` no longer offered. */
   complete: boolean
-  /** When the agent gave this list (none: the fallback). */
+  /** When the agent gave this list. */
   readAt?: number
-  /** The list is being read again. */
+  /** A live list is being read again. */
   refreshing?: boolean
-  /** The agent did not answer the last time it was asked. */
-  failed?: boolean
+  /** With `failed`: what the agent said, at most 300 characters; absent when it said nothing. */
+  error?: string
+  /** The model the agent runs by default (one of `models`). */
+  defaultModel?: string
+  /** The models of the last list an earlier read gave: names and options of a model in use, never offered. */
+  remembered: CatalogModel[]
+  /** What the user's organization allows, when the agent says. */
+  policy?: AgentPolicy
 }
 
 export type AgentCatalogs = Record<ProviderId, AgentCatalog>

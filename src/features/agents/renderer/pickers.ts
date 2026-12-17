@@ -1,5 +1,4 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
-import { shortDate } from '@/lib/time'
 import {
   AGENT_NAMES,
   AUTO_MODE,
@@ -13,7 +12,6 @@ import {
   permissionLabel,
   permissionModes,
   sessionDefaults,
-  type AgentCatalog,
   type AgentCatalogs,
   type AgentSettings,
   type LoadoutModel,
@@ -89,14 +87,6 @@ export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string
 /** A model added to the loadout: its agent's default effort, fitted to it, and no Fast until the user asks for it. */
 export function newSlot(catalogs: AgentCatalogs, settings: AgentSettings, provider: ProviderId, model: string): LoadoutModel {
   return fitOptions(catalogs, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false })
-}
-
-/** Said under an agent's models when it did not answer: whose list this is, and from when. */
-export function listNote(provider: ProviderId, { readAt }: Pick<AgentCatalog, 'readAt'>, now = Date.now()): string {
-  const said = `${AGENT_NAMES[provider]} did not answer.`
-  if (readAt === undefined) return `${said} This is the list that came with Renshi.`
-  const today = new Date(readAt).toDateString() === new Date(now).toDateString()
-  return `${said} This is its list from ${today ? 'earlier today' : shortDate(readAt)}.`
 }
 
 /** Drag-and-drop type of a model dragged into (or within) the loadout. */

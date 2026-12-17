@@ -1,6 +1,6 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 import { AGENT_NAMES, AUTO_MODE, SANDBOXED } from './agents'
-import { CLAUDE_ALIAS_MODELS, MODEL_CATALOGS } from './models'
+import { CLAUDE_ALIAS_MODELS } from './models'
 import type { AgentCatalogs, CatalogModel, ModelCapabilities } from './types'
 
 /**
@@ -26,24 +26,31 @@ function named(models: CatalogModel[], id: string): CatalogModel | undefined {
   return found ?? (plain === id ? undefined : named(models, plain))
 }
 
-/** The model as the agent lists it now, by its id or one of its other names. */
-export const catalogModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined => named(catalogs[provider].models, id)
+/**
+ * The model as the agent lists it in this run, else as its last list did (`remembered`: names and options of a model in
+ * use while the list is read), by its id or one of its other names.
+ */
+export const catalogModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined =>
+  named(catalogs[provider].models, id) ?? named(catalogs[provider].remembered, id)
 
-/** The model as listed now, else as Renshi shipped it. */
+/** The model as listed, else a cloud's Claude alias (the connection's own list). */
 const knownModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined =>
-  catalogModel(catalogs, provider, id) ?? named(MODEL_CATALOGS[provider], id) ?? (provider === 'claude' ? named(CLAUDE_ALIAS_MODELS, id) : undefined)
+  catalogModel(catalogs, provider, id) ?? (provider === 'claude' ? named(CLAUDE_ALIAS_MODELS, id) : undefined)
+
+/** Some list says what the model can do: only then are a choice's effort and Fast fitted to it. */
+export const modelKnown = (catalogs: AgentCatalogs, provider: ProviderId, id: string): boolean => !!knownModel(catalogs, provider, id)
 
 export function modelCapabilities(catalogs: AgentCatalogs, provider: ProviderId, id: string): ModelCapabilities {
   const { efforts, defaultEffort, fast, auto } = knownModel(catalogs, provider, id) ?? unknownModel(provider)
   return { efforts, ...(defaultEffort && { defaultEffort }), fast, auto }
 }
 
-/** "claude-opus-5-5" -> "Opus 5.5", as this agent names it; unknown ids are shown as they are. */
+/** The model's name as its agent gives it; unknown ids are shown as they are. */
 export const modelLabel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): string => knownModel(catalogs, provider, id)?.label ?? id
 
 /** The agent lists all its models and this one is not among them any more. */
 export const modelUnlisted = (catalogs: AgentCatalogs, provider: ProviderId, id: string): boolean =>
-  catalogs[provider].complete && !catalogModel(catalogs, provider, id)
+  catalogs[provider].complete && !named(catalogs[provider].models, id)
 
 /** How long a model is "New" after it appeared in its agent's list. */
 export const NEW_MODEL_MS = 7 * 24 * 60 * 60 * 1000
@@ -51,17 +58,24 @@ export const NEW_MODEL_MS = 7 * 24 * 60 * 60 * 1000
 export const modelIsNew = (model: CatalogModel | undefined, now = Date.now()): boolean => model?.newSince !== undefined && now - model.newSince < NEW_MODEL_MS
 
 /**
- * The effort a model runs with when `effort` is asked: the same when it takes it, else the closest lower level, else its
- * default, else its lowest. Kept as it is for a model without levels (nothing shows it, and the next model gets it back).
+ * The effort a model runs with when `effort` is asked: the same when it takes it, else the model's default as its agent
+ * says, else the closest lower level, else its lowest. Kept as it is for a model without levels (nothing shows it, and
+ * the next model gets it back).
  */
 export function fitEffort({ efforts, defaultEffort }: Pick<ModelCapabilities, 'efforts' | 'defaultEffort'>, effort: string): string {
   if (!efforts.length || efforts.includes(effort)) return effort
+  if (defaultEffort && efforts.includes(defaultEffort)) return defaultEffort
   const lower = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
-  return lower.find((level) => efforts.includes(level)) ?? (defaultEffort && efforts.includes(defaultEffort) ? defaultEffort : efforts[0])
+  return lower.find((level) => efforts.includes(level)) ?? efforts[0]
 }
 
-/** The model's options a chat runs with: its effort and Fast, fitted to the model. */
+/**
+ * The model's options a chat runs with: its effort and Fast, fitted to the model. A model no list knows keeps them as
+ * they are while the agent's list is not read: the agent says what it can do once it is. Once read, a model it does not
+ * list gets only what is safe.
+ */
 export function fitOptions<T extends { provider: ProviderId; model: string; effort: string; fast: boolean }>(catalogs: AgentCatalogs, value: T): T {
+  if (catalogs[value.provider].state !== 'live' && !modelKnown(catalogs, value.provider, value.model)) return value
   const can = modelCapabilities(catalogs, value.provider, value.model)
   return { ...value, effort: fitEffort(can, value.effort), fast: value.fast && can.fast }
 }

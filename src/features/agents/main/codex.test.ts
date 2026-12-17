@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentList } from './catalog/lists'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 import type { RunnerChat } from './runner'
 
 // Only the pure parts run: no Codex process is started. A started runner leaves its options in `started`.
@@ -20,7 +21,7 @@ vi.mock('@openai/codex-sdk', () => ({
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/codex', onProviderStatuses: () => {} }))
 
 const account: { list: AgentList | undefined } = { list: undefined }
-vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list }))
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list, agentCatalogs: () => TEST_CATALOGS }))
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
@@ -172,8 +173,8 @@ describe('what a Codex chat starts with', () => {
     expect((await start({ model: 'my-deployment', effort: 'medium', fast: true })).codex.config).not.toHaveProperty('service_tier')
   })
 
-  it('an effort the model does not take is lowered to one it does', async () => {
-    expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'xhigh' })
+  it('an effort the model does not take becomes its default', async () => {
+    expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'medium' })
     expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBe('high')
   })
 

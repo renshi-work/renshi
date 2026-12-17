@@ -37,7 +37,7 @@ export {
   type ConnectionDef,
   type ConnectionField
 } from './connections'
-export { CLAUDE_ALIAS_MODELS, FALLBACK_CATALOGS, MODEL_CATALOGS } from './models'
+export { CLAUDE_ALIAS_MODELS } from './models'
 export {
   NEW_MODEL_MS,
   agentPermission,
@@ -49,6 +49,7 @@ export {
   fitOptions,
   modelCapabilities,
   modelIsNew,
+  modelKnown,
   modelLabel,
   modelUnlisted,
   permissionLabel,

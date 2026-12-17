@@ -3,7 +3,6 @@ import type { ProviderId } from '../../../shared/core/agents'
 import {
   DEFAULT_AGENTS,
   DEFAULT_CONNECTIONS,
-  FALLBACK_CATALOGS,
   LOADOUT_SIZE,
   agentDefaults,
   agentPermission,
@@ -26,6 +25,7 @@ import {
   type AgentSettings,
   type ProviderStatus
 } from '.'
+import { TEST_CATALOGS } from './testing/catalogs'
 
 const connections = (patch: Partial<AgentConnections> = {}): AgentConnections => ({ ...structuredClone(DEFAULT_CONNECTIONS), ...patch })
 
@@ -110,10 +110,10 @@ describe('connections', () => {
   it('starts sessions and agent switches on the agent’s defaults, Fast only on a model that has it', () => {
     const s = settings({ agents: { ...DEFAULT_AGENTS, claude: { model: 'claude-sonnet-5', effort: 'high', fast: true }, codex: { model: 'gpt-6-sol', effort: 'low', fast: true } } })
     expect(sessionDefaults(s, 'claude')).toEqual({ model: 'claude-sonnet-5', effort: 'high', fast: true })
-    expect(agentSwitch(s, 'claude', FALLBACK_CATALOGS)).toEqual({ provider: 'claude', model: 'claude-sonnet-5', effort: 'high', fast: false })
-    expect(agentSwitch(s, 'codex', FALLBACK_CATALOGS)).toEqual({ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: true })
+    expect(agentSwitch(s, 'claude', TEST_CATALOGS)).toEqual({ provider: 'claude', model: 'claude-sonnet-5', effort: 'high', fast: false })
+    expect(agentSwitch(s, 'codex', TEST_CATALOGS)).toEqual({ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: true })
     const cloud = settings({ connections: connections({ claude: { method: 'vertex', values: {}, models: {} } }) })
-    expect(agentSwitch(cloud, 'claude', FALLBACK_CATALOGS).model).toBe('opus')
+    expect(agentSwitch(cloud, 'claude', TEST_CATALOGS).model).toBe('opus')
   })
 
   it('lists what a connection still needs', () => {
@@ -126,12 +126,12 @@ describe('connections', () => {
 })
 
 describe('launchOptions', () => {
-  const launch = (chat: Omit<Parameters<typeof launchOptions>[2], 'provider'>, provider: ProviderId = 'claude', s = settings()) => launchOptions(s, FALLBACK_CATALOGS, { provider, ...chat })
+  const launch = (chat: Omit<Parameters<typeof launchOptions>[2], 'provider'>, provider: ProviderId = 'claude', s = settings()) => launchOptions(s, TEST_CATALOGS, { provider, ...chat })
 
   it('fits what a chat saved to its model', () => {
     expect(launch({ model: 'claude-opus-4-6', effort: 'xhigh', fast: true })).toEqual({ model: 'claude-opus-4-6', effort: 'high', fast: false })
     expect(launch({ model: 'claude-opus-5-5', effort: 'max', fast: true })).toEqual({ model: 'claude-opus-5-5', effort: 'max', fast: true })
-    expect(launch({ model: 'gpt-5.5', effort: 'ultra' }, 'codex')).toEqual({ model: 'gpt-5.5', effort: 'xhigh', fast: false })
+    expect(launch({ model: 'gpt-5.5', effort: 'ultra' }, 'codex')).toEqual({ model: 'gpt-5.5', effort: 'medium', fast: false })
   })
   it('asks no effort of a model without levels', () => {
     expect(launch({ model: 'claude-haiku-4-5', effort: 'high', fast: true })).toEqual({ model: 'claude-haiku-4-5', effort: undefined, fast: false })
@@ -151,23 +151,23 @@ describe('launchOptions', () => {
 describe('model choices', () => {
   it('lists each agent’s catalog and the connection’s models, then extras, without duplicates', () => {
     const codexCustom = connections({ codex: { method: 'ollama', values: {}, models: {} } })
-    const choices = modelChoices(FALLBACK_CATALOGS, codexCustom, [{ provider: 'codex', id: 'gpt-oss:20b' }, { provider: 'codex', id: 'mine' }], 'codex')
+    const choices = modelChoices(TEST_CATALOGS, codexCustom, [{ provider: 'codex', id: 'gpt-oss:20b' }, { provider: 'codex', id: 'mine' }], 'codex')
     expect(choices).toEqual([
       { provider: 'codex', id: 'gpt-oss:20b', label: 'gpt-oss:20b' },
       { provider: 'codex', id: 'mine', label: 'mine' }
     ])
-    const all = modelChoices(FALLBACK_CATALOGS, connections())
+    const all = modelChoices(TEST_CATALOGS, connections())
     expect(all.find((c) => c.id === 'claude-opus-5-5')).toEqual({ provider: 'claude', id: 'claude-opus-5-5', label: 'Opus 5.5' })
     expect(new Set(all.map((c) => c.provider))).toEqual(new Set(['claude', 'codex', 'copilot', 'deepseek']))
   })
 
   it('names models and efforts', () => {
-    expect(modelLabel(FALLBACK_CATALOGS, 'claude', 'claude-opus-5-5')).toBe('Opus 5.5')
-    expect(modelLabel(FALLBACK_CATALOGS, 'claude', 'opus')).toBe('Opus')
-    expect(modelLabel(FALLBACK_CATALOGS, 'claude', 'unknown-1')).toBe('unknown-1')
+    expect(modelLabel(TEST_CATALOGS, 'claude', 'claude-opus-5-5')).toBe('Opus 5.5')
+    expect(modelLabel(TEST_CATALOGS, 'claude', 'opus')).toBe('Opus')
+    expect(modelLabel(TEST_CATALOGS, 'claude', 'unknown-1')).toBe('unknown-1')
     // The same id on two agents: each one's own name for it.
-    expect(modelLabel(FALLBACK_CATALOGS, 'codex', 'gpt-6.2-sol')).toBe('GPT-6.2-Sol')
-    expect(modelLabel(FALLBACK_CATALOGS, 'copilot', 'gpt-6.2-sol')).toBe('GPT-6.2 Sol')
+    expect(modelLabel(TEST_CATALOGS, 'codex', 'gpt-6.2-sol')).toBe('GPT-6.2-Sol')
+    expect(modelLabel(TEST_CATALOGS, 'copilot', 'gpt-6.2-sol')).toBe('GPT-6.2 Sol')
     expect(effortLabel('xhigh')).toBe('Extra high')
     expect(effortLabel('medium')).toBe('Medium')
   })
@@ -180,14 +180,14 @@ describe('startingModel', () => {
   ]
 
   it('starts on the first loadout model whose agent is ready', () => {
-    expect(startingModel(settings({ loadout }), [status('claude'), status('codex', false)], FALLBACK_CATALOGS)).toEqual({ provider: 'claude', model: 'claude-sonnet-5', effort: 'low', fast: false })
+    expect(startingModel(settings({ loadout }), [status('claude'), status('codex', false)], TEST_CATALOGS)).toEqual({ provider: 'claude', model: 'claude-sonnet-5', effort: 'low', fast: false })
     // Before the statuses arrive, the first one.
-    expect(startingModel(settings({ loadout }), [], FALLBACK_CATALOGS).provider).toBe('codex')
+    expect(startingModel(settings({ loadout }), [], TEST_CATALOGS).provider).toBe('codex')
   })
 
   it('without a ready loadout model, the default agent’s defaults (or a ready agent’s)', () => {
-    expect(startingModel(settings({ defaultProvider: 'codex' }), [status('codex')], FALLBACK_CATALOGS)).toEqual({ provider: 'codex', ...DEFAULT_AGENTS.codex, fast: false })
-    expect(startingModel(settings({ defaultProvider: 'codex' }), [status('codex', false), status('copilot')], FALLBACK_CATALOGS).provider).toBe('copilot')
+    expect(startingModel(settings({ defaultProvider: 'codex' }), [status('codex')], TEST_CATALOGS)).toEqual({ provider: 'codex', ...DEFAULT_AGENTS.codex, fast: false })
+    expect(startingModel(settings({ defaultProvider: 'codex' }), [status('codex', false), status('copilot')], TEST_CATALOGS).provider).toBe('copilot')
   })
 
   it('knows when no agent can run', () => {

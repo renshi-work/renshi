@@ -29,6 +29,19 @@ const tracked: Array<[string, Record<string, unknown>]> = []
 vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
+
+/** Claude Code's list as read: what these tests pick from. */
+const { CATALOGS } = vi.hoisted(() => {
+  const claude = (id: string, efforts: string[], auto: boolean, fast = false) => ({ id, label: id, efforts, fast, auto })
+  const loading = { state: 'loading', models: [], complete: false, remembered: [] }
+  const models = [
+    claude('claude-opus-5-5', ['low', 'medium', 'high', 'xhigh', 'max'], true, true),
+    claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
+    { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
+  ]
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [] }, codex: loading, copilot: loading, deepseek: loading } }
+})
+vi.mock('../../features/agents/main', async (original) => ({ ...(await original<object>()), agentCatalogs: () => CATALOGS }))
 // The context folder: what is written of each briefing is kept here, nothing on disk.
 const written: string[] = []
 let diskFull = false

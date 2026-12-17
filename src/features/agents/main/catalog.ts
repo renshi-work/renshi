@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import type { ProviderId } from '../../../shared/core/agents'
-import { activeConnection, AGENT_NAMES, FALLBACK_CATALOGS, PROVIDER_IDS, providerUsable, type AgentCatalog, type AgentCatalogs, type ProviderStatus } from '../shared'
+import { activeConnection, AGENT_NAMES, PROVIDER_IDS, providerUsable, type AgentCatalog, type AgentCatalogs, type ProviderStatus } from '../shared'
 import { acpModels, type AgentList } from './catalog/lists'
 import { loadLists, markNew, noLists, saveLists, withList, type SavedList, type SavedLists } from './catalog/saved'
 import { connectionFingerprint, connectionKey } from './connections'
@@ -9,9 +9,10 @@ import { agentsHost } from './host'
 import { onProviderStatuses, providerStatuses } from './status'
 
 /**
- * The agents' model lists, as the installed CLIs give them: the saved ones at once, read again in the background when an
- * agent is first seen ready, when its version, executable, connection or account changes, and when a picker opens on an
- * old one. A read that fails keeps the last good list.
+ * The agents' model lists, as the installed CLIs give them in this run: read when an agent is first seen ready, again
+ * when its version, executable, connection or account changes, and when a picker opens on an old one. Until then an
+ * agent's list is `loading`; a read that fails empties it and says why. The saved lists only name the models in use
+ * (`remembered`) and tell which models are new.
  */
 
 /** An installed agent, as its status found it. */
@@ -48,7 +49,10 @@ interface AgentState {
   asked?: { target: string; at: number }
   /** The target whose last read failed. */
   failedOn?: string
+  /** What the agent said when it failed, in its words: in memory and the window only, never in logs. */
+  error?: string
   reading?: Promise<void>
+  /** A read is under way (set before `reading` is). */
   refreshing?: boolean
   stop?: AbortController
   /** What gave each connection's list in this run, without the CLI's version: another account's is no comparison. */
@@ -63,6 +67,11 @@ interface Target {
   source: string
 }
 
+/** Every agent's list before anything is known. */
+export function noCatalogs(): AgentCatalogs {
+  return Object.fromEntries(PROVIDER_IDS.map((id) => [id, { state: 'loading', models: [], complete: false, remembered: [] }])) as unknown as AgentCatalogs
+}
+
 const noStates = () => Object.fromEntries(PROVIDER_IDS.map((id) => [id, { sources: new Map() }])) as unknown as Record<ProviderId, AgentState>
 
 let probes: CatalogProbes | null = null
@@ -70,7 +79,7 @@ let states = noStates()
 let lists: SavedLists = noLists()
 /** The lists an agent gave in this run, not read from disk. */
 let live = new WeakSet<SavedList>()
-let catalogs: AgentCatalogs = FALLBACK_CATALOGS
+let catalogs: AgentCatalogs = noCatalogs()
 let looked = false
 
 /** Every agent's models as known now (in memory, never waits). */
@@ -117,23 +126,31 @@ function targetOf(provider: ProviderId): Target | undefined {
   return { id: JSON.stringify([agent.path, agent.version, source]), agent, connection: connectionKey(provider), source }
 }
 
-/** Renshi's own list. Without Fast on a service the agent is not asked about (Codex on Azure or a gateway): it is OpenAI's. */
-function shippedCatalog(provider: ProviderId): AgentCatalog {
-  const shipped = FALLBACK_CATALOGS[provider]
-  const probe = probes?.[provider]
-  return !probe || probe.asks() ? shipped : { ...shipped, models: shipped.models.map((m) => ({ ...m, fast: false })) }
-}
-
 function catalogOf(provider: ProviderId): AgentCatalog {
-  const { agent, refreshing, failedOn } = states[provider]
+  const { refreshing: reading, failedOn, error } = states[provider]
+  const probe = probes?.[provider]
+  // A connection whose models the agent does not know (Codex on Ollama): the connection's own list is all there is.
+  if (probe && !probe.asks()) return { state: 'live', models: [], complete: false, remembered: [] }
   const list = listOf(provider)
+  const isLive = !!list && live.has(list)
   const failed = failedOn !== undefined && failedOn === targetOf(provider)?.id
-  if (!list && !refreshing && !failed) return shippedCatalog(provider)
-  const flags = { ...(refreshing && { refreshing }), ...(failed && { failed }) }
-  if (!list) return { ...shippedCatalog(provider), ...flags }
+  const remembered = list && (!isLive || failed) ? list.models : []
+  if (reading && (!isLive || failed)) return { state: 'loading', models: [], complete: false, remembered }
+  if (failed) return { state: 'failed', models: [], complete: false, remembered, ...(error && { error }) }
+  if (!isLive) return { state: 'loading', models: [], complete: false, remembered }
+  const { agent } = states[provider]
   // Another version's list does not say what this one no longer runs.
   const current = !agent || (agent.path === list.executable && agent.version === list.version)
-  return { source: live.has(list) && !failed ? 'live' : 'saved', models: list.models, complete: list.complete && current, readAt: list.readAt, ...flags }
+  return {
+    state: 'live',
+    models: list.models,
+    complete: list.complete && current,
+    readAt: list.readAt,
+    remembered: [],
+    ...(reading && { refreshing: true }),
+    ...(list.defaultModel && { defaultModel: list.defaultModel }),
+    ...(list.policy && { policy: list.policy })
+  }
 }
 
 function publish() {
@@ -180,6 +197,17 @@ function read(provider: ProviderId): Promise<void> {
   return state.reading
 }
 
+/** At most this much of what an agent says when it fails: a stack trace must not fill the picker. */
+const ERROR_LENGTH = 300
+
+/** What the agent said, for the window: none for a read given up on or stopped, which it did not say. */
+function agentWords(err: unknown): string | undefined {
+  if (!(err instanceof Error) || err.name === 'AbortError' || err.name === 'TimeoutError') return undefined
+  const words = err.message.trim()
+  if (!words) return undefined
+  return words.length > ERROR_LENGTH ? `${words.slice(0, ERROR_LENGTH - 1)}…` : words
+}
+
 /** An error's kind only: an agent's own message may hold an account or a key. */
 const errorKind = (err: unknown) => (err instanceof Error ? ((err as NodeJS.ErrnoException).code ?? err.name) : 'unknown error')
 
@@ -204,6 +232,8 @@ async function ask(provider: ProviderId, state: AgentState) {
     if (targetOf(provider)?.id !== target.id) continue
     if (answer?.models.length) return keep(provider, target, answer)
     state.failedOn = target.id
+    // An empty answer said nothing.
+    state.error = agentWords(problem)
     console.warn(`${AGENT_NAMES[provider]} did not list its models${problem ? `: ${errorKind(problem)}` : ''}`)
     return
   }
@@ -236,9 +266,19 @@ function keep(provider: ProviderId, target: Pick<Target, 'agent' | 'connection' 
   const now = Date.now()
   const source = state.sources.get(target.connection)
   const models = markNew(answer, lists[provider][target.connection], now, source === undefined || source === target.source)
-  const list: SavedList = { executable: target.agent.path, version: target.agent.version, readAt: now, complete: answer.complete, models, ...(answer.hidden && { hidden: answer.hidden }), ...(answer.defaultModel && { defaultModel: answer.defaultModel }) }
+  const list: SavedList = {
+    executable: target.agent.path,
+    version: target.agent.version,
+    readAt: now,
+    complete: answer.complete,
+    models,
+    ...(answer.hidden && { hidden: answer.hidden }),
+    ...(answer.defaultModel && { defaultModel: answer.defaultModel }),
+    ...(answer.policy && { policy: answer.policy })
+  }
   state.sources.set(target.connection, target.source)
   state.failedOn = undefined
+  state.error = undefined
   live.add(list)
   lists = withList(lists, provider, target.connection, list)
   saveLists(agentsHost().modelsFile, lists)
@@ -267,8 +307,8 @@ export async function refreshCatalog(provider: ProviderId, force = false): Promi
  */
 export async function completeList(provider: ProviderId, model: string): Promise<AgentList | undefined> {
   const now = () => {
-    const { source, complete } = agentCatalogs()[provider]
-    return source === 'live' && complete ? listOf(provider) : undefined
+    const { state, complete } = agentCatalogs()[provider]
+    return state === 'live' && complete ? listOf(provider) : undefined
   }
   // The first look at the agents can take seconds (Copilot's): a message does not wait for it.
   await Promise.race([refreshCatalog(provider), wait(FIRST_LOOK_MS, undefined, { ref: false })])

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RENSHI_TOASTER } from '@/lib/toasts'
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS, type ModelValue } from '../shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type ModelValue } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 
 const toast = Object.assign(vi.fn(), { dismiss: vi.fn() })
 vi.mock('sonner', () => ({ toast }))
@@ -8,7 +9,7 @@ vi.mock('sonner', () => ({ toast }))
 const { pickAgent, pickModel, tellDropped } = await import('./pick-options')
 
 const opus: ModelValue = { provider: 'claude', model: 'claude-opus-5-5', effort: 'xhigh', fast: true }
-const pick = (model: string, slot?: { effort: string; fast: boolean }, value = opus) => pickModel(FALLBACK_CATALOGS, value, 'auto', model, slot)
+const pick = (model: string, slot?: { effort: string; fast: boolean }, value = opus) => pickModel(TEST_CATALOGS, value, 'auto', model, slot)
 
 describe('pickModel', () => {
   it('sends options the model has, and says which it lost', () => {
@@ -43,11 +44,11 @@ describe('pickModel', () => {
 describe('pickAgent', () => {
   const settings = { agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }
   it('starts on the agent’s defaults and says what its permissions become', () => {
-    expect(pickAgent(FALLBACK_CATALOGS, settings, opus, 'ask', 'codex')).toEqual({
+    expect(pickAgent(TEST_CATALOGS, settings, opus, 'ask', 'codex')).toEqual({
       value: { provider: 'codex', ...DEFAULT_AGENTS.codex, fast: false },
       dropped: 'Codex cannot ask first. It runs Sandboxed.'
     })
-    expect(pickAgent(FALLBACK_CATALOGS, settings, opus, 'bypass', 'codex').dropped).toBeUndefined()
+    expect(pickAgent(TEST_CATALOGS, settings, opus, 'bypass', 'codex').dropped).toBeUndefined()
   })
 })
 

@@ -2,9 +2,13 @@
 
 `../catalog.ts` keeps each agent's list (`agentCatalogs()`, in memory, never waits) and reads it from the installed agent.
 
-- The saved list (`agent-models.json`, no secret; `saved.ts`) shows at once. It is read again when the agent is first
-  ready, when its version, executable, connection or account changes, and when a picker opens on an hour-old one.
-- A failed or empty read keeps the last good list and sets `failed`. An answer for a connection changed meanwhile is dropped.
+- An agent's list is `loading` until it answers in this run, then `live` (a re-read keeps it, `refreshing`). It is read
+  when the agent is first ready, when its version, executable, connection or account changes, and when a picker opens
+  on an hour-old one. A connection whose models the agent does not know is `live` and empty (its own list is used).
+- A failed or empty read empties the list: `failed`, `error` the CLI's words (300 characters, memory and window only;
+  logs keep `errorKind`). An answer for a connection changed meanwhile is dropped.
+- The saved list (`agent-models.json`, no secret; `saved.ts`) is never offered: its models are `remembered` (names and
+  options of a model in use) and the last list for "New".
 - `probes.ts` asks: Claude Code by a query that never sends a message (no token), Codex by its app-server's
   `model/list` (its own picker's list, every page) and `configRequirements/read` (Full access off by policy), else
   `codex debug models` on a Codex without it, Copilot by `listModels`. A probe throws in the CLI's words. DeepSeek is never asked (it would save a session): its chats tell (`noteAgentModels`).
