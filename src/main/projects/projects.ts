@@ -44,14 +44,15 @@ export const noProjectDir = () => process.env[`${CURRENT_NAMES.envPrefix}NO_PROJ
 
 async function describe(path: string): Promise<Project> {
   const git = await isRepoRoot(path)
-  return { path, name: basename(path), addedAt: Date.now(), git, github: git ? await githubSlug(path) : undefined, tests: detectTests(path) }
+  return { path, name: basename(path), addedAt: Date.now(), git, github: git ? await githubSlug(path) : undefined, tests: await detectTests(path) }
 }
 
-/** Looks for Playwright in a project again and saves the result. */
-export function detectProjectTests(path: string): Project {
+/** Looks for Playwright in a project's folder again and saves the result. */
+export async function detectProjectTests(path: string): Promise<Project> {
+  if (!getProject(path)) throw new Error('That project was removed.')
+  const tests = await detectTests(path)
   const project = getProject(path)
   if (!project) throw new Error('That project was removed.')
-  const tests = detectTests(path)
   if (JSON.stringify(tests) === JSON.stringify(project.tests)) return project
   const updated = { ...project, tests }
   save(load().map((p) => (p.path === path ? updated : p)))
@@ -59,10 +60,10 @@ export function detectProjectTests(path: string): Project {
 }
 
 /** Checks every project for Playwright, at launch: configs come and go with the code. */
-export function detectAllProjectTests() {
+export async function detectAllProjectTests() {
   for (const p of load()) {
     try {
-      detectProjectTests(p.path)
+      await detectProjectTests(p.path)
     } catch {
       /* removed meanwhile */
     }

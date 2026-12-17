@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { FILES_FOLDERS } from '../../../shared/core/legacy-names'
 import type { ProjectTests, TestCase, TestCatalog } from '../shared'
@@ -11,25 +11,26 @@ import type { ProjectTests, TestCase, TestCatalog } from '../shared'
 
 const CONFIG_NAMES = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'].map((ext) => `playwright.config.${ext}`)
 const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', 'vendor', ...FILES_FOLDERS, '.context', '.playwright-mcp', 'coverage'])
-const MAX_DEPTH = 4
+/** How many folders down a config is looked for (`envs/dev/app/tests/e2e/playwright.config.ts` is 5). */
+const MAX_DEPTH = 6
 
-/** Finds Playwright config files in a project folder, shallowest first. */
-export function detectTests(projectPath: string): ProjectTests | undefined {
+/** Finds Playwright config files in a folder (a project's, a session's), shallowest first. */
+export async function detectTests(projectPath: string): Promise<ProjectTests | undefined> {
   const configs: string[] = []
-  const walk = (dir: string, depth: number) => {
+  const walk = async (dir: string, depth: number) => {
     let entries
     try {
-      entries = readdirSync(dir, { withFileTypes: true })
+      entries = await readdir(dir, { withFileTypes: true })
     } catch {
       return
     }
     for (const e of entries) if (e.isFile() && CONFIG_NAMES.includes(e.name)) configs.push(relative(projectPath, join(dir, e.name)))
     if (depth >= MAX_DEPTH) return
     for (const e of entries) {
-      if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) walk(join(dir, e.name), depth + 1)
+      if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) await walk(join(dir, e.name), depth + 1)
     }
   }
-  walk(projectPath, 0)
+  await walk(projectPath, 0)
   if (!configs.length) return undefined
   configs.sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b))
   return { framework: 'playwright', configs }

@@ -191,6 +191,12 @@ export class SessionManager {
   private add(session: Session) {
     this.sessions.set(session.meta.id, session)
     for (const chat of session.chats.values()) this.register(chat)
+    void session.syncTests()
+  }
+
+  /** Looks for Playwright again in the folders of a project's sessions (Project settings' "Detect again"). */
+  async syncTests(project: string) {
+    await Promise.all([...this.sessions.values()].filter((s) => s.meta.project === project).map((s) => s.syncTests()))
   }
 
   /** An open chat, reachable by its id alone. */

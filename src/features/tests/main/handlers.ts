@@ -10,8 +10,8 @@ export interface TestsHandlersDeps {
   tests(sessionId: string): SessionTests
   /** The tests of the session an open chat is in (throws when the chat is closed or gone). */
   chatTests(chatId: ChatId): SessionTests
-  /** Looks for Playwright in a project again and saves the result (core's projects list). */
-  detect(projectPath: string): Project
+  /** Looks for Playwright again in a project's folder (saved in core's projects list) and in its sessions' folders. */
+  detect(projectPath: string): Promise<Project>
   /** Shows a file or folder in the file manager (Electron's `shell.showItemInFolder`). */
   showInFolder(path: string): void
   track(event: 'tests_run', properties: { cases: number }): void

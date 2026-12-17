@@ -750,7 +750,11 @@ function registerIpc() {
     testsHandlers({
       tests: (id) => sessions().session(id).tests,
       chatTests: (chatId) => sessions().chatSession(chatId).tests,
-      detect: detectProjectTests,
+      detect: async (path) => {
+        const project = await detectProjectTests(path)
+        await sessions().syncTests(path)
+        return project
+      },
       showInFolder: (path) => shell.showItemInFolder(path),
       track
     })
