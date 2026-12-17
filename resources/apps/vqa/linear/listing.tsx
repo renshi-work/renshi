@@ -170,12 +170,15 @@ export function listOrder(all: Issue[], p: ListParams, folded: string[]): Issue[
 }
 
 /** s/p/a/l/m/e: open that property's picker, as in Linear. */
-export const KIND_KEYS: Record<string, Kind> = { s: 'status', p: 'priority', a: 'assignee', l: 'labels', m: 'project', e: 'estimate' }
+const KIND_COMMANDS: { kind: Kind; key: string; label: string; icon: string }[] = [
+  { kind: 'status', key: 's', label: 'Change status', icon: 'circle-dot' },
+  { kind: 'priority', key: 'p', label: 'Change priority', icon: 'signal-high' },
+  { kind: 'assignee', key: 'a', label: 'Assign to…', icon: 'user' },
+  { kind: 'labels', key: 'l', label: 'Change labels', icon: 'tag' },
+  { kind: 'project', key: 'm', label: 'Move to project', icon: 'box' },
+  { kind: 'estimate', key: 'e', label: 'Change estimate', icon: 'triangle' }
+]
 
-/** A key press the page's shortcuts may take: not typed in a field, no menu or dialog open, no modifier. */
-export function shortcutKey(e: KeyboardEvent): boolean {
-  if (e.metaKey || e.ctrlKey || e.altKey) return false
-  const t = e.target as HTMLElement | null
-  if (t?.closest('input, textarea, select, [contenteditable="true"]')) return false
-  return !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')
-}
+/** The pickers as `useCommands` commands, each opening its own. */
+export const kindCommands = (pick: (kind: Kind) => void) =>
+  KIND_COMMANDS.map((c) => ({ id: c.kind, label: c.label, icon: c.icon, keys: c.key, run: () => pick(c.kind) }))

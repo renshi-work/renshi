@@ -48,8 +48,8 @@
 - `user-acts.ts` (`UserActs`, fed by `FramePlace`): whether the user, not the page, acted in a frame. Renshi sees only
   traces: the frame took the focus (from the user, or asked by the page: `grantFocus`), the window's activation (5 s,
   a press on Renshi gives it too; Renshi's own presses and keys are timed). It gates a page's drag out, its keys to Renshi
-  (the frame on screen the user focused), `startSession`'s `send` (`AppFrameHost`: an installed app's only; the words
-  wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
+  (the frame on screen the user focused), its files (SDK 1.4: saved, opened, an item's file; a file still downloading names a `filePress` grant taken on the press), `startSession`'s `send`
+  (`AppFrameHost`: an installed app's only; the words wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
   opened its overlays, else never modal and beyond its box only a toast column's area.
 - `drag-relay.ts`: a page's drag (`PageDragOut`) starts only on the user's press in that frame (`user-acts.ts`), lifts
   the frame (modal) for its length and fires its events on Renshi's element at each point, or relays it into another

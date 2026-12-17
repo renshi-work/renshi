@@ -1,4 +1,4 @@
-import { appPlaces, appsToPreinstall, numberedName, undecidedApps, type UsageFacts } from '../shared'
+import { appPlaces, appsToPreinstall, numberedAppName, undecidedApps, type UsageFacts } from '../shared'
 import { createInstallation } from './apps'
 import { applySettingsAction, getSettings } from './host'
 import { includedApps } from './marketplace/marketplace'
@@ -19,7 +19,7 @@ export async function installPreinstalledApps(facts: () => UsageFacts): Promise<
   for (const id of wanted) {
     const { manifest } = marked.find((a) => a.id === id)!
     const free = (name: string) => !installNameProblem(name, appDir(id))
-    const name = free(manifest.name) ? manifest.name : numberedName(manifest.name, free, getSettings().apps.length)
+    const name = free(manifest.name) ? manifest.name : numberedAppName(manifest.name, free, getSettings().apps.length)
     try {
       await createInstallation(id, { name, keys: {}, show: { place: appPlaces(manifest).includes('sessions') ? 'sessions' : 'sidebar' } })
       decided.push(id)

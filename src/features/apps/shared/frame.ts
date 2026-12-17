@@ -3,6 +3,8 @@ import type { PageSession } from '@renshi/app-sdk'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
 import { VARIABLE_NAME } from '../../../shared/variables'
+import { commandKeys } from './commands'
+import { APP_FILE_MAX_BYTES, APP_FILES_MAX, APP_FILES_MAX_BYTES } from './files'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
@@ -23,6 +25,28 @@ const rect = z.object({ x: z.number(), y: z.number(), width: z.number(), height:
 const point = { x: z.number(), y: z.number() }
 
 /** An item as the page hands it over (`AppItemData` of @renshi/app-sdk): never with a `source`, the parent adds its own. */
+// The files' schemas live here, not in files.ts: the preload reads `./index`, and zod is not in its sandbox.
+/** The base64 length of `bytes` bytes, padded. */
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+
+/** A file as a page sends it: a name, a media type, its bytes as base64 (checked again in main as they are decoded). */
+export const appFileSchema = z.object({
+  name: z.string().max(1_000),
+  type: z.string().max(200).optional(),
+  data: z
+    .string()
+    .max(base64Length(APP_FILE_MAX_BYTES), `is over ${APP_FILE_MAX_BYTES / 1024 / 1024} MB`)
+    .refine((data) => BASE64.test(data) && data.length % 4 !== 1, 'is not base64')
+})
+
+/** `saveFiles`' files: one at least, under the count and the bytes in all. */
+export const appFilesSchema = z
+  .array(appFileSchema)
+  .min(1)
+  .max(APP_FILES_MAX)
+  .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= base64Length(APP_FILES_MAX_BYTES), `are over ${APP_FILES_MAX_BYTES / 1024 / 1024} MB in all`)
+
 const item = z.object({
   title: text(2_000),
   id: text(500).optional(),
@@ -35,7 +59,9 @@ const item = z.object({
   /** Files of the app (main checks where they are, how many and how big: `main/files/item-files.ts`). */
   files: z.array(text(8_000)).max(100).optional(),
   image: text(8_000).optional(),
-  problems: z.number().int().min(0).max(1_000_000).optional()
+  problems: z.number().int().min(0).max(1_000_000).optional(),
+  /** An item that is a file (SDK 1.4): it goes into the chat as an upload of the session, never with a path. */
+  file: appFileSchema.optional()
 })
 
 const request = z.object({
@@ -75,6 +101,32 @@ const keyEvent = {
   field: z.boolean().optional()
 }
 
+/**
+ * A page's commands (`useCommands`, SDK 1.3), without their `run`s: the keys checked here, a key with mod, ctrl or alt
+ * dropped (`commandKeys`).
+ */
+const commandGroups = z
+  .array(
+    z.object({
+      title: text(200),
+      commands: z
+        .array(
+          z.object({
+            id: text(200),
+            label: text(200),
+            icon: text(100).optional(),
+            keys: z
+              .array(text(40))
+              .max(8)
+              .transform((keys) => commandKeys(keys))
+              .optional()
+          })
+        )
+        .max(200)
+    })
+  )
+  .max(20)
+
 /** The mouse's side buttons (`MouseEvent.button` 3 and 4): Back (-1) and Forward (1), else null. */
 export function historyStep(button: number): -1 | 1 | null {
   return button === 3 ? -1 : button === 4 ? 1 : null
@@ -109,10 +161,15 @@ export const FRAME_OPS = {
     item: item.nullable(),
     options: z.object({ prompt: text(100_000).optional(), project: text(4_000).optional(), send: z.boolean().optional() })
   }),
-  openSession: z.object({ session: text(200) }),
   /** One of the app's own skills, called in the message box of the chat on screen (only on the user's press). */
   composeSkill: z.object({ skill: text(64), text: text(100_000).optional() }),
-  attach: z.object({ item, chat: text(200).optional() }),
+  /** `chat`: that chat of it, activated (the Open of `AttachToChatButton`'s toast). */
+  openSession: z.object({ session: text(200), chat: text(200).optional() }),
+  /**
+   * An item into a chat: the one named, else the one on screen; `'new'`, or no chat named and none on screen, starts a
+   * session with it (`startSession`'s way). Answers `FrameAttached` when it went into a chat.
+   */
+  attach: z.object({ item, chat: z.union([z.literal('new'), text(200)]).optional() }),
   addView: z.object({ view: z.object({ name: text(200), path: text(8_000), place: viewPlace.optional() }) }),
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
@@ -125,10 +182,23 @@ export const FRAME_OPS = {
   // ---- the app's files, and its session's (main checks every path: main/files/app-files.ts)
   readFile: z.object({ path: text(8_000) }),
   /** The session's Files tab; on the user's press only, as `showInFolder`. */
-  openFile: z.object({ path: text(8_000), line: z.number().int().positive().optional() }),
+  showInFiles: z.object({ path: text(8_000), line: z.number().int().positive().optional() }),
   showInFolder: z.object({ path: text(8_000) }),
+  /**
+   * SDK 1.4's files, each on the user's press in the frame: saved where they pick (Renshi's Save dialog; a folder for
+   * several, no file written over), or opened in the computer's app for its kind (documents and pictures only).
+   */
+  /** The user's press taken now, for a file whose bytes come later: a grant the next file op names (`filePress`). */
+  filePress: z.object({}),
+  saveFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
+  saveFiles: z.object({ files: appFilesSchema, grant: text(64).optional() }),
+  openFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
+  /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
+  commands: z.object({ groups: commandGroups }),
+  /** `?` was pressed on a page that declared commands: Renshi shows them on its sheet. */
+  shortcuts: z.object({}),
   // ---- state shared with the app's other pages
   /** A `useStored` write, for the app's other running pages. */
   stored: z.object({ name: text(500), value: json }),
@@ -218,9 +288,14 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'legacyApi',
   'startSession',
   'readFile',
-  'openFile',
+  'showInFiles',
   'showInFolder',
   'composeSkill',
+  'attach',
+  'filePress',
+  'saveFile',
+  'saveFiles',
+  'openFile',
   'renameView',
   'removeView',
   'focus',
@@ -260,14 +335,38 @@ export interface FrameSession {
   unread: boolean
 }
 
+/** A chat in progress a page can attach an item to (`AttachToChatButton`, `AttachToChatMenuItem`). */
+export interface FrameChat {
+  id: string
+  /** The session's title; "Session › Chat" when it has several open chats. */
+  name: string
+  session: string
+  /** Its project's name ("No project" there). */
+  project: string
+  /** As its dot shows it: at work, waiting on the user, stopped with an error, done and not seen yet, at rest. */
+  status: 'running' | 'waiting' | 'error' | 'done' | 'idle'
+  /** The chat on screen, where an attach with no chat named goes. */
+  onScreen: boolean
+}
+
+/** `attach`'s answer when the item went into a chat (null when a session started with it, or nothing happened). */
+export interface FrameAttached {
+  session: string
+  chat: string
+  /** The chat's name, as `FrameChat` has it. */
+  name: string
+  /** It is on screen (the session shows, the chat activated): nothing to open. */
+  shown: boolean
+}
+
 /** What Renshi shows a page and may change while it runs. */
 export interface FrameState {
   sessions: FrameSession[]
   projects: Project[]
   /** The installation's views (none for a preview). */
   views: AppView[]
-  /** The open chats `AttachToChatMenuItem` lists. */
-  chats: { id: string; name: string }[]
+  /** The chats in progress, the one on screen first, then the latest sessions' (at most 12). */
+  chats: FrameChat[]
   chatOnScreen: boolean
   /** The project of the session a preview is built in. */
   currentProject?: string
@@ -393,6 +492,9 @@ export type FrameDown =
   /** A press on Renshi outside the page's open popover or menu: it dismisses as a press outside it did in Renshi's frame. */
   | { type: 'outsidePress' }
   | ({ type: 'key' } & FrameKey)
+  /** Runs one of the page's commands (⌘K): the `id` it declared. */
+  /** Run the page's command `id`, of the group titled `group` (⌘K's row). */
+  | { type: 'command'; id: string; group?: string }
   /**
    * Edit › Undo / Redo with the focus in the frame (the menu takes ⌘Z before the page sees it): the frame dispatches it as
    * the key on its focused element, and sends back `history` when nothing prevented it.

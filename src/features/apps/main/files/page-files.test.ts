@@ -64,7 +64,7 @@ describe('fileUrl', () => {
   })
 })
 
-describe('readFile, openFile, showInFolder', () => {
+describe('readFile, showInFiles, showInFolder', () => {
   it('reads text, and says why another file is not read', async () => {
     expect(await readPageFile({ source: linear }, 'out.log')).toBe('ok\n')
     writeFileSync(join(data, 'big.log'), 'x'.repeat(1024 * 1024 + 1))

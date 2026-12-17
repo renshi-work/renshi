@@ -30,6 +30,12 @@ export { AppLogo } from './AppLogo'
 export { AppViewLogo } from './views/AppViewLogo'
 export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type ViewRowDrag } from './views/app-views'
 
+// What the page on screen can do (`useCommands`): ⌘K's rows, its `?` sheet (App mounts it), Settings → Shortcuts.
+export { pageOnScreen, runCommand as runAppCommand, showShortcuts as showAppShortcuts, usePlaceCommands, type AppPlace } from './commands/store'
+export { AppShortcutsSheet } from './commands/AppShortcutsSheet'
+export { AppKeysSettings } from './commands/AppKeysSettings'
+export type { DeclaredCommand, DeclaredGroup } from '../shared/commands'
+
 // Starting a session on an app's items, dragging them to the composer.
 export { likelyFirst, rememberStartProject } from './items/start-session'
 export { focusPicker, StartSessionPicker } from './items/StartSessionPicker'

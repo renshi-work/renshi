@@ -1,4 +1,4 @@
-import { createElement, useSyncExternalStore, type ReactNode } from 'react'
+import { createElement, isValidElement, useSyncExternalStore, type ReactElement } from 'react'
 import { BellIcon, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -18,11 +18,16 @@ function subscribe(listener: () => void) {
 
 const exportName = (name: string) => `${name.replace(/(?:^|-)(\w)/g, (_, c: string) => c.toUpperCase())}Icon`
 
-/** A lucide icon by the name an app gives it ("at-sign"); `fallback`, else a bell, for one that does not exist. */
-export function NamedIcon({ name, className, fallback }: { name?: string; className?: string; fallback?: ReactNode }) {
+/**
+ * A lucide icon by the name an app gives it ("at-sign"). For one that does not exist, `fallback`: an icon (a bell), an
+ * element shown as it is (an app's logo), or null for an empty space.
+ */
+export function NamedIcon({ name, className, fallback = BellIcon }: { name?: string; className?: string; fallback?: LucideIcon | ReactElement | null }) {
   const all = useSyncExternalStore(subscribe, () => icons)
-  if (name && !all) return <span aria-hidden className={cn('size-4 shrink-0', className)} />
+  const blank = <span aria-hidden className={cn('size-4 shrink-0', className)} />
+  if (name && !all) return blank
   const icon = name ? (all?.[exportName(name)] as LucideIcon | undefined) : undefined
-  if (!icon && fallback !== undefined) return fallback
-  return createElement(icon ?? BellIcon, { className })
+  if (icon) return createElement(icon, { className })
+  if (fallback === null) return blank
+  return isValidElement(fallback) ? fallback : createElement(fallback, { className })
 }

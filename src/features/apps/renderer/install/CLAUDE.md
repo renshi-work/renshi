@@ -7,14 +7,16 @@ The keys' model is `main/keys/CLAUDE.md`.
   sessions only its tab). It reads "Update app"
   when the agent changed it, else "Installed".
 - `InstallAppDialog` always opens, the first time too (mounted with a `key` per opening): "Install ‹app›", or "Add
-  another ‹app›" with the name "‹app› 2" selected. Name (refused when its short form is another's, `nameProblem`, or at the press a skill's, main's `installNameProblem`), one
-  password field per key with Get a key (its `link`), then where its first view shows (`PlaceField`).
+  another ‹app›" with the name "‹app› 2" selected. Name (refused when its short form is another's, `nameProblem`, or at
+  the press a skill's, main's `installNameProblem`), one password field per key with Get a key (its `link`), then where
+  its first view shows (`PlaceField`).
 - Install is enabled once every key is typed (optional ones aside); it checks them, shows a refusal under its
-  field, else creates the installation with the checks. `useAppKeys` (also Change key and the composer's card) asks the
-  app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed: fields
-  shown, filled, a select, hints, a line, a problem (`main/keys/CLAUDE.md`). A key the preview already holds shows as its line with "Use another".
-- The first Install shows the app's source, publisher and license above the name, and "Not reviewed by Renshi" when it
-  applies (`AppFactsBlock`, as Make my own copy).
+  field, else creates the installation with the checks.
+- `useAppKeys` (also Change key and the composer's card) asks the app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed (an app
+  without a site key: its first plain key): fields shown, filled, labels, Get one links, a select, hints, numbered steps,
+  a line, a problem (`main/keys/CLAUDE.md`). A refused key shows even when hidden. A key the preview already holds shows as its line with "Use another".
+- Install shows no source, publisher or license (they are on the app's page), only "Not reviewed by Renshi" when it
+  applies (`NotReviewed`); Make my own copy keeps them (`AppFactsBlock`).
 - With servers the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
   brings a server shows its twin.
 - The preview (`AppPreview`): tabs Preview · Notifications · Alerts · Settings · Tools · Skills, the row only when there is

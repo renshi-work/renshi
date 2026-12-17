@@ -69,7 +69,7 @@ export async function servePageFile(key: string, token: string, path: string, re
   return serveFile(request, file, type, { 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" })
 }
 
-// ---- readFile, openFile, showInFolder ------------------------------------------------------------------------------
+// ---- readFile, showInFiles, showInFolder --------------------------------------------------------------------------
 
 /** One of the app's text files, up to 1 MB. */
 export async function readPageFile(place: PagePlace, path: string): Promise<string> {
@@ -83,7 +83,7 @@ export async function readPageFile(place: PagePlace, path: string): Promise<stri
 /** A file or folder of the session the page shows in, for its Files tab. */
 export function locateSessionFile({ sessionId }: PagePlace, path: string): { path: string; folder: boolean } {
   const folders = sessionId ? appsHost().sessionFolders(sessionId) : undefined
-  if (!folders) throw new Error('openFile() works in a page shown in a session.')
+  if (!folders) throw new Error('showInFiles() works in a page shown in a session.')
   const found = sessionFile(folders, path)
   if (found.folder && isFilesFolderName(found.path.split('/')[0])) throw new Error('The Files tab does not list that folder: show it with showInFolder().')
   return found

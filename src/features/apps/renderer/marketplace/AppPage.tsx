@@ -26,7 +26,7 @@ import { useApps } from '../use-apps'
 import { holderById, runningServers } from '../../shared'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
-import { appViewActions } from '../views/app-views'
+import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
 import { appKeyState, keyConnectedLine, keyRefusedLine } from '../apps'
 import { appPage, FROM_MARKETPLACE, type SettingsPageId } from '@/settings/page-ids'
 import { cn } from '@/lib/utils'
@@ -74,7 +74,8 @@ export function AppPage({
   const [skill, setSkill] = useState<string | null>(null)
   const { update, dialog: updateDialog } = useAppUpdate(app)
   const [installing, setInstalling] = useState(false)
-  const [changing, setChanging] = useState(false)
+  // An app's `openAppSettings()` (its "Change key" button) opens on the dialog.
+  const [changing, setChanging] = useState(() => !!installationId && target?.id === CHANGE_KEY_TARGET)
   const [tab, setTab] = useState<AppTab>(
     () => targetTab(target?.id) ?? (((installationId && renamed(localStorage.getItem(TAB_KEY(installationId)) ?? '')) || 'about') as AppTab)
   )
@@ -86,6 +87,7 @@ export function AppPage({
       setTab(next)
       setSkill(null)
     }
+    if (installationId && target.id === CHANGE_KEY_TARGET) setChanging(true)
   }
 
   // Uninstalled, or its repository removed, while it shows: away. (Just installed, the settings may not have arrived yet.)
@@ -256,7 +258,7 @@ export function AppPage({
       </Tabs>
 
       {updateDialog}
-      {installation && changing && (
+      {installation && changing && keys.length > 0 && (
         <ChangeAppKeyDialog
           of={installation.app}
           holderId={installation.id}

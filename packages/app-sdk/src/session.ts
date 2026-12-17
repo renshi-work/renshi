@@ -1,7 +1,7 @@
 import type { SessionEnvironment, SessionInfo } from './types'
 
 /**
- * SDK 1.3, experimental until the Testing app uses it: what an app with `"session": true` in its manifest gets of the
+ * SDK 1.5, experimental until the Testing app uses it: what an app with `"session": true` in its manifest gets of the
  * session a call comes from, and the tools an app writes for the agent (`renshi.mcp.<name>.tools`). Node only, as server.ts.
  */
 

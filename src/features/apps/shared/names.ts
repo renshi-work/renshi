@@ -62,11 +62,11 @@ export function nameProblem(name: string, installed: readonly Named[]): string |
 /** The name the Install dialog starts with: the app's, or "Linear 2" when it is installed already (the first one free). */
 export function freeName(name: string, appId: string, installed: readonly Named[]): string {
   // Another app's installation of that name is the dialog's to say: the user may not expect it.
-  return installed.some((a) => a.app === appId) ? numberedName(name, (next) => !nameProblem(next, installed), installed.length) : name
+  return installed.some((a) => a.app === appId) ? numberedAppName(name, (next) => !nameProblem(next, installed), installed.length) : name
 }
 
 /** "Linear 2", or the first number after it that `free` takes. Past a length the number no longer shows in the short form: the dialog then asks for another name. */
-export function numberedName(name: string, free: (name: string) => boolean, installed: number): string {
+export function numberedAppName(name: string, free: (name: string) => boolean, installed: number): string {
   for (let n = 2; ; n++) {
     const next = `${name} ${n}`
     if (free(next) || n > installed + 2) return next

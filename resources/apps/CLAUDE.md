@@ -21,11 +21,11 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
   Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
   change's kind for others (`activity.ts`).
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
-  or a module adding `/mcp`; elsewhere its Tools tab says "No MCP server at this address". Odoo lists only the
-  tools its administrator exposes.
-- Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
-  their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:
-  Azure DevOps' own searches match only a name's start.
+  or a module adding `/mcp` (else its Tools tab says "No MCP server at this address"), with the tools its
+  administrator exposes.
+- Azure DevOps (Boards): keys `ADO_ORG` and `ADO_PAT`. Writes are JSON Patch, their text never carrying `{{`. No
+  connector: Microsoft's signs in with Entra ID only. People are found in Graph (its own search matches a name's start).
+- Mail (any IMAP / SMTP mailbox): `resources/apps/vqa/mail/CLAUDE.md`.
 - Testing (`vqa/testing`, preinstalled): the Playwright feature as an app (`src/features/tests/CLAUDE.md`, "Since
   Testing"); the batches of before come from `session.oldTestBatches`, shown read-only (`old.ts`). `types.ts` is the contract; `testing.ts` the logic without a screen (`listing.ts`, `batches.ts`, `reading.ts`), given
   a `Host` so its tests run a fake session with real commands. Playwright runs as the session's jobs, with `reporter.ts`

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
-import { fileUrl, mcp, openFile, useData, useSession, useViewState } from '@renshi/app'
+import { fileUrl, mcp, showInFiles, useData, useSession, useViewState } from '@renshi/app'
 import {
   Button,
   cn,
@@ -122,7 +122,7 @@ function NeverRun({ test, up }: { test: TestCase; up: ReactNode }) {
               <PlayIcon />
               Run
             </Button>
-            <MoreButton actions={[{ label: 'Show the code', run: () => act(() => openFile(test.file, { line: test.line })) }]} />
+            <MoreButton actions={[{ label: 'Show the code', run: () => act(() => showInFiles(test.file, { line: test.line })) }]} />
           </div>
         )}
       </div>
@@ -661,7 +661,7 @@ function ChangesTab({ result }: { result: TestResult }) {
       {change.files.map((f) => {
         const slash = f.path.lastIndexOf('/')
         return (
-          <button key={f.path} type="button" disabled={f.status === 'deleted'} onClick={() => act(() => openFile(f.path))} className="flex h-7 items-center gap-2 rounded-md px-1 text-left text-sm hover:bg-muted/60 disabled:hover:bg-transparent">
+          <button key={f.path} type="button" disabled={f.status === 'deleted'} onClick={() => act(() => showInFiles(f.path))} className="flex h-7 items-center gap-2 rounded-md px-1 text-left text-sm hover:bg-muted/60 disabled:hover:bg-transparent">
             <span className={cn('truncate', f.status === 'deleted' && 'line-through')}>{f.path.slice(slash + 1)}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{f.path.slice(0, Math.max(0, slash))}</span>
             {f.added !== undefined && <span className="text-xs text-success tabular-nums">+{f.added}</span>}
@@ -683,7 +683,7 @@ function CodeTab({ shown }: { shown: Try }) {
           <CodeBlockHeader>
             <CodeBlockTitle>{excerpt.file}</CodeBlockTitle>
             <CodeBlockActions>
-              <Button variant="ghost" size="xs" onClick={() => act(() => openFile(excerpt.file, { line: excerpt.failing ?? excerpt.from }))}>
+              <Button variant="ghost" size="xs" onClick={() => act(() => showInFiles(excerpt.file, { line: excerpt.failing ?? excerpt.from }))}>
                 Show in Files
               </Button>
             </CodeBlockActions>

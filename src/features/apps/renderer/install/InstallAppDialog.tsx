@@ -10,7 +10,7 @@ import { AppKeyFields } from './AppKeyFields'
 import { AppLogo } from '../AppLogo'
 import { useAppIcon } from '../use-app-icons'
 import { useApps } from '../use-apps'
-import { AppFactsBlock } from '../marketplace/AppFacts'
+import { NotReviewed } from '../marketplace/AppFacts'
 import { installListing } from '../marketplace/app-facts'
 import { PlaceField, type Where } from '../views/PlaceField'
 import { useAppKeys } from './use-app-keys'
@@ -156,7 +156,8 @@ export function InstallAppDialog({
             {/* Locked while the keys are checked and the tools listed. */}
             <fieldset disabled={busy} className="contents">
             <FieldGroup>
-              {listing && <AppFactsBlock app={listing} />}
+              {/* Source, publisher and license are on the app's page; only a warning stays. */}
+              {listing?.unreviewed && <NotReviewed />}
               <Field data-invalid={!!nameError || undefined}>
                 <FieldLabel htmlFor="install-app-name">Name</FieldLabel>
                 <Input

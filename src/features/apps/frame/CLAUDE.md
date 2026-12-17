@@ -19,6 +19,9 @@ notifications).
   where Renshi's place is (`page-box.ts`, insets applied once the viewport has the size they are for), with the text
   metrics the place inherits. `overlays.ts` reports the page's portals and toasts, held unseen until Renshi lifted the
   frame; `keys.ts` relays keys and the input modality, and turns Edit › Undo / Redo (`history`: the menu takes ⌘Z first) into the key on the focused element, sent back when no handler prevented it. `history-buttons.ts`: the mouse's Back / Forward over the page go up as `step`. Link chips (`kit/LinkChip.tsx`) ask Renshi their look and open.
+- `commands.ts` (`PageCommands`): `useCommands`' declarations with their runs, sent up as `commands` (`frame-link.ts` runs
+  the one Renshi pushes); `keys.ts` gives it each key the page left (pressed there or relayed down, in no field, no menu
+  or dialog of the page open: `holdsKeys`), and a key it takes is prevented, never relayed up (`renderer/commands/CLAUDE.md`).
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the

@@ -95,7 +95,7 @@ export interface AppManifest {
   settings?: boolean
   /** The settings Renshi draws and keeps for it (`renshi.settings` as a list). */
   fields?: AppSettingDef[]
-  /** Its tools and server.ts get the session they are called from, its folder and commands run there (SDK 1.3). */
+  /** Its tools and server.ts get the session they are called from, its folder and commands run there (SDK 1.5). */
   session?: boolean
   /** Made for Git repositories: "All projects" leaves out the others, where the user may still add its views. */
   repository?: boolean
@@ -290,7 +290,7 @@ export interface AppKeyDef {
  * keys alone show.
  */
 export interface KeysDescription {
-  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved. */
+  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved, except one `fill` gives. */
   show?: string[]
   /** Values for fields the user has not typed in (a database name). */
   fill?: Record<string, string>
@@ -300,6 +300,12 @@ export interface KeysDescription {
   hints?: Record<string, string>
   /** One quiet line under the fields: "Odoo 19". */
   line?: string
+  /** Numbered steps above the line, for a key that must be fetched from the service (at most 6). */
+  steps?: string[]
+  /** A field's label instead of the manifest's ("App password"). */
+  labels?: Record<string, string>
+  /** Where to get a key instead of its manifest `link`, with the link's words ("Get one"); https only. */
+  links?: Record<string, { label: string; url: string }>
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }

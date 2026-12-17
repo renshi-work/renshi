@@ -9,6 +9,8 @@ import { dataChanged } from '../data/data'
 import { serverHostEntry } from '../electron'
 import { AppJobs, type AppCall, type AppJobsHost } from './app-jobs'
 import { appFetch, renshiPorts, type FetchScope } from './fetch'
+import { openMail } from './mail'
+import { mailServers } from './mail-servers'
 import { appUses, codeUses, serverTier } from './powers'
 import { startServerHost, type HostVariables, type ServerHost, type ServerTier } from './process'
 import { TOOL_CALL, type Refusal, type ToolListing, type ToolOutcome } from './remote'
@@ -255,6 +257,9 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     }),
     refusedPorts: renshiPorts,
     fetch: (req) => appFetch(req, near || scope),
+    // Signed in by main with the same keys and rules as its requests (`mail.ts`).
+    mail: (req) => openMail(req, near || scope),
+    mailServers,
     notify: (method, value) => {
       const to = notificationsOf(holder)
       if (method === 'sync') to.sync(value as Parameters<ServerNotifications['sync']>[0])

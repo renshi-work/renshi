@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { composeSkill, draggable, mcp, openAppSettings, openFile, useData, useSession, useViewState } from '@renshi/app'
+import { composeSkill, draggable, mcp, openAppSettings, showInFiles, useData, useSession, useViewState } from '@renshi/app'
 import type { AppItemData } from '@renshi/app-sdk'
 import { Badge, Button, cn, CodeBlock, CodeBlockContent, Skeleton, toast } from '@renshi/ui'
 import { ChevronRightIcon, FlaskConicalIcon, PaperclipIcon, PlayIcon, RotateCwIcon, SearchXIcon, SparklesIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
@@ -306,7 +306,7 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
     if (node.test) {
       const t = node.test
       const mark = marks[t.id]
-      const code: Action = { label: 'Show the code', run: () => act(() => openFile(t.file, { line: t.line })) }
+      const code: Action = { label: 'Show the code', run: () => act(() => showInFiles(t.file, { line: t.line })) }
       if (mark?.verdict === 'failed') {
         return {
           actions: [
@@ -328,7 +328,7 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
       actions: [
         { label: `Run ${list.length} ${list.length === 1 ? 'test' : 'tests'}`, run: () => run(node.ids) },
         { label: 'Attach to the message', run: () => attach(testsItem(list, marks)) },
-        { label: 'Show in Files', run: () => act(() => openFile(path)), separated: true },
+        { label: 'Show in Files', run: () => act(() => showInFiles(path)), separated: true },
         { label: 'Fold everything', run: () => setFold(foldAll(nodes)) }
       ]
     }
@@ -515,7 +515,7 @@ function BrokenFile({ file, line, message }: { file: string; line?: number; mess
           <SparklesIcon />
           Ask the agent to fix
         </Button>
-        <Button variant="ghost" size="xs" onClick={() => act(() => openFile(file, { line }))}>
+        <Button variant="ghost" size="xs" onClick={() => act(() => showInFiles(file, { line }))}>
           Show in Files
         </Button>
       </div>

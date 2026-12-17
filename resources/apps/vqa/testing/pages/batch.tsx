@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { mcp, openFile, useData, useSession, useViewState } from '@renshi/app'
+import { mcp, showInFiles, useData, useSession, useViewState } from '@renshi/app'
 import { Button, cn, CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle, Skeleton } from '@renshi/ui'
 import { ChevronRightIcon, PlayIcon, SparklesIcon, SquareIcon } from 'lucide-react'
 import { batchPath } from '../paths'
@@ -129,7 +129,7 @@ export function useResultActions(view: Pick<BatchView, 'number' | 'environment'>
   const failures = useFailureActions()
   const run = useRun()
   return (r: Pick<ResultRow, 'id' | 'verdict' | 'file' | 'line'>): Action[] => {
-    const code: Action = { label: 'Show the code', run: () => act(() => openFile(r.file, { line: r.line })) }
+    const code: Action = { label: 'Show the code', run: () => act(() => showInFiles(r.file, { line: r.line })) }
     const again: Action = { label: 'Run again', run: () => run({ tests: [r.id], environment: view.environment?.id }, true) }
     const attachIt: Action = { label: 'Attach to the message', run: () => attach(mcp.tests.read_test_result({ batch: view.number, test: r.id }).then(resultItem)) }
     if (r.verdict === 'failed' || r.verdict === 'flaky') {

@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
+import { AppLogo, usePlaceCommands, type AppPlace } from '../../../features/apps/renderer'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
 import { canSaveFile } from '../../../features/files/renderer'
 import { findHost } from '../../../features/find/renderer'
@@ -14,6 +15,7 @@ import type { PaletteCommand } from '@/commands/dispatch'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useSettings } from '@/hooks/use-settings'
 import { placeName } from '@/lib/sessions'
+import { cn } from '@/lib/utils'
 import { shortcutLabel, spokenShortcut } from '@/lib/shortcuts'
 import { useOpenBrowsers } from '@/store/sessions/hooks'
 import { useListToggle } from '@/workspace/list-tab'
@@ -21,10 +23,10 @@ import { useOfferedViews } from '@/workspace/offered-views'
 import { pillTarget, readPills } from '@/workspace/pills'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { useDynamicWorkspaceTabs } from '@/workspace/tabs'
-import { focusLabel, type PaletteFocus } from './focus'
+import { focusArea, focusLabel, type PaletteFocus } from './focus'
 import { rankRows } from './rank'
 import { readRecent, recordPick } from './recent'
-import { messageRows, openRows, openingGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
+import { messageRows, openRows, openingGroups, pageGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
 
 const PLACEHOLDER = 'Search or run a command…'
 
@@ -38,31 +40,41 @@ interface PaletteProps {
   active: SessionMeta | null
   /** Where the keyboard was when the palette opened. */
   focus: PaletteFocus
+  /** The app's page on screen as it opened (its place in features/apps' command store), whose commands it lists. */
+  page: string | null
   /** The active session's agent artifacts. */
   artifacts: AgentArtifact[]
   onCommand: (command: PaletteCommand) => void
 }
 
-/** What the commands act on: the project, the session, then its chat or what its workspace shows. */
+/**
+ * What the commands act on: the project, the session, then its chat or what its workspace shows (an app's page: its
+ * title). Outside a session, an app's page on screen: the app, then its page.
+ */
 interface PaletteContext {
-  project: string
-  parts: [project: string, title: string, focus: string]
+  /** The project's avatar first, or the app's logo. */
+  project?: string
+  app?: Pick<AppPlace, 'name' | 'icon'>
+  parts: string[]
 }
 
-function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[]): PaletteContext | null {
+function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[], page: AppPlace | undefined): PaletteContext | null {
   const browsers = useOpenBrowsers()
-  if (!active) return null
+  if (!active) return page ? { app: page, parts: [page.name, ...(page.title ? [page.title] : [])] } : null
   const name = placeName(active.project, projects)
   const url = focus.area === 'browser' ? browsers?.[focus.id]?.url : undefined
   const view = focus.area === 'workspace' ? views.find((v) => v.value === focus.view)?.name : undefined
-  return { project: active.project, parts: [name, active.title, focusLabel(focus, { chat: `Chat ${activeChat(active).slot}`, url, view })] }
+  const pageName = page && (page.title || page.name)
+  return { project: active.project, parts: [name, active.title, focusLabel(focus, { chat: `Chat ${activeChat(active).slot}`, url, view, page: pageName })] }
 }
 
 /** ⌘K: one field, one list. It opens on what comes next; typing ranks everything it knows, the best first. */
 export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   // The apps' tabs of the session on screen: the context line names the one in focus, the list leaves out `unlisted` ones.
   const views = useDynamicWorkspaceTabs(props.active?.id, props.active?.project)
-  const context = usePaletteContext(props, views)
+  const page = usePlaceCommands(props.page)
+  const context = usePaletteContext(props, views, page)
+  const afterClose = useRef<PaletteCommand | null>(null)
   return (
     <CommandDialog
       open={open}
@@ -72,6 +84,13 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & 
       className="top-16 flex max-h-4/5 flex-col gap-0 sm:max-w-2xl motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none"
       // What the command put the caret in (the message box, a terminal) keeps it.
       onCloseAutoFocus={(e) => {
+        const command = afterClose.current
+        afterClose.current = null
+        if (command) {
+          e.preventDefault()
+          props.onCommand(command)
+          return
+        }
         const now = document.activeElement
         if (now && now !== document.body && !now.closest('[data-slot="dialog-content"]')) e.preventDefault()
       }}
@@ -80,9 +99,12 @@ export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & 
         {...props}
         views={views}
         context={context}
+        place={page}
         onRun={(row) => {
           onOpenChange(false)
-          props.onCommand(row.command)
+          // A page's command runs once the palette let the focus go: its frame takes the keyboard for it.
+          if (row.command.type === 'app-command') afterClose.current = row.command
+          else props.onCommand(row.command)
         }}
       />
     </CommandDialog>
@@ -99,8 +121,9 @@ function PaletteBody({
   artifacts,
   views,
   context,
+  place,
   onRun
-}: PaletteProps & { views: DynamicWorkspaceTab[]; context: PaletteContext | null; onRun: (row: PaletteRow) => void }) {
+}: PaletteProps & { views: DynamicWorkspaceTab[]; context: PaletteContext | null; place: AppPlace | undefined; onRun: (row: PaletteRow) => void }) {
   const settings = useSettings()
   const feedback = useFeedbackAvailable()
   const openInApps = useOpenInApps()
@@ -135,18 +158,19 @@ function PaletteBody({
       browserShown,
       find,
       save,
-      feedback
+      feedback,
+      page: place
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, save, feedback])
+  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, save, feedback, place])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()
   const groups = useMemo((): RowGroup[] => {
-    if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active })
-    const found = rankRows(rows, text, { recent, here: active ? focus.area : null })
+    if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active, page: pageGroups(place) })
+    const found = rankRows(rows, text, { recent, here: active || focus.area === 'app' ? focusArea(focus) : null })
     if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true }]
     return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, projects) }]
-  }, [text, rows, sources, recent, focus, active, projects])
+  }, [text, rows, sources, recent, focus, active, projects, place])
 
   // The pointer selects the row under it only once it has moved: a list changing under a still one keeps its selection.
   const pointer = useRef<string | null>(null)
@@ -166,12 +190,14 @@ function PaletteBody({
     <Command shouldFilter={false} loop label="Command palette" className="h-auto min-h-0">
       {context && (
         <div aria-hidden className="flex min-w-0 shrink-0 items-center gap-1.5 px-3 pt-2 pb-1 text-xs text-muted-foreground">
-          <ProjectAvatar path={context.project} />
-          <span className="max-w-1/3 shrink-0 truncate">{context.parts[0]}</span>
-          <span>›</span>
-          <span className="min-w-0 truncate">{context.parts[1]}</span>
-          <span>›</span>
-          <span className="max-w-1/3 shrink-0 truncate">{context.parts[2]}</span>
+          {context.project ? <ProjectAvatar path={context.project} /> : context.app && <AppLogo icon={context.app.icon} name={context.app.name} size="xs" />}
+          {context.parts.map((part, i) => (
+            <Fragment key={i}>
+              {i > 0 && <span>›</span>}
+              {/* The middle part gives way first; the last of two (an app's page title) too. */}
+              <span className={cn('truncate', i === 0 || (i === 2 && context.parts.length === 3) ? 'max-w-1/3 shrink-0' : 'min-w-0')}>{part}</span>
+            </Fragment>
+          ))}
         </div>
       )}
       <CommandInput placeholder={PLACEHOLDER} value={query} onValueChange={setQuery} />

@@ -2,6 +2,7 @@ import {
   AlarmClockIcon,
   AlarmClockPlusIcon,
   BellIcon,
+  CommandIcon,
   CopyIcon,
   FolderIcon,
   FolderOpenIcon,
@@ -25,6 +26,7 @@ import {
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { ReactNode } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
+import type { AppPlace } from '../../../features/apps/renderer'
 import { providerName } from '../../../features/agents/shared'
 import { preferredOpenInApp, type OpenInApp } from '../../../features/open-in/shared'
 import type { Settings } from '../../../shared/app-settings'
@@ -37,6 +39,7 @@ import { WORKSPACE_TABS, WORKSPACE_TAB_LABELS } from '../../../shared/core/works
 import { chatProfile, hasAppTools, sessionHasReport } from '../../../shared/profiles'
 import type { PaletteCommand } from '@/commands/dispatch'
 import { ActivityIcon } from '@/components/ActivityIcon'
+import { NamedIcon } from '@/components/NamedIcon'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { FILE_MANAGER } from '@/lib/platform'
 import { placeName, sessionShortcuts, sidebarSessions, waitsOnUser } from '@/lib/sessions'
@@ -88,11 +91,14 @@ export interface RowSources {
   find: boolean
   save: boolean
   feedback: boolean
+  /** The app's page on screen and what it can do (`useCommands`), if any. */
+  page?: AppPlace
 }
 
 const AREA_WORDS: Record<RowArea, string> = {
   chat: 'Chat',
   app: 'App',
+  page: 'Page',
   sessions: 'Sessions',
   workspace: 'Workspace',
   terminal: 'Workspace',
@@ -169,6 +175,49 @@ function viewRow(view: DynamicWorkspaceTab, icon: ReactNode): PaletteRow {
 /** The views placed in this session's project that its app cannot show here: found by name, greyed, saying why. */
 const unavailableViewRows = ({ active, views }: Pick<RowSources, 'active' | 'views'>): PaletteRow[] =>
   active ? views.filter((view) => view.unavailable).map((view) => viewRow(view, view.icon())) : []
+
+/** A page's row ids: by its installation (a preview's by its app's name) and group, stable for the recent picks. */
+const pageRowId = (page: AppPlace, group: string, id: string) => `app-command:${page.installation ?? page.name}:${group}:${id}`
+
+/**
+ * The page's groups as the palette opens on them, in the page's order, each command with its key; the last group ends
+ * with "‹App›'s keyboard shortcuts" (Renshi's sheet, `?`) when any has a key.
+ */
+export function pageGroups(page: AppPlace | undefined): RowGroup[] {
+  if (!page) return []
+  const groups = page.groups.map(
+    (group, at): RowGroup => ({
+      id: `page:${at}`,
+      heading: group.title,
+      rows: group.commands.map((command) =>
+        commandRow({
+          id: pageRowId(page, group.title, command.id),
+          area: 'page',
+          label: command.label,
+          keywords: [page.name, group.title],
+          keys: command.keys?.[0],
+          icon: <NamedIcon name={command.icon} fallback={null} />,
+          detail: `${page.name} · ${group.title.toLowerCase()}`,
+          command: { type: 'app-command', place: page.place, id: command.id, group: group.title }
+        })
+      )
+    })
+  )
+  const keyed = page.groups.some((g) => g.commands.some((c) => c.keys?.length))
+  const last = groups.at(-1)
+  if (!keyed || !last) return groups
+  const sheet = commandRow({
+    id: `app-shortcuts:${page.installation ?? page.name}`,
+    area: 'page',
+    label: `${page.name}’s keyboard shortcuts`,
+    keywords: ['keys', 'help', 'shortcuts'],
+    keys: '?',
+    icon: <CommandIcon />,
+    detail: page.name,
+    command: { type: 'app-shortcuts', place: page.place }
+  })
+  return [...groups.slice(0, -1), { ...last, rows: [...last.rows, sheet] }]
+}
 
 /** The commands that have a key (SHORTCUT_COMMANDS), where they make sense now. */
 function shortcutRows(state: PaletteState, labels: Partial<Record<keyof typeof SHORTCUTS, string>>): PaletteRow[] {
@@ -398,6 +447,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
     }
   ).map((row) => (row.id === 'cmd:toggleListLayout' && src.listToggle === 'hide' ? { ...row, icon: <PanelLeftCloseIcon /> } : row))
   return [
+    ...pageGroups(src.page).flatMap((g) => g.rows),
     ...openRows(src),
     ...unavailableViewRows(src),
     // Held back by the + menu until they hold something, yet found by name.
@@ -423,22 +473,30 @@ export interface RowGroup {
 
 const RECENT_SHOWN = 2
 
-/** The list before anything is typed: what was picked last, who waits, then what the focus, the chat and the session offer, or where to start. */
+/**
+ * The list before anything is typed: what was picked last, who waits, then what the focus, the chat and the session
+ * offer, or where to start. An app's page on screen: its groups first when the keyboard was there (or it is the
+ * screen), else after the chat's.
+ */
 export function openingGroups(
   rows: PaletteRow[],
-  { open, recent, focus, active }: { open: PaletteRow[]; recent: readonly string[]; focus: PaletteFocus; active: SessionMeta | null }
+  { open, recent, focus, active, page }: { open: PaletteRow[]; recent: readonly string[]; focus: PaletteFocus; active: SessionMeta | null; page?: RowGroup[] }
 ): RowGroup[] {
+  const own = page ?? []
+  const first = focus.area === 'app' || !active
   const byId = new Map(rows.map((r) => [r.id, r]))
   const pick = (...ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
   const latest = pick(...recent).slice(0, RECENT_SHOWN)
   const firstTime = !latest.length && !rows.some((r) => r.kind === 'session')
   const groups: RowGroup[] = [
+    ...(first ? own : []),
     { id: 'recent', heading: 'Recent', rows: latest, mixed: true },
     { id: 'waiting', heading: 'Needs you', rows: rows.filter((r) => r.waits) },
     ...(active
       ? [
           ...(focus.area === 'browser' ? [{ id: 'tab', heading: 'This tab', rows: pick('cmd:takeScreenshot', 'cmd:commentElement', 'cmd:reloadPage', 'cmd:findInPage') }] : []),
           { id: 'chat', heading: `Chat ${activeChat(active).slot}`, rows: pick('cmd:newChat', 'cmd:stopAgent') },
+          ...(first ? [] : own),
           { id: 'open', heading: 'Open', rows: open }
         ]
       : [{ id: 'start', heading: 'Start', rows: pick('cmd:newSession', 'cmd:addProject', ...(firstTime ? ['page:shortcuts', 'cmd:settings'] : [])) }])

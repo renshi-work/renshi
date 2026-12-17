@@ -78,7 +78,7 @@ fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{ba
   - `"about"` (300 characters): what the server is for, when its name does not say it. The agents read it at the start of every chat.
 - `views`: the views the app brings, `[{ "name": "Releases", "path": "/", "icon": "rocket" }]` (`icon`: a lucide icon for its tab; none = the app's logo). Installing it adds the first one where the user says; without `views`, its home.
 - `places`: where its views may be, `["sessions"]` or `["sidebar"]`; missing = both. An app in sessions only opens as a tab beside the chat, and its tools are only in the projects it shows in. `repository: true`: made for Git repositories, so "All projects" leaves out the others; the user may still add it to one. `single: true`: installed once at most (what it saved is kept if it is uninstalled).
-- `session: true` (SDK 1.3): the app works in sessions, on their folder (tests, a build, a linter): its pages get `useSession()` and its server.ts functions the session they are called from ("The session a call comes from", below). It needs a session's tab: give it `places: ["sessions"]` (from the sidebar there is no session). Ask for it only to run or read the session's code: what the app runs gets the session's variables.
+- `session: true` (SDK 1.5): the app works in sessions, on their folder (tests, a build, a linter): its pages get `useSession()` and its server.ts functions the session they are called from ("The session a call comes from", below). It needs a session's tab: give it `places: ["sessions"]` (from the sidebar there is no session). Ask for it only to run or read the session's code: what the app runs gets the session's variables.
 - `pages`: the app's pages that show one item, so that a link to the item in a chat opens in the app, and the agent can open it when the user asks to see it. Every app that shows items declares them; add them to one that has none when you change it. One entry per kind of item:
 
 ```json
@@ -208,8 +208,31 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 
 ## The page
 - `setTitle(title)`: the page's name ("Assigned", "ENG-12 Login fails"). The user's "Add as view" names the new view with it, and an item opened in a session has it on its tab: start an item's with its key, then its title, and give the key alone until it has loaded. Call it in an effect on every page, with what the page shows.
-- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): the keys are the list's.
+- `useEmbedded()`: whether the page shows inside Renshi's Notifications screen. `AppToolbar` draws nothing there (Renshi's bar has the title and the actions) and a link to another page opens the app full window. The pane is narrow (about 500 px), so put a sidebar's content under the title, and add no window-level key handlers (j / k, Esc): `useCommands`' keys do nothing there.
 - `setCount(n)`: the number on a sidebar view's logo in the sidebar's footer bar (and on its row in the bar's ⋯ menu). Count what waits for the user (not everything loaded); `undefined` hides it.
+
+## What the page can do: `useCommands` (SDK 1.3)
+- `useCommands(groups)` (an app using it says `"sdk": "^1.3"`): what the user can do on the page now, as titled groups of `{ id, label, icon?, keys?, run }`. From that one declaration Renshi lists them in ⌘K (the page's groups first, each row with its key), runs their keys on the page, shows them on its `?` sheet, and lists the keys in Settings → Shortcuts. Never listen to keys yourself (`keydown` on `window` or `document`): declare them here.
+  - Call it in each component that owns actions, with what it shows now; it is declared again each render and taken back when the component unmounts. A page's groups come before its layout's: the conversation's "This conversation", then the shell's "Mail".
+  - `title`: what the group acts on, in sentence case ("This conversation", "3 conversations", "Mail"); ⌘K shows it lower case after the app's name when searching ("Mail · this conversation").
+  - `id`: stable for the same action across pages and groups (`'archive'`): Renshi remembers the user's recent picks by it. `label`: starts with the verb, and says the state it leads to ("Mark as unread" on a read item). `icon`: a lucide name in kebab case (`'reply-all'`).
+  - `keys`: one key or a list (`['enter', 'o']`): a key with shift or not (`'e'`, `'shift+u'`, `'#'`, `'?'`, `'/'`, `'enter'`, `'esc'`, `'up'`), or two in a row (`'g i'`, shown "G then I", the second within a second). Letters in lower case; a character that is not a letter is the one typed (`'#'`, not `'shift+3'`). Never `mod`, `ctrl` or `alt`: those are Renshi's, such a key is dropped. A key that starts a sequence (`g`) is no key of its own.
+  - The keys work while the page has the keyboard, never while the user types in a field or a menu or dialog of the page is open, and not in Notifications (`useEmbedded()`). Enter and Space on a focused button press the button. `?` opens Renshi's sheet of the keys unless a command has it.
+  - `run()`: what the command does, the same as the page's button for it. An error it throws goes in the page's report.
+
+```tsx
+useCommands([
+  {
+    title: 'This conversation',
+    commands: [
+      { id: 'reply', label: 'Reply', icon: 'reply', keys: 'r', run: () => setReplying(true) },
+      { id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: archive },
+      { id: 'read', label: unread ? 'Mark as read' : 'Mark as unread', icon: 'mail', keys: unread ? 'shift+i' : 'shift+u', run: toggleRead }
+    ]
+  },
+  { title: 'Mail', commands: [{ id: 'inbox', label: 'Go to Inbox', icon: 'inbox', keys: 'g i', run: () => navigate('/inbox') }] }
+])
+```
 
 ## Sessions and chats
 - An **item** is what the app hands to Renshi, the same shape for an issue, a comment, a test run or anything else:
@@ -222,6 +245,7 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
     assignee, labels, comments when loaded, and link (markdown). Build it from what the page already loaded: never fetch on
     drag. The pill's card shows its start, so put the description first.
   - `url`: its page on the web. `path`: its page in this app (`/issues/ENG-12`): a click on the pill opens it there.
+  - `file` (SDK 1.4, `"sdk": "^1.4"`): an item that IS a file (an email's attachment): `{ name, type?, data }`, its bytes as base64, 50 MB at most. It goes into the chat as the file itself (an upload the agent reads), not as a pill of the app; `title` is still required (the file's name). Attach it, start a session with it or drag it only from the user's press, with the bytes already loaded.
   - Offer items on rows and pages, and on their sub-objects (comments) too: `const item = issueItem(issue)` in data.ts, used everywhere below.
 - `startSession(item, options?)`: opens a new Renshi session with the item's pill in the composer, followed by `options.prompt`,
   for the user to send.
@@ -234,22 +258,23 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `useSessions()` → every session: `{ id, title, status, unread, project, createdAt }`.
 - `openSession(id)`: shows that session.
 - `openUrl(url)`: opens a page in the user's browser.
-- With `session: true` (SDK 1.3), in a session's tab:
+- With `session: true` (SDK 1.5), in a session's tab:
   - `useSession()` → `{ id, title, project, branch?, environments: { id, name, session? }[], changed }`, followed as it changes; `undefined` in the sidebar and before the session's first message. `changed` moves when the session's files change (not those git ignores): put it in a query's `deps` to ask again ("3 files changed since").
   - `openVariables(names, environment?)` → Renshi's dialog where the user enters these variables' values, for an environment's id (else the session's own). `openEnvironments()` → the project's environments in Settings ("Edit environments…"). Both only from a press. The page never sees a value.
-- The app's files (SDK 1.3). A path is the absolute one server.ts has (`dataDir`, a session's `filesDir`) or one relative to `dataDir`: store the relative one, it stays right in every copy of the app.
+- The app's files (SDK 1.5). A path is the absolute one server.ts has (`dataDir`, a session's `filesDir`) or one relative to `dataDir`: store the relative one, it stays right in every copy of the app.
   - `fileUrl(path)` → an address for `<img>`, `<video>` or `<audio>` (png, jpeg, gif, webp, mp4, webm, mp3, m4a, wav, ogg; a video seeks). Call it while rendering and never store it: it ends with the page. HTML, SVG and PDF are not served.
   - `readFile(path)` → the text of a file, 1 MB at most (a log); for a bigger one, return the part you need from server.ts.
-  - `openFile(path, { line }?)` → a file or folder of the session in its Files tab, `path` absolute or relative to the session's folder. Only from a press, in a page shown in a session: it rejects with the reason otherwise, so show that (`toast.error`).
+  - `showInFiles(path, { line }?)` → a file or folder of the session in its Files tab, `path` absolute or relative to the session's folder. Only from a press, in a page shown in a session: it rejects with the reason otherwise, so show that (`toast.error`).
   - `showInFolder(path)` → one of these files in the file manager, from a press.
 - Into a chat:
   - `draggable(item)`: props for an element the user drags onto a chat's message box: `<div {...draggable(issueItem(issue))}>`. The pill lands where it is dropped. Not on a `Link` or `<a>`: a link drags its own address too. A draggable row opens with `onClick={() => navigate(…)}`.
-  - `<AttachToChatMenuItem object={item} />`: "Attach to chat" inside a `DropdownMenuContent` (an item's ⋯): the chat on screen, else a submenu of the open chats; the pill lands at the end of the message. Only in a `DropdownMenu`.
-  - `attachToChat(item)`: the same from code.
+  - `<AttachToChatButton item={item} size? variant? iconOnly? />` (SDK 1.3, `"sdk": "^1.3"`): "Attach to chat" with a paperclip, for an item's page or toolbar and for a selection. With no chat in progress its press starts a session with the item (its tooltip says "Start a session with this ‹kind›"); when the only chat in progress is the one on screen it goes there; otherwise it shows a chevron and its press lists "New session", then "Chats in progress", each with its status dot and its project, the one on screen first. Into a chat not on screen the page stays and a toast "Attached" names the chat, with Open. `size`: `'xs'`, `'sm'` (default) or `'default'`; `variant`: `'ghost'` (default, in a toolbar) or `'outline'` (beside outlined buttons); `iconOnly`: the paperclip alone, for a narrow toolbar. The pill lands at the end of the message. Prefer it to your own button: the choice and the chats are Renshi's.
+  - `<AttachToChatMenuItem object={item} />`: the same choice inside a `DropdownMenuContent` (an item's ⋯): one item when its press has one place to go, else a submenu of "New session" and the chats in progress. Only in a `DropdownMenu`. Use it where the item has a ⋯ menu and no room for the button.
+  - `attachToChat(item, chat?)`: the same from code: into the chat given (an id), else the one on screen; with none on screen, or `'new'` (SDK 1.3), a new session starts with it.
   - An item may bring `files` (up to 10 of 50 MB, 100 MB in all) and `image` (its picture on the pill, 8 MB): paths of the app's files as above, copied when it is attached; the agent is told where the copies are. A file that cannot come is left out, and the user and the agent are told.
-  - `problems` (SDK 1.3): how many things went wrong in it (a batch's failed tests); above 0 its pill has a red dot. Set it as it is when handed over: the pill keeps it.
+  - `problems` (SDK 1.5): how many things went wrong in it (a batch's failed tests); above 0 its pill has a red dot. Set it as it is when handed over: the pill keeps it.
   - `composeSkill(name, { text }?)`: writes the call of one of the app's own skills (below), then `text`, in the message box of the chat on screen, before what is typed; the user sends it. Only from a press (`onClick`), else it throws. → a promise of `'written'`, `'off'` (the user turned the skill off: say so, and that Settings → Skills turns it on) or `undefined` (no chat on screen).
-  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` has one to go to.
+  - `useChatOnScreen()`: whether a chat is on screen, so whether `attachToChat(item)` goes into one rather than starting a session.
 
 ## Renshi
 - `useProjects()` → `Project[]`: the user's local projects (`{ path, name, git, github?, addedAt }`), most recent first. `path` identifies a project everywhere.
@@ -257,7 +282,14 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
   - `useAppViews()` → `{ id, name, place, project?, path }[]`: `place` is `'sidebar'` or `'sessions'`, `path` the page it opens.
   - `addAppView({ name, path, place? })`: opens Renshi's Add view dialog, filled in; the user adds the view. Not on the `/settings` page nor in Notifications.
   - `renameAppView(id, name, path?)` (`path` when the page's own path changed with its name), `removeAppView(id)`.
-- `openAppSettings()`: the installation's page in Settings, where the user changes its keys (for a "Change token" button on a refused request). Nothing in a preview.
+- `openAppSettings()`: the installation's page in Settings with its Change key dialog open (SDK 1.4; before, the page alone), for a "Change key" button on a refused request or on the app's own `/settings`. Nothing in a preview.
+
+## Files (SDK 1.4)
+A file is `{ name, type?, data }`: its name (Renshi makes it safe: no folder, no leading dot), its media type (`application/pdf`), its bytes as base64. 50 MB a file. The page never names a path: the user picks where, or Renshi does. Each call needs the user's press in the page (a click handler), within a few seconds. When the bytes must be fetched first (an attachment), pass the promise itself, `openFile(download())`, not its result: Renshi takes the press at once and the file when it arrives, within 2 minutes.
+- `saveFile(file)` → `Promise<boolean>`: Renshi's Save dialog, the name proposed, in Downloads; `false` when the user cancels.
+- `saveFiles(files)` → `Promise<boolean>`: a folder the user picks, each file saved there under its name, a name already taken numbered ("report 2.pdf"): nothing is written over. 100 files, 200 MB in all.
+- `openFile(file)` → `Promise<void>`: opens a document or a picture (PDF, images, text, CSV, JSON, Office files) in the computer's app for it. Any other kind (a program, a script, HTML, an archive, no extension) rejects with "Renshi opens only documents and pictures from an app. Save it to open it.": show that, and offer Save.
+- An item that is a file: `file` on the item (above).
 - `currentProject`: the path of the project the app is being built in (its preview); `undefined` once installed.
 - `api` is not available: use the helpers above.
 
@@ -349,6 +381,8 @@ const { data } = useQuery(() => server.branches(project), [project])
 - `projects()`: the user's projects; `sessions()`: Renshi's sessions (`{ id, title, project }`).
 - `notifications`: what the app reports to the user ("Background checks and notifications", below).
 - `dir`: the app's folder; `dataDir`: a folder for files the installation keeps.
+- `mailConnection({ protocol: 'imap' | 'smtp', server, user, password })` (SDK 1.4): a mailbox's connection, already encrypted and signed in by Renshi, so the password never reaches the app. Write keys as `{{NAME}}` (`server: '{{IMAP_SERVER}}'`, `password: '{{MAIL_PASSWORD}}'`); the secret's `hosts` name the servers it may go to, `"imaps://{{IMAP_SERVER}}"` and `"smtps://{{SMTP_SERVER}}"` (a plain key holding `host` or `host:port`). It resolves to a stream that starts with `* PREAUTH …` / `220 …`, whose `user` is who it signed in as (the mailbox's address, for a From; absent when `user` held a secret) and `server` the server reached, as people write it (`imap.example.com`, its port when not the usual one: for a settings page that shows where the mailbox is): give it to ImapFlow as `transport: { connect: (_o, done) => { mailConnection(…).then((s) => done(null, s), done) } }` (or open it first and return it), and to Nodemailer as `getSocket: (_o, cb) => mailConnection(…).then((connection) => cb(null, { connection, secured: true }), cb)`. `imapflow`, `nodemailer` and `postal-mime` are Renshi's own: list them in `dependencies`, nothing is installed. A failure's `code`: `MAIL_PASSWORD` (`message`: "‹server› refused the sign-in: ‹its words›"), `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED`, `MAIL_NO_KEY`. Only this computer may answer unencrypted (a local bridge).
+- `mailServers(address)` (SDK 1.4): the servers of an email address, `{ provider?, imap?, smtp?, source }` (`'provider'`, `'dns'`, `'guess'` or `'none'`; Microsoft is named with no servers: its mailboxes need its own sign-in).
 Everything else is Node: `node:fs`, `node:child_process`, any package. While you build the app, its server.ts keeps to its own folder, its packages and `dataDir`: running a command, reading or writing files elsewhere, native code, a local socket, a service on this computer or its network (`localhost`, `192.168.…`, by `fetch` too) and its packages' install scripts first need the user's yes. `check_app` asks the user once when the app tries one of them or its code names a command, native code or workers (until then the call fails with `ERR_ACCESS_DENIED`) and says what was answered; an app that only uses `fetch`, `db` and `notifications` never asks. Installed, it keeps what the user answered: allowed, all of Node; otherwise its own folders, as while you build it. Keep calls short and `await` the I/O: a call that runs past a minute is stopped.
 
 ### Sessions on an item
@@ -364,7 +398,7 @@ export const onSession = async (item, session) => {
 
 The pages read the links with `useData` and their titles and status live with `useSessions()`. When nothing needs saving, `useLinkedSessions()` is enough.
 
-### The session a call comes from (SDK 1.3)
+### The session a call comes from (SDK 1.5)
 With `session: true` in the manifest, each exported function gets one more argument after its own: `{ session, caller, signal }`. `caller` is `{ kind: 'page' }` or `{ kind: 'agent', chat }`; `signal` fires when the page closes, the agent's turn stops, or the call runs over its time. `session` is the session whose tab called (undefined from the sidebar): its `id`, `title`, `project`, `branch`, `environments`, and
 - `folder`: its folder (a worktree, or the project's own); `filesDir`: the app's own folder in the session's files, deleted with it, readable by its agents, shown by `fileUrl`. Write results there; keep paths relative to it.
 - `run({ command, args, env, environment, cwd, log, key, title })` → `{ id, done, stop() }`: Renshi runs the program in the session's folder with the session's variables (or `environment`'s), its output into `log` (a file of `dataDir` or `filesDir`). Never `node:child_process`: this one is stopped with the session, asks the user when an agent's call runs code after it changed files, and keeps the variables out of the app. A second job of the same `key` in the session is refused. `done` gives `{ code, stopped?, error? }`. `title` is what the user's card says ("Run 3 tests").
@@ -372,7 +406,7 @@ With `session: true` in the manifest, each exported function gets one more argum
 - While a job runs, the pages' `useData` follow what server.ts saves. If the app's process ends, its jobs stop: export `onJobsLost(jobs)` (`{ id, session, key?, title? }[]`) to mark them stopped when it starts again; `onSessionDeleted(id)` to drop what it kept for a session.
 While you build it, `run` and `variables` need the user's yes, which `check_app` asks once. An app that only runs its commands this way needs no `node:child_process` and keeps to its own folders.
 
-### Tools for the agents (SDK 1.3)
+### Tools for the agents (SDK 1.5)
 An app gives the agents tools of its own with a module per server of `mcp` (`"tools": "mcp/tests.ts"`): each export made with `tool()` is a tool, named by its export (a-z, 0-9, `_`). It runs in the same Node process as `server.ts`, so both share their state; an app with only `mcp/` needs no `server.ts`.
 
 ```ts
@@ -426,11 +460,14 @@ export async function checkKeys() {
 ```
 
 ### Shaping the key fields from the site (optional)
-An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it, debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
+An app whose fields depend on the service at the typed address (its version, its databases) exports `describeKeys(values)` from `server.ts`. Until a `format: "site"` key holds an address, only the site keys show; then Renshi calls it (an app without site keys: once a plain value is typed, its `fetch` reaching nowhere), debounced, with the plain values typed so far (the site as its origin, `https://acme.odoo.com`). It gets no secret (a `{{SECRET}}` fails), its `fetch` reaches only that origin, and it runs on scratch data like a check. It returns `KeysDescription` (`@renshi/app-sdk`):
 - `show`: the keys to show (absent = all); a key not shown is neither required nor saved, so hide only `optional` ones.
 - `fill`: values for plain fields the user has not typed in (a database name); `choices`: a select when several.
 - `hints`: a quiet word after a label (`{ ODOO_LOGIN: 'Odoo 18 and earlier' }`); `line`: one quiet line under the fields ("Odoo 19").
+- `steps` (SDK 1.3): up to 6 numbered steps above the line, for a key the user must fetch from the service ("Press Get one", "Name it Renshi and press Create", "Paste it here").
 - `problem: { key, line }`: said under that field ("No Odoo at this address."); Install stays off.
+- `labels` (SDK 1.4): a field's label for this address (`{ MAIL_PASSWORD: 'App password' }`); `links`: its Get one button, https only (`{ MAIL_PASSWORD: { label: 'Get one', url: 'https://…' } }`).
+- A hidden key that `fill` gives is saved too (SDK 1.4): a mail app hides its server fields and fills them from the address.
 If it throws or takes over 15 s, every field shows as it is.
 
 ### Background checks and notifications

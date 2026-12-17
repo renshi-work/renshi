@@ -1,12 +1,13 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { appKey, problemCount, type AppItemData, type AppNoKey, type AppObject, type AppPageCall, type PagePlace, type AppSource } from '../../shared'
+import { appKey, problemCount, type AppFile, type AppItemData, type AppNoKey, type AppObject, type AppPageCall, type PagePlace, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
+import type { FrameAttached } from '../../shared/frame'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
 import type { RenshiSession } from '../../frame/runtime/page-link'
 import { composeSkill, type ComposeChat } from '../skills/compose-skill'
 import { applySettings, readSettings } from '@/hooks/use-settings'
-import { appViewActions } from '../views/app-views'
+import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
 import { appsClient, changesClient } from '../client'
 import { sessionChannel } from '@/commands/session-channel'
 import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
@@ -30,8 +31,13 @@ export interface ViewActions {
   /** The chat on screen, and the way into its message box, before what is typed there (`composeSkill`). */
   chat(): ComposeChat | null
   write(chat: ChatId, text: string): void
-  /** Into a chat: the one given, else the one on screen. */
-  attach(object: AppObject, chat?: ChatId): void
+  /** Shows that chat: its session opens on it, the caret in its composer. */
+  openChat(chat: ChatId): void
+  /**
+   * Into a chat: the one given, else the one on screen; `'new'`, or none on screen, starts a session with it (`start`).
+   * The chat it went into (`shown`: it is on screen; else nothing moved), undefined when it went into none.
+   */
+  attach(object: AppObject, chat?: ChatId | 'new'): Promise<FrameAttached | undefined>
 }
 
 let actions: ViewActions | null = null
@@ -78,10 +84,10 @@ export const renshiProjects = { subscribe: (listener: () => void) => subscribePr
 
 /**
  * The item as it crosses to Renshi: what the app gave, and where it comes from (Renshi names the app and the session its
- * page shows in, `sessionId`, never the page).
+ * page shows in, `sessionId`, never the page). A file's name, type and bytes only: main makes it an upload (SDK 1.4).
  */
 export function appObject(item: AppItemData, source: AppSource, sessionId?: string): AppObject {
-  const { title, id, key, kind, meta, text, url, path, files, image, problems } = item
+  const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
   return {
     title,
     text,
@@ -94,10 +100,14 @@ export function appObject(item: AppItemData, source: AppSource, sessionId?: stri
     ...(files?.length && { files }),
     ...(image && { image }),
     ...(problemCount(problems) && { problems: problemCount(problems) }),
+    ...(file && { file: fileOf(file) }),
     source,
     ...(sessionId && { sessionId })
   }
 }
+
+/** A page's file, its own fields only. */
+export const fileOf = ({ name, type, data }: AppFile): AppFile => ({ name, data, ...(type && { type }) })
 
 /** What `legacyApi`'s kept reads call: core's clients. */
 export function legacyHost(refused: (message: string) => void): LegacyApiHost {
@@ -163,8 +173,10 @@ export function appActions(source: AppSource, sessionId?: string, page: string =
         skill,
         text
       ),
-    openSession: (id: string) => actions?.open(id),
-    attach: (item: AppItemData, chat?: string) => actions?.attach(appObject(item, source, sessionId), chat as ChatId | undefined),
+    openSession: (id: string, chat?: string) => (chat ? actions?.openChat(chat as ChatId) : actions?.open(id)),
+    /** The chat it went into, null when none (a session started with it, or no chat). */
+    attach: async (item: AppItemData, chat?: string): Promise<FrameAttached | null> =>
+      (await actions?.attach(appObject(item, source, sessionId), chat as ChatId | 'new' | undefined)) ?? null,
     /** `path`: the page it shows moved (its app's link to it changed with its name). */
     renameView: async (id: string, name: string, path?: string) => {
       if (!installationId || !name.trim()) return
@@ -175,16 +187,21 @@ export function appActions(source: AppSource, sessionId?: string, page: string =
       if (installationId) await applySettings({ type: 'app.view.remove', installation: installationId, view: id })
     },
     openAppSettings: () => {
-      if (installationId) appViewActions()?.settings(installationId)
+      // Where its key is changed: the page, its Change key dialog open (SDK 1.4).
+      if (installationId) appViewActions()?.settings(installationId, CHANGE_KEY_TARGET)
     },
     readFile: (path: string) => appsClient.readFile(place, path),
     /** In the Files tab of the session the page shows in. */
-    openFile: async (path: string, line?: number) => {
+    showInFiles: async (path: string, line?: number) => {
       const found = await appsClient.locateFile(place, path)
       if (sessionId) sessionChannel.post(sessionId, { kind: 'open-file', path: found.path, ...(found.folder ? { folder: true } : line && { line }) })
     },
     showInFolder: (path: string) => appsClient.showInFolder(place, path),
     openUrl: (url: string) => report(systemClient.openExternal(url), 'Could not open the link'),
+    // SDK 1.4's files: main writes them where the user picks, or opens a copy (`main/files/handed-files.ts`).
+    saveFile: (file: AppFile) => appsClient.saveFile(source, fileOf(file)),
+    saveFiles: (files: AppFile[]) => appsClient.saveFiles(source, files.map(fileOf)),
+    openFile: (file: AppFile) => appsClient.openFile(source, fileOf(file)),
     /** The project of the session a preview is built in. */
     currentProject: () => (builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined)
   }

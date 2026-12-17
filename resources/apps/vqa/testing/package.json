@@ -21,7 +21,7 @@
     "id": "vqa/testing",
     "name": "Testing",
     "icon": "icon.svg",
-    "sdk": "^1.3",
+    "sdk": "^1.5",
     "session": true,
     "repository": true,
     "places": ["sessions"],

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { ignore } from '@/lib/report'
 import type { FrameStart } from '../shared/frame'
+import { PageCommands } from './commands'
 import { awaitParent } from './connect'
 import { relayDrags } from './drag'
 import { askBeforeFocus } from './focus'
@@ -40,11 +41,17 @@ void awaitParent(window, window.parent).then((channel) => {
     const root = document.createElement('div')
     document.body.append(root)
     const overlays = watchOverlays(window, port, root)
-    relayKeys(window, port, overlays.open)
+    // The page's commands (useCommands): Renshi lists them and runs one (`frame-link.ts`), their keys work here. Not in an
+    // embedded page, which leaves the keyboard alone.
+    const commands = new PageCommands(
+      (groups) => port.tell('commands', { groups }),
+      () => port.tell('shortcuts', {})
+    )
+    relayKeys(window, port, overlays, start.embedded ? undefined : commands)
     relayDrags(window, port)
     relayHistoryButtons(window, port)
     // In this task: a page whose code is loaded shows in the frame Renshi paints next.
     const page = createRoot(root)
-    flushSync(() => page.render(createElement(FramePage, { port, start, box })))
+    flushSync(() => page.render(createElement(FramePage, { port, start, box, commands })))
   })
 }).catch(ignore)

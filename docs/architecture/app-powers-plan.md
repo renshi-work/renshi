@@ -253,14 +253,14 @@ chosen there only, not in the bar as well. Without a choice it is the one neares
 - `fileUrl(path)`: an address an `<img>` or `<video>` of the page can use (`renshi-app://<holder>/files/…`, so the page's
   CSP adds only `'self'`), with ranges, for video. Served: the app's data folder, and `filesDir` of the session of the tab.
 - `AppItemData` gets `files` (copied next to `item.json`, named to the agent) and `image` (the pill's thumbnail).
-- `openFile(path, { line })`: the Files tab. `showInFolder(path)`. Both only inside the session's folder or files.
+- `showInFiles(path, { line })` (not `openFile`: SDK 1.4 gave that name to opening a file the page hands over): the Files tab. `showInFolder(path)`. Both only inside the session's folder or files.
 
 ## What an app declares
 
 `renshi.mcp` (servers), `renshi.session`, `renshi.repository`, `renshi.views`, `renshi.places`, and `skills/` are all readable without running anything. The
 install warning can be built from them, and from `appUses`.
 
-The SDK goes to 1.3: names are added, none changes. An app that uses them says `"sdk": "^1.3"`, and an older Renshi then
+The SDK goes to 1.5: names are added, none changes. An app that uses them says `"sdk": "^1.5"`, and an older Renshi then
 says it needs an update.
 
 ## Already installed
@@ -442,7 +442,7 @@ Each ships alone; today's tabs stay until the last.
 | 5 | Session context, environments and the names of variables, `mark` and `changedSince`, the app process's new life cycle, a slot per session, live pages | 4 |
 | 6 | Skills, `composeSkill` | the design |
 | 7 | Projects of an installation, views an app brings and where, preinstalled apps | the design |
-| 8 | Files: `fileUrl`, `openFile`, richer items | 0 |
+| 8 | Files: `fileUrl`, `showInFiles`, richer items | 0 |
 | 9 | Testing with its new view, beside the tabs of today, behind a development switch | 2, 5 to 8 |
 | 10 | The switch-over: tabs, tools and briefing together, for new and old sessions | 9 |
 | 11 | One release later: the old runner and panels go | 10 |
