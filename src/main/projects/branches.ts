@@ -1,14 +1,7 @@
 import { realpathSync } from 'node:fs'
 import type { BranchRow, BranchUse } from '../../shared/core/projects'
 import { branchRefs, fetchOrigin, listWorktrees } from '../platform/git'
-import { freshFetch } from './worktrees'
-
-/** A session that works in a separate copy, as the branch list names it. */
-export interface CopySession {
-  id: string
-  title: string
-  cwd: string
-}
+import { freshFetch, type CopySession } from './worktrees'
 
 const realPath = (p: string) => {
   try {

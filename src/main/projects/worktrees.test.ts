@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +21,7 @@ vi.mock('../platform/git', async (importOriginal) => {
   return { ...real, fetchBase }
 })
 
-const { createWorktree, disposeWorktree, nameBranch, prepareBase, undoWorktree } = await import('./worktrees')
+const { createWorktree, disposeWorktree, nameBranch, pickUpWorktree, prepareBase, undoWorktree } = await import('./worktrees')
 const realFetch = fetchBase.getMockImplementation()!
 
 const git = (cwd: string, ...args: string[]) =>
@@ -290,5 +290,71 @@ describe('a base the user picked', () => {
     await expect(createWorktree(project as never, 'Gone', undefined, { base: 'gone' })).rejects.toThrow('The branch gone to start from no longer exists. Choose another one.')
     expect(git(project.path, 'worktree', 'list').split('\n')).toHaveLength(1)
     expect(existsSync(join(root, 'workspaces', project.name))).toBe(false)
+  })
+})
+
+describe('pickUpWorktree', () => {
+  const head = (cwd: string) => git(cwd, 'rev-parse', 'HEAD')
+
+  it('picks up a local branch as it is: no new branch, no fetch, no upstream, the project folder untouched', async () => {
+    git(project.path, 'branch', 'feature', 'main')
+    git(project.path, 'remote', 'set-url', 'origin', join(root, 'gone'))
+    const before = git(project.path, 'branch', '--format=%(refname:short) %(upstream)')
+    const made = await pickUpWorktree(project as never, 'feature', undefined)
+    expect(made).toMatchObject({ worktree: { branch: 'feature', base: 'origin/main', existing: true }, remoteAnswered: true, start: { subject: 'First' } })
+    expect(made.tracked).toBeUndefined()
+    expect(git(made.cwd, 'branch', '--show-current')).toBe('feature')
+    expect(head(made.cwd)).toBe(head(project.path))
+    expect(git(project.path, 'branch', '--format=%(refname:short) %(upstream)')).toBe(before)
+    expect(git(project.path, 'branch', '--show-current')).toBe('main')
+    expect(fetchBase).not.toHaveBeenCalled()
+  })
+
+  it('a branch only on origin becomes a local one following it', async () => {
+    git(remote, 'branch', 'hotfix')
+    git(project.path, 'fetch', 'origin')
+    const made = await pickUpWorktree(project as never, 'hotfix', undefined)
+    expect(made).toMatchObject({ tracked: 'origin/hotfix', worktree: { branch: 'hotfix', existing: true } })
+    expect(git(project.path, 'rev-parse', '--abbrev-ref', 'hotfix@{upstream}')).toBe('origin/hotfix')
+  })
+
+  it('refuses a branch open in the project folder, a session or another folder, in plain words, leaving nothing', async () => {
+    const other = join(root, `other-${count}`)
+    git(project.path, 'worktree', 'add', '-b', 'elsewhere', other)
+    const session = join(root, `session-${count}`)
+    git(project.path, 'worktree', 'add', '-b', 'in-session', session)
+    const sessions = [{ id: 's1', title: 'Fix the login', cwd: session }]
+    await expect(pickUpWorktree(project as never, 'main', undefined, { sessions })).rejects.toThrow('main is now open in your project folder, so this session cannot pick it up. Choose another branch.')
+    await expect(pickUpWorktree(project as never, 'in-session', undefined, { sessions })).rejects.toThrow('in-session is now open in the session “Fix the login”, so this session cannot pick it up. Choose another branch.')
+    await expect(pickUpWorktree(project as never, 'elsewhere', undefined, { sessions })).rejects.toThrow(`elsewhere is now open in ${realpathSync(other)}, so this session cannot pick it up.`)
+    await expect(pickUpWorktree(project as never, 'nowhere', undefined)).rejects.toThrow('The branch nowhere no longer exists. Choose another branch.')
+    expect(git(project.path, 'worktree', 'list').split('\n')).toHaveLength(3)
+    expect(existsSync(join(root, 'workspaces', project.name))).toBe(false)
+  })
+
+  it('a branch taken between the check and the copy: git refuses it, the words are the same, the folder goes', async () => {
+    git(project.path, 'branch', 'raced', 'main')
+    const other = join(root, `raced-${count}`)
+    let cwd = ''
+    const picked = pickUpWorktree(project as never, 'raced', undefined, {
+      onBranch: (planned) => {
+        cwd = planned.cwd
+        git(project.path, 'worktree', 'add', other, 'raced')
+      }
+    })
+    const failed = await picked.then(() => undefined, (e: Error) => e)
+    expect(failed?.message).toBe(`raced is now open in ${realpathSync(other)}, so this session cannot pick it up. Choose another branch.`)
+    expect(existsSync(cwd)).toBe(false)
+    expect(git(project.path, 'branch', '--list', 'raced')).toContain('raced')
+  })
+
+  it('a failure after the copy is made removes the folder and keeps the branch', async () => {
+    git(project.path, 'branch', 'feature', 'main')
+    writeFileSync(join(project.path, '.git', 'hooks', 'post-checkout'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    let cwd = ''
+    await expect(pickUpWorktree(project as never, 'feature', undefined, { onBranch: (planned) => (cwd = planned.cwd) })).rejects.toThrow()
+    expect(existsSync(cwd)).toBe(false)
+    expect(git(project.path, 'branch', '--list', 'feature')).toContain('feature')
+    expect(git(project.path, 'worktree', 'list').split('\n')).toHaveLength(1)
   })
 })

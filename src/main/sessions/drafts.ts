@@ -12,9 +12,9 @@ import type { ChatMeta, CreateSessionOptions, SessionMeta, SessionPlaceChange } 
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Chat } from '../chats/chat'
 import { isRecord, readJson, writeFileAtomic } from '../platform'
-import { pickedBase, worktreeBase } from '../platform/git'
+import { branchExists, pickedBase, worktreeBase } from '../platform/git'
 import { getProject } from '../projects/projects'
-import { createWorktree, prepareBase, undoWorktree, type CreatedWorktree, type PlannedWorktree } from '../projects/worktrees'
+import { createWorktree, pickUpWorktree, prepareBase, undoWorktree, type CopySession, type CreatedWorktree, type PlannedWorktree } from '../projects/worktrees'
 import { getSettings } from '../settings'
 import { reportError } from '../telemetry'
 import { filesDir } from './briefing'
@@ -40,6 +40,8 @@ export interface DraftsHost {
   uses(session: { id: string; cwd?: string }): boolean
   /** Its usage event. */
   created(chat: ChatMeta): void
+  /** The saved sessions working in a separate copy of that project: a branch in use is named after its session. */
+  copySessions(project: string): CopySession[]
 }
 
 /**
@@ -208,9 +210,16 @@ export class SessionDrafts {
   /** The base branch is brought up to date while the person writes, so that Send does not wait for it. */
   private prepare({ copyOf, environment, copy }: ResolvedPlace) {
     if (!copyOf) return
-    const base = copy && 'base' in copy && copy.base
-    ;(base ? pickedBase(copyOf.path, base) : worktreeBase(copyOf.path, environment?.branch))
-      .then((base) => prepareBase(copyOf.path, base))
+    const root = copyOf.path
+    // A branch picked up from origin only is fetched too; a local one is used as it is.
+    const base: Promise<string | null> =
+      copy && 'existing' in copy
+        ? branchExists(root, copy.existing).then((local) => (local ? null : `origin/${copy.existing}`))
+        : copy?.base
+          ? pickedBase(root, copy.base)
+          : worktreeBase(root, environment?.branch)
+    base
+      .then((ref) => (ref ? prepareBase(root, ref) : true))
       .catch((err: unknown) => console.warn('Could not prepare the base branch:', err))
   }
 
@@ -263,20 +272,26 @@ export class SessionDrafts {
         await makeNoProjectFolder(ownFolder)
       }
       if (place.copyOf) {
-        // The final name from the start; without it (Settings › Git), the branch keeps its generated one.
-        const title = getSettings().renameBranches ? words.slice(0, 48) : undefined
-        const row = { id: randomUUID(), kind: 'tool' as const, name: 'New branch', ts: Date.now() }
-        const picked = place.copy && 'base' in place.copy ? place.copy.base : undefined
-        copy = await createWorktree(place.copyOf, title, place.environment?.branch, {
-          base: picked,
-          onBranch: (planned) => {
-            message.copy = planned
-            keepMessage()
-            chat.upsert({ ...row, input: { name: planned.branch }, status: 'running' })
-          }
-        })
-        const { worktree, start, remoteAnswered } = copy
-        const output = [`Started from ${worktree.base} at ${start.sha} ${start.subject}.`, ...(remoteAnswered ? [] : ['The remote did not answer, so this is the last commit fetched.'])]
+        const existing = place.copy && 'existing' in place.copy ? place.copy.existing : undefined
+        const row = { id: randomUUID(), kind: 'tool' as const, name: existing ? 'Existing branch' : 'New branch', ts: Date.now() }
+        const onBranch = (planned: PlannedWorktree) => {
+          message.copy = planned
+          keepMessage()
+          chat.upsert({ ...row, input: { name: planned.branch }, status: 'running' })
+        }
+        if (existing) {
+          copy = await pickUpWorktree(place.copyOf, existing, place.environment?.branch, { onBranch, sessions: this.host.copySessions(place.project) })
+        } else {
+          // The final name from the start; without it (Settings › Git), the branch keeps its generated one.
+          const title = getSettings().renameBranches ? words.slice(0, 48) : undefined
+          const picked = place.copy && 'base' in place.copy ? place.copy.base : undefined
+          copy = await createWorktree(place.copyOf, title, place.environment?.branch, { base: picked, onBranch })
+        }
+        const { worktree, start, remoteAnswered, tracked } = copy
+        const started = existing
+          ? `Picked up ${worktree.branch}${tracked ? ` from ${tracked}` : ''} at ${start.sha} ${start.subject}.`
+          : `Started from ${worktree.base} at ${start.sha} ${start.subject}.`
+        const output = [started, ...(remoteAnswered ? [] : ['The remote did not answer, so this is the last commit fetched.'])]
         chat.upsert({ ...row, input: { name: worktree.branch }, status: 'done', output: output.join('\n') })
       }
       await draft.uploads.copied()

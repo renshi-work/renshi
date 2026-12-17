@@ -6,6 +6,9 @@ import { toolSummary } from '@/chat/transcript/tool-labels'
 import { languageFor } from '@/lib/workspace'
 import { SUBAGENT_TOOLS, toolKind } from '../../../../features/agents/shared'
 
+/** The row of a session's first message that makes its separate copy (main's sessions/drafts.ts): a new branch, or an existing one picked up. */
+export const isCopyRow = (name: string) => name === 'New branch' || name === 'Existing branch'
+
 export { ASK_TOOLS, toolKind, type ToolKind } from '../../../../features/agents/shared'
 
 export type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -203,7 +206,7 @@ function buildTurn(chunk: TranscriptItem[], live: boolean): Turn {
   const preparation: ToolItem[] = []
   // Main's sessions/drafts.ts writes them right after the message; a setup script without a branch is an ordinary row.
   for (const item of rows) {
-    if (item.kind !== 'tool' || item.name !== ['New branch', 'Setup script'][preparation.length]) break
+    if (item.kind !== 'tool' || !(preparation.length ? item.name === 'Setup script' && preparation.length === 1 : isCopyRow(item.name))) break
     preparation.push(item)
   }
   const content = rows.slice(preparation.length)

@@ -243,10 +243,14 @@ export async function createBranch(root: string, branch: string, base: string): 
   await git(root, ['branch', '--no-track', branch, base])
 }
 
-/** Checks `branch` out in `path`, a new or empty folder. */
-export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
-  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads.
-  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', path, branch], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
+/**
+ * Checks `branch` out in `path`, a new or empty folder; with `track` (a remote branch), makes `branch` there first,
+ * following it. Never forced: git refuses a branch checked out elsewhere.
+ */
+export async function addWorktree(root: string, path: string, branch: string, { track }: { track?: string } = {}): Promise<void> {
+  const args = track ? ['--track', '-b', branch, path, track] : [path, branch]
+  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads, and its refusals, which `pickUpWorktree` reads.
+  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', ...args], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
 }
 
 /** A real path, or undefined when nothing is there. */

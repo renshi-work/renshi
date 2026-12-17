@@ -1,4 +1,4 @@
-import { mkdirSync, rmdirSync, rmSync } from 'node:fs'
+import { mkdirSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../../shared/core/projects'
 import type { Worktree } from '../../shared/core/sessions'
@@ -9,8 +9,9 @@ import {
   deleteBranch,
   fetchBase,
   git,
-  pickedBase,
   githubUser,
+  listWorktrees,
+  pickedBase,
   removeWorktree,
   renameBranch,
   slugify,
@@ -121,6 +122,85 @@ export interface CreatedWorktree {
   start: { sha: string; subject: string }
   /** False: the remote failed or did not answer in time, so this is the last commit fetched. */
   remoteAnswered: boolean
+  /** A branch picked up from origin only: the remote branch it was made from ("origin/<branch>"). */
+  tracked?: string
+}
+
+/** A session that works in a separate copy, as messages name it. */
+export interface CopySession {
+  id: string
+  title: string
+  cwd: string
+}
+
+const realPath = (p: string) => {
+  try {
+    return realpathSync.native(p)
+  } catch {
+    return p
+  }
+}
+
+/** Where a branch is checked out, in words: the project folder, a session, or the folder. */
+async function whereUsed(root: string, branch: string, sessions: CopySession[]): Promise<string | undefined> {
+  const found = (await listWorktrees(root).catch(() => [])).find((w) => w.branch === branch)
+  if (!found) return undefined
+  if (found.path === realPath(root)) return 'your project folder'
+  const session = sessions.find((s) => realPath(s.cwd) === found.path)
+  return session ? `the session “${session.title}”` : found.path
+}
+
+const inUse = (branch: string, where: string) => new Error(`${branch} is now open in ${where}, so this session cannot pick it up. Choose another branch.`)
+const branchGone = (branch: string) => new Error(`The branch ${branch} no longer exists. Choose another branch.`)
+
+/**
+ * Picks up an existing branch in a new separate copy, as it is: no new branch, no fetch of a local one, no reset, the
+ * project folder untouched. One only on origin becomes a local branch following it (`tracked`). Refused, in plain words,
+ * when the branch is checked out anywhere (git refuses it too). A failure removes the folder made here, never the branch.
+ * `base`: the environment's, what the work goes back to.
+ */
+export async function pickUpWorktree(
+  project: Project,
+  branch: string,
+  environmentBranch: string | undefined,
+  { onBranch, waitMs = REMOTE_WAIT_MS, sessions = [] }: { onBranch?: (planned: PlannedWorktree) => void; waitMs?: number; sessions?: CopySession[] } = {}
+): Promise<CreatedWorktree> {
+  const root = project.path
+  const where = await whereUsed(root, branch, sessions)
+  if (where) throw inUse(branch, where)
+  const base = await worktreeBase(root, environmentBranch)
+  const remoteRef = `origin/${branch}`
+  const remote = await git(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remoteRef}^{commit}`]).then(
+    () => true,
+    () => false
+  )
+  if (!remote && !(await branchExists(root, branch))) throw branchGone(branch)
+  const parent = join(workspacesDir(), project.name)
+  const cwd = join(parent, claimFolder(parent))
+  const planned: PlannedWorktree = { cwd, branch, base, existing: true }
+  try {
+    onBranch?.(planned)
+    let remoteAnswered = true
+    let tracked: string | undefined
+    // Checked again after the wait: a local branch of that name made meanwhile is the one picked up.
+    if (!(await branchExists(root, branch))) {
+      let timer: NodeJS.Timeout | undefined
+      remoteAnswered = await Promise.race([prepareBase(root, remoteRef), new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), waitMs)))])
+      clearTimeout(timer)
+      if (!(await branchExists(root, branch))) tracked = remoteRef
+    }
+    await addWorktree(root, cwd, branch, { track: tracked }).catch(async (err: unknown) => {
+      const words = errorMessage(err)
+      if (/already (checked out|used by worktree)/.test(words)) throw inUse(branch, (await whereUsed(root, branch, sessions)) ?? 'another folder')
+      if (/invalid reference|not a valid|not a commit/.test(words)) throw branchGone(branch)
+      throw err
+    })
+    const [sha, ...subject] = (await git(cwd, ['log', '-1', '--format=%h %s'])).split(' ')
+    return { cwd, worktree: { branch, base, existing: true }, start: { sha, subject: subject.join(' ') }, remoteAnswered, ...(tracked && { tracked }) }
+  } catch (err) {
+    await undoWorktree(root, planned).catch((e: unknown) => console.warn('Could not remove an unfinished copy:', errorMessage(e)))
+    throw err
+  }
 }
 
 /**

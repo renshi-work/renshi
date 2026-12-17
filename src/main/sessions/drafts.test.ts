@@ -343,6 +343,52 @@ describe("a draft's first message", () => {
     expect(d.meta.draft?.copy).toEqual({ base: 'short-lived' })
   })
 
+  it('an existing branch is picked up in its own copy: the project folder and the branch stay as they were', async () => {
+    const app = project('app')
+    git(app, 'branch', 'feature/cart')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { existing: 'feature/cart' } })
+    expect(d.meta.draft).toEqual({ separate: true, git: true, copy: { existing: 'feature/cart' } })
+    await d.chat.send(d.parts)
+    const [meta] = d.manager.list()
+    expect(meta.worktree).toEqual({ branch: 'feature/cart', base: 'main', existing: true })
+    expect(git(meta.cwd, 'branch', '--show-current')).toBe('feature/cart')
+    expect(git(app, 'branch', '--show-current')).toBe('main')
+    expect(rows(d.chat.items)).toEqual(['user', 'Existing branch'])
+    expect(d.chat.items[1]).toMatchObject({ status: 'done', input: { name: 'feature/cart' }, output: `Picked up feature/cart at ${git(app, 'rev-parse', '--short', 'feature/cart')} First.` })
+    // Named after the session as usual, the branch is not renamed.
+    expect(branches(app)).toEqual(['feature/cart', 'main'])
+    expect(meta.title).toBe('Fix the coupon')
+  })
+
+  it('an existing branch taken meanwhile fails in plain words, keeping the draft, its choice and the branch', async () => {
+    const app = project('app')
+    git(app, 'branch', 'develop')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { existing: 'develop' } })
+    const elsewhere = join(root, `elsewhere${count}`)
+    git(app, 'worktree', 'add', elsewhere, 'develop')
+    const failed = await d.chat.send(d.parts).then(() => undefined, (e: Error) => e)
+    expect(failed?.message).toMatch(/^develop is now open in .*elsewhere\d+, so this session cannot pick it up\. Choose another branch\.$/)
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+    expect(d.meta.draft?.copy).toEqual({ existing: 'develop' })
+    expect(d.chat.items).toEqual([])
+    expect(branches(app)).toEqual(['develop', 'main'])
+    expect(folders()).toBe(0)
+  })
+
+  it('the second of two drafts on the same existing branch hears which session has it', async () => {
+    const app = project('app')
+    git(app, 'branch', 'shared')
+    const manager = launch()
+    const a = await written(app, manager)
+    const b = await written(app, manager)
+    for (const d of [a, b]) await manager.reconfigure(d.id, { copy: { existing: 'shared' } })
+    await a.chat.send(a.parts)
+    await expect(b.chat.send(b.parts)).rejects.toThrow('shared is now open in the session “Fix the coupon”, so this session cannot pick it up. Choose another branch.')
+    expect(branches(app)).toEqual(['main', 'shared'])
+  })
+
   it('a file never committed keeps its path in the project folder', async () => {
     const app = project('app')
     const d = await written(app)
@@ -490,6 +536,19 @@ describe("a draft's first message", () => {
     }
   })
 
+  it('at launch, an unfinished copy on an existing branch goes, and the branch stays', async () => {
+    const app = project('app')
+    git(app, 'branch', 'feature')
+    const d = await written(app)
+    const copy = { cwd: join(root, `left${count}`), branch: 'feature', base: 'main', existing: true }
+    git(app, 'worktree', 'add', copy.cwd, 'feature')
+    mkdirSync(staged(d.id), { recursive: true })
+    writeFileSync(join(staged(d.id), 'message.json'), JSON.stringify({ version: 1, meta: d.meta, parts: d.parts, attachables: [], copy }))
+    await launch().drafts.returned()
+    expect(existsSync(copy.cwd)).toBe(false)
+    expect(branches(app)).toEqual(['feature', 'main'])
+  })
+
   it('a session saved before the app stopped is kept, and its message does not come back', async () => {
     const app = project('app')
     const d = await written(app)
@@ -613,5 +672,33 @@ describe("a blank session's branch", () => {
     expect(back.id).not.toBe(picked.id)
     expect(back.worktree?.base).toBe('main')
     expect(back.worktree?.baseChosen).toBeUndefined()
+  })
+})
+
+describe('a session on an existing branch', () => {
+  it('deleting it keeps the branch, whatever Settings › Git says; so does the launch cleanup of a blank one', async () => {
+    const app = project('app')
+    git(app, 'branch', 'kept')
+    git(app, 'branch', 'blank')
+    state.settings.deleteBranches = true
+    const manager = launch()
+    const d = await manager.drafts.create({ project: app, copy: { existing: 'kept' } })
+    await manager.chat(d.activeChat).send([{ text: 'Check the cart' }])
+    const [meta] = manager.list()
+    expect(meta.worktree).toMatchObject({ branch: 'kept', existing: true })
+    await manager.delete(meta.id)
+    expect(existsSync(meta.cwd)).toBe(false)
+    expect(branches(app)).toContain('kept')
+
+    const blank = await manager.create({ project: app, copy: { existing: 'blank' } })
+    expect(blank.worktree).toMatchObject({ branch: 'blank', existing: true })
+    flushSessions()
+    manager.shutdown()
+    managers.splice(0)
+    const next = launch()
+    await (next as unknown as { cleanup: Promise<void> }).cleanup
+    expect(next.list()).toEqual([])
+    expect(existsSync(blank.cwd)).toBe(false)
+    expect(branches(app)).toEqual(['blank', 'kept', 'main'])
   })
 })

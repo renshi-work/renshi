@@ -34,7 +34,7 @@ import { reportError, track } from '../telemetry'
 import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { flushSessions, loadSessions, removeSession } from './store'
 import { branchLabel, hasCommits, pickedBase, worktreeBase, worktreeDirty } from '../platform/git'
-import { createWorktree, disposeWorktree } from '../projects/worktrees'
+import { createWorktree, disposeWorktree, pickUpWorktree } from '../projects/worktrees'
 import { SessionDrafts } from './drafts'
 import { insideNoProjectDir, makeNoProjectFolder, newSessionMeta, resolvePlace } from './place'
 import { sendFirstMessage, Session } from './session'
@@ -94,6 +94,7 @@ export class SessionManager {
     deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
     adopt: (session) => this.add(session),
     uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
+    copySessions: (project) => this.copySessions(project),
     created: (chat) => track('session_created', { agent: chat.provider, model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)) })
   })
   /** Every open chat of every session. */
@@ -409,6 +410,11 @@ export class SessionManager {
 
   // ---- sessions ------------------------------------------------------------
 
+  /** The sessions working in a separate copy of that project. */
+  copySessions(project: string): { id: string; title: string; cwd: string }[] {
+    return this.list().filter((meta) => meta.worktree && meta.project === project)
+  }
+
   list(): SessionMeta[] {
     return [...this.sessions.values()].map((s) => s.meta).sort((a, b) => b.createdAt - a.createdAt)
   }
@@ -422,8 +428,12 @@ export class SessionManager {
     const chatId = meta.activeChat
     if (isNoProject(place.project)) await makeNoProjectFolder(meta.cwd)
     if (place.copyOf) {
-      const base = place.copy && 'base' in place.copy ? place.copy.base : undefined
-      const { cwd, worktree } = await createWorktree(place.copyOf, opts.title?.trim(), place.environment?.branch, { base }).catch((err: unknown) => {
+      const { copyOf, copy } = place
+      const made =
+        copy && 'existing' in copy
+          ? pickUpWorktree(copyOf, copy.existing, place.environment?.branch, { sessions: this.copySessions(copyOf.path) })
+          : createWorktree(copyOf, opts.title?.trim(), place.environment?.branch, { base: copy?.base })
+      const { cwd, worktree } = await made.catch((err: unknown) => {
         throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
       })
       meta.cwd = cwd
