@@ -1,0 +1,64 @@
+import type { SettingChoice, ToolContext } from '@renshi/app-sdk/server'
+import { findConfigs } from './catalog'
+import { testing } from './instance'
+import type { BatchView, Cases, History, Marks, MissingVariables } from './types'
+
+/**
+ * What Testing's pages ask that the agents do not (the rest are the tools of `mcp/tests.ts`, which pages call too), and
+ * what Renshi tells it. Every function's last argument is its context: the session of the tab the page is in.
+ */
+
+const sessionOf = (context: ToolContext | undefined) => {
+  if (!context?.session) throw new Error('Testing works in a session: open it in a session’s tab.')
+  return context.session
+}
+
+/** The tests, as last listed for the environment picked. Listing runs nothing: `listTests` does. */
+export const cases = (context?: ToolContext): Promise<Cases> => testing().reads.cases(sessionOf(context))
+
+/** Lists the tests again (Playwright loads the project's code). */
+export async function listTests(context?: ToolContext): Promise<Cases> {
+  const session = sessionOf(context)
+  const t = testing()
+  await t.lists.list(session, t.lists.environmentOf(session)?.id).catch(() => undefined)
+  return t.reads.cases(session)
+}
+
+/** The sign beside each test, and the batches that run or wait. */
+export const marks = (context?: ToolContext): Promise<Marks> => testing().reads.marks(sessionOf(context))
+
+/** The one notice: variables the tests read that have no value on the environment picked. */
+export const missingVariables = (context?: ToolContext): Promise<MissingVariables | undefined> => testing().reads.missingVariables(sessionOf(context))
+
+/** The environment the next batches started here run against. */
+export function pickEnvironment(id: string, context?: ToolContext): void {
+  const session = sessionOf(context)
+  if (!session.environments.some((e) => e.id === id)) throw new Error('This project has no such environment.')
+  testing().lists.pickEnvironment(session, id)
+}
+
+/** A batch, its tests in a line each, read again while it runs. */
+export const batch = (number: number, context?: ToolContext): Promise<BatchView> => testing().reads.batch(sessionOf(context), number)
+
+/** What Playwright printed for a batch. */
+export const output = (number: number, context?: ToolContext): string => testing().reads.output(sessionOf(context), number)
+
+/** What the browser said, from the trace of a failure, read once when it is opened. */
+export const readTrace = (number: number, test: string, context?: ToolContext): Promise<void> => testing().reads.readTrace(sessionOf(context), number, test)
+
+/** A test's past in this session. */
+export const history = (test: string, context?: ToolContext): History => testing().reads.history(sessionOf(context), test)
+
+/** Deletes a batch that ended, with what it kept. */
+export const removeBatch = (number: number, context?: ToolContext): void => testing().runs.remove(sessionOf(context), number)
+
+/** Renshi: the choices of the setting `config`, the Playwright configs of the project, the nearest to its root first. */
+export function settingChoices(id: string, project?: string): SettingChoice[] {
+  return id === 'config' && project ? findConfigs(project).map((value) => ({ value })) : []
+}
+
+/** Renshi: these commands were lost with a process that died; their batches end as stopped. */
+export const onJobsLost = (ids: string[]) => testing().runs.jobsLost(ids)
+
+/** Renshi: a session was deleted, its files and commands with it. */
+export const onSessionDeleted = (id: string) => testing().forget(id)

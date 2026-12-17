@@ -1,0 +1,49 @@
+{
+  "name": "testing",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Neocap SRL",
+  "description": "Runs the project's Playwright tests, shows what failed and why, and lets the agent run and write them.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "1.0.0-rc.6",
+    "lucide-react": "^1.74.0",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/testing",
+    "name": "Testing",
+    "icon": "icon.svg",
+    "sdk": "^1.3",
+    "session": true,
+    "repository": true,
+    "places": ["sessions"],
+    "single": true,
+    "views": [{ "name": "Testing", "path": "/", "icon": "flask-conical" }],
+    "settings": [
+      {
+        "id": "config",
+        "label": "Playwright config",
+        "description": "The file that says which tests there are and how they run.",
+        "type": "choice",
+        "per": "project",
+        "empty": "Found automatically",
+        "choices": "server"
+      }
+    ],
+    "mcp": {
+      "tests": {
+        "tools": "mcp/tests.ts",
+        "about": "Run the project's Playwright tests as batches the user follows in Testing, and read every result: steps, errors, pictures, videos, traces.",
+        "always": true
+      }
+    }
+  }
+}

@@ -62,7 +62,7 @@ describe("an app's CSS", () => {
 })
 
 describe('the included apps', () => {
-  it.each(['linear', 'jira', 'odoo', 'azure-devops'])('%s builds, its pages needing only the modules Renshi gives', async (name) => {
+  it.each(['linear', 'jira', 'odoo', 'azure-devops', 'testing'])('%s builds, its pages needing only the modules Renshi gives', async (name) => {
     const { build } = await buildApp(join(__dirname, '../../../../../resources/apps/vqa', name))
     expect(build.error).toBeUndefined()
     const required = new Set([...build.bundle!.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]))
@@ -71,6 +71,28 @@ describe('the included apps', () => {
     // Their classes are built against Renshi's theme: a token class proves the theme's @theme rules were read.
     expect(build.css).toContain('.text-muted-foreground')
   }, 60_000)
+})
+
+describe('Testing', () => {
+  it('runs in the files tier: Playwright and its programs are run by Renshi, never by the app', async () => {
+    const { buildServer } = await import('./compile')
+    const { appUses, serverTier } = await import('../server/powers')
+    const server = await buildServer(join(__dirname, '../../../../../resources/apps/vqa/testing'))
+    expect(serverTier(appUses(server!.code))).toBe('files')
+  }, 60_000)
+})
+
+describe("Testing's skills", () => {
+  it('read without a problem, each with the same practices.md beside it', async () => {
+    const { readAppSkills } = await import('../skills')
+    const { skills, problems } = readAppSkills(join(__dirname, '../../../../../resources/apps/vqa/testing'))
+    expect(problems).toEqual([])
+    expect(skills.map((s) => [s.name, Object.keys(s.files)])).toEqual([
+      ['set-up', ['practices.md']],
+      ['write-tests', ['practices.md']]
+    ])
+    expect(skills[0].files['practices.md']).toBe(skills[1].files['practices.md'])
+  })
 })
 
 describe("SDK 1's old names", () => {

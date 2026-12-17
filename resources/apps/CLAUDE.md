@@ -26,3 +26,11 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
 - Azure DevOps (Boards): keys `ADO_ORG` (plain, the name after dev.azure.com/) and `ADO_PAT`. Writes are JSON Patch,
   their text never carrying `{{`. No connector: Microsoft's signs in with Entra ID only. People are found in Graph:
   Azure DevOps' own searches match only a name's start.
+- Testing (`vqa/testing`, being built: offered in development builds only, `includedAppOffered`): the Playwright feature as
+  an app. `types.ts` is the contract; `testing.ts` the logic without a screen (`listing.ts`, `batches.ts`, `reading.ts`), given
+  a `Host` so its tests run a fake session with real commands. Playwright runs as the session's jobs, with `reporter.ts`
+  (CommonJS, 1.40+) writing files that `batches.ts` reads every 300 ms; `words.ts` makes its messages plain, each rule tried
+  on messages recorded from 1.45 to 1.66.
+- Testing's `tools.ts` are the tools of pages and agents alike (named for agents in its `mcp` folder), `agent-text.ts` what
+  agents read. `real.test.ts` and `set-up.test.ts` need a real Playwright (`RENSHI_PLAYWRIGHT`); the latter runs the code
+  of the `practices.md` both skills carry, as written.
