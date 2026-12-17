@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
+import { commandKeys } from './commands'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppView, SessionAppItem } from './types'
 
@@ -68,6 +69,32 @@ const keyEvent = {
   field: z.boolean().optional()
 }
 
+/**
+ * A page's commands (`useCommands`, SDK 1.3), without their `run`s: the keys checked here, a key with mod, ctrl or alt
+ * dropped (`commandKeys`).
+ */
+const commandGroups = z
+  .array(
+    z.object({
+      title: text(200),
+      commands: z
+        .array(
+          z.object({
+            id: text(200),
+            label: text(200),
+            icon: text(100).optional(),
+            keys: z
+              .array(text(40))
+              .max(8)
+              .transform((keys) => commandKeys(keys))
+              .optional()
+          })
+        )
+        .max(200)
+    })
+  )
+  .max(20)
+
 /** The mouse's side buttons (`MouseEvent.button` 3 and 4): Back (-1) and Forward (1), else null. */
 export function historyStep(button: number): -1 | 1 | null {
   return button === 3 ? -1 : button === 4 ? 1 : null
@@ -114,6 +141,10 @@ export const FRAME_OPS = {
   openUrl: z.object({ url: text(64_000) }),
   setCount: z.object({ count: z.number().optional() }),
   setTitle: z.object({ title: text(500).optional() }),
+  /** The page's commands now (none: `[]`); Renshi runs one with `command`. */
+  commands: z.object({ groups: commandGroups }),
+  /** `?` was pressed on a page that declared commands: Renshi shows them on its sheet. */
+  shortcuts: z.object({}),
   // ---- state shared with the app's other pages
   /** A `useStored` write, for the app's other running pages. */
   stored: z.object({ name: text(500), value: json }),
@@ -392,6 +423,8 @@ export type FrameDown =
   /** A press on Renshi outside the page's open popover or menu: it dismisses as a press outside it did in Renshi's frame. */
   | { type: 'outsidePress' }
   | ({ type: 'key' } & FrameKey)
+  /** Runs one of the page's commands (⌘K): the `id` it declared. */
+  | { type: 'command'; id: string }
   /**
    * Edit › Undo / Redo with the focus in the frame (the menu takes ⌘Z before the page sees it): the frame dispatches it as
    * the key on its focused element, and sends back `history` when nothing prevented it.

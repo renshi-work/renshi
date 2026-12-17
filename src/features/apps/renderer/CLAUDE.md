@@ -1,7 +1,7 @@
 # Apps, renderer side
 
 Core imports only `index.ts`. The feature's words and rules are in ../CLAUDE.md; the folders with rules of their own
-have a CLAUDE.md (`runtime/`, `host/`, `views/`, `pages/`, `marketplace/`, `install/`, `connector/`, `items/`; `sharing/`'s are
+have a CLAUDE.md (`runtime/`, `host/`, `views/`, `pages/`, `commands/`, `marketplace/`, `install/`, `connector/`, `items/`; `sharing/`'s are
 `main/sharing/CLAUDE.md`).
 
 - What core gives at startup: `setViewSessions` (App: sessions with their status already worked out, so nothing here

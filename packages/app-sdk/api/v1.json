@@ -387,6 +387,7 @@
       "startSession",
       "useAppViews",
       "useChatOnScreen",
+      "useCommands",
       "useData",
       "useEmbedded",
       "useLinkedSessions",

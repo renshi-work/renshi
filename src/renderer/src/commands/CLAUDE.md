@@ -3,7 +3,7 @@
 A menu item, its shortcut, a notification's click (`AppCommand`, `shared/core/commands.ts`, main's `command` event) and a
 palette entry (`PaletteCommand` = `AppCommand` | `PaletteOnly`) all run through `dispatch(command, origin, ports)` in
 `commands/dispatch.ts` (ADR 0005): one switch, each menu / palette difference written on `origin` in its case and
-listed as a row of `dispatch.test.ts` (the origin table; add a row with any new difference). `CommandPorts` is what
+listed as a row of `dispatch.test.ts` (the origin table; add a row with any new difference). An app page's command (`app-command`) and its keys' sheet (`app-shortcuts`) go by their place to features/apps (`runAppCommand`, `showAppShortcuts`). `CommandPorts` is what
 dispatch reads and does; App builds it each render and gives the menu's subscription the latest through a ref.
 
 App is the only subscriber to main's `command` event. The setup gate holds the menu's commands but Settings, zoom and

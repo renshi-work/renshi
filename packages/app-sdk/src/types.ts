@@ -249,3 +249,29 @@ export interface RichTextEditorHandle {
   insert(html: string): void
   focus(): void
 }
+
+/**
+ * SDK 1.3: one thing the page can do now, for `useCommands`: Renshi lists it in ⌘K, runs its keys on the page, shows it on
+ * the `?` sheet and in Settings → Shortcuts.
+ */
+export interface PageCommand {
+  /** Stable for the same action, across groups and screens ("archive"): Renshi remembers the user's recent picks by it. */
+  id: string
+  /** What it does, starting with the verb: "Archive", "Go to Inbox", "Mark as unread". */
+  label: string
+  /** A lucide icon's name, in kebab case: "archive", "reply-all". */
+  icon?: string
+  /**
+   * Its key on the page, or several ("enter" or "o"): one key with shift or not ("e", "shift+u", "#", "?", "enter",
+   * "esc", "up", "/"), or two in a row ("g i"). Never mod, ctrl or alt: those are Renshi's, and such a key is dropped.
+   */
+  keys?: string | string[]
+  /** Runs it: from ⌘K, or its key. */
+  run(): void | Promise<void>
+}
+
+/** A titled group of commands: "This conversation", "Mail". */
+export interface PageCommandGroup {
+  title: string
+  commands: PageCommand[]
+}

@@ -43,5 +43,5 @@ Every page has all four, and you check each one:
 ## Interaction
 - Every item: Start (`startSession`) and Open (`openUrl`) as ghost `size="sm"` buttons at the row's end; more actions in a ⋯ `DropdownMenu` with `AttachToChatMenuItem`. The row drags to a chat (`draggable`).
 - A row opens its item's page on click (push); its buttons stop the click from reaching the row (`e.stopPropagation()`).
-- Keyboard shortcuts of a page (j / k, Esc) only when no field has the focus and no menu or dialog is open.
+- Keyboard shortcuts of a page (j / k, Esc) are `useCommands` keys (api.md): Renshi runs them only when no field has the focus and no menu or dialog is open, and lists them in ⌘K and on `?`.
 - Hover and focus states come with the components; do not add your own.

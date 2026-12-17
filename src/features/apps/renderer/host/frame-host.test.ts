@@ -401,3 +401,33 @@ describe("data the agent changed through an installation's connector", () => {
     expect(refreshed).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("AppFrameHost: the page's commands", () => {
+  it('reach the place without their runs, the keys checked, none once they are taken back', async () => {
+    const onCommands = vi.fn()
+    const { link } = await frame(linear, { onCommands })
+    const archive = vi.fn()
+    const slot = link.commands.slot()
+    link.commands.set(slot, [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e', 'mod+e'], run: archive }] }])
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] }] }])
+    link.commands.drop(slot)
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([])
+    expect(archive).not.toHaveBeenCalled()
+  })
+
+  it("runs one in the page by the id the window pushes (⌘K), and hears the page's `?`", async () => {
+    const onShortcuts = vi.fn()
+    const { host, link, raw } = await frame(linear, { onShortcuts })
+    const archive = vi.fn()
+    link.commands.set(link.commands.slot(), [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', run: archive }] }])
+    host.command('archive')
+    host.command('gone')
+    await tick()
+    expect(archive).toHaveBeenCalledOnce()
+    raw.postMessage({ op: 'shortcuts' })
+    await tick()
+    expect(onShortcuts).toHaveBeenCalledOnce()
+  })
+})

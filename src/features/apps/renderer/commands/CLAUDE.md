@@ -1,0 +1,19 @@
+# What an app's page can do: the window's side
+
+An app's page declares what it can do now with `useCommands` (SDK 1.3, `docs/architecture/app-commands-plan.md`). The
+frame keeps the `run`s and matches the keys (`frame/commands.ts`, `frame/keys.ts`); the declarations come up as the
+`commands` op without them, checked by `shared/commands.ts` (the keys' grammar: one key with shift or not, or two in a
+row, never mod, ctrl or alt). This folder is where the window keeps them.
+
+- `store.ts`: one entry per place a page shows in (`AppFrame`'s `useId`, not the view's id: a view may show twice), while
+  it shows: its installation (none for a preview), the app's name and logo, the page's `setTitle`, its groups. An
+  embedded page (Notifications, an app's settings page in Settings) has none: it leaves the keyboard alone.
+  `PlaceLive` asks the place what only it knows when the palette opens: on screen, when the keyboard was last in its frame
+  (`FramePlace.focusedAt`). `pageOnScreen` = "the page": on screen, the keyboard there now or last.
+- ⌘K: App reads `pageOnScreen` as the palette opens (`palette/focus.ts`, area `app`); a row runs
+  `{ type: 'app-command', place, id }` through `dispatch` to `runCommand`, which pushes `{ type: 'command', id }` down.
+- `?` on a page with commands (`shortcuts` op, only on the user's key: `UserActs.heardKey`) or the palette's
+  "‹App›'s keyboard shortcuts" open `AppShortcutsSheet`, mounted once by App: one column per group with keys.
+- Settings → Shortcuts (`AppKeysSettings`): each installation's keys as its pages last declared them, kept in
+  `localStorage` (`renshi:app-keys:<installation>`, a group declared again replaces its own). An app never opened is not
+  listed.
