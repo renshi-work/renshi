@@ -44,6 +44,8 @@ export function batchItem(view: BatchView, failures: TestResult[]): AppItemData 
     meta: meta || batchSummary(view),
     text: batchText(view, failures),
     path: batchPath(view.number),
+    // The red dot on its pill.
+    ...(c.failed && { problems: c.failed }),
     ...filesOf(failures)
   }
 }
@@ -57,6 +59,7 @@ export function resultItem(result: TestResult): AppItemData {
     meta: result.headline ?? `Batch ${result.batch.number}`,
     text: resultText(result),
     path: batchPath(result.batch.number, result.test.id),
+    ...(result.test.verdict === 'failed' && { problems: 1 }),
     ...filesOf([result])
   }
 }
