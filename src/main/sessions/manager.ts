@@ -511,10 +511,12 @@ export class SessionManager {
     const copy = separate ? (change.copy ?? (worktree && copyBranchOf(worktree))) : undefined
     const sameFolder = separate === !!worktree && (!worktree || (await sameCopy(project.path, worktree, copy ?? {}, environment.branch)))
     if (sameFolder) {
-      if (worktree && copy && 'base' in copy) {
+      if (worktree && copy && !('existing' in copy)) {
         if (copy.base) worktree.baseChosen = true
         else delete worktree.baseChosen
       }
+      // An existing branch goes back to the new environment's base: the PR base, Changes and the briefing compare with it.
+      if (worktree?.existing) worktree.base = await worktreeBase(project.path, environment.branch)
       // No agent has started, so no briefing went out with the old one.
       s.meta.environment = { id: environment.id, name: environment.name }
       s.meta.startUrl = environment.url?.trim() || undefined

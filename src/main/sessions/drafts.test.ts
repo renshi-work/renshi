@@ -675,6 +675,57 @@ describe("a blank session's branch", () => {
   })
 })
 
+describe("SessionManager.create and replace with a copy's branch", () => {
+  const environments = [
+    { id: 'default', name: 'Default', branch: 'main' },
+    { id: 'staging', name: 'Staging', branch: 'release' }
+  ]
+
+  it('creates a blank session from a picked base, or on an existing branch', async () => {
+    const shop = project('shop')
+    git(shop, 'branch', 'release')
+    git(shop, 'branch', 'feature')
+    const manager = launch()
+    expect((await manager.create({ project: shop, copy: { base: 'release' } })).worktree).toMatchObject({ base: 'release', baseChosen: true })
+    const existing = await manager.create({ project: shop, copy: { existing: 'feature' } })
+    expect(existing.worktree).toEqual({ branch: 'feature', base: 'main', existing: true })
+    expect(git(existing.cwd, 'branch', '--show-current')).toBe('feature')
+  })
+
+  it('"Default branch" after a hand pick of the same commit clears the pick, so the base follows the environment again', async () => {
+    const shop = project('shop', { settings: { environments } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    const manager = launch()
+    const blank = await manager.create({ project: shop })
+    const picked = await manager.reconfigure(blank.id, { copy: { base: 'main' } })
+    expect(picked).toMatchObject({ id: blank.id, worktree: { base: 'main', baseChosen: true } })
+    const back = await manager.reconfigure(blank.id, { copy: {} })
+    expect(back.id).toBe(blank.id)
+    expect(back.worktree?.baseChosen).toBeUndefined()
+    // Following the environment now: another environment's branch makes the copy again from it.
+    const moved = await manager.reconfigure(blank.id, { environment: 'staging' })
+    expect(moved.id).not.toBe(blank.id)
+    expect(moved.worktree?.base).toBe('release')
+  })
+
+  it('an existing branch stays in place across an environment change, compared with the new environment\'s base', async () => {
+    const shop = project('shop', { settings: { environments } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    git(shop, 'branch', 'feature')
+    const manager = launch()
+    const blank = await manager.create({ project: shop, copy: { existing: 'feature' } })
+    const moved = await manager.reconfigure(blank.id, { environment: 'staging' })
+    expect(moved).toMatchObject({ id: blank.id, environment: { id: 'staging' }, worktree: { branch: 'feature', base: 'release', existing: true } })
+    // Picking up the same branch again changes nothing; another one makes the session again.
+    expect((await manager.reconfigure(blank.id, { copy: { existing: 'feature' } })).id).toBe(blank.id)
+    git(shop, 'branch', 'other')
+    const other = await manager.reconfigure(blank.id, { copy: { existing: 'other' } })
+    expect(other.id).not.toBe(blank.id)
+    expect(other.worktree).toMatchObject({ branch: 'other', existing: true })
+    expect(branches(shop)).toEqual(['feature', 'main', 'other', 'release'])
+  })
+})
+
 describe('a session on an existing branch', () => {
   it('deleting it keeps the branch, whatever Settings › Git says; so does the launch cleanup of a blank one', async () => {
     const app = project('app')

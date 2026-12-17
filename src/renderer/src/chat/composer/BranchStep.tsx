@@ -93,7 +93,7 @@ export function BranchStep({
             {mode === 'new' ? (
               <>
                 <CommandGroup>
-                  <CommandItem value={DEFAULT_ROW} keywords={defaultBase ? [defaultBase] : undefined} data-checked={!base} onSelect={() => onPick({})}>
+                  <CommandItem value={DEFAULT_ROW} keywords={defaultBase ? [defaultBase] : undefined} data-checked={!!copy && !('existing' in copy) && !base} onSelect={() => onPick({})}>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate">Default branch</span>
                       {defaultBase && <span className="truncate text-xs text-muted-foreground">{defaultBase}</span>}

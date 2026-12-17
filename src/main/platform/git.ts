@@ -226,7 +226,7 @@ export async function branchRefs(root: string): Promise<BranchRef[]> {
 
 /** `git fetch origin` (remote branches only, nothing pruned, no local branch moved); whether the remote answered. */
 export const fetchOrigin = (root: string): Promise<boolean> =>
-  git(root, ['fetch', 'origin'], 20_000).then(
+  git(root, ['fetch', '--no-prune', 'origin'], 20_000).then(
     () => true,
     () => false
   )
