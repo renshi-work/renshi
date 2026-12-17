@@ -1,5 +1,5 @@
 {
-  "sdk": "1.2.0",
+  "sdk": "1.3.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },
@@ -366,6 +366,7 @@
       "useSidebar"
     ],
     "@renshi/app": [
+      "AttachToChatButton",
       "AttachToChatMenuItem",
       "addAppView",
       "api",

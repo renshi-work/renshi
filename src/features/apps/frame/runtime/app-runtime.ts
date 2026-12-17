@@ -1,9 +1,9 @@
-import type { AppModule, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type { AppModule, AttachToChatButtonProps, LinkedSession, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { AppItemData, AppReport, AppSqlRequest } from '../../shared'
 import { errorMessage } from '@/lib/errors'
 import { toast } from 'sonner'
-import { AttachToChatItems } from './AttachToChat'
+import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
 import { EmbeddedContext } from './embedded'
 import { legacyApi } from './legacy-api'
 import type { PageLink, RenshiSession, ViewDraft } from './page-link'
@@ -444,6 +444,11 @@ function moduleOf(runtime: AppRuntime) {
     return createElement(AttachToChatItems, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(object, chat) })
   }
 
+  /** "Attach to chat" as a button (SDK 1.3): a new session with the item, the chat on screen, or a menu of the chats in progress. */
+  function AttachToChatButtonOf({ item, size, variant, iconOnly }: AttachToChatButtonProps) {
+    return createElement(AttachToChatButton, { chats: link.useChats(), onAttach: (chat?: string) => attachToChat(item, chat), kind: item.kind, size, variant, iconOnly })
+  }
+
   let hostApi: object | undefined
 
   return {
@@ -471,6 +476,7 @@ function moduleOf(runtime: AppRuntime) {
     attachToChat,
     /** "Attach to chat" for a DropdownMenu (not a ContextMenu): one item, else a submenu of "New session" and the chats in progress. */
     AttachToChatMenuItem,
+    AttachToChatButton: AttachToChatButtonOf,
     /** Whether a chat is on screen: where `attachToChat` goes. */
     useChatOnScreen: () => link.useChatOnScreen(),
     useLinkedSessions,

@@ -1,4 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@renshi/design/components/tooltip'
 import type { FrameAttached, FrameChat } from '../../shared/frame'
 
 // The runtime loads in Node: a stand-in window.api (the window's build of the kit reads it at load), sonner's toast recorded.
@@ -23,6 +26,30 @@ describe("Attach to chat's press", () => {
   it('says what a press starting a session does, by the item’s kind', () => {
     expect(startTooltip('Email')).toBe('Start a session with this email')
     expect(startTooltip(undefined)).toBe('Start a session with this item')
+  })
+})
+
+describe('AttachToChatButton of @renshi/app (SDK 1.3)', () => {
+  const draw = (chats: FrameChat[], props: object = {}) => {
+    const link = { useChats: () => chats }
+    const module = new AppRuntime(new Proxy(link as Record<string, unknown>, { get: (t, name: string) => t[name] ?? (() => {}) }) as never).module()
+    return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(module.AttachToChatButton, { item: { title: 't', text: 'x', kind: 'Email' }, ...props })))
+  }
+
+  it('is a plain button while its press has one place to go, a menu with a chevron otherwise', () => {
+    expect(draw([])).toContain('Attach to chat')
+    expect(draw([])).not.toContain('aria-haspopup')
+    expect(draw([chat('a', { onScreen: true })])).not.toContain('aria-haspopup')
+    const menu = draw([chat('a', { onScreen: true }), chat('b')])
+    expect(menu).toContain('aria-haspopup="menu"')
+    expect(menu).toContain('lucide-chevron-down')
+  })
+
+  it('iconOnly: the paperclip alone, named for screen readers', () => {
+    const icon = draw([], { iconOnly: true })
+    expect(icon).toContain('aria-label="Attach to chat"')
+    expect(icon).not.toContain('>Attach to chat<')
+    expect(draw([chat('a'), chat('b')], { iconOnly: true, variant: 'outline' })).toContain('lucide-chevron-down')
   })
 })
 
