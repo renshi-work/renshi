@@ -733,7 +733,7 @@ function ChatView({
   // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
   const outdated = useOutdatedAgent(chat.provider)
   const canSend = !placePending && !outdated && hasContent && !creating
-  const buttons = composerButtons({ running: running && !creating, hasContent, queuePaused })
+  const buttons = composerButtons({ running: running && !creating, hasContent })
   const send = async () => {
     const editor = editorRef.current
     if (!editor || !canSend) return
