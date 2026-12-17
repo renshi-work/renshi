@@ -18,5 +18,8 @@
   API key or a cloud Claude Code lists aliases only: not `complete`. Codex's bundled list is not the account's
   (`accountCatalog`); `codexModelChoice` replaces a model the account lacks.
 - `saved.ts` `FORMAT` 2 keeps those words; format 1 is still read.
+- A model no list describes (a gateway's, a typed id) gets no made-up level or Fast and is never fitted: it keeps
+  what was saved, sent as is while its agent is read, and nothing once the agent left it out (`launchOptions`). A
+  turn that cannot read the CLI's default logs no words of it (`Chat`'s `ModelsUnread`).
 - `newSince`: in this live list, not in the last one of the same connection.
 - Import from `../catalog`, never `./probes`, which imports the runners.

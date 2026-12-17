@@ -1,5 +1,5 @@
 import type { ProviderId } from '../../../shared/core/agents'
-import { fitEffort, fitOptions, modelCapabilities } from './capabilities'
+import { fitEffort, fitOptions, modelCapabilities, modelKnown } from './capabilities'
 import { agentDefaults, DEFAULT_CONNECTIONS } from './defaults'
 import type { AgentCatalogs, AgentConnection, AgentConnections, AgentDefaults, AgentSettings } from './types'
 
@@ -328,6 +328,9 @@ export function chatModel(settings: Pick<AgentSettings, 'agents' | 'connections'
 /**
  * What a chat's agent starts with: its model, and its effort and Fast fitted to that model, whatever was saved (by an
  * older Renshi, or before the model's options changed). `effort` is undefined for a model without levels: send none.
+ * A model no list describes gets what was saved while the agent's list is not read; once the agent answered without
+ * it (a gateway's, a typed id), neither effort nor Fast is sent: it runs on its own default, never on a level it may
+ * refuse, and the chat keeps its choices for the next model.
  */
 export function launchOptions(
   settings: Pick<AgentSettings, 'agents' | 'connections'>,
@@ -338,6 +341,7 @@ export function launchOptions(
   const defaults = resolvedDefaults(settings, provider, catalogs)
   const model = chatModel(settings, { provider, model: chat.model || defaults.model })
   const { effort, fast } = fitOptions(catalogs, { provider, model, effort: chat.effort || defaults.effort || startingEffort(catalogs, provider, model), fast: !!chat.fast })
+  if (!modelKnown(catalogs, provider, model)) return catalogs[provider].state === 'live' ? { model, fast: false } : { model, effort, fast }
   return { model, effort: modelCapabilities(catalogs, provider, model).efforts.length ? effort : undefined, fast }
 }
 

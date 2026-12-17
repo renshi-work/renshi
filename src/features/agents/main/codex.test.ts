@@ -88,7 +88,7 @@ describe('codexSandbox', () => {
 })
 
 describe('a Codex chat whose model the account lacks', () => {
-  it('runs another one without Fast, at the effort the picker showed', async () => {
+  it('runs another one without Fast, at the chat’s effort fitted to it', async () => {
     configureAgents({
       settings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }),
       agentEnv: () => ({}),
@@ -98,7 +98,7 @@ describe('a Codex chat whose model the account lacks', () => {
     account.list = { complete: true, models: [{ id: 'gpt-6-sol', label: 'GPT-6-Sol', efforts: ['low', 'medium', 'high', 'max'], fast: true, auto: false }] }
     started.length = 0
     await new CodexRunner(fakeRunnerHost('codex', { model: 'gpt-gone', effort: 'max', fast: true }).host).send('hi')
-    expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'high' })
+    expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'max' })
     expect(started[0].codex.config).not.toHaveProperty('service_tier')
   })
 })
@@ -176,7 +176,8 @@ describe('what a Codex chat starts with', () => {
 
   it('an effort the model does not take becomes its default', async () => {
     expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'medium' })
-    expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBe('high')
+    // A model Codex does not list runs on its own default: no level it may refuse.
+    expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBeUndefined()
   })
 
   it('every mode but Full access is the sandbox', async () => {

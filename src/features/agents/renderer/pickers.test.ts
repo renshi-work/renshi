@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, PROVIDER_IDS, permissionModes, type AgentSettings } from '../shared'
-import { PERMISSION_HINTS, defaultPermissionLine, effortOptions, fastOption, newSlot, optionsLabel, permissionNote } from './pickers'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, PROVIDER_IDS, fastOption, permissionModes, type AgentSettings } from '../shared'
+import { PERMISSION_HINTS, defaultPermissionLine, effortOptions, newSlot, optionsLabel, permissionNote } from './pickers'
 import { LOADING_CATALOGS, TEST_CATALOGS } from '../shared/testing/catalogs'
 import type { AgentCatalogs, CatalogModel } from '../shared'
 

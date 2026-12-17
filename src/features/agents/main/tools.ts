@@ -8,7 +8,9 @@ import {
   agentList,
   CONNECTIONS,
   catalogModel,
-  effortLabel,
+  effortName,
+  fastOption,
+  modelKnown,
   fitOptions,
   launchOptions,
   modelCapabilities,
@@ -87,9 +89,12 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
         const model = offered?.includes(m.model) ? m.model : (catalogModel(catalogs, m.provider, m.model)?.id ?? m.model)
         if (offered && !offered.includes(model)) throw new Error(`${AGENT_NAMES[m.provider]} does not offer "${m.model}" with its connection. Models: ${offered.join(', ')}.`)
         const can = modelCapabilities(catalogs, m.provider, model)
-        if (m.effort && can.efforts.length && !can.efforts.includes(m.effort)) throw new Error(`"${m.model}" has no effort "${m.effort}". Levels: ${can.efforts.join(', ')}.`)
-        if (m.effort && !can.efforts.length) throw new Error(`"${m.model}" has no effort levels: leave effort out.`)
-        if (m.fast && !can.fast) throw new Error(`"${m.model}" has no fast mode.`)
+        // A model no list describes: nothing says what it takes, so its effort and Fast are kept as asked.
+        if (modelKnown(catalogs, m.provider, model)) {
+          if (m.effort && can.efforts.length && !can.efforts.includes(m.effort)) throw new Error(`"${m.model}" has no effort "${m.effort}". Levels: ${can.efforts.join(', ')}.`)
+          if (m.effort && !can.efforts.length) throw new Error(`"${m.model}" has no effort levels: leave effort out.`)
+          if (m.fast && !can.fast) throw new Error(`"${m.model}" has no fast mode.`)
+        }
         const saved = settings.loadout.find((l) => l.provider === m.provider && (l.model === model || l.model === m.model))
         return fitOptions(catalogs, {
           provider: m.provider,
@@ -164,11 +169,12 @@ function offeredModels(settings: Settings, provider: ProviderId): string[] | und
   return all.length ? all : undefined
 }
 
-/** " (High, Fast)": a loadout model's options, as far as the model has them, in the words of the approval. */
+/** " (High, Fast)": a loadout model's options, as far as the model has them, named as its agent names them. */
 function optionsText(m: LoadoutModel): string {
-  const { effort, fast } = fitOptions(agentCatalogs(), m)
-  const levels = modelCapabilities(agentCatalogs(), m.provider, m.model).efforts.length > 0
-  const options = [levels ? effortLabel(effort) : '', fast ? 'Fast' : ''].filter(Boolean)
+  const catalogs = agentCatalogs()
+  const { effort, fast } = fitOptions(catalogs, m)
+  const levels = modelCapabilities(catalogs, m.provider, m.model).efforts.length > 0 || (!modelKnown(catalogs, m.provider, m.model) && !!effort)
+  const options = [levels ? effortName(catalogs, m.provider, m.model, effort) : '', fast ? fastOption(catalogs, m.provider, m.model).name : ''].filter(Boolean)
   return options.length ? ` (${options.join(', ')})` : ''
 }
 

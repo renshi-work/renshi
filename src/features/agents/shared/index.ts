@@ -48,6 +48,8 @@ export {
   chatPermission,
   droppedOptions,
   effortLabel,
+  effortName,
+  fastOption,
   fitEffort,
   fitOptions,
   modelCapabilities,

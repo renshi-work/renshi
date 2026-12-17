@@ -16,8 +16,8 @@ import {
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useCatalogs } from './use-catalogs'
-import { modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
-import { effortOptions, fastOption, MODEL_DRAG_TYPE, newSlot, optionsLabel, type ModelDrag } from './pickers'
+import { fastOption, modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
+import { effortOptions, MODEL_DRAG_TYPE, newSlot, optionsLabel, type ModelDrag } from './pickers'
 import { cn } from '@/lib/utils'
 
 /**

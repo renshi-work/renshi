@@ -23,10 +23,10 @@ describe('fitEffort', () => {
 })
 
 describe('capabilities', () => {
-  it('finds a model by its other names, and gives an unknown one only what is safe', () => {
+  it('finds a model by its other names, and makes up no level or Fast for an unknown one', () => {
     const catalogs = claudeLists([model('claude-opus-9', { aliases: ['opus'], label: 'Opus 9', fast: true, auto: true })])
     expect(modelCapabilities(catalogs, 'claude', 'opus')).toMatchObject({ fast: true, auto: true })
-    expect(modelCapabilities(catalogs, 'codex', 'typed-by-hand')).toEqual({ efforts: ['low', 'medium', 'high'], fast: false, auto: false })
+    expect(modelCapabilities(catalogs, 'codex', 'typed-by-hand')).toEqual({ efforts: [], fast: false, auto: false })
   })
   it('a context size in the id is the same model', () => {
     expect(modelCapabilities(TEST_CATALOGS, 'claude', 'claude-opus-4-6[1m]')).toEqual(modelCapabilities(TEST_CATALOGS, 'claude', 'claude-opus-4-6'))
@@ -50,12 +50,12 @@ describe('capabilities', () => {
     const catalogs = claudeLists([model('a', { efforts: ['low'] })])
     expect(fitOptions(catalogs, { provider: 'claude', model: 'a', effort: 'max', fast: true })).toEqual({ provider: 'claude', model: 'a', effort: 'low', fast: false })
   })
-  it('fits nothing to a model no list knows while the agent’s list is read, and only what is safe once it is', () => {
+  it('fits nothing to a model no list knows, whatever its agent’s list is doing', () => {
     const value = { provider: 'claude' as const, model: 'claude-opus-5-5', effort: 'max', fast: true }
     const loading = (remembered: CatalogModel[] = []): AgentCatalogs => ({ ...TEST_CATALOGS, claude: { state: 'loading', models: [], complete: false, remembered } })
     expect(fitOptions(loading(), value)).toEqual(value)
     expect(fitOptions(loading([model('claude-opus-5-5', { efforts: ['low'] })]), value)).toMatchObject({ effort: 'low', fast: false })
-    expect(fitOptions(claudeLists([]), value)).toMatchObject({ effort: 'high', fast: false })
+    expect(fitOptions(claudeLists([]), value)).toEqual(value)
   })
   it('names the levels', () => expect([effortLabel('xhigh'), effortLabel('low'), effortLabel('ultra')]).toEqual(['Extra high', 'Low', 'Ultra']))
 })
@@ -96,6 +96,13 @@ describe('droppedOptions', () => {
   const pick = (before: Partial<ChosenOptions>, id: string, provider: ChosenOptions['provider'] = 'claude') =>
     droppedOptions(TEST_CATALOGS, { ...opus, ...before }, { provider, model: id })
 
+  it('names efforts and Fast as the agent does', () => {
+    const named = (m: CatalogModel) => ({ ...m, effortOptions: m.efforts.map((id) => ({ id, name: `Level ${id}` })), fastOption: { name: 'Priority' } })
+    const catalogs: AgentCatalogs = { ...TEST_CATALOGS, claude: { ...TEST_CATALOGS.claude, models: TEST_CATALOGS.claude.models.map(named) } }
+    const drop = (before: Partial<ChosenOptions>, id: string) => droppedOptions(catalogs, { ...opus, ...before }, { provider: 'claude', model: id })
+    expect(drop({ fast: false }, 'claude-opus-4-6')).toBe('Effort is now Level high. Opus 4.6 has no Level xhigh.')
+    expect(drop({}, 'claude-sonnet-5-5')).toBe('Priority is off. Sonnet 5.5 does not have it.')
+  })
   it('says what a model does not have', () => {
     expect(pick({ fast: false }, 'claude-opus-4-6')).toBe('Effort is now High. Opus 4.6 has no Extra high.')
     expect(pick({}, 'claude-sonnet-5-5')).toBe('Fast is off. Sonnet 5.5 does not have it.')

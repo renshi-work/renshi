@@ -23,6 +23,8 @@ import {
   catalogModel,
   connectionModel,
   connectionModels,
+  effortName,
+  fastOption,
   fitOptions,
   modelCapabilities,
   modelChoices,
@@ -37,7 +39,7 @@ import {
 } from '../shared'
 import { CatalogError, CatalogLoading, CatalogSpinner } from './CatalogState'
 import { pickModel } from './pick-options'
-import { effortName, effortOptions, fastOption, optionsLabel } from './pickers'
+import { effortOptions, optionsLabel } from './pickers'
 import { refreshCatalog, useCatalogs } from './use-catalogs'
 import { chosenWorkspace, refreshWorkspaces, useCodexWorkspaces } from './use-codex-workspaces'
 import { useProviders } from './use-providers'

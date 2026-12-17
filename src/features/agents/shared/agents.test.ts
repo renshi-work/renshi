@@ -22,6 +22,7 @@ import {
   providerUsable,
   sessionDefaults,
   startingModel,
+  type AgentCatalogs,
   type AgentConnections,
   type AgentSettings,
   type ProviderStatus
@@ -153,6 +154,11 @@ describe('launchOptions', () => {
   })
   it('asks no effort of a model without levels', () => {
     expect(launch({ model: 'claude-haiku-4-5', effort: 'high', fast: true })).toEqual({ model: 'claude-haiku-4-5', effort: undefined, fast: false })
+  })
+  it('sends a model no list describes what the chat saved while its agent is read, and no level or Fast once the agent left it out', () => {
+    const loading: AgentCatalogs = { ...TEST_CATALOGS, codex: { state: 'loading', models: [], complete: false, remembered: [] } }
+    expect(launchOptions(settings(), loading, { provider: 'codex', model: 'my-deployment', effort: 'xhigh', fast: true })).toEqual({ model: 'my-deployment', effort: 'xhigh', fast: true })
+    expect(launch({ model: 'my-deployment', effort: 'xhigh', fast: true }, 'codex')).toEqual({ model: 'my-deployment', fast: false })
   })
   it("gives a chat saved without a model or effort its agent's defaults", () => {
     expect(launch({}, 'codex')).toEqual({ model: 'gpt-6.3-astra', effort: 'medium', fast: false })
