@@ -23,6 +23,10 @@
 //   claude: Claude Code's statuses (`mcpServerStatus()`); the chat's own servers are added, connected
 //   codex: the entries of `codex mcp list --json`; codexCalls: `{ server, error? }`, a call each turn makes
 //   authUrl: the sign-in page both give; reconnectMs: how long Claude Code takes to reconnect one
+// How Claude Code, Codex and Copilot answer for their models comes from the JSON file $RENSHI_TRY_MODELS, read at each
+// question (the kit's `models()` writes it): `{ claude?, codex?, copilot?: { delayMs?, error?, fullAccess?, long? } }`,
+// an answer `delayMs` late, a failure in `error`'s words, Codex's policy without Full access (`fullAccess: false`), a
+// model with a long name and description (`long`).
 // What Claude Code, Codex and Copilot are sent goes to the file $RENSHI_TRY_PROMPTS names, a JSON line per user message:
 // `{ agent, text, systemAppend? }`, `systemAppend` the text Claude Code's system prompt was given (the question that names
 // a session is left out: it is no chat's).
@@ -56,6 +60,25 @@ const option = (name) => {
   if (at >= 0) return args[at] === name ? args[at + 1] : args[at].slice(name.length + 1)
 }
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\n')
+/** How this agent answers for its models now (`$RENSHI_TRY_MODELS`); nothing special without the file. */
+const modelsTry = () => {
+  try {
+    return JSON.parse(fs.readFileSync(process.env.RENSHI_TRY_MODELS, 'utf8'))[agent] ?? {}
+  } catch {
+    return {}
+  }
+}
+/** Waits as `try-models.json` says, then fails in its words or gives `models`. */
+async function modelsAnswer(models) {
+  const how = modelsTry()
+  if (how.delayMs) await new Promise((done) => setTimeout(done, how.delayMs))
+  if (how.error) throw new Error(how.error)
+  return models
+}
+const LONG = {
+  name: 'An exceptionally long model name a gateway might give its deployment',
+  description: 'A description long enough to be cut on one line in the picker, so its whole text shows in a tooltip after a second.'
+}
 
 if (args[0] === '--version') {
   console.log({ claude: '99.0.0 (Claude Code)', codex: 'codex-cli 99.0.0', copilot: '99.0.0', deepseek: 'dsh 99.0.0' }[agent] ?? '99.0.0')
@@ -88,11 +111,12 @@ function claudeStream() {
   // Some of Claude Code's models, as it lists them.
   const efforts = { supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], supportsAutoMode: true }
   const MODELS = [
-    { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', description: '', ...efforts, supportsFastMode: true },
-    { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus', description: '', ...efforts, supportsFastMode: true },
-    { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet', description: '', ...efforts },
-    { value: 'haiku', resolvedModel: 'claude-haiku-4-5-20251001', displayName: 'Haiku', description: '' }
+    { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', description: 'Opus 5.5 · Most capable for complex work', ...efforts, supportsFastMode: true },
+    { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus', description: 'Opus 5.5 · Most capable for complex work', ...efforts, supportsFastMode: true },
+    { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet', description: 'Sonnet 5.5 · Best for everyday tasks', ...efforts },
+    { value: 'haiku', resolvedModel: 'claude-haiku-4-5-20251001', displayName: 'Haiku', description: 'Haiku 4.5 · Fastest for quick answers' }
   ]
+  const models = () => (modelsTry().long ? [...MODELS, { value: 'long-deployment', displayName: LONG.name, description: LONG.description }] : MODELS)
   let servers = {}
   /** Stop, while `showCalls` waits. */
   let interrupt = () => {}
@@ -125,7 +149,14 @@ function claudeStream() {
       if (message.request?.subtype === 'mcp_call') return void pageCall(message)
       // Initialize: what the SDK checks before it sends a prompt (that the servers, hooks and settings it sent were read).
       const applied = { hooks_applied: true, hook_on_failure_supported: true, plugins_applied: true, managed_settings_applied: true, mcp_servers_applied: true, code_running_mcp_tools_applied: true }
-      const response = { ...applied, claude_code_version: '99.0.0', commands: [], agents: [], models: MODELS, mcpServers, ...(authUrl && { authUrl }), account: {}, output_style: 'default', available_output_styles: ['default'] }
+      if (message.request?.subtype === 'initialize') {
+        try {
+          await modelsAnswer()
+        } catch (err) {
+          return say({ type: 'control_response', response: { subtype: 'error', request_id: message.request_id, error: err.message } })
+        }
+      }
+      const response = { ...applied, claude_code_version: '99.0.0', commands: [], agents: [], models: models(), mcpServers, ...(authUrl && { authUrl }), account: {}, output_style: 'default', available_output_styles: ['default'] }
       say({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } })
     } else if (message.type === 'user') {
       queue = queue.then(() => answer(message))
@@ -361,22 +392,45 @@ function codexExec() {
 function codexAppServer() {
   const answers = {
     initialize: () => ({ userAgent: 'fake' }),
+    'model/list': () => modelsAnswer({ data: codexModels(), nextCursor: null }),
+    'configRequirements/read': () => ({ requirements: modelsTry().fullAccess === false ? { allowedSandboxModes: ['read-only', 'workspace-write'] } : null }),
     'mcpServerStatus/list': (p) => ({ data: pageServers().filter((s) => !p.serverName || s.name === p.serverName).map((s) => ({ name: s.name, tools: Object.fromEntries((s.tools ?? []).map((t) => [t.name, t])) })), nextCursor: null }),
     'mcpServer/resource/read': (p) => pageResource(p.uri),
     'thread/start': () => ({ thread: { id: randomUUID() } }),
     'mcpServer/tool/call': (p) => pageCalled(p.tool, p.arguments)
   }
-  readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     const { id, method, params } = JSON.parse(line)
     if (id === undefined) return
     try {
       const answer = answers[method]
       if (!answer) throw new Error(`The fake Codex of pnpm try has no ${method}`)
-      say({ id, result: answer(params ?? {}) })
+      say({ id, result: await answer(params ?? {}) })
     } catch (err) {
       say({ id, error: { code: -32600, message: err.message } })
     }
   })
+}
+
+/** Some of Codex's models as its `model/list` gives them, with their efforts' and Fast's words. */
+function codexModels() {
+  const level = (reasoningEffort, description) => ({ reasoningEffort, description })
+  const LEVELS = [
+    level('low', 'Fast responses with lighter reasoning'),
+    level('medium', 'Balances speed and reasoning depth for everyday tasks'),
+    level('high', 'Greater reasoning depth for complex problems'),
+    level('xhigh', 'Extra high reasoning depth for complex problems'),
+    level('ultra', 'Maximum reasoning for the hardest, longest tasks')
+  ]
+  const fast = [{ id: 'priority', name: 'Fast', description: '1.5x faster, uses more of your plan' }]
+  const model = (id, displayName, description, more = {}) => ({ id, model: id, displayName, description, hidden: false, supportedReasoningEfforts: LEVELS.slice(0, 4), defaultReasoningEffort: 'medium', isDefault: false, ...more })
+  return [
+    model('gpt-6.2-sol', 'GPT-6.2 Sol', 'Latest frontier agentic coding model.', { isDefault: true, supportedReasoningEfforts: LEVELS, serviceTiers: fast }),
+    model('gpt-6.2-astra', 'GPT-6.2 Astra', 'Smaller, faster model for quick edits and questions.', { serviceTiers: fast }),
+    model('gpt-6.1-sol', 'GPT-6.1 Sol', 'Previous frontier model, steady on long tasks.'),
+    model('gpt-6.1-terra', 'GPT-6.1 Terra', 'Optimized for reading large codebases.', { supportedReasoningEfforts: [], defaultReasoningEffort: null }),
+    ...(modelsTry().long ? [model('long-deployment', LONG.name, LONG.description)] : [])
+  ]
 }
 
 /** `codex mcp login`: the address, then it waits for the user, signed in once the check changes the file. */
@@ -404,7 +458,7 @@ function copilotServer() {
   const answers = {
     connect: () => ({ ok: true, protocolVersion: 4, version: '99.0.0' }),
     'auth.getStatus': () => ({ isAuthenticated: true, authType: 'user', login: 'try' }),
-    'models.list': () => ({ models: MODELS }),
+    'models.list': () => modelsAnswer({ models: MODELS }),
     'mcp.discover': () => ({ servers: [] }),
     'session.create': (p) => opened(p, p.sessionId ?? randomUUID()),
     'session.resume': (p) => opened(p, p.sessionId),
