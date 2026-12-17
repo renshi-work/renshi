@@ -59,6 +59,7 @@ import {
   appNotificationSources,
   appsHandlers,
   appKeyInUse,
+  appPageClosed,
   captureWindow,
   checkInstalledKeys,
   configureApps,
@@ -76,9 +77,10 @@ import {
   serveAppFrames,
   setPreviewNotificationCheck,
   setServerNotifications,
-  startUpdateChecks
+  startUpdateChecks,
+  tellAppsSessionDeleted
 } from '../features/apps/main'
-import { appKey, type UsageFacts } from '../features/apps/shared'
+import { appKey, sessionInfo, type UsageFacts } from '../features/apps/shared'
 import { secretStore } from './shell/secrets'
 import { createVqaImport, vqaImportHandlers, vqaImportHost } from '../features/vqa-import/main'
 import { AGENT_NAMES } from '../features/agents/shared'
@@ -300,7 +302,7 @@ async function createWindow() {
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
   // The apps' servers listed again: tools a vendor added, a server that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
-  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
+  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id), deleted: (id) => void tellAppsSessionDeleted(id) })
   await manager.start()
   win.on('closed', () => {
     manager?.shutdown()
@@ -310,6 +312,7 @@ async function createWindow() {
 
   onWindowReload(win.webContents, () => {
     own.pageGone()
+    appPageClosed()
     manager?.windowReloaded()
   })
 
@@ -420,6 +423,21 @@ configureApps({
   projects: () => listProjects(),
   // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
   sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
+  session: (id) => {
+    if (manager?.drafts.has(id)) return 'draft'
+    const session = manager?.find(id)
+    if (!session) return undefined
+    return {
+      info: async () => {
+        const { meta } = session
+        const branch = checkedOut(meta.cwd) ?? (await nodeGit.status(meta.cwd).catch(() => null))?.branch
+        return sessionInfo(meta, getSettings().projects[meta.project], branch ?? undefined)
+      },
+      folder: session.meta.cwd,
+      jobs: session.jobs,
+      marks: session.marks
+    }
+  },
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   folderArtifacts: (sessionId) => manager?.find(sessionId)?.agentArtifacts.store.list.filter((a) => a.type === 'folder').map((a) => a.id) ?? [],
   skills: getSettings,

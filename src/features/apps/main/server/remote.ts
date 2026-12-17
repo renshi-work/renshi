@@ -1,4 +1,5 @@
-import type { ServerSession } from '@renshi/app-sdk'
+import type { ServerSession, SessionInfo } from '@renshi/app-sdk'
+import type { JobEnd, ToolCaller } from '@renshi/app-sdk/server'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
 import type { AppFetchRequest, AppFetchResponse, AppSettingDef, AppSettingValues } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
@@ -68,10 +69,24 @@ export interface WireError {
   resource?: string
 }
 
+/** Who called, and from which session: the host makes server.ts's `ToolContext` of it. */
+export interface WireContext {
+  caller: ToolCaller
+  /** `grant`: how the child names this session back to main, which alone knows what it stands for (`app-jobs.ts`). */
+  session?: SessionInfo & { grant: string; folder: string; filesDir: string }
+}
+
 /** Main to the host. */
 export type ToHost =
   | { type: 'load'; config: HostConfig }
-  | { type: 'call'; id: number; path: ExportPath; args: unknown[] }
+  | { type: 'call'; id: number; path: ExportPath; args: unknown[]; context?: WireContext }
+  /** The call's `signal` fires. */
+  | { type: 'abort'; id: number }
+  /** To `session`: its value, or the id of the job it started. */
+  | { type: 'answered'; id: number; value?: unknown; job?: string; error?: WireError }
+  | { type: 'job-ended'; job: string; end: JobEnd }
+  /** Does it still answer? */
+  | { type: 'ping' }
   | { type: 'fetched'; id: number; res?: AppFetchResponse; error?: WireError }
   | { type: 'lists'; lists: ServerLists }
   | { type: 'ports'; ports: number[] }
@@ -85,6 +100,10 @@ export type FromHost =
   | { type: 'result'; id: number; value: unknown }
   | { type: 'failed'; id: number; error: WireError }
   | { type: 'fetch'; id: number; req: AppFetchRequest }
+  /** A method of a session's object (`ask`, checked in main: `SESSION_ASK`), for the session its `grant` stands for. */
+  | { type: 'session'; id: number; grant: string; ask: unknown }
+  | { type: 'stop-job'; job: string }
+  | { type: 'pong' }
   /** `call`: the call it was sent during (main runs it in that call's async context, as when server.ts ran there). */
   | { type: 'notify'; method: 'sync' | 'send'; value: unknown; call?: number }
   /** Its confinement refused something (`HostConfig.reportRefusals`), whether or not server.ts caught the error. */

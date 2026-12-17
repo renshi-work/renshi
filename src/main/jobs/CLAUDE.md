@@ -1,7 +1,8 @@
 # Jobs
 
 The commands Renshi runs for a session: `SessionJobs` (`session-jobs.ts`), one per `Session` (`session.jobs`), a
-session slice. Today the tests run through it (`nodePlaywright`, `src/features/tests/CLAUDE.md`). Its shapes are the app SDK's
+session slice. Today the tests run through it (`nodePlaywright`, `src/features/tests/CLAUDE.md`), and apps' `session.run`
+(`src/features/apps/main/server/CLAUDE.md`). Its shapes are the app SDK's
 (`SessionCommand`, `SessionJob`, `JobEnd`: `packages/app-sdk/src/session.ts`), types only. Terminals and setup scripts
 are not jobs.
 

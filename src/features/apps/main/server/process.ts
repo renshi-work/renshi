@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path'
 import type { AppFetchRequest, AppFetchResponse } from '../../shared'
 import type { AppServerBuild } from '../build/compile'
 import { linkLeaving } from '../build/links'
+import type { AppCall, AppJobs, SessionLink } from './app-jobs'
 import { knownRefusal } from './needs'
+import { sessionLinks } from './session-links'
 import {
   fromWireError,
   refusalOf,
@@ -21,6 +23,7 @@ import {
   type ServerTier,
   type ToHost,
   type ToSchemaHost,
+  type WireContext,
   type WireError
 } from './remote'
 
@@ -29,7 +32,9 @@ import {
  * first call and stopped after `idleTimeout` with none. It is `child_process.fork` of Electron's own binary with
  * ELECTRON_RUN_AS_NODE, not a `utilityProcess`: Electron's utility processes ignore `--permission`, a RUN_AS_NODE
  * child enforces it in packaged builds too (the RunAsNode fuse stays on: electron-builder.yml). A call longer than its
- * timeout kills the child, its timers and sockets with it; the next call starts another.
+ * timeout kills the child, its timers and sockets with it; the next call starts another. An app with jobs in sessions
+ * (`jobs`) lives longer: never idle while one runs, and a call over its time fails alone, the child killed only when it
+ * answers nothing any more and no job runs. Its jobs stop with it, and its next start is told (`onJobsLost`).
  *
  * Tiers (`hostFlags`, `hostEnv`):
  * - `confined`: Node's permission model, reading only the entry, the app's folder, its packages and its data folder,
@@ -47,6 +52,8 @@ export const CALL_TIMEOUT = 60_000
 export const BACKGROUND_TIMEOUT = 5 * 60_000
 export const IDLE_TIMEOUT = 5 * 60_000
 const START_TIMEOUT = 15_000
+/** How long a child gets to say it still answers, after a call over its time. */
+const ANSWER_TIMEOUT = 5_000
 
 /** Inside a packaged build the entry is in `app.asar.unpacked` (electron-builder.yml `asarUnpack`): a real file. */
 export const unpackedPath = (path: string) => path.replace(/([\\/])app\.asar(?=[\\/])/, '$1app.asar.unpacked')
@@ -68,6 +75,8 @@ export interface HostPaths {
   /** Its packages' package.json (`AppPackages.manifest`); their folder is readable. */
   packages?: string
   data: string
+  /** Its links to its folders in sessions' files (`session-links.ts`): an app with `"session": true`. */
+  sessions?: string
 }
 
 /**
@@ -80,8 +89,10 @@ export const NET_FLAGS = process.allowedNodeEnvironmentFlags.has('--allow-net') 
 /** The Node flags of a tier: one flag per path, so a comma in a path splits nothing. */
 export function hostFlags(tier: ServerTier, paths: HostPaths): string[] {
   if (tier === 'system') return []
-  const read = tier === 'files' ? ['*'] : [paths.entry, paths.dir, ...(paths.packages ? [dirname(paths.packages)] : []), paths.data].flatMap(bothForms)
-  const write = bothForms(paths.data)
+  // The links' folder with its wildcard: Node adds one to a folder only when it is there at the start.
+  const sessions = paths.sessions ? bothForms(paths.sessions).map((dir) => join(dir, '*')) : []
+  const read = tier === 'files' ? ['*'] : [...[paths.entry, paths.dir, ...(paths.packages ? [dirname(paths.packages)] : []), paths.data].flatMap(bothForms), ...sessions]
+  const write = [...bothForms(paths.data), ...sessions]
   return ['--permission', ...read.map((p) => `--allow-fs-read=${p}`), ...write.map((p) => `--allow-fs-write=${p}`), ...NET_FLAGS]
 }
 
@@ -139,8 +150,11 @@ export interface ServerHostOptions {
    * check reads its own there). What it throws fails that call, as it threw inside server.ts when it ran in main.
    */
   notify(method: 'sync' | 'send', value: unknown): void
+  /** An app with `"session": true`: its jobs in the sessions its calls come from. */
+  jobs?: AppJobs
   callTimeout?: number
   idleTimeout?: number
+  answerTimeout?: number
   /** What server.ts prints; main's own output by default, as when it ran there. */
   output?(text: string, stream: 'stdout' | 'stderr'): void
 }
@@ -148,7 +162,8 @@ export interface ServerHostOptions {
 export interface ServerHost {
   /** server.ts's exports, their functions async calls into the child. Starts it when needed. */
   exports(): Promise<Record<string, unknown>>
-  call(path: ExportPath, args: unknown[], timeout?: number): Promise<unknown>
+  /** `from`: who calls, its `ToolContext` the function's last argument. */
+  call(path: ExportPath, args: unknown[], from?: AppCall): Promise<unknown>
   /** `projects()` / `sessions()` changed (they are also sent before a call when they did). */
   pushLists(): void
   /** Stops the child; resolves once it is gone (its database is free to be replaced). */
@@ -163,6 +178,20 @@ interface Running {
   ports: number[]
   /** The lists the child has, as JSON. */
   lists: string
+  /** Its sessions and jobs (`ServerHostOptions.jobs`). */
+  link?: SessionLink
+  /** A call went over its time while a job ran: looked at again after it. */
+  stuck?: boolean
+  /** It answered. */
+  pong?: () => void
+}
+
+interface Pending {
+  child: ChildProcess
+  resolve: (value: unknown) => void
+  reject: (err: Error) => void
+  /** Ends its timer, and stops listening to its signal. */
+  clear: () => void
 }
 
 /** What the child tells itself as it happens (`guards.ts` `reportRefusals`): not taken again from the error. */
@@ -177,10 +206,19 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
   const ports = () => options.refusedPorts?.() ?? []
   let running: Promise<Running> | undefined
   let child: ChildProcess | undefined
+  let link: SessionLink | undefined
   let nextId = 0
   let idle: NodeJS.Timeout | undefined
   let lists = ''
-  const pending = new Map<number, { child: ChildProcess; resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>()
+  const pending = new Map<number, Pending>()
+  /** A call that ends now; undefined when it already did. */
+  const take = (id: number | undefined) => {
+    const waiting = id === undefined ? undefined : pending.get(id)
+    if (!waiting) return undefined
+    pending.delete(id!)
+    waiting.clear()
+    return waiting
+  }
   const contexts = new Map<number, <R>(fn: () => R) => R>()
 
   const post = (to: ChildProcess, message: ToHost) => {
@@ -205,7 +243,14 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
 
   async function start(): Promise<Running> {
     await options.beforeStart?.()
-    return spawn()
+    const run = await spawn()
+    const lost = (await options.jobs?.lost()) ?? []
+    if (lost.length) {
+      // Before any call, so the app never shows as running what is not.
+      if (typeof run.exports.onJobsLost === 'function') await callIn(run, ['onJobsLost'], [lost]).catch((err: unknown) => console.warn("An app's onJobsLost:", err))
+      if (child === run.child) options.jobs?.heard(lost.map((job) => job.id))
+    }
+    return run
   }
 
   function spawn(): Promise<Running> {
@@ -221,7 +266,9 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
     }
     // Its real path: Node resolves the entry through each folder above it, which a confined child may not read.
     const entry = bothForms(options.entry).at(-1)!
-    const paths: HostPaths = { entry, dir: server.dir, packages: server.packages?.manifest, data }
+    const sessions = options.jobs && sessionLinks(data)
+    if (sessions) mkdirSync(sessions, { recursive: true })
+    const paths: HostPaths = { entry, dir: server.dir, packages: server.packages?.manifest, data, ...(sessions && { sessions }) }
     const forked = fork(entry, [], {
       execPath: options.execPath ?? process.execPath,
       execArgv: hostFlags(tier, paths),
@@ -231,6 +278,12 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       serialization: 'advanced'
     })
     child = forked
+    const own: SessionLink | undefined = options.jobs?.link(!!options.preview, () => {
+      settled()
+      void running?.then((run) => run.child === forked && run.stuck && checkAnswers(run), () => {})
+    })
+    link = own
+    let run: Running | undefined
     const out = options.output ?? ((text, stream) => (stream === 'stdout' ? process.stdout : process.stderr).write(text))
     forked.stdout?.on('data', (chunk: Buffer) => out(chunk.toString(), 'stdout'))
     forked.stderr?.on('data', (chunk: Buffer) => out(chunk.toString(), 'stderr'))
@@ -273,17 +326,16 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
             return
           case 'loaded':
             clearTimeout(timer)
-            resolve({ child: forked, exports: remoteExports(message.exports, (path, args) => call(path, args)), ports: given, lists })
+            run = { child: forked, exports: remoteExports(message.exports, (path, args) => call(path, args)), ports: given, lists, link: own }
+            resolve(run)
             return
           case 'load-failed':
             failedOn(message.error)
             return fail(fromWireError(message.error))
           case 'result':
           case 'failed': {
-            const waiting = pending.get(message.id)
+            const waiting = take(message.id)
             if (!waiting) return
-            pending.delete(message.id)
-            clearTimeout(waiting.timer)
             if (message.type === 'result') waiting.resolve(message.value)
             else {
               failedOn(message.error)
@@ -301,15 +353,31 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
           case 'refused':
             refused(message.refusal)
             return
+          case 'session': {
+            const { id } = message
+            const asked = own?.ask(message.grant, message.ask) ?? Promise.reject(new Error('This app gets no session.'))
+            asked.then(
+              ({ value, job }) => {
+                post(forked, { type: 'answered', id, value, job: job?.id })
+                if (job) own?.ended(job, (end) => post(forked, { type: 'job-ended', job: job.id, end }))
+              },
+              (err: unknown) => post(forked, { type: 'answered', id, error: toWireError(err) })
+            )
+            return
+          }
+          case 'stop-job':
+            own?.stop(message.job)
+            return
+          case 'pong':
+            run?.pong?.()
+            return
           case 'notify': {
             const within = (message.call !== undefined && contexts.get(message.call)) || (<R>(fn: () => R) => fn())
             try {
               within(() => options.notify(message.method, message.value))
             } catch (err) {
-              const waiting = message.call !== undefined ? pending.get(message.call) : undefined
+              const waiting = take(message.call)
               if (!waiting) return console.warn("An app's notifications:", err)
-              pending.delete(message.call!)
-              clearTimeout(waiting.timer)
               waiting.reject(err instanceof Error ? err : new Error(String(err)))
               settled()
             }
@@ -319,23 +387,25 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       })
       forked.on('exit', (code, signal) => {
         fail(new Error(`The app's server stopped before it was ready (${signal ?? `exit code ${code}`}).`))
+        own?.close()
+        run?.pong?.()
         if (child === forked) {
           child = undefined
           running = undefined
         }
         for (const [id, waiting] of pending) {
           if (waiting.child !== forked) continue
-          pending.delete(id)
-          clearTimeout(waiting.timer)
+          take(id)
           waiting.reject(new Error(`The app's server stopped (${signal ?? `exit code ${code}`}).`))
         }
       })
     })
   }
 
+  /** Nothing asked of it and no job of it at work: it stops after a while. */
   function settled() {
-    if (pending.size) return
     clearTimeout(idle)
+    if (pending.size || link?.busy()) return
     idle = setTimeout(stop, idleTimeout)
     idle.unref()
   }
@@ -354,6 +424,22 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
     return running
   }
 
+  /** A call went over its time: the child goes too when it answers nothing any more, but never under a job. */
+  function checkAnswers(run: Running) {
+    run.stuck = !!run.link?.busy()
+    if (run.stuck || run.pong) return
+    const timer = setTimeout(() => {
+      run.pong = undefined
+      if (run.link?.busy()) run.stuck = true
+      else kill(run.child)
+    }, options.answerTimeout ?? ANSWER_TIMEOUT)
+    run.pong = () => {
+      clearTimeout(timer)
+      run.pong = undefined
+    }
+    post(run.child, { type: 'ping' })
+  }
+
   /** The lists, sent when they changed since the child last had them: `sessions()` is never older than the call. */
   function sendLists(run: Running) {
     const now = options.lists()
@@ -363,10 +449,22 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
     post(run.child, { type: 'lists', lists: now })
   }
 
-  async function call(path: ExportPath, args: unknown[], timeout = path.join('.') === 'background.run' ? Math.max(BACKGROUND_TIMEOUT, callTimeout) : callTimeout): Promise<unknown> {
+  async function call(path: ExportPath, args: unknown[], from?: AppCall): Promise<unknown> {
+    return callIn(await ensure(), path, args, from)
+  }
+
+  async function callIn(run: Running, path: ExportPath, args: unknown[], from?: AppCall): Promise<unknown> {
     // The caller's async context (the notification center's check), for what the child notifies during the call.
     const context = AsyncLocalStorage.snapshot()
-    const run = await ensure()
+    const timeout = from?.timeout ?? (path.join('.') === 'background.run' ? Math.max(BACKGROUND_TIMEOUT, callTimeout) : callTimeout)
+    let wire: WireContext | undefined
+    if (from) {
+      const { caller, session } = from
+      wire = {
+        caller: caller.kind === 'page' ? { kind: 'page' } : { kind: 'agent', chat: caller.chat },
+        ...(session !== undefined && run.link && { session: await run.link.open({ ...from, session }) })
+      }
+    }
     const now = ports()
     if (now.join() !== run.ports.join()) {
       run.ports = now
@@ -380,21 +478,48 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       contexts.delete(old)
     }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pending.delete(id)
-        reject(new Error(`server.ts took longer than ${Math.round(timeout / 1000)} s (${path.join('.')}): Renshi stopped it.`))
-        // Its timers and sockets go with it; the next call starts it again.
-        kill(run.child)
-      }, timeout)
-      pending.set(id, { child: run.child, resolve, reject, timer })
-      try {
-        post(run.child, { type: 'call', id, path, args })
-      } catch (err) {
-        pending.delete(id)
-        clearTimeout(timer)
-        reject(err instanceof Error ? err : new Error(String(err)))
-        settled()
+      if (child !== run.child) return reject(new Error("The app's server was stopped."))
+      const { signal } = from ?? {}
+      let timer: NodeJS.Timeout | undefined
+      const limit = (ms: number) => {
+        timer = setTimeout(() => {
+          take(id)
+          const late = `server.ts took longer than ${Math.round(ms / 1000)} s (${path.join('.')})`
+          if (run.link) {
+            reject(new Error(`${late}.`))
+            post(run.child, { type: 'abort', id })
+            checkAnswers(run)
+            return settled()
+          }
+          reject(new Error(`${late}: Renshi stopped it.`))
+          // Its timers and sockets go with it; the next call starts it again.
+          kill(run.child)
+        }, ms)
       }
+      const aborted = () => {
+        post(run.child, { type: 'abort', id })
+        // Nobody waits for it any more: it gets a call's usual time to end.
+        if (!timer) limit(callTimeout)
+      }
+      pending.set(id, {
+        child: run.child,
+        resolve,
+        reject,
+        clear: () => {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', aborted)
+        }
+      })
+      if (timeout !== Infinity) limit(timeout)
+      try {
+        post(run.child, { type: 'call', id, path, args, context: wire })
+      } catch (err) {
+        take(id)
+        reject(err instanceof Error ? err : new Error(String(err)))
+        return settled()
+      }
+      if (signal?.aborted) aborted()
+      else signal?.addEventListener('abort', aborted, { once: true })
     })
   }
 
@@ -403,9 +528,11 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
     const was = child
     child = undefined
     running = undefined
+    // Now, not once it exited: from here on nothing looks at its database.
+    link?.close()
+    link = undefined
     for (const [id, waiting] of pending) {
-      pending.delete(id)
-      clearTimeout(waiting.timer)
+      take(id)
       waiting.reject(new Error("The app's server was stopped."))
     }
     const gone = was && was.exitCode === null && was.signalCode === null ? new Promise<void>((resolve) => was.once('exit', () => resolve())) : Promise.resolve()

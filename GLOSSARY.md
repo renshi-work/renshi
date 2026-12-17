@@ -46,7 +46,7 @@ To make a **Session** **Settled**; never while one of its agents works, it needs
 _Avoid_: archive, delete (Delete removes the folder and the files)
 
 **Job**:
-A command Renshi runs for a **Session**, in its folder and with its variables (a **Test batch**'s Playwright, say); it stops when the **Session** is deleted or Renshi quits. On another environment than the **Session**'s, an agent's job always asks first.
+A command Renshi runs for a **Session**, in its folder and with its variables (a **Test batch**'s Playwright, or an app's own command); it stops when the **Session** is deleted or Renshi quits. On another environment than the **Session**'s, an agent's job always asks first.
 _Avoid_: run (a **Test run** is a verdict), task, process
 
 **Mark**:

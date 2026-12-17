@@ -483,6 +483,8 @@ function moduleOf(runtime: AppRuntime) {
     removeAppView: (id: string) => link.removeView(id),
     /** The installation's page in Settings, where its key is changed. */
     openAppSettings: () => link.openAppSettings(),
+    openVariables: (names: string[], environment?: string) => link.openVariables(names, environment),
+    openEnvironments: () => link.openEnvironments(),
     openUrl: (url: string) => link.openUrl(url),
     /** The address of one of the app's pictures, videos or sounds. Asked while rendering, never kept: it ends with the page. */
     fileUrl: (path: string) => link.fileUrl(path),
@@ -504,6 +506,7 @@ function moduleOf(runtime: AppRuntime) {
     get currentProject() {
       return link.currentProject()
     },
+    useSession: () => link.useSession(),
     useSessions: (): ViewSession[] => viewSessionList(link.useSessions()),
     /** A setting of the app Renshi draws (manifest `settings` as a list), followed: for the project of the session the page shows in. */
     useSetting: <T extends AppSettingValue>(id: string) => link.useSetting(id) as T | undefined,

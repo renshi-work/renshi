@@ -21,6 +21,7 @@ import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
 import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
+import { useFrameSession } from './frame-session'
 import { MissingCover } from './MissingCover'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
@@ -48,7 +49,7 @@ function inheritedText(place: HTMLElement): FrameText {
 type Build = FrameBuildInfo
 
 const sameBuild = (a: Build | null, b: Build) =>
-  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error && JSON.stringify(a.fields) === JSON.stringify(b.fields)
+  !!a && a.built === b.built && a.name === b.name && a.icon === b.icon && a.updateError === b.updateError && a.error === b.error && a.session === b.session && JSON.stringify(a.fields) === JSON.stringify(b.fields)
 
 interface Mounted {
   place: FramePlace
@@ -128,21 +129,23 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   const chatOnScreen = useChatOnScreen() !== null
   const theme = useRenshiTheme()
   const currentProject = builtIn ? sessions.find((s) => s.id === builtIn)?.project : undefined
+  const session = useFrameSession(inSession, settings)
   const [text, setText] = useState<FrameText>()
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
   /** The app's settings as a build declares them, here. */
   const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text }
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement, build: Build) => {
-    const now = { ...latest.current.state, settings: latest.current.settingsOf(build), text: inheritedText(place) }
+    const { state, settingsOf, session } = latest.current
+    const now = { ...state, settings: settingsOf(build), text: inheritedText(place), session: build.session ? session : undefined }
     pushed.current = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, JSON.stringify(v)]))
     return now
   }
@@ -180,6 +183,15 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       onLink: (href, watch) => setLinks((before) => (watch ? (before.includes(href) ? before : [...before, href]) : before.filter((h) => h !== href))),
       onOpenLink: (href) => {
         if (mount.current) latest.current.opener.open(href)
+      },
+      // Only an app with `"session": true`, in a session's tab.
+      onOpenVariables: (names, environment) => {
+        const { build: made, session: shown, opener: open } = latest.current
+        if (made?.session && shown) open.openVariables(names, environment, shown)
+      },
+      onOpenEnvironments: () => {
+        const { build: made, session: shown, opener: open } = latest.current
+        if (made?.session && shown) open.openEnvironments()
       }
     }),
     [history]

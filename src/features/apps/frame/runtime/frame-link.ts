@@ -73,6 +73,7 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     useChats: () => useField('chats'),
     currentProject: () => state.currentProject,
     useSetting: (id: string) => useSyncExternalStore(subscribe, () => (Object.hasOwn(state.settings, id) ? state.settings[id] : undefined)),
+    useSession: () => useField('session'),
 
     // ---- calls
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
@@ -89,6 +90,8 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
+    openVariables: (names: string[], environment?: string) => port.tell('openVariables', { names, ...(environment !== undefined && { environment }) }),
+    openEnvironments: () => port.tell('openEnvironments', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),
     fileUrl: (path: string) => new URL(`/files/${start.files}/${encodeURIComponent(path)}`, window.location.href).href,
     readFile: (path: string) => port.ask('readFile', { path }) as Promise<string>,

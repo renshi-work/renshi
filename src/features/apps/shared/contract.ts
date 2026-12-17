@@ -33,6 +33,14 @@ import type {
 import type { AppSkill } from '../../skills/shared'
 import type { AppInstallation } from './types'
 
+/** Which page calls its app's server.ts, as Renshi's window knows it: nothing the page says. */
+export interface AppPageCall {
+  /** An id of its frame. */
+  page: string
+  /** The session in whose tab it shows; none in the sidebar, full screen or Settings. */
+  session?: string
+}
+
 /**
  * What the renderer asks of main about apps: `window.api.apps`. A running app's page (its build, `fetch` with its keys,
  * its database, its server.ts, what it reports for check_app), the Marketplace (listing, installing, updating, sharing,
@@ -85,7 +93,9 @@ export interface AppsCalls {
   /** A statement on the app's own SQLite database (its installation's, or its preview's). */
   sql(source: AppSource, request: AppSqlRequest): Promise<AppSqlResult>
   /** A function exported by the app's server.ts (runs in main). */
-  call(source: AppSource, name: string, args: unknown[]): Promise<unknown>
+  call(source: AppSource, name: string, args: unknown[], from: AppPageCall): Promise<unknown>
+  /** The page with this id is gone (`AppPageCall.page`). */
+  pageClosed(page: string): void
   /** The choices of one of its settings whose list its server.ts gives (`"choices": "server"`), for a project when it is kept per project. */
   settingChoices(source: AppSource, id: string, project?: string): Promise<AppSettingChoice[]>
   /** What a rendered app saw (errors, requests, where it is): read by the agent's check_app. */
@@ -196,6 +206,7 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     fetchDataUrl: 'invoke',
     sql: 'invoke',
     call: 'invoke',
+    pageClosed: 'send',
     settingChoices: 'invoke',
     report: 'send',
     install: 'invoke',

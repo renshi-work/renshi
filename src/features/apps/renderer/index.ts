@@ -10,6 +10,7 @@ export { notificationsApps } from './notifications'
 // What core hands the apps (App, main.tsx): Renshi's sessions, projects and actions, the chat on screen, `@renshi/app`'s api.
 export { setViewActions, setViewProjects, setViewSessions } from './runtime/app-runtime'
 export { appViewActions, setAppViewActions, setChatOnScreen, type AppOpenedFrom } from './views/app-views'
+export { noteAppSession } from './host/frame-session'
 
 // An app's page in a session's tab, the links that open one, the one on screen ("this one").
 export { openAppPages } from './pages/app-pages'

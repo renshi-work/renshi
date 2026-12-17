@@ -1,5 +1,5 @@
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { appKey, type AppItemData, type AppNoKey, type AppObject, type PagePlace, type AppSource } from '../../shared'
+import { appKey, type AppItemData, type AppNoKey, type AppObject, type AppPageCall, type PagePlace, type AppSource } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiEvent, LegacyApiHost } from '../../frame/runtime/legacy-api'
@@ -133,17 +133,19 @@ function keyed<T>(answer: T | AppNoKey): T {
 
 /**
  * What a page asks of Renshi, as `source` (never a source the page names): main's calls, Renshi's actions, the installation's
- * views and settings page. A preview has no views and no settings page. `sessionId`: the session whose workspace shows the page.
+ * views and settings page. A preview has no views and no settings page. `sessionId`: the session whose workspace shows the page;
+ * `page`: the frame's id for main, whose server.ts calls end with it.
  */
-export function appActions(source: AppSource, sessionId?: string) {
+export function appActions(source: AppSource, sessionId?: string, page: string = crypto.randomUUID()) {
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
   const place: PagePlace = { source, ...(sessionId && { sessionId }) }
+  const from: AppPageCall = { page, ...(sessionId && { session: sessionId }) }
   const installationId = source.kind === 'installation' ? source.installationId : undefined
   return {
     fetch: async (request: Parameters<typeof appsClient.fetch>[1]) => keyed(await appsClient.fetch(source, request)),
     fetchDataUrl: async (request: Parameters<typeof appsClient.fetchDataUrl>[1]) => keyed(await appsClient.fetchDataUrl(source, request)),
     sql: (request: Parameters<typeof appsClient.sql>[1]) => appsClient.sql(source, request),
-    call: (name: string, args: unknown[]) => appsClient.call(source, name, args),
+    call: (name: string, args: unknown[]) => appsClient.call(source, name, args, from),
     report: (report: Parameters<typeof appsClient.report>[1]) => appsClient.report(appKey(source), report),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       actions?.start(item ? [appObject(item, source, sessionId)] : [], options) ?? Promise.resolve(undefined),

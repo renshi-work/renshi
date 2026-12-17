@@ -1,7 +1,7 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, callAppServer, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
+import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
@@ -31,6 +31,7 @@ import {
 } from './marketplace/marketplace'
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
+import { callFromPage, pageClosed } from './page-calls'
 import type { SessionAppItems } from './session-items'
 import { appDir, discardDownload, downloadDir } from './sharing/folders'
 import { appSkills, installNameProblem, sourceSkills } from './skills'
@@ -65,7 +66,8 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
     sql: (source, request) => appSql(source, request),
-    call: (source, name, args) => callAppServer(source, name, args),
+    call: (source, name, args, from) => callFromPage(source, name, args, from),
+    pageClosed: (page) => pageClosed(page),
     settingChoices: (source, id, project) => settingChoices(source, id, project),
     report: (key, report) => setAppReport(key, report),
     install: (sessionId, artifactId) => installAppFiles(sessionId, artifactId),

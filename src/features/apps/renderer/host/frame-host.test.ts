@@ -19,6 +19,7 @@ const apps = vi.hoisted(() => ({
   fetchDataUrl: vi.fn(async () => 'data:image/png;base64,AA=='),
   sql: vi.fn(async () => [{ one: 1 }]),
   call: vi.fn(async () => 'called'),
+  pageClosed: vi.fn(),
   report: vi.fn(),
   frameFiles: vi.fn(),
   readFile: vi.fn(async () => 'log'),
@@ -154,7 +155,38 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     await rawAsk(raw, { op: 'sql', id: 91, request: { op: 'query', sql: 'SELECT 1' }, source: jira })
     expect(apps.sql).toHaveBeenLastCalledWith(linear, { op: 'query', sql: 'SELECT 1' })
     await rawAsk(raw, { op: 'call', id: 92, name: 'assign', args: [1], source: jira })
-    expect(apps.call).toHaveBeenLastCalledWith(linear, 'assign', [1])
+    expect(apps.call).toHaveBeenLastCalledWith(linear, 'assign', [1], { page: expect.any(String) })
+  })
+
+  it("names its server.ts calls by the frame and its tab's session, never the page's, and ends them with the frame", async () => {
+    const { host, raw } = await frame(linear, {}, 's1')
+    await rawAsk(raw, { op: 'call', id: 94, name: 'run', args: [], session: 's2', page: 'other' })
+    const [, , , from] = apps.call.mock.lastCall as unknown as [unknown, unknown, unknown, { page: string; session?: string }]
+    expect(from).toEqual({ page: expect.any(String), session: 's1' })
+    host.dispose()
+    expect(apps.pageClosed).toHaveBeenCalledWith(from.page)
+    // A frame that never called main has nothing to end.
+    ;(await frame(linear)).host.dispose()
+    expect(apps.pageClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens the variables' dialog and the environments only on the user's press", async () => {
+    let acted = false
+    const ui = { userActed: () => acted, onOpenVariables: vi.fn(), onOpenEnvironments: vi.fn() }
+    const { raw } = await frame(linear, ui, 's1')
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL'], environment: 'staging' })
+    raw.postMessage({ op: 'openEnvironments' })
+    await tick()
+    expect(ui.onOpenVariables).not.toHaveBeenCalled()
+    expect(ui.onOpenEnvironments).not.toHaveBeenCalled()
+    acted = true
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL', 'bad name'] })
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL'], environment: 'staging' })
+    raw.postMessage({ op: 'openEnvironments' })
+    await tick()
+    expect(ui.onOpenVariables).toHaveBeenCalledTimes(1)
+    expect(ui.onOpenVariables).toHaveBeenCalledWith(['BASE_URL'], 'staging')
+    expect(ui.onOpenEnvironments).toHaveBeenCalledTimes(1)
   })
 
   it("hands an item to Renshi with the frame's app as its source", async () => {

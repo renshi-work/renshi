@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircleIcon, PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
-import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
+import { noteAppSession, PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
 import { activeChat, chatBarLayout, chatClosable, chatEmpty, chatsShareBrowsers, closedChats, folderPeers, MAX_OPEN_CHATS, neighbourChat, openChats, sessionRunning } from '../../../shared/chats'
 import { findEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import { lastProjectProfile } from '../../../shared/profiles'
@@ -170,6 +170,13 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   // The branch and its pull request: shown under each chat's message box, used by the workspace's Changes tab.
   const { status, pr, refresh, refreshPr } = useWorkspaceStatus(meta.draft ? null : meta.id)
   const branch = sessionBranch(meta, status)
+  // What the session's tabs of apps with `"session": true` read (`useSession()`): moved on as the poll above sees changes.
+  const environmentId = meta.environment?.id
+  const draft = !!meta.draft
+  useEffect(
+    () => noteAppSession({ id: meta.id, title: meta.title, project: meta.project, cwd: meta.cwd, environment: environmentId, draft }, branch, status),
+    [meta.id, meta.title, meta.project, meta.cwd, environmentId, draft, branch, status]
+  )
   // While nothing was sent in the session (`sessionMovable`), its environment and branch can still change: the line under the message box offers them.
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).

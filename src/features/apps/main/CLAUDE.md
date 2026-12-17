@@ -31,17 +31,17 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   under the same id.
 - `settings.ts` holds views and settings to the manifest (`viewProblem`, `settingProblem`). `settingChoices` asks
   server.ts; `settings-tools.ts` is the agent's `set_app_setting`.
-- Older manifests (`LEGACY_APP_MANIFESTS`) are still read, and moved into package.json at the next Install / Update app.
+- Older manifests (`LEGACY_APP_MANIFESTS`) are read, then moved into package.json at the next Install.
 
 ## Running an app
 
 - `runnableApp` migrates before an app is built or its server called, however the new version came, and keeps the
   last version that opened in the installation's `app/` (`keepVersion`; `.version` names it, so a launch copies
   nothing new): when a migration fails that one runs (`data/CLAUDE.md`).
-- server.ts (optional) is bundled for Node with packages external. `server/server.ts` `loadServer` runs it in its
-  holder's server host (`server/process.ts` `startServerHost`): `child_process.fork` of
-  Electron with ELECTRON_RUN_AS_NODE (a `utilityProcess` ignores `--permission`), started on the first call, killed past
-  a call's timeout (60 s, `background.run` 5 min) or after 5 idle minutes, and replaced when the code changes.
+- server.ts (optional) is bundled for Node, packages external. `server/server.ts` `loadServer` runs it in its holder's
+  server host (`server/process.ts` `startServerHost`): `child_process.fork` of Electron with ELECTRON_RUN_AS_NODE (a
+  `utilityProcess` ignores `--permission`), started on the first call, killed past a call's time (60 s,
+  `background.run` 5 min) or 5 idle minutes, replaced when the code changes. Sessions: `server/CLAUDE.md`.
 - Main binds the child's `fetch` to the holder (never what the child names), runs its notifications in the calling
   check's async context and sends `sessions()`, `projects()` and `setting()`'s values when they changed. The child is gone before
   its database is replaced: a migration (`runnableApp`, an update's `applyStaged`), a preview's fresh data, an uninstall.

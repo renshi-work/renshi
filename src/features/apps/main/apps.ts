@@ -30,14 +30,17 @@ import {
 import { appFingerprint, buildApp as compileApp, buildServer, readManifest } from './build/compile'
 import { appPackages, runPackageScripts, scriptsToRun } from './build/packages'
 import { refreshConnector, resetConnector } from './connector/connector'
-import { DB_FILE, appDb, closeAppDb, dataChanged, runSql } from './data/data'
+import { DB_FILE, appDb, closeAppDb, runSql } from './data/data'
 import { copyDatabase, isPending, keepBackup, migrateApp, migrationNames, nextMigration, releasedNames, tryMigrations, type Renames } from './data/migrations'
-import { applySettingsAction, appsHost, getSettings, knownProject } from './host'
-import { appDataDir, appFolder, appManifest, fetchScope, holder, holderManifest, installation, keyStore } from './keys/holders'
+import { applySettingsAction, appsHost, getSettings, knownProject, noteData } from './host'
+import { appDataDir, appDataRoot, appFolder, appManifest, fetchScope, holder, holderManifest, installation, keyStore } from './keys/holders'
 import { keepKeys, keysOver, withChecks } from './keys/keys'
 import { namedNeeds, needLines } from './server/needs'
 import { appUses } from './server/powers'
-import { callServer, forgetRefusals, loadedServer, loadServer, previewRefusals, trustedCode, unloadServer, type ServerSession } from './server/server'
+import { JOBS_FILE, type AppCall } from './server/app-jobs'
+import { dropHolderLinks, dropSessionLinks, sessionLink } from './server/session-links'
+import { appSessionFilesDir } from './files/page-files'
+import { callServer, forgetJobs, forgetRefusals, hasSessions, loadedServer, loadServer, previewRefusals, setServerJobs, trustedCode, unloadServer, wantsSession, type ServerSession } from './server/server'
 import { appDir, downloadDir, keepVersion, promoteDownload } from './sharing/folders'
 import { readFiles } from './sharing/repositories'
 import { artifactApp, artifactOfApp, installationsOf } from './sharing/sources'
@@ -119,10 +122,18 @@ export async function buildApp(source: AppSource): Promise<AppBuild> {
   }
 }
 
-/** Tells the app's pages when what just ran changed its database. */
-function noteData(source: AppSource, always = false) {
-  if (dataChanged(appDataDir(source)) || always) appsHost().dataChanged(appKey(source))
-}
+// What an app with `"session": true` works with (`server/CLAUDE.md`): a draft gives no session, and its folder in a
+// session's files is reached through a link.
+setServerJobs((source, data) => ({
+  key: appKey(source),
+  data,
+  session: (id) => {
+    const found = appsHost().session(id)
+    return found === 'draft' ? undefined : found
+  },
+  filesDir: (session) => sessionLink(data, session, appSessionFilesDir(session, source), appsHost().sessionFolders(session)!.files),
+  look: () => noteData(source, data)
+}))
 
 /** The app's server.ts, built first if it was not yet (or `again`: its files may have changed); undefined when it has none. */
 export async function appServer(source: AppSource, again = false) {
@@ -133,14 +144,21 @@ export async function appServer(source: AppSource, again = false) {
   return server && loadServer(source, appDataDir(source), server, fetchScope(source))
 }
 
-/** A function of the app's server.ts. */
-export async function callAppServer(source: AppSource, name: string, args: unknown[]): Promise<unknown> {
+/**
+ * A function of the app's server.ts. `from`: who calls, and from which session (a page: `callFromPage`; an agent's tool: its
+ * chat, with how its user is asked); it gets it as its last argument, a `ToolContext`. Its `session` is there only for an
+ * app with `"session": true`, and a page's call of any other app brings its own arguments alone, as before.
+ */
+export async function callAppServer(source: AppSource, name: string, args: unknown[], from?: AppCall): Promise<unknown> {
   const exports = await appServer(source)
   if (!exports) throw new Error('This app has no server.ts.')
+  // A draft gives no session yet (`AppsHost.session`): the call comes as from the sidebar.
+  const call: AppCall | undefined = from?.session !== undefined && appsHost().session(from.session) === 'draft' ? { ...from, session: undefined } : from
+  const context = call && (call.caller.kind === 'agent' || hasSessions(source)) ? { ...call, holder: source } : undefined
   try {
-    return await callServer(exports, name, args)
+    return await callServer(exports, name, args, context)
   } finally {
-    noteData(source)
+    noteData(source, appDataDir(source))
   }
 }
 
@@ -165,12 +183,26 @@ export async function tellAppOfSession(source: AppSource, item: AppItemData, ses
   }
 }
 
+/** A session was deleted: each installed app that worked in sessions drops what it kept for it (`onSessionDeleted(id)` of its server.ts). */
+export async function tellAppsSessionDeleted(sessionId: string) {
+  dropSessionLinks(appDataRoot(), sessionId)
+  for (const { id } of getSettings().apps) {
+    if (!holderManifest(id)?.session) continue
+    const source: AppSource = { kind: 'installation', installationId: id }
+    try {
+      if (typeof (await appServer(source))?.onSessionDeleted === 'function') await callAppServer(source, 'onSessionDeleted', [sessionId])
+    } catch (err) {
+      console.warn(`onSessionDeleted of ${appKey(source)}:`, err)
+    }
+  }
+}
+
 export function appSql(source: AppSource, req: AppSqlRequest): AppSqlResult {
   try {
     return runSql(appDb(appDataDir(source)), req)
   } finally {
     // A table created changes no row, yet a query may have waited for it.
-    noteData(source, req.op === 'exec')
+    noteData(source, appDataDir(source), req.op === 'exec')
   }
 }
 
@@ -242,7 +274,7 @@ export async function startPreviewData(artifact: { sessionId: string; artifactId
 function copyData(from: string, to: string) {
   if (!existsSync(from) || existsSync(join(to, DB_FILE))) return
   mkdirSync(to, { recursive: true })
-  for (const entry of readdirSync(from)) cpSync(join(from, entry), join(to, entry), { recursive: true })
+  for (const entry of readdirSync(from)) if (entry !== JOBS_FILE) cpSync(join(from, entry), join(to, entry), { recursive: true })
 }
 
 /**
@@ -391,8 +423,10 @@ export async function uninstallApp(installationId: string) {
   const source: AppSource = { kind: 'installation', installationId }
   // Its server host and its programs let go of the files first (Windows keeps an open one).
   await Promise.all([unloadServer(appKey(source)), resetConnector(installationId)])
+  await forgetJobs(source)
   const data = appDataDir(source)
   closeAppDb(data)
+  dropHolderLinks(data)
   running.delete(appKey(source))
   const found = installation(installationId)
   if (found && holderManifest(installationId)?.single && existsSync(data)) writeJsonAtomic(keptFile(installationId), { app: found.app })
@@ -408,7 +442,7 @@ export const isAllowed = (source: AppSource): boolean => source.kind === 'artifa
 
 /**
  * What a preview needs beyond its confinement, in words for the user and the agent: the programs its manifest runs, what
- * its server.ts's confinement refused since it was last asked, what its code and packages name beyond files (commands,
+ * its server.ts's confinement refused since it was last asked, the commands it runs in its session (`"session": true`), what its code and packages name beyond files (commands,
  * native code…: Install keeps it confined without the Allow), and its packages' install scripts that did not run. None
  * once allowed; the packages of an app with neither server.ts nor program need nothing (pages are bundled).
  */
@@ -420,7 +454,7 @@ export async function previewNeeds(source: AppSource): Promise<string[]> {
   const packages = server?.packages ?? (programs.length ? await appPackages(folder).catch(() => undefined) : undefined)
   const root = packages && dirname(packages.manifest)
   const named = server ? namedNeeds(appUses(server.code, root)) : []
-  return needLines([...previewRefusals(source), ...named], root ? scriptsToRun(root) : [], homedir(), programs)
+  return needLines([...previewRefusals(source), ...named], root ? scriptsToRun(root) : [], homedir(), programs, !!server && wantsSession(folder))
 }
 
 /** The kinds of need the user declined a preview ("run commands"): kept with it, so asked again only for another. */

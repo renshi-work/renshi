@@ -942,6 +942,7 @@ export class Session {
     this.titleAbort.abort()
     for (const chat of this.chats.values()) chat.dispose()
     this.browsers.dispose()
+    this.marks.dispose()
     this.eachSlice('dispose', (slice) => slice.dispose?.())
   }
 }

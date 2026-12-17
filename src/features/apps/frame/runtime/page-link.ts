@@ -1,4 +1,4 @@
-import type { StartSessionOptions } from '@renshi/app-sdk'
+import type { PageSession, StartSessionOptions } from '@renshi/app-sdk'
 import type { AppFetchRequest, AppFetchResponse, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { LegacyApiHost } from './legacy-api'
@@ -46,6 +46,8 @@ export interface PageLink {
   currentProject(): string | undefined
   /** A setting Renshi draws: its value here (a switch: on or off), undefined while nothing is set. */
   useSetting(id: string): AppSettingValue | undefined
+  /** The session whose tab shows the page, for an app with `"session": true`. */
+  useSession(): PageSession | undefined
 
   // ---- calls, made as the app
   fetch(request: AppFetchRequest): Promise<AppFetchResponse>
@@ -61,6 +63,8 @@ export interface PageLink {
   renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>
   openAppSettings(): void
+  openVariables(names: string[], environment?: string): void
+  openEnvironments(): void
   openUrl(url: string): void
   /** Where the page finds one of the app's files, in its own origin. */
   fileUrl(path: string): string

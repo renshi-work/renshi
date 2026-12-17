@@ -488,6 +488,8 @@ export interface AppBuild {
   /** An ES module whose default export, called with the host's `require`, returns the entry module's exports. */
   bundle?: string
   css?: string
+  /** Its manifest asks for the session its page shows in (`"session": true`). */
+  session?: boolean
   /** It has a server.ts, loaded in main. */
   server?: boolean
   /** The settings Renshi draws for it. */

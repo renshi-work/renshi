@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import type { PageSession } from '@renshi/app-sdk'
 import type { InitialEntry } from 'react-router'
 import type { Project } from '../../../shared/core/projects'
+import { VARIABLE_NAME } from '../../../shared/variables'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
@@ -112,6 +114,10 @@ export const FRAME_OPS = {
   renameView: z.object({ view: text(200), name: text(200), path: text(8_000).optional() }),
   removeView: z.object({ view: text(200) }),
   openAppSettings: z.object({}),
+  /** Renshi's dialog to enter these variables' values, in an environment of the session's project (the session's own without). */
+  openVariables: z.object({ names: z.array(text(200).regex(VARIABLE_NAME)).min(1).max(50), environment: text(200).optional() }),
+  /** The session's project's environments, in Settings. */
+  openEnvironments: z.object({}),
   openUrl: z.object({ url: text(64_000) }),
   // ---- the app's files, and its session's (main checks every path: main/files/app-files.ts)
   readFile: z.object({ path: text(8_000) }),
@@ -263,6 +269,8 @@ export interface FrameState {
   currentProject?: string
   /** The values of the settings Renshi draws (`settingsFor`), for the project of the session the page shows in. */
   settings: Record<string, AppSettingValue>
+  /** The session whose tab shows the page, for an app with `"session": true`. */
+  session?: PageSession
   theme: 'dark' | 'light'
   /** The text metrics the page's place inherits in Renshi (a pane's or Settings' smaller text), for the page box. */
   text?: FrameText

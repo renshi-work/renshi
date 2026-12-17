@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import * as drizzle from 'drizzle-orm'
 import * as drizzleSqlite from 'drizzle-orm/node-sqlite'
 import * as drizzleSqliteCore from 'drizzle-orm/sqlite-core'
-import type { ServerModule as ServerApi } from '@renshi/app-sdk/server'
+import type { AppSession, JobEnd, ServerModule as ServerApi, SessionJob, ToolContext } from '@renshi/app-sdk/server'
 import type { AppFetchResponse } from '../../shared'
 import { settingValue } from '../../shared/setting-values'
 import { DB_FILE, dbView, noAttach, type AppDb } from '../data/data'
@@ -23,7 +23,8 @@ import {
   type HostConfig,
   type Refusal,
   type ServerLists,
-  type ToHost
+  type ToHost,
+  type WireContext
 } from './remote'
 
 /**
@@ -65,6 +66,44 @@ function fetchInMain(input: string | URL, init?: RequestInit): Promise<Response>
     fetching.set(id, { resolve, reject })
     send({ type: 'fetch', id, req: appFetchRequest(input, init) })
   }).then(fetchResponse)
+}
+
+// ---- the session a call comes from (an app with `"session": true`) ----
+
+let nextAsk = 0
+/** What sessions' objects asked main, waiting. */
+const asking = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>()
+/** The jobs still running, by id: what resolves their `done`. */
+const jobs = new Map<string, (end: JobEnd) => void>()
+/** The running calls' signals. */
+const signals = new Map<number, AbortController>()
+
+function startedJob(id: string): SessionJob {
+  return { id, done: new Promise((done) => jobs.set(id, done)), stop: () => void send({ type: 'stop-job', job: id }) }
+}
+
+/** The session as server.ts has it: every method asks main, which knows the session by its `grant` alone. */
+function sessionOf({ grant, ...session }: NonNullable<WireContext['session']>): AppSession {
+  const ask = <T>(ask: Record<string, unknown>) => {
+    const id = ++nextAsk
+    return new Promise<unknown>((resolve, reject) => {
+      asking.set(id, { resolve, reject })
+      send({ type: 'session', id, grant, ask: asJson(ask) })
+    }) as Promise<T>
+  }
+  return {
+    ...session,
+    run: (command) => ask({ op: 'run', command }),
+    variables: (environment) => ask({ op: 'variables', environment }),
+    mark: () => ask({ op: 'mark' }),
+    changedSince: (mark) => ask({ op: 'changedSince', mark })
+  }
+}
+
+function contextOf(id: number, { caller, session }: WireContext): ToolContext {
+  const controller = new AbortController()
+  signals.set(id, controller)
+  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal }
 }
 
 function load(config: HostConfig): unknown {
@@ -140,10 +179,12 @@ function load(config: HostConfig): unknown {
   return describeExports(exports)
 }
 
-async function call(path: (string | number)[], args: unknown[]): Promise<unknown> {
+async function call(path: (string | number)[], args: unknown[], context: ToolContext | undefined): Promise<unknown> {
   const { fn, self } = exportAt(exports, path)
   if (typeof fn !== 'function') throw new Error(`server.ts exports no function "${path.join('.')}".`)
-  return asJson(await (fn as (...a: unknown[]) => unknown).apply(self, args))
+  // The context is the last argument: after those the caller left out, when the function names them.
+  const given = context ? [...args, ...Array<undefined>(Math.max(0, fn.length - 1 - args.length)), context] : args
+  return asJson(await (fn as (...a: unknown[]) => unknown).apply(self, given))
 }
 
 function onMessage(message: ToHost) {
@@ -155,11 +196,34 @@ function onMessage(message: ToHost) {
         send({ type: 'load-failed', error: toWireError(err) })
       }
       return
-    case 'call':
-      calling.run(message.id, () => call(message.path, message.args)).then(
-        (value) => send({ type: 'result', id: message.id, value }),
-        (err: unknown) => send({ type: 'failed', id: message.id, error: toWireError(err) })
-      )
+    case 'call': {
+      const { id, context } = message
+      calling
+        .run(id, () => call(message.path, message.args, context && contextOf(id, context)))
+        .finally(() => signals.delete(id))
+        .then(
+          (value) => send({ type: 'result', id, value }),
+          (err: unknown) => send({ type: 'failed', id, error: toWireError(err) })
+        )
+      return
+    }
+    case 'abort':
+      signals.get(message.id)?.abort()
+      return
+    case 'answered': {
+      const waiting = asking.get(message.id)
+      asking.delete(message.id)
+      if (message.error) waiting?.reject(fromWireError(message.error))
+      // Known here before anything else is read: its end may be the next message.
+      else waiting?.resolve(message.job === undefined ? message.value : startedJob(message.job))
+      return
+    }
+    case 'job-ended':
+      jobs.get(message.job)?.(message.end)
+      jobs.delete(message.job)
+      return
+    case 'ping':
+      send({ type: 'pong' })
       return
     case 'fetched': {
       const waiting = fetching.get(message.id)

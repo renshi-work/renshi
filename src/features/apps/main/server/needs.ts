@@ -7,7 +7,7 @@ import type { Refusal } from './remote'
  * (~/Downloads/notes.txt)". Grouped by kind, at most two examples each.
  */
 
-type Need = Refusal['power'] | 'scripts' | 'programs'
+type Need = Refusal['power'] | 'scripts' | 'programs' | 'session'
 
 /** What an app's npm package among its MCP servers does (`localPrograms`). */
 export const RUN_PROGRAM = 'run a program on this computer'
@@ -25,7 +25,8 @@ const WORDS: Record<Need, string> = {
   addons: 'load native code',
   wasi: 'run WASI programs',
   inspector: "use Node's inspector",
-  scripts: "run its packages' install scripts"
+  scripts: "run its packages' install scripts",
+  session: "run commands in its session, with the session's variables"
 }
 
 const EXAMPLES = 2
@@ -75,8 +76,11 @@ function shown(detail: string, home: string | undefined): string {
   return short.length > LONGEST ? `${short.slice(0, LONGEST - 1)}…` : short
 }
 
-/** One line per kind of need: the programs it runs, the refusals in the order they came, then the packages whose install scripts did not run. */
-export function needLines(refusals: readonly Refusal[], scripts: readonly string[] = [], home?: string, programs: readonly string[] = []): string[] {
+/**
+ * One line per kind of need: the programs it runs, the refusals in the order they came, then the packages whose install
+ * scripts did not run, then the jobs an app with `"session": true` may run (`session`).
+ */
+export function needLines(refusals: readonly Refusal[], scripts: readonly string[] = [], home?: string, programs: readonly string[] = [], session = false): string[] {
   const kinds = new Map<Need, string[]>()
   if (programs.length) kinds.set('programs', programs.slice(0, EXAMPLES + 1))
   for (const told of refusals) {
@@ -88,6 +92,7 @@ export function needLines(refusals: readonly Refusal[], scripts: readonly string
     kinds.set(power, examples)
   }
   if (scripts.length) kinds.set('scripts', scripts.slice(0, EXAMPLES + 1))
+  if (session) kinds.set('session', [])
   return [...kinds].map(([kind, examples]) => (examples.length ? `${WORDS[kind]} (${examples.join(', ')})` : WORDS[kind]))
 }
 

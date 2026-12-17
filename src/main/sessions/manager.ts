@@ -47,6 +47,8 @@ const SETTLE_CHECK_MS = 60 * 60 * 1000
 export interface SessionManagerHooks {
   /** Closes a deleted session's terminals; resolves once their shells exited (2 s at most), before its folder goes. */
   closeTerminals(sessionId: string): Promise<void>
+  /** A session was deleted, its commands ended. */
+  deleted?(sessionId: string): void
 }
 
 export class SessionManager {
@@ -509,6 +511,7 @@ export class SessionManager {
     for (const partition of new Set(partitions)) await clearPartition(partition).catch(() => {})
     // A shell or a command still in the folder would write in it again, and keep Windows from removing it.
     await Promise.all([terminalsClosed, s.jobs.ended()])
+    this.hooks.deleted?.(id)
     if (s.meta.worktree) await disposeWorktree(s.meta.project, s.meta.cwd, s.meta.worktree)
     // No project: its whole folder, made for it, but only one inside the No-project folder (wherever links lead).
     else if (isNoProject(s.meta.project)) {

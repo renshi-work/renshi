@@ -14,6 +14,8 @@ export interface FrameBuildInfo {
   error?: string
   /** The host modules loaded only for an app that imports them. */
   uses: string[]
+  /** Its manifest asks for the session whose tab shows it. */
+  session?: boolean
 }
 
 /** The latest code of each app (by `appKey`) and the address it goes under. */
@@ -44,6 +46,7 @@ export function frameBuildInfo(key: string, version: string | number, made: AppB
     icon: made.icon,
     updateError: made.updateError,
     fields: made.fields,
+    ...(made.session && { session: true }),
     uses: OPTIONAL_MODULES.filter((id) => bundle.includes(`require(${JSON.stringify(id)})`))
   }
 }

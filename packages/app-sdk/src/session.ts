@@ -35,6 +35,18 @@ export interface JobEnd {
   error?: string
 }
 
+/**
+ * A job stopped because the app's own process ended (a crash, a restart, Renshi closed): server.ts may export
+ * `onJobsLost(jobs: LostJob[])`, called once when it starts again, before anything else.
+ */
+export interface LostJob {
+  id: string
+  /** The session it ran in. */
+  session: string
+  key?: string
+  title?: string
+}
+
 export interface SessionJob {
   /** Renshi's id of it: what `onJobsLost` names. */
   readonly id: string
@@ -57,7 +69,11 @@ export interface ChangedFile {
 export interface AppSession extends SessionInfo {
   /** Its folder: a worktree, or the project's own. */
   readonly folder: string
-  /** A folder of the app's own in the session's files: deleted with the session, readable by its agents. */
+  /**
+   * A folder of the app's own in the session's files: deleted with the session, readable by its agents, shown by its
+   * pages (`fileUrl`). server.ts and the commands it runs write there. It is reached through a link Renshi keeps (a
+   * confined server.ts may write nowhere else): keep paths relative to it.
+   */
   readonly filesDir: string
   /** Starts a command. Rejects when the user denies it, the key is taken, or the program is not found. */
   run(command: SessionCommand): Promise<SessionJob>
@@ -73,10 +89,10 @@ export interface AppSession extends SessionInfo {
 export type ToolCaller = { kind: 'page' } | { kind: 'agent'; chat: string }
 
 export interface ToolContext {
-  /** With `"session": true`; undefined from the sidebar. */
+  /** With `"session": true`; undefined from the sidebar, and in a session not started yet (no message sent). */
   session?: AppSession
   caller: ToolCaller
-  /** The agent's turn was stopped, or the page is gone. */
+  /** The agent's turn was stopped, the page is gone, or the call went over its time. */
   signal: AbortSignal
 }
 

@@ -7,6 +7,7 @@ import { readManifest, type AppBuildResult } from '../build/compile'
 import { runPackageScripts } from '../build/packages'
 import { dataChanged } from '../data/data'
 import { serverHostEntry } from '../electron'
+import { AppJobs, type AppCall, type AppJobsHost } from './app-jobs'
 import { appFetch, renshiPorts, type FetchScope } from './fetch'
 import { appUses, codeUses, serverTier } from './powers'
 import { startServerHost, type HostVariables, type ServerHost, type ServerTier } from './process'
@@ -65,6 +66,34 @@ let allowedOf: (source: AppSource) => boolean = () => false
 /** Where that is read (the host, `configureApps`). */
 export const setServerAllowed = (of: typeof allowedOf) => (allowedOf = of)
 
+/** What the jobs of an app's holder need (set by the host, `configureApps`). */
+let jobsHostOf: (source: AppSource, data: string) => AppJobsHost = () => {
+  throw new Error('The apps feature has no host yet: call configureApps first.')
+}
+export const setServerJobs = (of: typeof jobsHostOf) => (jobsHostOf = of)
+
+/** The jobs of each holder whose app has `"session": true`, across its process' restarts. */
+const jobs = new Map<string, AppJobs>()
+
+function jobsOf(source: AppSource, data: string): AppJobs {
+  const key = appKey(source)
+  const found = jobs.get(key) ?? new AppJobs(jobsHostOf(source, data))
+  jobs.set(key, found)
+  return found
+}
+
+/** Once no job runs in any of these apps (an update waits for them): act in the same turn, before another starts. */
+export async function appJobsEnded(sources: AppSource[]): Promise<void> {
+  const of = sources.flatMap((source) => jobs.get(appKey(source)) ?? [])
+  while (of.some((found) => found.busy())) await Promise.all(of.map((found) => found.idle()))
+}
+
+/** An uninstalled app's, its process stopped: resolves once its jobs ended too. */
+export async function forgetJobs(source: AppSource): Promise<void> {
+  await appJobsEnded([source])
+  jobs.delete(appKey(source))
+}
+
 /** What each preview's confinement refused, by its `appKey`, since check_app last asked about it. */
 const refusals = new Map<string, Refusal[]>()
 const KEPT_REFUSALS = 20
@@ -94,7 +123,7 @@ export const forgetRefusals = (source: AppSource) => refusals.delete(appKey(sour
 
 type ServerModule = Record<string, unknown>
 
-const loaded = new Map<string, { code: string; tier: ServerTier; host: ServerHost; exports: Promise<ServerModule> }>()
+const loaded = new Map<string, { code: string; tier: ServerTier; session: boolean; host: ServerHost; exports: Promise<ServerModule> }>()
 
 /**
  * Loads (or reloads, when its code changed) the server module of an app just built, in its holder's server host:
@@ -105,12 +134,13 @@ export function loadServer(source: AppSource, data: string, server: NonNullable<
   const key = appKey(source)
   const found = loaded.get(key)
   const how = tierFor(source, server)
-  if (found?.code === server.code && found.tier === how.tier) return found.exports
+  const session = wantsSession(server.dir)
+  if (found?.code === server.code && found.tier === how.tier && found.session === session) return found.exports
   void found?.host.stop()
   // Main's view of the database from before the child writes: the pages hear of what it changes (`dataChanged`).
   dataChanged(data)
-  const host = hostFor(source, source, data, server, scope)
-  const entry = { code: server.code, tier: how.tier, host, exports: host.exports() }
+  const host = hostFor(source, source, data, server, scope, session ? jobsOf(source, data) : undefined)
+  const entry = { code: server.code, tier: how.tier, session, host, exports: host.exports() }
   loaded.set(key, entry)
   // One that does not load is not kept: the next call builds and loads it again, as when it threw in main.
   entry.exports.catch(() => {
@@ -155,6 +185,15 @@ function markedSystem(dir: string): boolean | undefined {
   }
 }
 
+/** Whether the manifest asks for the sessions its calls come from. */
+export function wantsSession(dir: string): boolean {
+  try {
+    return readManifest(dir).session === true
+  } catch {
+    return false
+  }
+}
+
 /** The agent's code, as a preview the user did not allow runs it. */
 const asPreview = (server: NonNullable<AppBuildResult['server']>) =>
   ({ tier: 'confined', variables: codeUses(server.code, true).includes('env') ? 'safe' : 'locale', trusted: false, preview: true }) as const
@@ -188,9 +227,9 @@ export function trustedCode(source: AppSource, dir: string): boolean {
 
 /**
  * A server host running `code`'s server.ts (see `tierFor`) for `holder` (none: a check before there is one): its fetch
- * with `scope`'s keys, its notifications to the holder's center, a preview's refusals kept for check_app.
+ * with `scope`'s keys, its notifications to the holder's center, its jobs in sessions, a preview's refusals kept for check_app.
  */
-function hostFor(code: AppSource | undefined, holder: AppSource | undefined, data: string, server: NonNullable<AppBuildResult['server']>, scope?: FetchScope): ServerHost {
+function hostFor(code: AppSource | undefined, holder: AppSource | undefined, data: string, server: NonNullable<AppBuildResult['server']>, scope?: FetchScope, jobs?: AppJobs): ServerHost {
   const packages = server.packages && dirname(server.packages.manifest)
   const { tier, variables, trusted, preview } = tierFor(code, server)
   // Confined as a preview: its requests reach nothing of this computer or its network, as its sockets do (a preview's
@@ -208,6 +247,7 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     ...(packages && trusted && { beforeStart: () => runPackageScripts(packages) }),
     server,
     data,
+    jobs,
     lists: () => ({
       projects: listProjects(),
       sessions: listSessions(),
@@ -223,6 +263,9 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
   })
 }
 
+/** Whether the holder's running server.ts gets the sessions its calls come from. */
+export const hasSessions = (source: AppSource): boolean => loaded.get(appKey(source))?.session === true
+
 export const loadedServer = (key: string): Promise<ServerModule> | undefined => loaded.get(key)?.exports
 
 /** Forgets an app's server module and stops its child: resolves once it is gone, its database free to be replaced. */
@@ -232,13 +275,14 @@ export function unloadServer(key: string): Promise<void> {
   return found ? found.host.stop() : Promise.resolve()
 }
 
-export async function callServer(exports: ServerModule, name: string, args: unknown[]): Promise<unknown> {
+/** Calls a function of server.ts. `from` (who calls, from which session) reaches it as its last argument, in the holder's own process. */
+export async function callServer(exports: ServerModule, name: string, args: unknown[], from?: AppCall & { holder: AppSource }): Promise<unknown> {
   const fn = exports[name]
   if (typeof fn !== 'function') {
     const names = Object.keys(exports).filter((k) => typeof exports[k] === 'function')
     throw new Error(`server.ts exports no function "${name}"${names.length ? ` (it has ${names.join(', ')})` : ''}.`)
   }
-  const result = await (fn as (...a: unknown[]) => unknown)(...args)
+  const result = await (from ? loaded.get(appKey(from.holder))?.host.call([name], args, from) : (fn as (...a: unknown[]) => unknown)(...args))
   // What crosses to the app is JSON.
   return result === undefined ? undefined : JSON.parse(JSON.stringify(result))
 }

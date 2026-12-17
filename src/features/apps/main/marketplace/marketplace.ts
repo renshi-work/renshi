@@ -35,7 +35,7 @@ import { refreshConnector } from '../connector/connector'
 import { isAllowed, restartApp, startPreviewData, stopAppServer } from '../apps'
 import { appDataDir, appFolder, appManifest, holder, installation } from '../keys/holders'
 import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../keys/keys'
-import { withFreshServer } from '../server/server'
+import { appJobsEnded, withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
 import { isLicenseFile, isUnreviewed } from './facts'
 import { changedMigration, nextMigration, prepareMigration, triedMigrations, tryMigrations, type PreparedMigration } from '../data/migrations'
@@ -398,9 +398,12 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
   if (build.error) throw new UpdateFailed(build.error)
   const installations = installationsOfApp(appId)
   const prepared: PreparedMigration[] = []
+  const sources = installations.map((found) => ({ kind: 'installation' as const, installationId: found.id }))
+  // Their jobs end first: a test run is not cut short by an update.
+  await appJobsEnded(sources)
   // Their server hosts write from processes of their own: gone first. Then, from here to the end of the block, nothing
   // else runs: no write can fall between a copy and the database it replaces.
-  await Promise.all(installations.map((found) => stopAppServer({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(stopAppServer))
   try {
     for (const found of installations) {
       const error = tryMigrations(staged, dataOf(found.id), appDir(appId))
@@ -425,7 +428,7 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
       console.warn(`Update of ${appId}:`, err)
     }
   }
-  await Promise.all(installations.map((found) => restartApp({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(restartApp))
   const now = Date.now()
   for (const { id } of installations) {
     const found = installation(id)

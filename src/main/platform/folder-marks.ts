@@ -16,6 +16,8 @@ const TIMEOUT = 120_000
  * new files' contents go to `dir`, a store of Git objects of our own that borrows the repository's.
  */
 export class FolderMarks {
+  private closed = false
+
   constructor(private host: { cwd(): string; /** Outside the folder; made at the first mark. Marks go with it. */ dir: string }) {}
 
   /** The folder as it is now. Rejects outside a Git repository. */
@@ -23,6 +25,7 @@ export class FolderMarks {
     const cwd = this.host.cwd()
     const { dir } = this.host
     const [index, objects] = (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-path', 'index', '--git-path', 'objects'])).split(/\r?\n/).map((p) => resolve(p))
+    if (this.closed) throw new Error('The session is closed.')
     mkdirSync(join(dir, 'info'), { recursive: true })
     writeFileSync(join(dir, 'info', 'alternates'), `${objects}\n`)
     const copy = join(dir, `index-${randomUUID()}`)
@@ -49,6 +52,11 @@ export class FolderMarks {
       rmSync(copy, { force: true })
       rmSync(`${copy}.lock`, { force: true })
     }
+  }
+
+  /** The session is going: its marks' folder is not made again. */
+  dispose() {
+    this.closed = true
   }
 
   /** The files that differ from `mark`, by path; undefined when the mark is gone (or never was). */

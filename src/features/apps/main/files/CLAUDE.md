@@ -4,7 +4,8 @@ What its pages show, read, open and reveal, and what its items bring to a chat.
 
 - Two folders are the app's: `dataDir` (`<app data>/files`; the database beside it is never served) and, in a session, a
   folder of its own in the session's files, `apps/<installation id>` or `apps/preview-<artifact id>` (`appFolderIn`).
-  `appSessionFilesDir(sessionId, source)` makes and returns it (`AppSession.filesDir`); it goes with the session's files.
+  `appSessionFilesDir(sessionId, source)` makes and returns it; server.ts writes there through a link (`AppSession.filesDir`,
+  `../server/CLAUDE.md`). It goes with the session's files.
   A draft has none.
 - `app-files.ts`: the rules, plain Node. A path is absolute (what server.ts handed over) or relative to `dataDir` (what
   to store: it survives a copy of the data); `openFile`'s is relative to the session's folder. Judged by where it really

@@ -142,6 +142,15 @@ export interface SessionInfo {
   environments: SessionEnvironment[]
 }
 
+/** SDK 1.3: what `useSession()` gives a page: its session, followed as it changes. */
+export interface PageSession extends SessionInfo {
+  /**
+   * Moves on when files of the session's folder changed (those git ignores do not count), as Renshi's Changes sees them
+   * every few seconds while the session is on screen: put it in a query's deps to ask again. 0 outside a git repository.
+   */
+  changed: number
+}
+
 /** A notification as server.ts hands it over, and gets it back in `onNotification` and the actions. */
 export interface SentNotification {
   /** The app's own id, the same for later news about the same thing (an issue's): one row, the latest shown. */

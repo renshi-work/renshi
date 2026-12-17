@@ -63,3 +63,9 @@
   frames, the answers kept for the next page.
 - `refreshApp(installationId)` (`frame-host.ts`): the kept answers go stale and every frame of the installation gets
   `refresh`. Run on `connectorUsed` with `wrote`, at most every 300 ms (an agent's calls in a row).
+- `frame-session.ts`: the session a page of an app with `"session": true` reads (`useSession()`), as core's `SessionView`
+  tells it (`noteAppSession`: place, branch, and the Changes poll's git status, whose every change moves `changed`; git
+  ignores what it ignores). None in a draft. Its `openVariables` / `openEnvironments` (`frame-links.tsx`, from a press)
+  open today's `VariablesDialog` on an environment of the session's project, and its environments in Settings.
+- A page's server.ts calls carry the frame's id and the session of its tab (`AppPageCall`): main ends them when the frame
+  goes (`pageClosed`).

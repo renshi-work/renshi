@@ -74,6 +74,8 @@ Read a folder's CLAUDE.md before changing its code.
   `confined`, an app naming commands or native code `system` as before. schema.ts runs in a confined one-shot child.
   A preview's runs `confined` until the user allows more at check_app's one question (`main/CLAUDE.md`), and an app
   installed or updated from it never gets more than it had.
+- An app with `"session": true` runs commands only through Renshi, in a session a call came from, never one it names; the
+  variables reach the command, never its code or pages (`main/server/CLAUDE.md`).
 
 ## Included apps
 

@@ -3,6 +3,7 @@ import type {
   AppItemData,
   AppViewInfo,
   LinkedSession,
+  PageSession,
   ProjectInfo,
   QueryOptions,
   QueryState,
@@ -119,6 +120,13 @@ export interface AppModule {
   removeAppView(id: string): Promise<void>
   /** The installation's page in Settings, where its key is changed. */
   openAppSettings(): void
+  /**
+   * SDK 1.3, from a press in a session's tab (`"session": true`): Renshi's dialog where the user enters these variables'
+   * values, for an environment of the project (its id), else the session's own. The page never sees a value.
+   */
+  openVariables(names: string[], environment?: string): void
+  /** SDK 1.3, from a press in a session's tab (`"session": true`): the project's environments, in Settings. */
+  openEnvironments(): void
   /** In the computer's browser. */
   openUrl(url: string): void
   /**
@@ -143,6 +151,8 @@ export interface AppModule {
   /** The page's title: the name a view of this page starts with. */
   setTitle(title: string | undefined): void
   useProjects(): ProjectInfo[]
+  /** SDK 1.3: the session whose tab shows the page, for an app with `"session": true`; undefined anywhere else (the sidebar). */
+  useSession(): PageSession | undefined
   /** The project the app is being built in (its preview), else undefined. */
   readonly currentProject: string | undefined
   useSessions(): ViewSession[]

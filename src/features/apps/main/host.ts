@@ -1,8 +1,10 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { StoredSkills } from '../../skills/shared'
 import type { Project } from '../../../shared/core/projects'
-import { appKey, settingValues, type AppAction, type AppsEvents, type AppsSettingsPart } from '../shared'
+import { appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart } from '../shared'
+import { dataChanged } from './data/data'
 import type { SessionFolders } from './files/app-files'
+import type { AppHostSession } from './server/app-jobs'
 import { setOwnPorts } from './server/fetch'
 import { setServerAllowed, setServerLists, setServerSettings } from './server/server'
 
@@ -25,6 +27,11 @@ export interface AppsHost {
   projects(): Project[]
   /** Renshi's sessions, for an app's server.ts. */
   sessions(): ServerSession[]
+  /**
+   * One session, for an app with `"session": true`; undefined once it is gone. `'draft'` before its first message: its
+   * place may still change and it has no files folder, so an app gets no session from it yet.
+   */
+  session(id: string): AppHostSession | 'draft' | undefined
   /** A session's folder artifact, by ids. */
   artifactFolder(sessionId: string, artifactId: string): string
   /** The ids of a session's folder artifacts (an app being built is one); none for a session that is not there. */
@@ -92,6 +99,11 @@ export function appsHost(): AppsHost {
 
 /** One of Renshi's projects, by its path. */
 export const knownProject = (path: string): Project | undefined => appsHost().projects().find((p) => p.path === path)
+/** Tells an app's pages when what just ran changed its database (in its data folder, `data`). */
+export function noteData(source: AppSource, data: string, always = false) {
+  if (dataChanged(data) || always) appsHost().dataChanged(appKey(source))
+}
+
 /** The apps' settings now. */
 export const getSettings = () => appsHost().settings()
 /** An agent's environment outside any project. */

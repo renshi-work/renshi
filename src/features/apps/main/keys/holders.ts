@@ -13,9 +13,12 @@ import { appDir } from '../sharing/folders'
  * are. A leaf of the feature's main side: the keys, the servers and the runtime all read it.
  */
 
+/** The folder of every holder's data. */
+export const appDataRoot = () => join(userData(), 'app-data')
+
 /** Each installation's data (its SQLite database, its server's files); an app's preview in a session has its own. */
 export function appDataDir(source: AppSource): string {
-  const root = join(userData(), 'app-data')
+  const root = appDataRoot()
   if (source.kind === 'installation') {
     if (!/^[\w-]+$/.test(source.installationId)) throw new Error('Not an installation id.')
     return join(root, source.installationId)

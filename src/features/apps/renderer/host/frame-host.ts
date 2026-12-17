@@ -71,6 +71,10 @@ export interface AppFrameHostUi {
   onLink?(href: string, watch: boolean): void
   /** Its chip was pressed (`rect` in the frame's coordinates). */
   onOpenLink?(href: string, rect: Rect): void
+  /** The user pressed for these variables' values, in an environment (by id) of the session's project. */
+  onOpenVariables?(names: string[], environment?: string): void
+  /** The user pressed for the project's environments settings. */
+  onOpenEnvironments?(): void
 }
 
 /** The port's parent end (a `MessagePort`; a test's own). */
@@ -146,16 +150,19 @@ export class AppFrameHost {
   private closed = false
   /** What this frame's file addresses carry (`fileUrl`), known to main while it runs. */
   private files = crypto.randomUUID()
+  /** The page as main knows it: its server.ts calls end with it. */
+  private page = crypto.randomUUID()
+  private called = false
 
   constructor(
     private source: AppSource,
     private port: ParentPort,
     private ui: AppFrameHostUi = {},
-    /** The session whose workspace shows the page (a preview's: the one it is built in). */
+    /** The session whose workspace shows the page (a preview's: the one it is built in): its server.ts calls are made there. */
     private sessionId?: string
   ) {
     this.key = appKey(source)
-    this.calls = appActions(source, sessionId)
+    this.calls = appActions(source, sessionId, this.page)
     port.onmessage = (event) => void this.receive(event.data)
   }
 
@@ -218,6 +225,7 @@ export class AppFrameHost {
   dispose() {
     this.closed = true
     appsClient.frameFiles(this.files, null)
+    if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
     for (const off of this.offs.splice(0)) off()
     this.share?.drop(this)
@@ -289,6 +297,7 @@ export class AppFrameHost {
       case 'sql':
         return calls.sql(op.request)
       case 'call':
+        this.called = true
         return calls.call(op.name, op.args)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
@@ -324,6 +333,13 @@ export class AppFrameHost {
         return calls.removeView(op.view)
       case 'openAppSettings':
         return calls.openAppSettings()
+      // Only on the user's press: a page on its own never opens a dialog or leaves the session.
+      case 'openVariables':
+        if (ui.userActed?.()) ui.onOpenVariables?.(op.names, op.environment)
+        return
+      case 'openEnvironments':
+        if (ui.userActed?.()) ui.onOpenEnvironments?.()
+        return
       case 'openUrl':
         return calls.openUrl(op.url)
       case 'readFile':

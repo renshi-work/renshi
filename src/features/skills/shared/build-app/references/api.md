@@ -77,6 +77,7 @@ fetch('{{JIRA_SITE}}/rest/api/3/myself', { headers: { Authorization: 'Basic {{ba
   - `"about"` (300 characters): what the server is for, when its name does not say it. The agents read it at the start of every chat.
 - `views`: the views the app brings, `[{ "name": "Releases", "path": "/", "icon": "rocket" }]` (`icon`: a lucide icon for its tab; none = the app's logo). Installing it adds the first one where the user says; without `views`, its home.
 - `places`: where its views may be, `["sessions"]` or `["sidebar"]`; missing = both. An app in sessions only opens as a tab beside the chat, and its tools are only in the projects it shows in. `repository: true`: only in projects that are Git repositories. `single: true`: installed once at most (what it saved is kept if it is uninstalled).
+- `session: true` (SDK 1.3): the app works in sessions, on their folder (tests, a build, a linter): its pages get `useSession()` and its server.ts functions the session they are called from ("The session a call comes from", below). It needs a session's tab: give it `places: ["sessions"]` (from the sidebar there is no session). Ask for it only to run or read the session's code: what the app runs gets the session's variables.
 - `pages`: the app's pages that show one item, so that a link to the item in a chat opens in the app, and the agent can open it when the user asks to see it. Every app that shows items declares them; add them to one that has none when you change it. One entry per kind of item:
 
 ```json
@@ -231,6 +232,9 @@ Looking at the data first, with `call_app_api` (the keys go in `headers`, as in 
 - `useSessions()` → every session: `{ id, title, status, unread, project, createdAt }`.
 - `openSession(id)`: shows that session.
 - `openUrl(url)`: opens a page in the user's browser.
+- With `session: true` (SDK 1.3), in a session's tab:
+  - `useSession()` → `{ id, title, project, branch?, environments: { id, name, session? }[], changed }`, followed as it changes; `undefined` in the sidebar and before the session's first message. `changed` moves when the session's files change (not those git ignores): put it in a query's `deps` to ask again ("3 files changed since").
+  - `openVariables(names, environment?)` → Renshi's dialog where the user enters these variables' values, for an environment's id (else the session's own). `openEnvironments()` → the project's environments in Settings ("Edit environments…"). Both only from a press. The page never sees a value.
 - The app's files (SDK 1.3). A path is the absolute one server.ts has (`dataDir`, a session's `filesDir`) or one relative to `dataDir`: store the relative one, it stays right in every copy of the app.
   - `fileUrl(path)` → an address for `<img>`, `<video>` or `<audio>` (png, jpeg, gif, webp, mp4, webm, mp3, m4a, wav, ogg; a video seeks). Call it while rendering and never store it: it ends with the page. HTML, SVG and PDF are not served.
   - `readFile(path)` → the text of a file, 1 MB at most (a log); for a bigger one, return the part you need from server.ts.
@@ -356,6 +360,14 @@ export const onSession = async (item, session) => {
 ```
 
 The pages read the links with `useData` and their titles and status live with `useSessions()`. When nothing needs saving, `useLinkedSessions()` is enough.
+
+### The session a call comes from (SDK 1.3)
+With `session: true` in the manifest, each exported function gets one more argument after its own: `{ session, caller, signal }`. `caller` is `{ kind: 'page' }` or `{ kind: 'agent', chat }`; `signal` fires when the page closes, the agent's turn stops, or the call runs over its time. `session` is the session whose tab called (undefined from the sidebar): its `id`, `title`, `project`, `branch`, `environments`, and
+- `folder`: its folder (a worktree, or the project's own); `filesDir`: the app's own folder in the session's files, deleted with it, readable by its agents, shown by `fileUrl`. Write results there; keep paths relative to it.
+- `run({ command, args, env, environment, cwd, log, key, title })` → `{ id, done, stop() }`: Renshi runs the program in the session's folder with the session's variables (or `environment`'s), its output into `log` (a file of `dataDir` or `filesDir`). Never `node:child_process`: this one is stopped with the session, asks the user when an agent's call runs code after it changed files, and keeps the variables out of the app. A second job of the same `key` in the session is refused. `done` gives `{ code, stopped?, error? }`. `title` is what the user's card says ("Run 3 tests").
+- `variables(environment?)` → `{ name, set }[]`: the names a command gets, never a value. `mark()` → a mark of the folder now; `changedSince(mark)` → the files changed since, with their lines.
+- While a job runs, the pages' `useData` follow what server.ts saves. If the app's process ends, its jobs stop: export `onJobsLost(jobs)` (`{ id, session, key?, title? }[]`) to mark them stopped when it starts again; `onSessionDeleted(id)` to drop what it kept for a session.
+While you build it, `run` and `variables` need the user's yes, which `check_app` asks once. An app that only runs its commands this way needs no `node:child_process` and keeps to its own folders.
 
 ### Checking a key (optional)
 `server.ts` may export `checkKey(name: string, value: string)`, returning `{ ok: false }` or `{ ok: true, account?: string, user?: string }`. Its `value` is the key's placeholder (`{{LINEAR_API_KEY}}`), never the secret: send it as is through `fetch` from `@renshi/server` (`Authorization: value`), which fills it toward the key's hosts. Renshi runs it when the user enters the key while you build the app, at install, when the user changes the key, and when Renshi starts.

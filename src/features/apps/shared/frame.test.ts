@@ -50,6 +50,8 @@ describe('parseFrameOp', () => {
       renameView: { view: 'v', name: 'n' },
       removeView: { view: 'v' },
       openAppSettings: {},
+      openVariables: { names: ['BASE_URL'], environment: 'staging' },
+      openEnvironments: {},
       openUrl: { url: 'https://linear.app' },
       readFile: { path: 'runs/1/out.log' },
       openFile: { path: 'src/pay.ts', line: 12 },
