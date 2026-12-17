@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { format } from 'date-fns'
 import {
   ChevronDownIcon,
@@ -15,7 +16,7 @@ import {
   TriangleAlertIcon,
   XIcon
 } from 'lucide-react'
-import { useQuery } from '@renshi/app'
+import { useData, useQuery, write } from '@renshi/app'
 import {
   Alert,
   AlertDescription,
@@ -24,20 +25,28 @@ import {
   cn,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Kbd,
   RichTextEditor,
+  RichTextToolbar,
+  Separator,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  type RichTextAsk,
   type RichTextEditorHandle
 } from '@renshi/ui'
+import type { WriteRequest } from '@renshi/app-sdk'
 import { mail } from '../calls'
-import { useMail } from '../shell'
-import { personLine, type Draft, type DraftKind } from '../types'
+import { personLine, type Draft, type DraftKind, type Place } from '../types'
+import { signatureOf, writeContext } from './ask'
+import { fromChoices, swapSignature } from './from'
+import { MailboxMark } from './mailbox-mark'
 import { AttachmentChips, AttachmentRows } from './attachments'
 import { useWriter, type Writing } from './context'
 import { firstName, mentionsAttachment, ROWS, type Row } from './people'
@@ -57,12 +66,12 @@ export const titleOf = (d: Draft) => d.subject.trim() || 'New message'
 
 /**
  * A message being written: under the message it answers (`inline`, as Gmail), or in a window docked at the bottom
- * right. The rows (To with the kind's menu, Cc, Bcc, Subject), the text in Renshi's editor with the signature, the
- * quoted message behind "…", the files, and the foot (Send, attach, "Draft saved", discard).
+ * right (`narrow`: the pane's width). The rows (From with several mailboxes, To with the kind's menu, Cc, Bcc, Subject),
+ * the text in Renshi's mail editor with the signature, the quoted message behind "…", the files, and the foot (Send,
+ * attach, the formatting row, "Draft saved", discard).
  */
-export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 'inline' | 'window' }) {
+export function WritingBox({ item, shape = 'inline', narrow = false }: { item: Writing; shape?: 'inline' | 'window'; narrow?: boolean }) {
   const w = useWriter()
-  const { width } = useMail()
   const { draft } = item
   const id = draft.id
   const sending = item.status === 'sending'
@@ -72,6 +81,9 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
   const [focused, setFocused] = useState(false)
   const [rowFocus, setRowFocus] = useState<Record<Row, number>>({ to: 0, cc: 0, bcc: 0 })
   const editor = useRef<RichTextEditorHandle | null>(null)
+  const [handle, setHandle] = useState<RichTextEditorHandle | null>(null)
+  /** Bumped when the text changes from outside the editor (another From's signature): the editor starts again. */
+  const [restart, setRestart] = useState(0)
   const wantsEditor = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -139,7 +151,7 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
         inline
           ? 'relative mt-1 rounded-xl border transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50'
           : 'pointer-events-auto max-h-full min-h-0 rounded-t-xl border border-b-0 bg-popover shadow-lg',
-        !inline && (width === 'narrow' ? 'h-full w-full' : 'w-150 min-w-0')
+        !inline && (narrow ? 'h-full w-full' : 'w-150 min-w-0')
       )}
       onSubmit={(e) => e.preventDefault()}
       onFocus={() => {
@@ -176,6 +188,15 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
     >
       {!inline && <WindowBar item={item} />}
       <div inert={sending} className={cn('flex flex-none flex-col', sending && 'opacity-60')}>
+        {draft.kind === 'new' && (
+          <FromRow
+            draft={draft}
+            onFrom={(account, html) => {
+              w.change(id, { account, html })
+              setRestart((n) => n + 1)
+            }}
+          />
+        )}
         <RecipientRow
           name={draft.kind === 'new' ? 'To' : `To, ${KIND_LABEL[draft.kind].toLowerCase()}`}
           label={draft.kind === 'new' ? 'To' : <KindMenu item={item} />}
@@ -204,17 +225,17 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
         inert={sending}
         className={cn('flex flex-col gap-3 p-3 text-sm', inline ? 'min-h-24' : 'min-h-38 flex-1 overflow-y-auto', quiet && 'opacity-60')}
       >
-        <RichTextEditor
-          value={draft.html}
-          format="html"
+        <MailEditor
+          key={restart}
+          draft={draft}
           placeholder={draft.kind === 'forward' ? 'Add a note' : ''}
-          blockHandle={false}
           onChange={(html) => w.change(id, { html })}
-          onReady={(handle) => {
-            editor.current = handle
+          onReady={(ready) => {
+            editor.current = ready
+            setHandle(ready)
             if (wantsEditor.current) {
               wantsEditor.current = false
-              handle.focus()
+              ready.focus()
             }
           }}
         />
@@ -231,6 +252,12 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
         </div>
       )}
       {!inline && <AttachmentRows item={item} />}
+      {nothingAttached && (
+        <p className="flex flex-none items-center gap-1.5 px-3 pb-2 text-xs text-warning-text">
+          <TriangleAlertIcon className="size-3.5 flex-none" />
+          <span className="truncate">Nothing is attached</span>
+        </p>
+      )}
       <div className="flex flex-none items-center gap-2 border-t py-2 pr-2 pl-3">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -261,14 +288,10 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
             e.target.value = ''
           }}
         />
-        {nothingAttached && (
-          <span className="flex min-w-0 items-center gap-1.5 pl-1 text-xs text-warning-text">
-            <TriangleAlertIcon className="size-3.5 flex-none" />
-            <span className="truncate">Nothing is attached</span>
-          </span>
-        )}
-        <span className="flex-1" />
-        {item.edited && draft.savedAt != null && !sending && <span className="flex-none text-xs text-muted-foreground">Draft saved {format(draft.savedAt, 'HH:mm')}</span>}
+        <Separator orientation="vertical" className="my-1.5" />
+        <RichTextToolbar editor={handle} className="min-w-0 flex-1" />
+
+        {item.edited && draft.savedAt != null && !sending && <span className="flex-none text-xs text-muted-foreground">Saved {format(draft.savedAt, 'HH:mm')}</span>}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Discard draft" disabled={sending} onClick={() => w.discard(id)}>
@@ -279,6 +302,99 @@ export function WritingBox({ item, shape = 'inline' }: { item: Writing; shape?: 
         </Tooltip>
       </div>
     </form>
+  )
+}
+
+/** What the writing help knows of a draft besides the user's words (`compose/ask.ts`): asked when the user asks. */
+async function draftContext(draft: Draft): Promise<WriteRequest['context']> {
+  const prefs = await mail.prefs().catch(() => undefined)
+  let answered: Parameters<typeof writeContext>[0]['answered']
+  if (draft.about != null && draft.kind !== 'new') {
+    try {
+      const place: Place = { box: 'inbox', account: draft.account }
+      const [body, conversation] = await Promise.all([mail.body(draft.about), draft.thread ? mail.conversation(draft.thread, place).catch(() => undefined) : undefined])
+      const message = conversation?.messages.find((m) => m.id === draft.about)
+      answered = { from: message?.from, at: message?.at, body }
+    } catch {
+      // Offline and not kept: the agent writes from the subject and the reply.
+    }
+  }
+  return writeContext({ subject: draft.subject, answered, reply: draft.html, signature: prefs && signatureOf(prefs, draft.account) }, (at) => format(at, 'd MMM yyyy, HH:mm'))
+}
+
+/** The agent writes for this draft: `write` with the user's words and the draft's context. */
+export async function writeForDraft(draft: Draft, request: WriteRequest, options: { signal: AbortSignal; onText?: (text: string) => void }) {
+  const context = [...(request.context ?? []), ...((await draftContext(draft)) ?? [])]
+  return write({ ...request, context: context.length ? context : undefined }, options)
+}
+
+/**
+ * A draft's text in Renshi's editor, as an email holds it (`mode="mail"`): Ask agent ✦ on a selection (Shorter,
+ * Clearer, Friendlier, Fix, Translate, or the user's words) and ⌘J at the caret, written by the agent picked in Mail's
+ * settings. `value` is read once: a new `key` starts it again.
+ */
+export function MailEditor({
+  draft,
+  placeholder,
+  onChange,
+  onReady,
+  className
+}: {
+  draft: Draft
+  placeholder?: string
+  onChange: (html: string) => void
+  onReady?: (handle: RichTextEditorHandle) => void
+  className?: string
+}) {
+  const latest = useRef(draft)
+  latest.current = draft
+  // Read once by the editor: it asks for the draft as it is when the user asks.
+  const ask = useMemo<RichTextAsk>(() => ({ run: (request, options) => writeForDraft(latest.current, request, options) }), [])
+  return <RichTextEditor value={draft.html} format="html" mode="mail" ask={ask} placeholder={placeholder} blockHandle={false} onChange={onChange} onReady={onReady} className={className} />
+}
+
+/** A new message's From, when there are several mailboxes: a refused one is listed, not choosable. */
+function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, html: string) => void }) {
+  const navigate = useNavigate()
+  const accounts = useData(() => Promise.resolve(mail.accountsView()), [])
+  const choices = fromChoices(accounts.data ?? [])
+  if (!choices.length) return null
+  const current = choices.find((c) => c.id === draft.account) ?? choices[0]
+  const pick = async (account: string) => {
+    if (account === draft.account) return
+    const prefs = await mail.prefs()
+    onFrom(account, swapSignature(draft.html, signatureOf(prefs, draft.account), signatureOf(prefs, account)))
+  }
+  return (
+    <div className="flex min-h-9 items-center gap-2 border-b px-3">
+      <span className="w-9 flex-none text-xs text-muted-foreground">From</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="quiet" size="xs" className="-mx-1 min-w-0 gap-1.5 px-1" aria-label={`From ${current.label}, ${current.address}`}>
+            <MailboxMark label={current.label} color={current.color} />
+            <span className="truncate font-medium">{current.label}</span>
+            {current.label !== current.address && <span className="truncate text-muted-foreground">{current.address}</span>}
+            <ChevronDownIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-100">
+          <DropdownMenuRadioGroup value={current.id} onValueChange={(account) => void pick(account)}>
+            {choices.map((c) => (
+              <DropdownMenuRadioItem key={c.id} value={c.id} disabled={c.disabled}>
+                <MailboxMark label={c.label} color={c.color} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{c.label}</span>
+                  {c.label !== c.address && <span className="truncate text-xs text-muted-foreground">{c.address}</span>}
+                </span>
+                {c.note && <span className="flex-none pl-2 text-xs text-destructive">{c.note}</span>}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => navigate('/settings')}>Mailboxes…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 
@@ -367,7 +483,7 @@ function plainOf(html: string): string {
 /** "…": the answered or forwarded message, added under the text when it is sent (`draft.quote`). */
 function Quote({ draft, onQuote }: { draft: Draft; onQuote: (quote: boolean) => void }) {
   const [open, setOpen] = useState(false)
-  const { place } = useMail()
+  const place: Place = { box: 'inbox', account: draft.account }
   const about = draft.about
   const body = useQuery(() => (open && about != null ? mail.body(about) : Promise.resolve(undefined)), [open, about])
   const conv = useQuery(() => (open && draft.thread ? mail.conversation(draft.thread, place) : Promise.resolve(undefined)), [open, draft.thread])

@@ -22,7 +22,7 @@ export function Dock() {
       {windows.length > 0 && (
         <div className={cn('pointer-events-none absolute inset-0 z-20 flex items-end justify-end gap-2', narrow ? 'px-2 pt-28' : 'px-6 pt-12')}>
           {!(narrow && open) && bars.map((b) => <Bar key={b.draft.id} item={b} grow={narrow} />)}
-          {open && <WritingBox key={open.draft.id} item={open} shape="window" />}
+          {open && <WritingBox key={open.draft.id} item={open} shape="window" narrow={narrow} />}
         </div>
       )}
     </>
