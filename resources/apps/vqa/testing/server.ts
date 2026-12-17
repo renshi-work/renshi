@@ -1,7 +1,10 @@
 import type { SettingChoice, ToolContext } from '@renshi/app-sdk/server'
 import { findConfigs } from './catalog'
+import { frameworkOf } from './frameworks'
 import { testing } from './instance'
-import type { BatchView, Cases, History, Marks, MissingVariables } from './types'
+import { installedPlaywright, showTraceCommand } from './playwright'
+import { rowOf } from './reading'
+import type { BatchRow, BatchView, Cases, History, Marks, MissingVariables, RunRequest } from './types'
 
 /**
  * What Testing's pages ask that the agents do not (the rest are the tools of `mcp/tests.ts`, which pages call too), and
@@ -35,6 +38,29 @@ export function pickEnvironment(id: string, context?: ToolContext): void {
   const session = sessionOf(context)
   if (!session.environments.some((e) => e.id === id)) throw new Error('This project has no such environment.')
   testing().lists.pickEnvironment(session, id)
+}
+
+/**
+ * Starts a batch as the person does from a page: it is there at once ("Starting…") and says itself when it could not start.
+ * The tool `run_tests` does the same for the agent; this one also takes what the pages name (a filter's name, run again).
+ */
+export async function run(request: RunRequest, context?: ToolContext): Promise<BatchRow> {
+  return rowOf(await testing().runs.start(sessionOf(context), request, 'person'))
+}
+
+/** Another test framework the project uses instead of Playwright: "Vitest". */
+export const framework = (context?: ToolContext): string | undefined => frameworkOf(sessionOf(context).folder)
+
+/** Opens Playwright's trace viewer on the last trace a test of a batch kept. */
+export async function openTrace(number: number, test: string, context?: ToolContext): Promise<void> {
+  const session = sessionOf(context)
+  const t = testing()
+  const result = await t.reads.result(session, number, test)
+  const trace = result.projects.flatMap((p) => [...p.tries].reverse()).find((x) => x.trace)?.trace
+  if (!trace) throw new Error('This test kept no trace.')
+  const playwright = installedPlaywright(session.folder, t.reads.found(session, number).config)
+  if (!playwright) throw new Error('Playwright is not installed in this folder.')
+  await session.run(showTraceCommand(playwright, trace.path))
 }
 
 /** A batch, its tests in a line each, read again while it runs. */

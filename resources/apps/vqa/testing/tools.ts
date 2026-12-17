@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { batchesText, batchText, casesText, failurePictures, firstFailureFiles, MAX_TOLD, resultText } from './agent-text'
 import { findTestCases } from './catalog'
 import { CannotRun } from './host'
+import { batchPath } from './paths'
 import type { Testing } from './testing'
 import type { BatchRow, BatchView, Cases, TestCase, TestResult } from './types'
 
@@ -16,8 +17,7 @@ import type { BatchRow, BatchView, Cases, TestCase, TestResult } from './types'
 const WAIT = z.number().int().min(0).max(240)
 const BATCH = z.number().int().min(1).describe('The number of the batch in this session, as list_test_batches gives it')
 
-/** The page that shows a batch, or one test of it: what the chat's row opens. */
-export const batchPath = (number: number, test?: string) => `/batches/${number}${test ? `/${test}` : ''}`
+export { batchPath }
 
 const sessionOf = (context: ToolContext): AppSession => {
   if (!context.session) throw new Error('Testing works in a session: open it in a session’s tab.')

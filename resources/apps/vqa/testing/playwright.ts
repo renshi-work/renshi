@@ -62,6 +62,11 @@ export function runCommand(p: Installed, o: { config: string; reporter: string; 
   }
 }
 
+/** Playwright's trace viewer on a kept trace: it stays open until the person closes it. */
+export function showTraceCommand(p: Installed, trace: string): SessionCommand {
+  return { command: 'node', args: [p.cli, 'show-trace', trace], detached: true, title: 'Open the trace' }
+}
+
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 /** A file as Playwright's filters have it; on Windows either slash matches a separator. */
 const pattern = (folder: string, file: string, separator: string) =>

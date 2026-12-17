@@ -1,6 +1,8 @@
-import { server, useData } from '@renshi/app'
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@renshi/ui'
-import type { Cases } from './types'
+import { Navigate, type RouteObject } from 'react-router'
+import { BatchPage, OutputPage } from './pages/batch'
+import { CasesPage } from './pages/cases'
+import { CasePage, ResultPage } from './pages/result'
+import { ResultsPage } from './pages/results'
 
 // `mcp.tests` in the pages: the tools of mcp/tests.ts, typed from the module.
 declare module '@renshi/app-sdk' {
@@ -10,33 +12,16 @@ declare module '@renshi/app-sdk' {
 }
 
 /**
- * For now the tests as plain text: the screens (test cases, results, a failure) come next, built on `types.ts`, the
- * tools of `tools.ts` and the functions of server.ts.
+ * Testing's pages, by path (`paths.ts`). `/` opens Test cases, which says how to set up tests when there are none; a
+ * tab opened again comes back to the side it was left on (Renshi keeps a view's path), and the chat's rows open the
+ * deep pages. Renshi's row above has Back / Forward / Reload and the gear: the pages draw none of them.
  */
-export default function Testing() {
-  const { data, error } = useData<Cases>(() => server.cases(), [])
-  if (error) return <Said title="Testing could not read the tests" text={error} />
-  if (!data) return null
-  if (data.state === 'none') return <Said title="No tests yet" text="This project has no Playwright config." />
-  if (data.state === 'unlisted') return <Said title="Not listed yet" text={`The tests of ${data.config} have not been listed in this session.`} />
-  return (
-    <div className="flex flex-col gap-2 p-4 text-sm">
-      {data.problem && <p className="text-destructive">{data.problem.headline}</p>}
-      <p className="text-muted-foreground">
-        {data.tests.length} test{data.tests.length === 1 ? '' : 's'} in {data.config}
-      </p>
-      <pre className="font-mono text-xs">{data.tests.map((t) => `${t.file}:${t.line}  ${[...t.describes, t.title].join(' › ')}`).join('\n')}</pre>
-    </div>
-  )
-}
-
-function Said({ title, text }: { title: string; text: string }) {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{text}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  )
-}
+export const routes: RouteObject[] = [
+  { path: '/', element: <Navigate to="/cases" replace /> },
+  { path: '/cases', element: <CasesPage /> },
+  { path: '/cases/:test', element: <CasePage /> },
+  { path: '/results', element: <ResultsPage /> },
+  { path: '/batches/:batch', element: <BatchPage /> },
+  { path: '/batches/:batch/output', element: <OutputPage /> },
+  { path: '/batches/:batch/:test', element: <ResultPage /> }
+]
