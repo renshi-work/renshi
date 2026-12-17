@@ -34,6 +34,7 @@ vi.mock('../keys/holders', () => ({
 }))
 vi.mock('./own-source', () => ({
   ASKS_META: 'renshi/asks',
+  toolPage: (tool: { _meta?: Record<string, unknown> }) => tool._meta?.['renshi/page'],
   ownSource: () => ({ list: async () => state.ownTools, call: (name: string, args: unknown, call: never) => state.ownCall(name, args, call), close: () => {} })
 }))
 vi.mock('@modelcontextprotocol/sdk/client/streamableHttp.js', () => ({
@@ -322,6 +323,66 @@ describe('an app with several servers', () => {
     expect(allowed.target.approveJob.mock.calls[0][1]).toMatchObject({ environment: { name: 'Production' } })
   })
 
+  describe("SDK 1.6: an own tool's page, visibility and asks: 'always'", () => {
+    const REVIEW = { name: 'draft_replies', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'each', 'renshi/page': '/agent/review' } }
+    const SEND = { name: 'send_draft', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'always' } }
+    const STEP = { name: 'review_step', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'each', ui: { visibility: ['app'] } } }
+    const proxy = (mode: string, approve = true) => {
+      state.ownTools = [REVIEW, SEND, STEP]
+      const target = {
+        sessionId: 's1',
+        chatId: 'c1',
+        permissionMode: () => mode,
+        approveJob: vi.fn(async () => true),
+        apps: { approveTool: vi.fn(async () => approve), connectorDown: vi.fn(), answered: vi.fn(), pages: { called: vi.fn(() => vi.fn()) } }
+      }
+      const server = connectorServer('h', 'releases', 'test_app_releases', target as unknown as ConnectorTarget, new AbortController().signal)
+      const handlers = (server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers
+      const request = (method: string, params: object) => handlers.get(method)!({ jsonrpc: '2.0', id: 1, method, params }, { signal: new AbortController().signal })
+      return { target, request }
+    }
+
+    it('lists no page-only tool to the agent, refuses its call, and keeps the page and who calls in the Tools tab', async () => {
+      const { request } = proxy('default')
+      const { tools } = (await request('tools/list', {})) as { tools: { name: string }[] }
+      expect(tools.map((t) => t.name)).toEqual(['draft_replies', 'send_draft'])
+      expect(await request('tools/call', { name: 'review_step', arguments: {} })).toMatchObject({ isError: true, content: [{ text: 'No tool "review_step" on this server.' }] })
+      expect(vi.mocked(saveHolder).mock.calls.at(-1)?.[1].connectors?.releases.tools).toEqual([
+        { name: 'draft_replies', asks: 'each', page: '/agent/review' },
+        { name: 'send_draft', asks: 'always' },
+        { name: 'review_step', asks: 'each', pageOnly: true }
+      ])
+    })
+
+    it("asks each call of an 'always' tool, in Full access too and over an Allow, never for the chat, and tells the tool", async () => {
+      let asked: boolean | undefined
+      state.ownCall = async (_name, _args, call) => ((asked = call.asked), { text: 'sent' })
+      state.connectors = { releases: { access: { send_draft: 'allow' } } }
+      const { target, request } = proxy('bypass')
+      expect(await request('tools/call', { name: 'send_draft', arguments: { id: 1 } })).toMatchObject({ content: [{ text: 'sent' }] })
+      expect(target.apps.approveTool).toHaveBeenCalledWith('mcp__test_app_releases__send_draft', { id: 1 }, expect.anything(), undefined, true)
+      expect(asked).toBe(true)
+      // Declined: the tool never runs.
+      asked = undefined
+      const declined = proxy('bypass', false)
+      expect(await declined.request('tools/call', { name: 'send_draft', arguments: {} })).toMatchObject({ isError: true })
+      expect(asked).toBeUndefined()
+      // Another tool in Full access asks nothing and is not told it was asked.
+      expect(await declined.request('tools/call', { name: 'draft_replies', arguments: {} })).toMatchObject({ content: [{ text: 'sent' }] })
+      expect(asked).toBeFalsy()
+      state.connectors = undefined
+    })
+
+    it("notes what run gave for the call's page with its answer, never in the agent's answer", async () => {
+      state.ownCall = async (_name, _args, call) => (call.forPage?.({ drafts: 3 }), { text: '3 drafts' })
+      const { target, request } = proxy('bypass')
+      const answer = await request('tools/call', { name: 'draft_replies', arguments: {} })
+      expect(answer).toEqual({ content: [{ type: 'text', text: '3 drafts' }] })
+      const noted = (target.apps.pages.called.mock.results[0].value as ReturnType<typeof vi.fn>).mock.calls[0]
+      expect(noted).toEqual([answer, { value: { drafts: 3 } }])
+    })
+  })
+
   it("reads a page only from a server that ships pages, not from the app's own tools", async () => {
     expect(await readConnectorResource('h', 'docs', 'ui://docs/page.html', 's1')).toMatchObject({ contents: [{ uri: 'ui://docs/page.html' }] })
     await expect(readConnectorResource('h', 'releases', 'ui://releases/page.html', 's1')).rejects.toThrow('has no pages')
@@ -404,7 +465,7 @@ describe('pages (MCP Apps)', () => {
   it('calls a tool for a page under the connector’s rules, the question naming the page', async () => {
     const { target, approveTool } = chat()
     expect(await callConnectorTool('h', 'default', 'charts', target, { name: 'save_chart', args: { city: 'Ghent' }, page: true }, new AbortController().signal)).toEqual(ANSWER)
-    expect(approveTool).toHaveBeenCalledWith('mcp__charts__save_chart', { city: 'Ghent' }, expect.anything(), 'charts')
+    expect(approveTool).toHaveBeenCalledWith('mcp__charts__save_chart', { city: 'Ghent' }, expect.anything(), 'charts', false)
     // Not one the page may not call.
     await expect(callConnectorTool('h', 'default', 'charts', target, { name: 'drop_chart', args: {}, page: true }, new AbortController().signal)).rejects.toThrow('No tool "drop_chart"')
   })
