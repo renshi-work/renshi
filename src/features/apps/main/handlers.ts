@@ -1,7 +1,7 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
+import { appServer, appSql, buildApp, callAppServer, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
@@ -11,7 +11,7 @@ import { appDataDir, appFolder, fetchScope } from './keys/holders'
 import { join } from 'node:path'
 import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files/handed-files'
 import { pageFiles } from './electron'
-import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
+import { addAccount, changeAppKeys, checkAppKeys, describeAppKeys, removeAccount } from './keys/keys'
 import {
   addRepository,
   appInstallStatus,
@@ -128,16 +128,28 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     openFile: (source, file) => openAppFile(file, join(appDataDir(source), OPENED_FOLDER), pageFiles),
     pageShown: (sessionId, page) => setShownPage(sessionId, page),
     // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
-    // wave 1: A accounts (`keys/keys.ts` `addAccount`)
-    addAccount: () => notBuilt('addAccount'),
-    // wave 1: A accounts (`keys/keys.ts` `removeAccount`)
-    removeAccount: () => notBuilt('removeAccount'),
+    // A: several accounts of one installation (`keys/keys.ts`).
+    addAccount: (installationId, typed) => addAccount(installationId, typed),
+    removeAccount: async (installationId, account) => {
+      removeAccount(installationId, account)
+      await tellAccountRemoved(installationId, account)
+    },
     // wave 1: B Ask agent (`Chat.sendOwn`)
     ask: () => notBuilt('ask'),
     // wave 1: D1 writing help (`main/write.ts` `writeText`, `writeText` events)
     write: () => notBuilt('write'),
     // wave 1: D1 writing help (aborts the write's signal)
     writeCancel: () => {}
+  }
+}
+
+/** A: the app drops what it kept of an account the user removed (`onAccountRemoved(account)` of its server.ts, if it has one). */
+async function tellAccountRemoved(installationId: string, account: string) {
+  const source = { kind: 'installation', installationId } as const
+  try {
+    if (typeof (await appServer(source))?.onAccountRemoved === 'function') await callAppServer(source, 'onAccountRemoved', [account])
+  } catch (err) {
+    console.warn(`onAccountRemoved of ${installationId}:`, err)
   }
 }
 

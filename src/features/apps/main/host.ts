@@ -1,12 +1,12 @@
 import type { ServerSession } from '@renshi/app-sdk'
 import type { StoredSkills } from '../../skills/shared'
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
-import { appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart } from '../shared'
+import { appHolder, appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart } from '../shared'
 import { dataChanged } from './data/data'
 import type { SessionFolders } from './files/app-files'
 import type { AppHostSession } from './server/app-jobs'
 import { setOwnPorts } from './server/fetch'
-import { setServerAllowed, setServerLists, setServerSettings } from './server/server'
+import { setServerAllowed, setServerHolders, setServerLists, setServerSettings } from './server/server'
 
 /**
  * What the apps feature needs from the app, app-wide: given once at startup by core (`configureApps` in
@@ -85,6 +85,8 @@ export function configureApps(next: AppsHost) {
   host = next
   setServerLists(() => next.sessions(), () => next.projects())
   setServerSettings((source) => settingValues(next.settings(), source))
+  // SDK 1.6: whose accounts server.ts's `accounts()` lists.
+  setServerHolders((source) => appHolder(next.settings(), source))
   setOwnPorts(() => next.ownPorts())
   // A preview's Allow (check_app's question), an installation's carried from it: their server.ts runs with all of Node.
   setServerAllowed((source) => {

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  type AppAccountResult,
   type AppHolder,
   type AppKeyCheck,
   type AppKeyChecks,
@@ -8,7 +9,14 @@ import {
   type AppKeysResult,
   type AppSource,
   type KeysDescription,
+  accountHolderId,
+  accountKeyDefs,
   enteredKeys,
+  isAccountId,
+  isFirstAccount,
+  newAccountId,
+  parseHolderId,
+  type AppManifest,
   isOptionalKey,
   isSecretKey,
   keyHostPatterns,
@@ -22,11 +30,11 @@ import { buildServer, readManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
 import { closeAppDb } from '../data/data'
 import { userData } from '../electron'
-import { getSettings } from '../host'
+import { applySettingsAction, getSettings } from '../host'
 import type { FetchScope } from '../server/fetch'
 import { withFreshServer } from '../server/server'
 import { appDir, downloadDir } from '../sharing/folders'
-import { appFolder, holder, holderManifest, installation, keyStore, savedKey, saveHolder } from './holders'
+import { appFolder, holder, holderAccounts, holderManifest, installation, isAccountHolder, keyStore, savedKey, saveHolder } from './holders'
 
 /** An app's keys: kept (keychain or settings), checked by the app's own server.ts, changed. */
 
@@ -80,8 +88,8 @@ export function saveAppKeys(holderId: string, defs: AppKeyDef[], typed: Record<s
   const before = found.keyHosts || !found.keys?.length || !manifest ? found : { ...found, keyHosts: manifestKeyHosts(manifest) }
   const hostsOf = (name: string) => hostDefs.find((def) => def.name === name)?.hosts ?? []
   saveHolder(holderId, { ...keepKeys(holderId, defs, keysOver(defs, found, typed), before, hostsOf), keyChecks: withChecks(found.keyChecks, checks) })
-  // Its servers sign in with them from now on.
-  void refreshConnector(holderId)
+  // Its servers sign in with them from now on (an account after the first has none of its own).
+  if (!isAccountHolder(holderId)) void refreshConnector(holderId)
 }
 
 /**
@@ -100,8 +108,78 @@ export async function changeAppKeys(of: string | AppSource, holderId: string, ty
   const checks = await checkKeysIn(dir, typed, holderId, typeof of === 'string' ? undefined : of)
   const refused = refusedKeys(checks)
   if (refused.length) return { ok: false, refused, lines: refusedLines(checks) }
-  saveAppKeys(holderId, shown ?? readManifest(dir).keys ?? [], typed, checks, shown)
+  saveAppKeys(holderId, shown ?? holderDefs(readManifest(dir), holderId), typed, checks, shown)
   return { ok: true }
+}
+
+/** The keys a holder keeps: an account after the first only those of the manifest's `accounts`. */
+const holderDefs = (manifest: AppManifest, holderId?: string): AppKeyDef[] => (holderId && isAccountHolder(holderId) ? accountKeyDefs(manifest) : (manifest.keys ?? []))
+
+/**
+ * SDK 1.6: one more account of an installation whose manifest has `accounts` (Mail's Add mailbox), once the app's own
+ * check accepts the keys typed, as Change key does. Checked with what is typed alone: never another account's keys. A
+ * label (`accounts.label`'s value) already there is refused. The first one ever goes in the installation's flat keys
+ * (account `1`); any other gets an id of its own and a holder `<id>~<account>`.
+ */
+export async function addAccount(installationId: string, typed: Record<string, string>): Promise<AppAccountResult> {
+  const found = installation(installationId)
+  const owner = holder(installationId)
+  if (!found || !owner) throw new Error('This app is not installed any more.')
+  const dir = appDir(found.app)
+  const manifest = readManifest(dir)
+  const set = manifest.accounts
+  if (!set) throw new Error(`${found.name} holds one set of keys: its manifest has no "accounts".`)
+  const defs = accountKeyDefs(manifest)
+  const own = Object.fromEntries(Object.entries(typed).filter(([name]) => defs.some((def) => def.name === name)))
+  const values = enteredKeys(defs, {}, own)
+  const missing = defs.filter((def) => !isOptionalKey(def) && !values[def.name]).map((def) => def.name)
+  if (missing.length) return { ok: false, refused: missing }
+  const label = values[set.label]?.trim().toLowerCase()
+  const accounts = holderAccounts(owner)
+  if (label && accounts.some((a) => a.keyValues?.[set.label]?.trim().toLowerCase() === label)) {
+    return { ok: false, refused: [set.label], lines: { [set.label]: `This ${set.noun ?? 'account'} is already in ${found.name}.` } }
+  }
+  const checks = await checkKeysIn(dir, own, undefined, { kind: 'installation', installationId })
+  const refused = refusedKeys(checks)
+  if (refused.length) return { ok: false, refused, lines: refusedLines(checks) }
+  // The first account ever is the installation's own keys, as every installation had them before.
+  if (!accounts.length) {
+    saveAppKeys(installationId, defs, own, checks)
+    return { ok: true, account: parseHolderId(installationId).account }
+  }
+  const now = installation(installationId)
+  if (!now) throw new Error('This app is not installed any more.')
+  let account = newAccountId()
+  while (now.accounts?.some((a) => a.id === account)) account = newAccountId()
+  applySettingsAction({ type: 'app.save', installation: { ...now, accounts: [...(now.accounts ?? []), { id: account, createdAt: Date.now() }] } })
+  saveAppKeys(accountHolderId(installationId, account), defs, own, checks)
+  return { ok: true, account }
+}
+
+/**
+ * SDK 1.6: an account leaves an installation: its secrets leave the keychain, its plain keys and checks the settings.
+ * The first one (`1`) is the installation's own keys of the set, cleared; another one goes from `accounts`. The app's
+ * server.ts then hears `onAccountRemoved` (`handlers.ts`).
+ */
+export function removeAccount(installationId: string, account: string) {
+  const found = installation(installationId)
+  const owner = holder(installationId)
+  if (!found || !owner) throw new Error('This app is not installed any more.')
+  if (!isAccountId(account)) throw new Error(`Not an account: "${account}".`)
+  if (isFirstAccount(account)) {
+    const manifest = holderManifest(installationId)
+    if (!manifest?.accounts) throw new Error(`${found.name} holds one set of keys: change them instead.`)
+    const defs = accountKeyDefs(manifest)
+    const names = new Set(defs.map((def) => def.name))
+    const kept = keepKeys(installationId, defs, {}, owner)
+    const keyChecks = Object.fromEntries(Object.entries(owner.keyChecks ?? {}).filter(([name]) => !names.has(name)))
+    saveHolder(installationId, { ...kept, keyChecks })
+    return
+  }
+  if (!found.accounts?.some((a) => a.id === account)) throw new Error('This account is not there any more.')
+  const prefix = `${accountHolderId(installationId, account)}:`
+  keyStore.prune((id) => !id.startsWith(prefix))
+  applySettingsAction({ type: 'app.save', installation: { ...found, accounts: found.accounts.filter((a) => a.id !== account) } })
 }
 
 /**
@@ -111,7 +189,7 @@ export async function changeAppKeys(of: string | AppSource, holderId: string, ty
  * preview's runs as confined as its own child: `withFreshServer`).
  */
 export async function checkKeysIn(dir: string, typed: Record<string, string>, holderId?: string, of?: AppSource): Promise<AppKeyChecks> {
-  const defs = readManifest(dir).keys ?? []
+  const defs = holderDefs(readManifest(dir), holderId)
   const values = keysOver(defs, holderId ? holder(holderId) : undefined, typed)
   const names = defs.filter((def) => isSecretKey(def) && typed[def.name]?.trim()).map((def) => def.name)
   return runKeyChecks(dir, defs, values, names, of)
@@ -295,20 +373,29 @@ export function keysDescription(answer: unknown, defs: AppKeyDef[]): KeysDescrip
   }
 }
 
-/** An installation's keys checked again, so a key the service stopped accepting shows. */
+/** An installation's keys checked again, so a key the service stopped accepting shows: each of its accounts' (SDK 1.6). */
 export async function checkInstallationKeys(id: string) {
   const found = installation(id)
-  if (!found?.keys?.length) return
+  const owner = holder(id)
+  if (!found || !owner) return
   const dir = appDir(found.app)
-  const defs = readManifest(dir).keys ?? []
-  const values = keysOver(defs, holder(id), {})
-  const checks = await runKeyChecks(dir, defs, values, defs.filter(isSecretKey).map((def) => def.name).filter((name) => values[name]), { kind: 'installation', installationId: id })
+  const manifest = readManifest(dir)
+  for (const account of holderAccounts(owner)) {
+    const holderId = accountHolderId(id, account.id)
+    await checkHolderKeys(id, holderId, dir, holderDefs(manifest, holderId))
+  }
+}
+
+async function checkHolderKeys(installationId: string, holderId: string, dir: string, defs: AppKeyDef[]) {
+  const values = keysOver(defs, holder(holderId), {})
+  const names = defs.filter(isSecretKey).map((def) => def.name).filter((name) => values[name])
+  const checks = await runKeyChecks(dir, defs, values, names, { kind: 'installation', installationId })
   // One that could not run says nothing new.
   const news = Object.fromEntries(Object.entries(checks).filter(([, check]) => check))
-  const current = holder(id)
+  const current = holder(holderId)
   if (!current) return
   const keyChecks = withChecks(current.keyChecks, news)
-  if (JSON.stringify(keyChecks) !== JSON.stringify(current.keyChecks ?? {})) saveHolder(id, { keyChecks })
+  if (JSON.stringify(keyChecks) !== JSON.stringify(current.keyChecks ?? {})) saveHolder(holderId, { keyChecks })
 }
 
 /** At launch. */

@@ -1,5 +1,5 @@
 import type { ServerSession } from '@renshi/app-sdk'
-import { appKey, type AppSettingDef, type AppSettingValues, type AppSource } from '../../shared'
+import { accountInfos, appKey, type AppHolder, type AppManifest, type AppSettingValues, type AppSource } from '../../shared'
 import type { Project } from '../../../../shared/core/projects'
 import type { ServerNotifications } from '../../../notifications/main'
 import { dirname } from 'node:path'
@@ -40,15 +40,26 @@ export function setServerLists(sessions: () => ServerSession[], projects: () => 
   listProjects = projects
 }
 
+/** What holds an app source's keys now (`appHolder`), for its accounts (`accounts()` of `@renshi/server`). */
+let holderOf: (source: AppSource) => AppHolder | undefined = () => undefined
+/** Where that is read (the host, `configureApps`). */
+export const setServerHolders = (of: typeof holderOf) => (holderOf = of)
+
+/** SDK 1.6: the holder's accounts as server.ts gets them (`accountInfos`: never a secret); none without manifest `accounts`. */
+function accountsFor(holder: AppSource | undefined, manifest: Pick<AppManifest, 'accounts' | 'keys'> | undefined) {
+  const found = holder && manifest?.accounts ? holderOf(holder) : undefined
+  return found ? accountInfos({ ...found, createdAt: found.installation?.createdAt, accounts: found.installation?.accounts }, manifest) : []
+}
+
 /** What was chosen of the settings Renshi draws for an app (`settingValues`). */
 let settingsOf: (source: AppSource) => AppSettingValues | undefined = () => undefined
 /** Where that is read (the host, `configureApps`). */
 export const setServerSettings = (of: typeof settingsOf) => (settingsOf = of)
 
-/** The fields an app's files declare; none for files that cannot be read. */
-function fieldsIn(dir: string): AppSettingDef[] | undefined {
+/** The manifest of an app's files; undefined for files that cannot be read. */
+function manifestIn(dir: string): AppManifest | undefined {
   try {
-    return readManifest(dir).fields
+    return readManifest(dir)
   } catch {
     return undefined
   }
@@ -236,7 +247,8 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
   const { tier, variables, trusted, preview } = tierFor(code, server)
   // Confined as a preview: its requests reach nothing of this computer or its network, as its sockets do (a preview's
   // told for check_app's question).
-  const fields = fieldsIn(server.dir)
+  const manifest = manifestIn(server.dir)
+  const fields = manifest?.fields
   const told = (where: string) => code?.kind === 'artifact' && noteRefusal(code, { power: 'network', detail: where })
   const near = preview && { ...scope, refuseLocal: told }
   return startServerHost({
@@ -253,7 +265,8 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     lists: () => ({
       projects: listProjects(),
       sessions: listSessions(),
-      ...(fields?.length && { settings: { fields, values: holder && settingsOf(holder) } })
+      ...(fields?.length && { settings: { fields, values: holder && settingsOf(holder) } }),
+      ...(manifest?.accounts && { accounts: accountsFor(holder, manifest) })
     }),
     refusedPorts: renshiPorts,
     fetch: (req) => appFetch(req, near || scope),

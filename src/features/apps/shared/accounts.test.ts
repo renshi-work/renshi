@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { accountHolderId, accountsOf, accountsProblem, isAccountId, isFirstAccount, newAccountId, parseHolderId } from './accounts'
+import { accountHolderId, accountInfos, holderOrAccount, accountKeyDefs, accountsOf, accountsProblem, isAccountId, isFirstAccount, newAccountId, parseHolderId } from './accounts'
 import type { AppKeyDef } from './apps'
+import type { AppAccount, AppInstallation } from './types'
 
 const MAIL_KEYS: AppKeyDef[] = [
   { name: 'MAIL_ADDRESS', secret: false },
@@ -56,5 +57,53 @@ describe('accounts', () => {
     expect(accountsProblem({ keys: MAIL_KEYS, accounts: { keys: ['MAIL_ADDRESS', 'IMAP_SERVER', 'MAIL_PASSWORD'], label: 'MAIL_ADDRESS' } })).toMatch(
       /MAIL_PASSWORD may go to \{\{SMTP_SERVER\}\}/
     )
+  })
+
+  it('gives pages and server.ts each account without a secret: its plain keys, its label, the state of its check', () => {
+    const manifest = { keys: [...MAIL_KEYS, { name: 'OTHER', secret: false }], accounts: MAIL_ACCOUNTS }
+    expect(accountKeyDefs(manifest).map((k) => k.name)).toEqual(MAIL_ACCOUNTS.keys)
+    const holder = {
+      createdAt: 1,
+      keys: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD', 'OTHER'],
+      keyValues: { MAIL_ADDRESS: 'a@example.com', IMAP_SERVER: 'imap.example.com', SMTP_SERVER: 'smtp.example.com', OTHER: 'x' },
+      keyChecks: { MAIL_PASSWORD: { ok: true } },
+      accounts: <AppAccount[]>[
+        { id: 'refusedx', createdAt: 2, keys: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD'], keyValues: { MAIL_ADDRESS: 'b@example.com', IMAP_SERVER: 'i', SMTP_SERVER: 's' }, keyChecks: { MAIL_PASSWORD: { ok: false, line: 'Wrong password.' } } },
+        // A secret wrongly kept as a plain value is never told.
+        { id: 'missingx', createdAt: 3, keys: ['MAIL_ADDRESS'], keyValues: { MAIL_ADDRESS: 'c@example.com', MAIL_PASSWORD: 'leak' } },
+        { id: 'uncheckd', createdAt: 4, keys: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD'], keyValues: { MAIL_ADDRESS: 'd@example.com', IMAP_SERVER: 'i', SMTP_SERVER: 's' } }
+      ]
+    }
+    const infos = accountInfos(holder, manifest)
+    expect(infos.map((a) => [a.id, a.label, a.state, a.line])).toEqual([
+      ['1', 'a@example.com', 'connected', undefined],
+      ['refusedx', 'b@example.com', 'refused', 'Wrong password.'],
+      ['missingx', 'c@example.com', 'missing', undefined],
+      ['uncheckd', 'd@example.com', 'unchecked', undefined]
+    ])
+    expect(infos[0].values).toEqual({ MAIL_ADDRESS: 'a@example.com', IMAP_SERVER: 'imap.example.com', SMTP_SERVER: 'smtp.example.com' })
+    expect(JSON.stringify(infos)).not.toContain('leak')
+    expect(accountInfos(holder, { keys: MAIL_KEYS })).toEqual([])
+  })
+
+  it("makes an account after the first a holder of its own, with the installation's other fields untouched", () => {
+    const mail: AppInstallation = {
+      id: 'inst1',
+      app: 'vqa/mail',
+      name: 'Mail',
+      createdAt: 1,
+      views: [],
+      keys: ['MAIL_PASSWORD'],
+      keyValues: { MAIL_ADDRESS: 'a@example.com' },
+      accounts: [{ id: 'k3j9x2qa', createdAt: 2, keys: ['MAIL_PASSWORD'], keyValues: { MAIL_ADDRESS: 'b@example.com' }, keyHosts: { MAIL_PASSWORD: ['imaps://{{IMAP_SERVER}}'] } }]
+    }
+    const settings = { apps: [mail] }
+    expect(holderOrAccount(settings, 'inst1')?.keyValues).toEqual({ MAIL_ADDRESS: 'a@example.com' })
+    const second = holderOrAccount(settings, 'inst1~k3j9x2qa')
+    expect(second).toEqual({ id: 'inst1~k3j9x2qa', installation: mail, keys: ['MAIL_PASSWORD'], keyValues: { MAIL_ADDRESS: 'b@example.com' }, keyChecks: undefined, keyHosts: { MAIL_PASSWORD: ['imaps://{{IMAP_SERVER}}'] } })
+    expect(second?.connectors).toBeUndefined()
+    expect(holderOrAccount(settings, 'inst1~1')).toBeUndefined()
+    expect(holderOrAccount(settings, 'inst1~zzzzzzzz')).toBeUndefined()
+    expect(holderOrAccount(settings, 'inst2~k3j9x2qa')).toBeUndefined()
   })
 })

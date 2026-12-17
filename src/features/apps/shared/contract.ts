@@ -194,7 +194,7 @@ export interface AppsCalls {
   // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
   /** A: one more account of an installation (its manifest's `accounts`), once the app's check accepts the keys typed; a label already there is refused. */
   addAccount(installationId: string, typed: Record<string, string>): Promise<AppAccountResult>
-  /** A: removes an account after the first: its keys leave the keychain, server.ts hears `onAccountRemoved`. */
+  /** A: removes an account (the first, `1`: the set's flat keys cleared): its keys leave the keychain, server.ts hears `onAccountRemoved`. */
   removeAccount(installationId: string, account: string): Promise<void>
   /** B: Ask agent's words, with the item (none: the words alone), sent in that chat on their own (`Chat.sendOwn`): the draft's attachments stay. */
   ask(chatId: ChatId, object: AppObject | null, prompt: string): Promise<void>
