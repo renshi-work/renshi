@@ -16,7 +16,7 @@ export function AppViewsTab({ installation, icon, onAdd }: { installation: AppIn
         <PlusIcon data-icon="inline-start" />
         Add view
       </Button>
-      <Card className="gap-0 py-0">
+      <Card padding="none">
         {installation.views.length === 0 ? (
           <Empty>
             <EmptyHeader>

@@ -10,8 +10,8 @@ describe("the window's Content-Security-Policy", () => {
     expect(directive(cspOf(html), 'script-src')).toEqual(["'self'"])
   })
 
-  it('frames only artifacts and app pages', () => {
-    expect(directive(cspOf(html), 'frame-src')).toEqual(['renshi-artifact:', 'renshi-app:'])
+  it('frames only artifacts, app pages and interactive results', () => {
+    expect(directive(cspOf(html), 'frame-src')).toEqual(['renshi-artifact:', 'renshi-app:', 'renshi-result:'])
   })
 
   it("lets `pnpm dev` run React Refresh's inline preamble, and nothing else changes", () => {

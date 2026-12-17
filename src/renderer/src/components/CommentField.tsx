@@ -69,7 +69,8 @@ export function CommentField({
         value={value}
         placeholder={placeholder}
         aria-label={placeholder ?? 'Comment'}
-        className="min-h-14 resize-none text-xs md:text-xs"
+        textSize="xs"
+        className="min-h-14 resize-none"
         onChange={(e) => {
           setValue(e.target.value)
           onChange?.(e.target.value)

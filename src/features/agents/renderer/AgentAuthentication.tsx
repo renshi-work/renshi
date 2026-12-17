@@ -141,12 +141,11 @@ export function AgentAuthentication({
         <h3 className="text-sm font-medium">Authentication</h3>
         {hasAdvanced && (
           <Button
-            variant="ghost"
+            variant={advanced ? 'secondary' : 'ghost'}
             size="icon-sm"
             aria-label="Advanced options"
             aria-pressed={advanced}
             title={advanced ? 'Hide advanced options' : 'Show advanced options'}
-            className={cn(advanced && 'bg-accent')}
             onClick={() => setAdvanced(!advanced)}
           >
             <Settings2Icon />

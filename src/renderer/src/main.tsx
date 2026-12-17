@@ -57,7 +57,7 @@ createRoot(document.getElementById('root')!, {
 }).render(
   <StrictMode>
     <TooltipProvider>
-      <ErrorBoundary title="Renshi ran into a problem" action={{ label: 'Reload', run: () => window.location.reload() }} className="h-screen">
+      <ErrorBoundary title="Renshi ran into a problem" action={{ label: 'Reload', run: () => window.location.reload() }} fullScreen>
         <App />
       </ErrorBoundary>
       {FeedbackWidget && (

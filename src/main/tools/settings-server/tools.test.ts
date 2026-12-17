@@ -336,6 +336,29 @@ describe('rename_browser_identity', () => {
   })
 })
 
+describe('where the chats’ links open', () => {
+  it('get_settings shows it on the Browser page as the user’s alone, without the identity: one not given to the project is invisible', async () => {
+    const shown = async (linksOpenIn: Settings['linksOpenIn']) => {
+      store.settings = { ...store.settings, browserIdentities: [{ id: 'id-77', name: 'Payroll', createdAt: 0 }], linksOpenIn }
+      const { text } = await (await harness()).call('get_settings', { page: 'browser' })
+      return text.split('\n').find((line) => line.includes('linksOpenIn'))
+    }
+    expect(await shown({ kind: 'main' })).toMatch(/linksOpenIn = the main browser.*USER ONLY/)
+    for (const to of [{ kind: 'identity', identity: 'id-77' }, { kind: 'private', deleted: 'Payroll' }] as const) {
+      const line = await shown(to)
+      expect(line).toMatch(/Renshi's browser.*USER ONLY/)
+      expect(line).not.toMatch(/Payroll|id-77/)
+    }
+  })
+
+  it('change_setting cannot change it', async () => {
+    const h = await harness()
+    const { isError } = await h.call('change_setting', { key: 'linksOpenIn', value: { kind: 'private' } })
+    expect(isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
 describe('app notifications', () => {
   const linear = { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
 

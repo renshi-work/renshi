@@ -19,7 +19,8 @@ everything goes through `index.ts`.
 - The agent's tools apply the same actions (`src/main/tools/CLAUDE.md`).
 
 Types in `shared/app-settings.ts` (`Settings`), defaults in `shared/settings.ts`; main applies them (agent env,
-model/effort, executable overrides, project instructions in `sessions/briefing.ts`, notifications, sound, keep-awake).
+model/effort, executable overrides, project instructions in `sessions/briefing.ts`, notifications, sound, keep-awake,
+`openAtLogin` and `keepRunning` in `src/main/shell/`).
 
 Every setting is editable by the agent, or explicitly not: the rule is in the root `CLAUDE.md`, the table in
 `src/main/tools/settings-server/access.ts`. Agent connections and the loadout: `src/features/agents/CLAUDE.md`.

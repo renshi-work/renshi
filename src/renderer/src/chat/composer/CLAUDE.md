@@ -1,13 +1,12 @@
 # Composer
 
-The bottom of each `Chat` (`../Chat.tsx` wires it): what sits above the message box, the message box
-(`MessageEditor`, `message-editor.ts`) with its pills, the pickers, the line under it. Main's side of the queue,
-questions and background work is `Chat` in `src/main/chats/`.
+The bottom of each `Chat` (`../Chat.tsx`): what sits above the message box, the box (`MessageEditor`,
+`message-editor.ts`), the pickers, the line under it. Main's side: `src/main/chats/`.
 
 ## Above the message box
 
-One fixed order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the
-composer card. Nothing there takes the keyboard from a message being typed.
+In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the card.
+Nothing there takes the keyboard from a message being typed.
 
 ## Under the message box
 
@@ -31,10 +30,11 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## AskCard
 
-- The one card for everything the agent waits on, a permission request or its questions, asked in every permission
-  mode. It takes the focus only when the message box is empty, and gives it back to the box after an answer.
+- The one card for everything the agent waits on, in every permission mode. It takes the focus only when the message
+  box is empty, and gives it back after an answer.
 - Permission: Deny `Esc` / Allow for this chat `mod+↵` / Allow once `↵` (`ask-keys.ts`): in the card, empty box or
-  the chat shown, outside text fields (Enter yields to a focused button).
+  the chat shown, outside text fields (a focused button keeps Enter). In a routine's run the second
+  reads "Allow for this routine" (`ofRoutine`). A routine tool's request: features/routines' `RoutineAskBody`.
 - Questions (`PermissionRequest.questions`: 2–4 options, multiple choice, freeform), one at a time ("1 of 3"), the
   headers as steps: 1–9 pick (tick on multiple choice), Space picks or ticks the focused option, Enter goes on once
   something is picked, arrows move; typing a letter starts "Something else" (not when freeform is off; Esc there

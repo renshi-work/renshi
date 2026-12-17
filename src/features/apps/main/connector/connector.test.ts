@@ -5,7 +5,7 @@ import type { ConnectorTarget } from './connector'
 const state = vi.hoisted(() => ({
   manifest: undefined as AppManifest | undefined,
   transports: [] as { url: URL; options: Record<string, unknown> }[],
-  clients: [] as { connect: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; listTools: ReturnType<typeof vi.fn> }[],
+  clients: [] as { connect: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; listTools: ReturnType<typeof vi.fn>; options?: unknown }[],
   /** The holder's connector, and the tools the vendor's server lists. */
   connector: undefined as AppConnectorState | undefined,
   tools: [] as unknown[],
@@ -46,13 +46,17 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
     close = vi.fn(() => Promise.resolve())
     listTools = vi.fn(() => Promise.resolve({ tools: state.tools }))
     callTool = vi.fn(() => state.call())
-    constructor() {
+    readResource = vi.fn(({ uri }: { uri: string }) => Promise.resolve({ contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: '<p>page</p>' }] }))
+    constructor(
+      _info: unknown,
+      readonly options?: unknown
+    ) {
       state.clients.push(this)
     }
   }
 }))
 
-const { connectorLive, connectorServer, downReason, resetConnector } = await import('./connector')
+const { callConnectorTool, connectorLive, connectorServer, downReason, readConnectorResource, resetConnector } = await import('./connector')
 const { StreamableHTTPError } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
 const { saveHolder } = await import('../keys/holders')
 
@@ -176,7 +180,7 @@ describe("a call through an installation's connector", () => {
     state.call = call
     state.connectorUsed.mockReset()
     resetConnector(id)
-    const target = { permissionMode: () => 'bypass', apps: { approveTool: vi.fn(), connectorDown: vi.fn() } } as unknown as ConnectorTarget
+    const target = { permissionMode: () => 'bypass', apps: { approveTool: vi.fn(), connectorDown: vi.fn(), pages: { called: () => () => {} } } } as unknown as ConnectorTarget
     const server = connectorServer(id, 'test_app', target, new AbortController().signal)
     const handle = (server as unknown as { _requestHandlers: Map<string, (req: unknown, extra: unknown) => Promise<unknown>> })._requestHandlers.get('tools/call')!
     const got = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }, { signal: new AbortController().signal })
@@ -212,5 +216,86 @@ describe("a call through an installation's connector", () => {
       throw new Error('no window')
     })
     expect((await run).got).toMatchObject(answer('Saved.'))
+  })
+})
+
+describe('pages (MCP Apps)', () => {
+  const ui = (visibility?: string[]) => ({ ui: { resourceUri: 'ui://charts/chart.html', ...(visibility && { visibility }) } })
+  const SHOW = { name: 'show_chart', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true }, _meta: ui(['model', 'app']) }
+  const SAVE = { name: 'save_chart', inputSchema: { type: 'object' }, _meta: ui(['app']) }
+  const DROP = { name: 'drop_chart', inputSchema: { type: 'object' }, _meta: ui(['model']) }
+  const ANSWER = { content: [{ type: 'text', text: 'A chart' }], structuredContent: { points: [1] }, _meta: { 'charts/at': 1 } }
+
+  type Handler = (req: unknown, extra: unknown) => Promise<unknown>
+  /** The connector `charts`, its tools those three, as one chat sees it; what it asked and noted. */
+  function chat(mode = 'ask', approve = true) {
+    state.manifest = manifest('https://api.example.com/mcp')
+    state.tools = [SHOW, SAVE, DROP]
+    state.connector = undefined
+    state.call = async () => ANSWER
+    resetConnector('h')
+    const approveTool = vi.fn(async () => approve)
+    const noted: unknown[] = []
+    const called = vi.fn((_call: unknown) => (answer: unknown) => void noted.push(answer))
+    const target = { permissionMode: () => mode, apps: { approveTool, connectorDown: vi.fn(), pages: { called } } } as unknown as ConnectorTarget
+    const server = connectorServer('h', 'charts', target, new AbortController().signal)
+    const handle = (method: string) => (server as unknown as { _requestHandlers: Map<string, Handler> })._requestHandlers.get(method)!
+    const request = (method: string, params: unknown) => handle(method)({ jsonrpc: '2.0', id: 1, method, params }, { signal: new AbortController().signal })
+    return { target, approveTool, called, noted, request }
+  }
+
+  it('tells the vendor’s server Renshi shows its pages', async () => {
+    state.manifest = manifest('https://api.example.com/mcp')
+    await connectorLive('h', true)
+    expect(state.clients.at(-1)?.options).toEqual({ capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } })
+  })
+
+  it('offers the agent no tool its server reserves for its page, and keeps the others’ _meta', async () => {
+    const { request } = chat()
+    const { tools } = (await request('tools/list', {})) as { tools: Array<{ name: string; _meta?: unknown }> }
+    expect(tools.map((t) => t.name)).toEqual(['show_chart', 'drop_chart'])
+    expect(tools[0]._meta).toEqual(ui(['model', 'app']))
+  })
+
+  it('refuses the agent a tool reserved for the page, and notes each call for its row with the id the agent sent', async () => {
+    const { request, called, noted } = chat()
+    expect(await request('tools/call', { name: 'save_chart', arguments: {} })).toMatchObject({ isError: true, content: [{ text: 'No tool "save_chart" on this connector.' }] })
+    expect(await request('tools/call', { name: 'show_chart', arguments: { city: 'Ghent' }, _meta: { 'claudecode/toolUseId': 'toolu_1' } })).toEqual(ANSWER)
+    expect(called.mock.calls.map(([c]) => c)).toEqual([
+      { server: 'charts', tool: 'save_chart', args: {}, meta: undefined },
+      { server: 'charts', tool: 'show_chart', args: { city: 'Ghent' }, meta: { 'claudecode/toolUseId': 'toolu_1' } }
+    ])
+    // The answer as it came, `_meta` and all.
+    expect(noted[1]).toEqual(ANSWER)
+  })
+
+  it('calls a tool for a page under the connector’s rules, the question naming the page', async () => {
+    const { target, approveTool } = chat()
+    expect(await callConnectorTool('h', 'charts', target, { name: 'save_chart', args: { city: 'Ghent' }, page: true }, new AbortController().signal)).toEqual(ANSWER)
+    expect(approveTool).toHaveBeenCalledWith('mcp__charts__save_chart', { city: 'Ghent' }, expect.anything(), 'charts')
+    // Not one the page may not call.
+    await expect(callConnectorTool('h', 'charts', target, { name: 'drop_chart', args: {}, page: true }, new AbortController().signal)).rejects.toThrow('No tool "drop_chart"')
+  })
+
+  it('refuses a page’s call the user declines, or set Off, before it reaches the server', async () => {
+    const declined = chat('ask', false)
+    await expect(callConnectorTool('h', 'charts', declined.target, { name: 'save_chart', args: {}, page: true }, new AbortController().signal)).rejects.toThrow('declined')
+    const off = chat('bypass')
+    state.connector = { access: { save_chart: 'off' } }
+    await expect(callConnectorTool('h', 'charts', off.target, { name: 'save_chart', args: {}, page: true }, new AbortController().signal)).rejects.toThrow('No tool')
+    expect(off.approveTool).not.toHaveBeenCalled()
+    for (const client of state.clients) expect((client as unknown as { callTool: ReturnType<typeof vi.fn> }).callTool).not.toHaveBeenCalled()
+    state.connector = undefined
+  })
+
+  it('asks nothing in Full access, as for the agent’s calls', async () => {
+    const { target, approveTool } = chat('bypass')
+    await callConnectorTool('h', 'charts', target, { name: 'save_chart', args: {}, page: true }, new AbortController().signal)
+    expect(approveTool).not.toHaveBeenCalled()
+  })
+
+  it('reads a page from the connector’s server', async () => {
+    chat()
+    expect(await readConnectorResource('h', 'ui://charts/chart.html')).toEqual({ contents: [{ uri: 'ui://charts/chart.html', mimeType: 'text/html;profile=mcp-app', text: '<p>page</p>' }] })
   })
 })

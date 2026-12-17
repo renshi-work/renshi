@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { FileJsonIcon } from 'lucide-react'
 import type { ProviderStatus } from '../../../features/agents/shared'
+import { useDefaultBrowser } from '../../../features/links/renderer'
 import { Button } from '@renshi/design/components/button'
 import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { ProjectSettingsPage } from '@/settings/ProjectSettingsPage'
@@ -76,7 +77,7 @@ export function Settings({
       </header>
       <ScrollArea ref={scroller} className="min-h-0 flex-1">
         {isStaticSettingsPage(page) ? (
-          <StaticPage page={page} target={target} providers={providers} onRefreshProviders={onRefreshProviders} onNavigate={onNavigate} />
+          <StaticPage key={page} page={page} target={target} providers={providers} onRefreshProviders={onRefreshProviders} onNavigate={onNavigate} />
         ) : group ? (
           <group.Page page={page} target={target} onNavigate={onNavigate} />
         ) : (
@@ -94,7 +95,8 @@ export function Settings({
 }
 
 /** A fixed page, from the registry (settings/pages.ts). */
-function StaticPage({ page, ...props }: { page: StaticSettingsPageId } & Omit<SettingsPageProps, 'rows'>) {
+function StaticPage({ page, ...props }: { page: StaticSettingsPageId } & Omit<SettingsPageProps, 'rows' | 'mainBrowser'>) {
   const { Page } = SETTINGS_PAGE_ENTRIES[page]
-  return <Page {...props} rows={featureRows(page).map(({ id, Row }) => <Row key={id} />)} />
+  const mainBrowser = useDefaultBrowser()
+  return <Page {...props} mainBrowser={mainBrowser} rows={featureRows(page).map(({ id, Row }) => <Row key={id} />)} />
 }

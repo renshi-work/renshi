@@ -145,14 +145,14 @@ export function ChatTab({
               </span>
               {showClose && (
                 <Button
-                  variant="ghost"
+                  variant="quiet"
                   size="icon-xs"
                   // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
                   tabIndex={-1}
                   // Kept (hidden) while renaming, so the pill keeps its width.
                   disabled={isEditing}
                   className={cn(
-                    'size-5 text-muted-foreground',
+                    'size-5',
                     !active && 'absolute -right-1 opacity-0 group-hover/chat-tab:opacity-100',
                     isEditing && 'invisible'
                   )}

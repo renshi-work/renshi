@@ -23,7 +23,7 @@ export function SharedAppLink({ shared }: { shared: SharedApp }) {
   return (
     <>
       <InputGroup>
-        <InputGroupInput readOnly aria-label="Link" className="font-mono text-xs" value={shared.url} onFocus={(e) => e.currentTarget.select()} />
+        <InputGroupInput readOnly aria-label="Link" variant="mono" value={shared.url} onFocus={(e) => e.currentTarget.select()} />
         <InputGroupAddon align="inline-end">
           <InputGroupButton variant="outline" onClick={copy}>
             {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
@@ -36,8 +36,8 @@ export function SharedAppLink({ shared }: { shared: SharedApp }) {
         <span>
           {audience(shared)}{' '}
           {shared.manage && (
-            <Button type="button" variant="link" className="h-auto p-0 text-muted-foreground underline" onClick={() => report(systemClient.openExternal(shared.manage!), 'Could not open the link')}>
-              Manage access
+            <Button type="button" variant="link" size="inline" onClick={() => report(systemClient.openExternal(shared.manage!), 'Could not open the link')}>
+              <span className="text-muted-foreground underline">Manage access</span>
             </Button>
           )}
         </span>

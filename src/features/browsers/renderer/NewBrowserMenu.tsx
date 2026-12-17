@@ -67,7 +67,7 @@ export function NewIdentityPopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       {children}
-      <PopoverContent align="start" className="w-64 gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-64">
         <NewIdentityForm
           project={project}
           onDone={(identity) => {

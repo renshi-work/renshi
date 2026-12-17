@@ -27,6 +27,13 @@ describe('checkManifest', () => {
     expect(check({}).manifest).not.toHaveProperty('system')
   })
 
+  it("reads package.json's license as written, and ignores one that is not a string", () => {
+    expect(check({ license: ' MIT ' }).manifest.license).toBe('MIT')
+    expect(check({ license: 'SEE LICENSE IN LICENSE.md' }).manifest.license).toBe('SEE LICENSE IN LICENSE.md')
+    for (const license of [3, { type: 'MIT' }, '', '  ']) expect(check({ license }).manifest).not.toHaveProperty('license')
+    expect(included('linear').manifest.license).toBe('Apache-2.0')
+  })
+
   it('leaves out what breaks a rule and keeps the rest', () => {
     const { manifest } = check({ keys: [{ name: 'SENTRY-TOKEN' }, { name: 'OK' }] })
     expect(manifest.keys).toEqual([{ name: 'OK', hosts: [] }])

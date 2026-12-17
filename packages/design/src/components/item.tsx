@@ -41,6 +41,10 @@ const itemVariants = cva(
         default: "border-transparent",
         outline: "border-border",
         muted: "border-transparent bg-muted/50",
+        // One of the rows that fill a card, edge to edge.
+        row: "rounded-none border-transparent",
+        "row-link":
+          "rounded-none border-transparent hover:bg-muted/50 has-focus-visible:bg-muted/50",
       },
       size: {
         default: "gap-2.5 px-3 py-2.5",

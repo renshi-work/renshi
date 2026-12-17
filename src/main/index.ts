@@ -3,11 +3,11 @@ import { launchBlocked, primaryInstance, quitIfLegacyAppOpen } from './shell/app
 import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
-import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveProjectFile } from './sessions/files'
+import { ARTIFACT_SCHEME, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
@@ -33,11 +33,15 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
+import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
 import { createChatArrows } from './shell/chat-arrows'
 import { dataFileKind } from './shell/data-file-kind'
+import { claimFrameSlots } from './shell/frame-slots'
 import { guardClose, Leaving } from './shell/leaving'
+import { hideWindow, keepsWindow } from './shell/kept-window'
+import { AT_LOGIN, followLoginSetting, openedAtLogin } from './shell/login-item'
 import { installMenu } from './shell/menu'
 import { favicon, linksHandlers, webGet } from '../features/links/main'
 import { notesFiles, notesHandlers } from '../features/notes/main'
@@ -45,6 +49,7 @@ import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
 import { mcpServersHandlers } from '../features/mcp-servers/main'
+import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
@@ -52,17 +57,17 @@ import { SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
+import { createTray } from './shell/tray'
+import { routinesHost } from './routines-host'
 import { loadWindowPage, onWindowReload } from './shell/window-load'
 import {
-  APP_FRAME_PRIVILEGES,
-  APP_FRAME_SCHEME,
+  appFrameKind,
   appNotificationSources,
   appsHandlers,
   appKeyInUse,
   captureWindow,
   checkInstalledKeys,
   configureApps,
-  guardAppFrames,
   noteClaudeServers,
   onPreviewSourcesChange,
   previewAlertSettings,
@@ -166,13 +171,18 @@ for (const name of scrubSwitches(app.isPackaged, (switchName) => app.commandLine
 
 // Artifact videos and images load from renshi-artifact:// (see serveArtifactFile), apps' pages from renshi-app://
 // (features/apps, docs/adr/0007); only the app window's (default) session handles them, not the embedded browsers'
-// partitions. Electron takes one call.
-protocol.registerSchemesAsPrivileged([
-  { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
-  { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  { scheme: APP_FRAME_SCHEME, privileges: APP_FRAME_PRIVILEGES }
-])
+// partitions.
+const guardFrames = claimFrameSlots(
+  [
+    { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    // Legacy vQA name, kept for data saved before the rename (notes and documents holding vqa-artifact:// pictures).
+    { scheme: LEGACY_ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  ],
+  [appFrameKind, resultFrameKind]
+)
+
+/** The pages MCP servers ship for a tool's result, served on renshi-result:// (features/interactive-results, docs/adr/0011). */
+const resultPages = new ResultPages()
 
 let manager: SessionManager | null = null
 
@@ -181,6 +191,10 @@ let leaving: Leaving | null = null
 /** The app is quitting (⌘Q, the menu, the OS closing the session), not just closing its window. */
 let quitting = false
 app.on('before-quit', () => (quitting = true))
+// An update on macOS closes the window before it quits the app: no `before-quit` yet, and the window must not just hide.
+autoUpdater.on('before-quit-for-update', () => (quitting = true))
+/** The window is off the screen on purpose (closed while a routine waits, or opened at login): the Dock or the tray brings it back. */
+let windowKept = false
 /** Whether the app may quit or restart: the files with unsaved edits were saved or dropped, or there are none. */
 const mayQuit = async () => (await leaving?.mayLeave()) ?? true
 
@@ -212,7 +226,8 @@ function titleBarOverlay() {
 /** Send feedback's one-time grant for the window to record itself (`prepareRecording` arms it). */
 const windowRecording = recordingGate()
 
-async function createWindow() {
+/** `hidden`: the computer opened Renshi at login, its window waits to be asked for. */
+async function createWindow({ hidden = false } = {}) {
   const win = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -244,14 +259,25 @@ async function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
-  guardAppFrames(win.webContents)
+  guardFrames(win.webContents)
+  watchResultPages(win, resultPages, events.interactiveResults)
   // Send feedback's Record: the window's own page, just after Record, records this window and nothing else. Every
   // other request to record the screen (an app's frame, any page) is refused, as with no handler.
   win.webContents.session.setDisplayMediaRequestHandler((request, callback) =>
     callback(windowRecording.allows(request, win.webContents.mainFrame) ? { video: { id: win.getMediaSourceId(), name: 'Renshi' } } : null)
   )
 
-  win.once('ready-to-show', () => win.show())
+  windowKept = hidden
+  if (!hidden) win.once('ready-to-show', () => win.show())
+  const shown = () => {
+    windowKept = false
+    tray.sync()
+    manager?.windowShown()
+  }
+  win.on('show', shown)
+  win.on('restore', shown)
+  // Windows shuts down or logs off: it must not be held by a window that only hides.
+  if (isWindows) win.on('session-end', () => (quitting = true))
 
   const own = new Leaving({
     ask: (id) => events.system.leaving({ id }),
@@ -274,7 +300,17 @@ async function createWindow() {
     setTimeout: (fn, ms) => setTimeout(fn, ms)
   })
   leaving = own
-  guardClose(win, own, { quitting: () => quitting, quit: () => app.quit(), stayed: () => (quitting = false) })
+  guardClose(win, own, {
+    quitting: () => quitting,
+    quit: () => app.quit(),
+    stayed: () => (quitting = false),
+    hides: () => keepsWindow({ mac: isMac, waiting: routines.waiting(), keepRunning: getSettings().keepRunning }),
+    hide: () =>
+      hideWindow(win, () => {
+        windowKept = true
+        tray.sync()
+      })
+  })
   win.webContents.on('render-process-gone', () => own.pageGone())
 
   if (!isMac) {
@@ -296,9 +332,17 @@ async function createWindow() {
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
   // The apps' connectors listed again: tools their vendor added, a connector that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
-  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
+  manager = new SessionManager(win, {
+    closeTerminals: (id) => terminals.closeSession(id),
+    routines,
+    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
+  })
   await manager.start()
   win.on('closed', () => {
+    windowKept = false
+    // Before the agents go: the next launch says what became of the runs that were going.
+    if (quitting) routines.stop()
+    resultPages.revokeAll()
     manager?.shutdown()
     manager = null
     if (leaving === own) leaving = null
@@ -306,6 +350,7 @@ async function createWindow() {
 
   onWindowReload(win.webContents, () => {
     own.pageGone()
+    resultPages.revokeAll()
     manager?.windowReloaded()
   })
 
@@ -315,6 +360,17 @@ async function createWindow() {
     report: reportError,
     log: console.error
   })
+  // The sessions are there (again): what came due meanwhile runs now.
+  if (manager) routines.sessionsReady()
+}
+
+/** Brings the window forward, hidden, minimized or closed (macOS) as it may be. */
+async function showWindow() {
+  const win = appWindow()
+  if (!win) return createWindow()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
 }
 
 /** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
@@ -324,14 +380,12 @@ const telemetryProfile = (id: string | undefined) => profileTelemetry(resolvePro
 let notificationToOpen: string | null = null
 
 function openNotification(id: string) {
-  const [win] = BrowserWindow.getAllWindows()
-  if (!win || !manager) {
+  if (!appWindow() || !manager) {
     notificationToOpen = id
-    if (!win) void createWindow()
+    if (!appWindow()) void createWindow()
     return
   }
-  win.show()
-  win.focus()
+  void showWindow()
   events.system.command({ command: { type: 'open-notification', id } })
 }
 
@@ -378,7 +432,9 @@ const events = {
   updates: emitter(CONTRACTS.updates, sendEvent),
   terminal: emitter(CONTRACTS.terminal, sendEvent),
   notifications: emitter(CONTRACTS.notifications, sendEvent),
+  routines: emitter(CONTRACTS.routines, sendEvent),
   apps: emitter(CONTRACTS.apps, sendEvent),
+  interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
 }
 
@@ -477,9 +533,7 @@ const previewNotifications = createNotificationCenter({
   playSound,
   changed: (state) => events.notifications.previewChanged({ state }),
   open: (id) => {
-    const [win] = BrowserWindow.getAllWindows()
-    win?.show()
-    win?.focus()
+    void showWindow()
     events.notifications.previewOpened({ id })
   },
   ...electronNotifications
@@ -489,6 +543,42 @@ setPreviewNotificationCheck((id) => previewNotifications.tryCheck(id))
 setServerNotifications((from) =>
   from?.kind === 'artifact' ? previewNotifications.serverNotifications(appKey(from)) : notifications.serverNotifications(from?.installationId)
 )
+
+/** The routines (features/routines): started before the window, which asks for them as it loads. */
+const routines = createRoutineCenter(
+  routinesHost({
+    file: () => join(app.getPath('userData'), 'routines.json'),
+    manager: () => manager,
+    focused: () => !!BrowserWindow.getFocusedWindow(),
+    settings: getSettings,
+    project: getProject,
+    playSound,
+    banner(title, body, sessionId) {
+      if (!Notification.isSupported()) return
+      const banner = new Notification({ title, body })
+      banner.on('click', () => {
+        void showWindow().then(() => {
+          if (sessionId && manager?.has(sessionId)) events.system.command({ command: { type: 'open-session', sessionId } })
+        })
+      })
+      banner.show()
+    },
+    onResume: electronNotifications.onResume,
+    changed: (state) => {
+      events.routines.changed({ state })
+      tray.sync()
+    },
+    track
+  })
+)
+
+/** Windows and Linux: Renshi's icon while it runs for the routines, or without its window. macOS has the Dock. */
+const tray = createTray({
+  wanted: () => !isMac && (windowKept || (getSettings().keepRunning && routines.waiting())),
+  icon: appIcon,
+  open: () => void showWindow(),
+  quit: () => app.quit()
+})
 
 /** Every contract implemented exactly once: a development build stops, a packaged one logs it. */
 function checkContracts() {
@@ -554,7 +644,10 @@ function registerIpc() {
       list: () => sessions().projects(),
       add: addProject,
       clone: cloneProject,
-      remove: (path) => sessions().removeProject(path),
+      async remove(path) {
+        await sessions().removeProject(path)
+        routines.forgetProject(path)
+      },
       project: getProject,
       openPath: (path) => shell.openPath(path),
       git: { defaultBase, checkedOut, hasCommits, branches: listBranches },
@@ -602,6 +695,16 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.updates, updatesHandlers(updater))
+  contracts.implement(
+    CONTRACTS.interactiveResults,
+    resultsHandlers({
+      chat: (chatId) => {
+        const chat = sessions().chat(chatId)
+        return { sessionId: chat.session.id, results: chat.results }
+      },
+      pages: resultPages
+    })
+  )
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,
@@ -611,6 +714,7 @@ function registerIpc() {
       return id
     })
   )
+  contracts.implement(CONTRACTS.routines, routinesHandlers(routines))
   contracts.implement(
     CONTRACTS.uploads,
     uploadsHandlers({
@@ -697,7 +801,8 @@ function registerIpc() {
         relaunch: async () => {
           // Asked first: a relaunch that was set up would come with a later quit.
           if (!(await mayQuit())) return
-          app.relaunch()
+          // Opened at login or not: the window comes back.
+          app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== AT_LOGIN) })
           app.quit()
         },
         arm: () => windowRecording.arm()
@@ -832,11 +937,9 @@ function registerIpc() {
 }
 
 // A second launch on Windows or Linux exited in shell/app-identity.ts: the running one brings its window forward.
-app.on('second-instance', () => {
-  const win = BrowserWindow.getAllWindows()[0]
-  if (!win) return
-  if (win.isMinimized()) win.restore()
-  win.focus()
+app.on('second-instance', (_event, argv) => {
+  // Not for the computer opening it at login when it runs already.
+  if (appWindow() && !argv.includes(AT_LOGIN)) void showWindow()
 })
 // Must match the installer shortcut's id (electron-builder appId) for notifications and taskbar grouping.
 if (isWindows) app.setAppUserModelId('work.renshi.app')
@@ -871,15 +974,22 @@ app.whenReady().then(async () => {
   // The development-only UI feedback widget (screenshots, saved batches, Linear). The constant
   // condition drops the module from production builds.
   if (import.meta.env.DEV && !app.isPackaged) (await import('../features/dev-feedback/main')).registerDevFeedbackIpc(secretStore('dev-feedback-secrets.json'))
-  const serveArtifact = (request: Request) =>
-    new URL(request.url).host === 'project'
-      ? serveProjectFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
-      : serveArtifactFile(request, (id, artifactId, host) =>
+  const serveArtifact = (request: Request) => {
+    switch (new URL(request.url).host) {
+      case 'project':
+        return serveSessionFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
+      case 'tool':
+        return serveSessionFile(request, (id, file) => sessions().session(id).toolImages.servedFile(file))
+      default:
+        return serveArtifactFile(request, (id, artifactId, host) =>
           host === 'agent' ? { dir: sessions().session(id).agentArtifacts.store.folderOf(artifactId) } : sessions().sessionOrDraft(id).attachables.require(artifactId)
         )
+    }
+  }
   protocol.handle(ARTIFACT_SCHEME, serveArtifact)
   protocol.handle(LEGACY_ARTIFACT_SCHEME, serveArtifact)
   serveAppFrames()
+  serveResultPages(resultPages)
   const chatArrows = createChatArrows({
     ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
     send: (command) => events.system.command({ command })
@@ -912,13 +1022,22 @@ app.whenReady().then(async () => {
     // Send feedback goes to Sentry: no Help menu in a build without it (pnpm dev, forks).
     { feedback: sentryOn() }
   )
-  await createWindow()
+  followLoginSetting({ packaged: app.isPackaged, on: () => getSettings().openAtLogin, onChange: onSettingsChange })
+  onSettingsChange(() => tray.sync())
+  routines.start()
+  app.on('will-quit', () => routines.stop())
+  await createWindow({ hidden: getSettings().openAtLogin && openedAtLogin(process.argv) })
   // Before the launch dialog: it reads notifications.json, which the dialog names too when it is unreadable.
   notifications.start()
   previewNotifications.start()
-  tellUnreadableFiles(BrowserWindow.getAllWindows()[0])
+  tray.sync()
+  const win = appWindow()
+  // A dialog over a hidden window would be seen by nobody.
+  if (win && !win.isVisible()) win.once('show', () => tellUnreadableFiles(win))
+  else tellUnreadableFiles(win ?? undefined)
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createWindow()
+    // A click in the Dock, the window closed or only hidden.
+    if (!appWindow()?.isVisible()) void showWindow()
   })
 }).catch((err: unknown) => {
   console.error('Renshi could not start:', err)

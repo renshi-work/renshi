@@ -22,6 +22,7 @@ export function SettingRow({
     <Field
       id={`setting-${id}`}
       orientation={stacked ? 'vertical' : 'horizontal'}
+      // eslint-disable-next-line shadcn/no-restyle -- The corners of the tint a search result leaves on its row for a moment.
       className="-mx-3 w-auto scroll-mt-6 rounded-lg px-3 py-5 transition-colors duration-700"
     >
       <FieldContent>

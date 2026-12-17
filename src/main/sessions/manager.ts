@@ -4,10 +4,10 @@ import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
 import { isNoProject } from '../../shared/core/no-project'
-import { EVENT_CHANNEL, type ContractEvent } from '../../shared/ipc-contract'
+import { EVENT_CHANNEL, type ContractEvent, type WireEvent } from '../../shared/ipc-contract'
 import { mcpServersContract } from '../../features/mcp-servers/shared'
 import { chatsContract } from '../../shared/contracts/chats'
-import { sessionsContract } from '../../shared/contracts/sessions'
+import { sessionsContract, type SessionsEvents } from '../../shared/contracts/sessions'
 import { attachablesContract } from '../../shared/contracts/attachables'
 import { systemContract } from '../../shared/contracts/system'
 import { emitter } from '../ipc/contract'
@@ -26,6 +26,7 @@ import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
 import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
 import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
+import type { RoutineCenter } from '../../features/routines/main'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
 import { reportError, track } from '../telemetry'
@@ -46,6 +47,10 @@ const SETTLE_CHECK_MS = 60 * 60 * 1000
 export interface SessionManagerHooks {
   /** Closes a deleted session's terminals; resolves once their shells exited (2 s at most), before its folder goes. */
   closeTerminals(sessionId: string): Promise<void>
+  /** The routines: asked about the sessions they started, and what the agents' routine tools act on. */
+  routines: RoutineCenter
+  /** A chat closed, was deleted or went with its session: the pages its servers shipped stop being served. */
+  chatGone?(sessionId: string, chatId: ChatId): void
 }
 
 export class SessionManager {
@@ -195,7 +200,9 @@ export class SessionManager {
   }
 
   unregister(chatId: ChatId) {
+    const chat = this.chatsById.get(chatId)
     this.chatsById.delete(chatId)
+    if (chat) this.hooks.chatGone?.(chat.session.id, chatId)
   }
 
   /** The chat became its session's active one: when that session is on screen, it is read. */
@@ -225,17 +232,45 @@ export class SessionManager {
     return undefined
   }
 
+  /** Sessions can be started: the agents' tool server answers. */
+  started = false
+
   async start() {
     await this.tools.start()
+    this.started = true
+  }
+
+  /** The routines, for the sessions (`Session.routines`) and their chats. */
+  get routines(): RoutineCenter {
+    return this.hooks.routines
   }
 
   isActive(id: string) {
     return this.activeId === id
   }
 
-  /** The user is looking at this chat of `session`: the session is active and it is that session's active chat. */
+  /** The user is looking at this chat of `session`: the session is active, it is that session's active chat, and the window is not hidden. */
   chatOnScreen(session: Session, chatId: ChatId) {
+    return this.shown(session, chatId) && this.windowVisible()
+  }
+
+  /** The chat the window shows, or would if it were not hidden. */
+  private shown(session: Session, chatId: ChatId) {
     return this.isActive(session.meta.id) && session.active.id === chatId
+  }
+
+  private windowVisible() {
+    return !this.win.isDestroyed() && this.win.isVisible()
+  }
+
+  /** The chat the window shows, when it became unread because the window was hidden or minimized. */
+  private unseen: ChatId | null = null
+
+  /** The window is back on screen: the chat it shows is read now (one the user marked unread stays so). */
+  windowShown() {
+    const session = this.activeId ? this.sessions.get(this.activeId) : undefined
+    if (session && session.active.id === this.unseen) this.showChat(session.active)
+    this.unseen = null
   }
 
   private awakeBlocker: number | null = null
@@ -261,6 +296,9 @@ export class SessionManager {
 
   /** Tells the user about a chat of `session`: a sound if they want one, a banner when they are not looking at it. */
   notify(owner: Session, chat: ChatMeta, kind: 'finish' | 'approval', body: string) {
+    if (kind === 'finish' && this.shown(owner, chat.id) && !this.windowVisible()) this.unseen = chat.id
+    // A run is its session's first chat: the routine says how, or whether, the user hears of it.
+    if (owner.meta.routine && owner.meta.chats[0]?.id === chat.id && !owner.disposed && !this.win.isDestroyed() && this.routines.notify(owner.meta.id, kind, body)) return
     const settings = getSettings()
     if (kind === 'finish' ? settings.soundOnFinish : settings.soundOnApproval) playSound(settings.notificationSound)
     if (!(kind === 'finish' ? settings.notifyOnFinish : settings.notifyOnApproval) || !Notification.isSupported()) return
@@ -282,6 +320,15 @@ export class SessionManager {
   emit(event: ContractEvent) {
     if (!this.win.isDestroyed()) this.win.webContents.send(EVENT_CHANNEL, event)
     if (event.type === 'sessions:meta' || event.type === 'findings:added') this.updateMenu()
+    if (event.type === 'sessions:meta') this.tellRoutines((event as WireEvent<'sessions', Pick<SessionsEvents, 'meta'>>).meta)
+  }
+
+  /**
+   * A run's session changed. The routines may settle it or mark it read in answer, which comes back here: both do nothing
+   * the second time, so it ends. Nothing is told of a session that closes down (deleted, the window gone): no news of its run.
+   */
+  private tellRoutines(meta: SessionMeta) {
+    if (meta.routine && this.sessions.get(meta.id)?.disposed === false && !this.win.isDestroyed()) this.routines.sessionChanged(meta)
   }
 
   /** The menu's browser items follow the chat on screen, Export Report and Reopen Closed Chat the session on screen (menu.ts). */
@@ -363,9 +410,12 @@ export class SessionManager {
     return [...this.sessions.values()].map((s) => s.meta).sort((a, b) => b.createdAt - a.createdAt)
   }
 
-  async create(opts: CreateSessionOptions): Promise<SessionMeta> {
+  /** `routine`: the run it is made for (main only, never the window's): it carries the routine's name. */
+  async create(options: CreateSessionOptions, routine?: SessionMeta['routine']): Promise<SessionMeta> {
+    const opts = routine ? { ...options, title: routine.name } : options
     const place = await resolvePlace(opts)
     const meta = newSessionMeta(place, opts)
+    if (routine) meta.routine = routine
     const chatId = meta.activeChat
     if (isNoProject(place.project)) await makeNoProjectFolder(meta.cwd)
     if (place.copyOf) {
@@ -385,7 +435,13 @@ export class SessionManager {
     if (meta.worktree && script) session.runSetup(script, first)
     // Errors end up in the transcript as a notice.
     // The worktree exists now: what was attached before the session existed goes with the first message.
-    void sendFirstMessage(first, opts).catch((err: unknown) => first.notice('error', errorMessage(err)))
+    void sendFirstMessage(first, opts).catch((err: unknown) => {
+      first.notice('error', errorMessage(err))
+      if (!routine) return
+      // No turn began, so none will end: the run hears it here.
+      first.setStatus('error')
+      this.notify(session, first.meta, 'finish', errorMessage(err))
+    })
     return meta
   }
 
@@ -499,6 +555,7 @@ export class SessionManager {
     removeSession(id)
     notesFiles.remove(id)
     this.events.sessions.deleted({ sessionId: id })
+    if (s.meta.routine) this.routines.sessionDeleted(id)
     // Drop the cookies and site data of its chats' old browsers and of its private ones along with it (identities stay).
     const partitions = [
       ...s.meta.chats.flatMap((c) => c.browserPartition ?? []),

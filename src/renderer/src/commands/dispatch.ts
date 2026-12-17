@@ -15,6 +15,9 @@ export type CommandOrigin = 'menu' | 'palette'
 /** The palette's own commands, which no menu item sends. */
 export type PaletteOnly =
   | { type: 'notifications' }
+  | { type: 'routines' }
+  /** The new session page with the skill that makes a routine in its box. */
+  | { type: 'new-routine' }
   /** An installed app, full screen at its home. */
   | { type: 'open-app'; installation: string }
   | { type: 'toggle-theme' }
@@ -80,6 +83,8 @@ export interface CommandPorts {
   showSettings(page?: string, target?: string): void
   /** The Notifications screen, on notification `id` if given. */
   showNotifications(id?: string): void
+  showRoutines(): void
+  newRoutine(): void
   showApp(installation: string): void
   /** `page`: the keyboard was in a browser's page. */
   togglePalette(page?: true): void
@@ -185,6 +190,10 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.showNotifications(command.id)
     case 'notifications':
       return p.showNotifications()
+    case 'routines':
+      return p.showRoutines()
+    case 'new-routine':
+      return p.newRoutine()
     case 'open-app':
       return p.showApp(command.installation)
     case 'add-project':

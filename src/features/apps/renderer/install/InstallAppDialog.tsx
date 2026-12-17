@@ -9,6 +9,9 @@ import { Spinner } from '@renshi/design/components/spinner'
 import { AppKeyFields } from './AppKeyFields'
 import { AppLogo } from '../AppLogo'
 import { useAppIcon } from '../use-app-icons'
+import { useApps } from '../use-apps'
+import { AppFactsBlock } from '../marketplace/AppFacts'
+import { installListing } from '../marketplace/app-facts'
 import { useAppKeys } from './use-app-keys'
 import { useSettings } from '@/hooks/use-settings'
 import { PROVIDER_IDS, providerUsable } from '../../../agents/shared'
@@ -25,7 +28,7 @@ import { ignore } from '@/lib/report'
  * keys entered elsewhere in Renshi, except the first Install of an app being built, where a key entered in its
  * preview shows as its line ("Connected to globex as Ada") with "Use another", and goes with it. Install tries
  * what is typed with the app's own check first; a refusal shows under its field. Mounted with a `key` per
- * app opened, so each opening starts blank. A shared app is downloaded at the first press, apart from the apps
+ * app opened, so each opening starts blank. The first Install says the app's source, publisher and license above the name. A shared app is downloaded at the first press, apart from the apps
  * (`staged`): the installation takes it, and closing without one drops it, so a refused or cancelled Install leaves nothing.
  */
 export function InstallAppDialog({
@@ -44,6 +47,7 @@ export function InstallAppDialog({
   const settings = useSettings()
   const providers = useProviders()
   const icon = useAppIcon(appId ?? undefined)
+  const apps = useApps()
   const [manifest, setManifest] = useState<AppManifest | null>(null)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -82,6 +86,8 @@ export function InstallAppDialog({
   }, [open, appId])
 
   const another = others.length > 0
+  // Where it comes from, who publishes it, its license: before the first installation, whatever its source.
+  const listing = !another && appId ? installListing(appId, apps ?? [], manifest) : undefined
   const shownName = name ?? (manifest ? (another ? `${manifest.name} ${others.length + 1}` : manifest.name) : '')
   const ready = !!manifest && !!shownName.trim() && (held || form.ready)
 
@@ -140,6 +146,7 @@ export function InstallAppDialog({
             {/* Locked while the keys are checked and the connector listed. */}
             <fieldset disabled={busy} className="contents">
             <FieldGroup>
+              {listing && <AppFactsBlock app={listing} />}
               <Field>
                 <FieldLabel htmlFor="install-app-name">Name</FieldLabel>
                 <Input
@@ -157,7 +164,7 @@ export function InstallAppDialog({
                   <div className="flex items-center gap-1.5 text-sm">
                     <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />
                     <span className="min-w-0 truncate">{connected ? keyConnectedLine(connected) : 'Key saved'}</span>
-                    <Button type="button" variant="link" size="xs" className="ml-auto h-auto p-0" onClick={() => setReplacing(true)}>
+                    <Button type="button" variant="link" size="inline-xs" className="ml-auto" onClick={() => setReplacing(true)}>
                       Use another
                     </Button>
                   </div>

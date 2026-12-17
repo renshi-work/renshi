@@ -227,6 +227,75 @@ describe('SessionBrowsers', () => {
   })
 })
 
+describe('SessionBrowsers.openLink (a link of a chat, on the browser the user chose)', () => {
+  const LINK = 'https://mobbin.com/screens/1'
+  const work = { kind: 'identity', identity: 'customer' } as const
+
+  it('opens a browser of the user’s own when there is none, then a new tab in it', () => {
+    const { session, created, host } = setup()
+    const browser = session.openLink(LINK, work)
+    expect(browser.meta).toMatchObject({ ...work, openedBy: 'user' })
+    expect(browser.driver).toBeUndefined()
+    expect(host.identityUsed).toHaveBeenCalledWith('customer')
+    expect(session.openLink('https://mobbin.com/2', work)).toBe(browser)
+    expect(session.list()).toHaveLength(1)
+    expect(created[0].opened).toEqual([LINK, 'https://mobbin.com/2'])
+  })
+
+  it('opens in the one looked at last when several fit, and never in another kind', () => {
+    const { session } = setup()
+    const first = session.open(work)
+    const second = session.open(work)
+    const admin = session.open({ kind: 'identity', identity: 'admin' })
+    const own = session.open({ kind: 'private' })
+    expect(session.openLink(LINK, work, second.id)).toBe(second)
+    expect(session.openLink(LINK, work, admin.id)).toBe(first)
+    expect(session.openLink(LINK, { kind: 'private' }, admin.id)).toBe(own)
+  })
+
+  it('leaves a browser a chat drives alone, acting or idle: another opens, its driver keeps its own and hears nothing', () => {
+    const { session, chat, meta, created } = setup()
+    for (const on of [work, { kind: 'private' } as const]) {
+      const driven = session.open({ ...on, driver: chat(C1) })
+      const pages = [...created.at(-1)!.opened]
+      const idle = session.openLink(LINK, on, driven.id)
+      expect(idle).not.toBe(driven)
+      meta(C1).running = true
+      chat(C1).using()
+      expect(session.openLink(LINK, on, driven.id)).toBe(idle)
+      expect(created.find((b) => b.id === driven.id)!.opened).toEqual(pages)
+      expect([driven.driver, idle.driver]).toEqual([C1, undefined])
+      expect(chat(C1).current()).toBe(driven)
+      expect(chat(C1).note()).toBe('')
+      chat(C1).stopUsing()
+    }
+  })
+
+  it('works on an identity the project does not have, which stays invisible to the agent', async () => {
+    const { session, chat, settings } = setup()
+    const before = structuredClone(settings)
+    const browser = session.openLink(LINK, { kind: 'identity', identity: 'root' })
+    expect(browser.name).toBe('Root')
+    expect(settings).toEqual(before)
+    expect(chat(C1).agent.list()).not.toMatch(/Root|mobbin/)
+    await expect(chat(C1).agent.switch('Root', signal)).rejects.toThrow('No browser "Root"')
+    expect(() => chat(C1).agent.open('Root', undefined, undefined)).toThrow('No browser kind "Root"')
+    expect(chat(C1).current()).toBeUndefined()
+    expect(chat(C1).forAgent()).not.toBe(browser)
+  })
+
+  it('does not take a chat’s old browser for a Private one, nor an identity that is gone, nor anything but a web link', () => {
+    const { session, chat } = setup({ chats: [{ id: C1, browserPartition: 'persist:vqa-s-c1' }] })
+    session.adoptLegacy(chat(C1))
+    const [legacy] = session.list()
+    session.setDriver(legacy.id, null)
+    expect(session.openLink(LINK, { kind: 'private' })).not.toBe(legacy)
+    expect(() => session.openLink(LINK, { kind: 'identity', identity: 'gone' })).toThrow('That identity no longer exists.')
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'mobbin.com']) expect(() => session.openLink(url, work)).toThrow('Only web links can be opened.')
+    expect(session.list()).toHaveLength(2)
+  })
+})
+
 describe('ChatBrowsers', () => {
   it('falls back to the first browser it drives when its current one is gone, and opens a private one when it drives none', () => {
     const { session, chat } = setup()

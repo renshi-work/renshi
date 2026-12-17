@@ -3,7 +3,7 @@ import type { AppListing } from '../../shared'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
-import { AppAuthor } from './AppAuthor'
+import { AppFactLine, NotReviewedBadge } from './AppFacts'
 import { AppLogo } from '../AppLogo'
 import { CopyDetailsButton } from '@/components/CopyDetailsButton'
 import { useAppUpdate } from '../sharing/use-app-update'
@@ -11,7 +11,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
 
 /**
- * An app in the Marketplace, one per line: logo, name, one line, who made it. The whole card opens the app's page;
+ * An app in the Marketplace, one per line: logo, name, one line, then who publishes it, where it comes from and its license. The whole card opens the app's page;
  * its only button is the next thing to do: Install, Update, Copy details after an update that does not work, or none.
  */
 export function AppCard({
@@ -41,11 +41,12 @@ export function AppCard({
           {/* Its hit area is the card. */}
           <button
             type="button"
-            className="truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+            className="truncate font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
             onClick={onOpen}
           >
             {app.manifest.name}
           </button>
+          {app.unreviewed && <NotReviewedBadge />}
           {outdated && !updating ? (
             <Badge variant="info">Update</Badge>
           ) : (
@@ -74,8 +75,8 @@ export function AppCard({
         ) : (
           app.manifest.description && <span className="truncate text-sm text-muted-foreground">{app.manifest.description}</span>
         )}
-        <span className="text-xs text-muted-foreground">
-          <AppAuthor app={app} />
+        <span className="min-w-0 text-xs text-muted-foreground">
+          <AppFactLine app={app} />
         </span>
       </div>
       <div className="relative flex shrink-0 empty:hidden">

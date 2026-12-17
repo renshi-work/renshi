@@ -1,4 +1,4 @@
-import { closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 /**
@@ -105,14 +105,15 @@ export interface WriteOptions {
   windows?: boolean
 }
 
-/** Writes `text` next to the file, flushes it, then renames it over the file. */
-export function writeFileAtomic(file: string, text: string, { mode, windows = process.platform === 'win32' }: WriteOptions = {}): void {
+/** Writes `data` next to the file, flushes it, then renames it over the file. */
+export function writeFileAtomic(file: string, data: string | Uint8Array, { mode, windows = process.platform === 'win32' }: WriteOptions = {}): void {
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.tmp`
   const fd = openSync(temp, 'w', mode)
   try {
     if (mode !== undefined && !windows) fchmodSync(fd, mode)
-    writeSync(fd, text)
+    // Not writeSync: it may write a part of a large one.
+    writeFileSync(fd, data)
     fsyncSync(fd)
   } finally {
     closeSync(fd)
@@ -125,7 +126,7 @@ export function writeFileAtomic(file: string, text: string, { mode, windows = pr
       rmSync(temp, { force: true })
       throw err
     }
-    writeFileSync(file, text, { mode })
+    writeFileSync(file, data, { mode })
     rmSync(temp, { force: true })
   }
 }

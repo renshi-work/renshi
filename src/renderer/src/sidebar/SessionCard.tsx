@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { CheckIcon, Undo2Icon } from 'lucide-react'
+import { useState } from 'react'
+import { AlarmClockIcon, CheckIcon, Undo2Icon } from 'lucide-react'
 import { sessionStatus, settleRefusal } from '../../../shared/chats'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import { Button } from '@renshi/design/components/button'
@@ -7,8 +7,10 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@renshi/des
 import { SidebarMenuItem } from '@renshi/design/components/sidebar'
 import { KeyHint } from '@/components/KeyHint'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
+import { RenameField } from '@/components/RenameField'
 import { useProjects } from '@/hooks/use-projects'
 import { useTimerNow } from '@/hooks/use-now'
+import { menuFromKeys } from '@/lib/menu-from-keys'
 import { cardStatus, workingSince, type CardStatus } from '@/lib/session-card'
 import { placeName } from '@/lib/sessions'
 import { ariaShortcut } from '@/lib/shortcuts'
@@ -23,7 +25,7 @@ import { SessionMenuItems, type SessionAction } from '@/sidebar/SessionMenuItems
  * the user; right-click, Shift+F10 or the Menu key opens the session menu; double-clicking the title renames it. `group` is where the sidebar shows it:
  * Working and Settled dim the title. `data-session` is the card's session id, for the sidebar's arrow keys. While ⌘ (Ctrl)
  * is held (`useKeyHints`), the first nine cards show their key (⌘1…⌘9) in the slot's place; hover and focus still put
- * Settle there.
+ * Settle there. An alarm clock before the time marks a routine's run.
  */
 export function SessionCard({
   session,
@@ -71,6 +73,12 @@ export function SessionCard({
       <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <ProjectAvatar path={session.project} />
         <span className="min-w-0 flex-1 truncate">{place}</span>
+        {session.routine && (
+          <span title="From a routine" className={cn('flex shrink-0', actions && swap, actions && menuOpen && 'invisible')}>
+            <AlarmClockIcon aria-hidden className="size-3" />
+            <span className="sr-only">From a routine</span>
+          </span>
+        )}
         {deleting ? (
           <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
             <span aria-hidden className="size-2 shrink-0 rounded-full bg-muted-foreground" />
@@ -85,7 +93,7 @@ export function SessionCard({
         )}
       </span>
       {renaming ? (
-        <RenameField title={session.title} onDone={onRenameDone} />
+        <RenameField value={session.title} label="Session name" className="h-5 ring-sidebar-ring" onDone={onRenameDone} />
       ) : (
         <span
           className={cn('truncate text-sm', strong && 'font-semibold', (group !== 'list' || deleting) && 'text-muted-foreground')}
@@ -99,8 +107,9 @@ export function SessionCard({
 
   const look = cn(
     'flex w-full min-w-0 flex-col gap-1 rounded-lg px-2.5 py-2 text-left text-sidebar-foreground outline-hidden',
-    // Lit by the whole item's hover, so it stays lit while the pointer is on Settle (a sibling over the card).
-    active ? 'bg-foreground/12' : 'group-hover/menu-item:bg-foreground/8',
+    // The open one is a raised card (a surface, never tinted); the others are lit by the whole item's hover, so it stays
+    // lit while the pointer is on Settle (a sibling over the card).
+    active ? 'bg-card shadow-xs ring-1 ring-sidebar-border' : 'group-hover/menu-item:bg-foreground/8',
     deleting && 'opacity-50'
   )
 
@@ -116,7 +125,8 @@ export function SessionCard({
             <button
               type="button"
               data-nav=""
-              title={session.title}
+              // Settle covers the routine's mark on hover, so the card says it too.
+              title={session.routine ? `${session.title}\nFrom a routine` : session.title}
               aria-current={active ? 'page' : undefined}
               aria-keyshortcuts={shortcut ? ariaShortcut(`mod+${shortcut}`) : undefined}
               disabled={deleting}
@@ -134,15 +144,16 @@ export function SessionCard({
         </ContextMenuContent>
       </ContextMenu>
       {actions && (
-        // Opaque, the card's own colour (the sidebar under the card's tint), so the project name under it does not show
-        // through.
+        // Opaque, the card's own colour (the open card's surface, else the sidebar under the hover tint), so the project
+        // name under it does not show through.
         <span
           className={cn(
-            'absolute top-1 right-1.5 hidden rounded-md bg-sidebar group-hover/menu-item:flex group-has-focus-visible/menu-item:flex',
+            'absolute top-1 right-1.5 hidden rounded-md group-hover/menu-item:flex group-has-focus-visible/menu-item:flex',
+            active ? 'bg-card' : 'bg-sidebar',
             menuOpen && 'flex'
           )}
         >
-          <span className={cn('flex items-center rounded-md', active ? 'bg-foreground/12' : 'group-hover/menu-item:bg-foreground/8')}>
+          <span className={cn('flex items-center rounded-md', !active && 'group-hover/menu-item:bg-foreground/8')}>
             <Button variant="ghost" size="xs" onClick={() => onAction(settled ? 'unsettle' : 'settle', session)}>
               {settled ? <Undo2Icon /> : <CheckIcon />}
               {settled ? 'Unsettle' : 'Settle'}
@@ -151,19 +162,6 @@ export function SessionCard({
         </span>
       )}
     </SidebarMenuItem>
-  )
-}
-
-/**
- * Shift+F10 or the Menu key on a focused card opens its session menu under the card's first line. Chromium only does
- * it by itself off macOS, and then where it likes (the Menu key on its key up on Windows): the card does it everywhere.
- */
-function menuFromKeys(e: KeyboardEvent<HTMLButtonElement>) {
-  if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
-  e.preventDefault()
-  const box = e.currentTarget.getBoundingClientRect()
-  e.currentTarget.dispatchEvent(
-    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 10, clientY: box.top + 28 })
   )
 }
 
@@ -178,59 +176,5 @@ function StatusSlot({ activity, text, tooltip, className }: CardStatus & { class
       {tooltip && <span className="sr-only">{tooltip}</span>}
       {text}
     </span>
-  )
-}
-
-/**
- * The title as a text field, in place: Enter or leaving it saves, Esc cancels. Only the user leaves it (a click or a
- * key elsewhere): a double-click's first click opens the session, whose composer takes the caret a moment later, and
- * the field takes it back.
- */
-function RenameField({ title, onDone }: { title: string; onDone: (title: string | null) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  // Enter or Esc ends it, then the field unmounts and blurs: only the first one counts.
-  const done = useRef(false)
-  // A press or a key since the field opened: a blur after one is the user leaving.
-  const userMoved = useRef(false)
-  useEffect(() => {
-    input.current?.focus()
-    input.current?.select()
-    const moved = () => (userMoved.current = true)
-    window.addEventListener('pointerdown', moved, true)
-    window.addEventListener('keydown', moved, true)
-    return () => {
-      window.removeEventListener('pointerdown', moved, true)
-      window.removeEventListener('keydown', moved, true)
-    }
-  }, [])
-  const finish = (value: string | null) => {
-    if (done.current) return
-    done.current = true
-    const next = value?.trim()
-    onDone(next && next !== title ? next : null)
-  }
-  return (
-    <input
-      ref={input}
-      defaultValue={title}
-      aria-label="Session name"
-      className="-mx-1 h-5 min-w-0 rounded-sm bg-background px-1 text-sm text-foreground ring-2 ring-sidebar-ring outline-hidden"
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          finish(e.currentTarget.value)
-        } else if (e.key === 'Escape') {
-          // Esc here cancels the rename only, not whatever the sidebar does with it (clearing the search).
-          e.preventDefault()
-          e.stopPropagation()
-          finish(null)
-        }
-      }}
-      onBlur={(e) => {
-        if (userMoved.current || !document.hasFocus()) finish(e.currentTarget.value)
-        else requestAnimationFrame(() => input.current?.focus())
-      }}
-    />
   )
 }

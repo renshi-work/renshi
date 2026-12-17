@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from 'lucide-react'
@@ -215,7 +215,7 @@ export function NoteTableControls({
     }
   })
 
-  const grip = (target: GripTarget, style: CSSProperties, label: string) => {
+  const grip = (target: GripTarget, { left, top }: { left: number; top: number }, label: string) => {
     const active = (pinned?.kind === target.kind && pinned.index === target.index) || false
     const Icon = target.kind === 'row' ? GripVerticalIcon : GripHorizontalIcon
     return (
@@ -234,7 +234,7 @@ export function NoteTableControls({
           type="button"
           tabIndex={-1}
           aria-label={label}
-          style={style}
+          style={{ left, top }}
           {...gripHandlers(target)}
           className={cn(
             'pointer-events-auto absolute z-10 flex animate-in cursor-grab items-center justify-center rounded-sm border bg-background text-muted-foreground shadow-xs duration-120 fade-in-0 hover:text-foreground motion-reduce:animate-none',

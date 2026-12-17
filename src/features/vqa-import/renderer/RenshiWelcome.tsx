@@ -131,12 +131,12 @@ function Steps({ launch, onSettings, onKeysChanged }: { launch: FirstLaunch; onS
 /** The welcome layout: the 40 px bare mark, the title, one muted line, the buttons stacked. */
 function Frame({ title, line, children }: { title: string; line?: string; children: ReactNode }) {
   return (
-    <Empty className="mb-11 animate-in border-none duration-500 fade-in slide-in-from-bottom-2">
+    <Empty className="mb-11 animate-in duration-500 fade-in slide-in-from-bottom-2">
       <EmptyHeader>
         <EmptyMedia>
           <AppMark className="size-10" />
         </EmptyMedia>
-        <EmptyTitle id="renshi-welcome-title" className="text-lg">
+        <EmptyTitle id="renshi-welcome-title" size="lg">
           {title}
         </EmptyTitle>
         {line && <EmptyDescription>{line}</EmptyDescription>}

@@ -19,7 +19,8 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
   Browser section) is told of a rename, a description or a bookmark change with its next message, as of an identity
   given to its project or taken out of it.
 - Deleting one closes its browsers in every session, clears its partition and drops its history (`WindowBrowsers`,
-  `../CLAUDE.md`). Clear sign-ins keeps the history; Clear history keeps the sign-ins.
+  `../CLAUDE.md`). Links that opened on it open in a Private browser from then on, never on another identity:
+  `Settings.linksOpenIn` keeps its name (`deleted`) for the settings row until the user picks again. Clear sign-ins keeps the history; Clear history keeps the sign-ins.
 - Page settings (checked by `shared/identity-settings.ts`) reach every tab of a browser on the identity over CDP
   (accept-language, locale, time zone, `prefers-color-scheme`), at tab creation and on each change; pages see them
   from their next load. Private browsers keep the computer's.

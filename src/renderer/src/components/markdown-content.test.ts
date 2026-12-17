@@ -31,3 +31,34 @@ describe('MarkdownContent: images', () => {
     expect(html).toContain('src="https://example.com/logo.png"')
   })
 })
+
+describe('MarkdownContent: routine links', () => {
+  const RoutineLink = ({ id, look = 'card', children }: { id: string; look?: string; children: ReactNode }) => createElement('i', { id, className: look }, children)
+  const chat = (text: string) => renderToStaticMarkup(createElement(MarkdownContent, { text, RoutineLink }))
+  const link = (id: string) => `[Tests ${id}](renshi://routine/${id})`
+
+  it('alone in a paragraph, a card; in a sentence, a chip', () => {
+    expect(chat(`Done.\n\n${link('a')}`)).toContain('<p>Done.</p>\n<i id="a" class="card">Tests a</i>')
+    expect(chat(`**${link('a')}**`)).toContain('<i id="a" class="card">Tests a</i>')
+    expect(chat(`I paused ${link('a')} for now.`)).toContain('<p>I paused <i id="a" class="chip">Tests a</i> for now.</p>')
+  })
+
+  it('a list of nothing but routines is one block of rows, as are links on lines of one paragraph', () => {
+    const rows = '<i id="a" class="row">Tests a</i><i id="b" class="row">Tests b</i>'
+    for (const text of [`- ${link('a')}\n- ${link('b')}`, `1. ${link('a')}\n\n2. ${link('b')}`, `${link('a')}\n${link('b')}`]) {
+      const html = chat(text)
+      expect(html).toContain(rows)
+      expect(html).not.toMatch(/<[uo]l|<p>/)
+    }
+  })
+
+  it('a mixed list stays a list', () => {
+    const html = chat(`- ${link('a')}\n- ${link('b')}, paused`)
+    expect(html).toContain('<li><i id="a" class="card">Tests a</i></li>')
+    expect(html).toContain('<li><i id="b" class="chip">Tests b</i>, paused</li>')
+  })
+
+  it("where routines are not shown, the link's words, never a link out", () => {
+    expect(render(`See ${link('a')}`)).toContain('<p>See Tests a</p>')
+  })
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { FolderOpenIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Field, FieldError } from '@renshi/design/components/field'
@@ -19,7 +19,7 @@ export function PathInput({ value, placeholder, onCommit }: { value: string; pla
   return (
     <Field data-invalid={!!error || undefined}>
       <div className="flex gap-2">
-        <CommitInput key={value} className="flex-1 font-mono text-xs" value={value} placeholder={placeholder} invalid={!!error} onCommit={commit} />
+        <CommitInput key={value} variant="mono" className="flex-1" value={value} placeholder={placeholder} invalid={!!error} onCommit={commit} />
         <Button
           variant="outline"
           onClick={async () => {
@@ -40,12 +40,14 @@ export function PathInput({ value, placeholder, onCommit }: { value: string; pla
 export function CommitInput({
   value,
   placeholder,
+  variant,
   className,
   invalid,
   onCommit
 }: {
   value: string
   placeholder: string
+  variant?: ComponentProps<typeof Input>['variant']
   className?: string
   invalid?: boolean
   onCommit: (v: string) => void
@@ -54,6 +56,7 @@ export function CommitInput({
   const commit = () => draft.trim() !== value && onCommit(draft.trim())
   return (
     <Input
+      variant={variant}
       className={className}
       aria-invalid={invalid || undefined}
       spellCheck={false}

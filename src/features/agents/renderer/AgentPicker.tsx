@@ -73,7 +73,7 @@ export function AgentPicker({
   const missing = providers.length > 0 && PROVIDER_IDS.some((p) => !providerUsable(providers, p))
   const trigger = (
     <DropdownMenuTrigger asChild>
-      <Button variant="quiet" size="xs" className={cn(narrow && '@max-lg:w-6 @max-lg:has-data-icon:px-0')} disabled={disabled} aria-label={label}>
+      <Button variant="quiet" size={narrow ? 'xs-collapsible' : 'xs'} disabled={disabled} aria-label={label}>
         <AgentMark provider={value} />
         <ChevronDownIcon data-icon="inline-end" className={cn(narrow && 'hidden @lg:block')} />
       </Button>

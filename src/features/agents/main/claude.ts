@@ -23,17 +23,17 @@ import { launchOptions } from '../shared'
 import { commandNamesConfig, writesAgentConfig, writesInside } from './agent-config'
 import { agentCatalogs } from './catalog'
 import { CLAUDE_POLL_MS, CLAUDE_SETTLE_MS, claudeReported, claudeSignInUrl } from './claude-mcp'
+import { CLAUDE_PAGES, ClaudePages, claudeServerKey, wholeResult } from './claude-pages'
 import { claudeConnection } from './connections'
 import { agentsHost } from './host'
 import { writeKeyFile, type KeyFile } from './key-file'
-import { contentToText, truncate, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
+import { resultContent, type Runner, type RunnerChange, type RunnerConnectors, type RunnerHost } from './runner'
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
 import { appToolRowName } from './tool-rows'
 import { turnShare } from './usage'
 
-/** How Claude Code names a server in its tool names (`claude.ai Linear` → `claude_ai_Linear`). */
-export const claudeServerKey = (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, '_')
+export { claudeServerKey }
 
 /**
  * The app's own servers and the installed apps' connectors in Claude Code's config, with their timeouts (in ms). The
@@ -142,6 +142,8 @@ export function claudeCanUseTool(deps: {
   ownTool: (toolName: string) => boolean
   askQuestions: RunnerHost['askQuestions']
   requestPermission: RunnerHost['requestPermission']
+  /** The server whose page asked for this call (`ClaudePages.askedBy`), when a page did. */
+  askedByPage?: (toolName: string, input: unknown) => string | undefined
 }): CanUseTool {
   return async (toolName, input, { signal, suggestions, toolUseID }) => {
     if (deps.ownTool(toolName)) return { behavior: 'allow', updatedInput: input }
@@ -154,7 +156,8 @@ export function claudeCanUseTool(deps: {
       questions.forEach((q, i) => (byQuestion[q.question] = (answers[i] ?? []).join(', ')))
       return { behavior: 'allow', updatedInput: { ...input, answers: byQuestion } }
     }
-    const decision = await deps.requestPermission(toolName, input, !!suggestions?.length, signal)
+    const page = deps.askedByPage?.(toolName, input)
+    const decision = await deps.requestPermission(toolName, input, !!suggestions?.length, signal, page ? { page } : undefined)
     if (decision === 'deny') return { behavior: 'deny', message: 'The user denied this action.' }
     return {
       behavior: 'allow',
@@ -284,6 +287,14 @@ export class ClaudeRunner implements Runner {
   private selfTurnArmed = false
   /** The connection's key this process reads through `apiKeyHelper`, removed when it ends. */
   private keyFile: KeyFile | undefined
+  /** What this process said it does (`system/init`'s `capabilities`). */
+  private capabilities = new Set<string>()
+  /** The pages its MCP servers ship (features/interactive-results). */
+  readonly pages = new ClaudePages({
+    query: () => this.q,
+    capabilities: () => this.capabilities,
+    own: (server) => this.servers.includes(server)
+  })
 
   constructor(private host: RunnerHost) {
     this.contextWindow = host.chat.contextUsage?.window
@@ -332,7 +343,8 @@ export class ClaudeRunner implements Runner {
       },
       // Never Claude in Chrome, the user's real browser, even when their setup turns it on: agents here use Renshi's browsers.
       extraArgs: { 'no-chrome': null },
-      env: await claudeEnv(connection.env),
+      // It tells the user's MCP servers it shows their pages (`CLAUDE_PAGES`).
+      env: await claudeEnv({ ...connection.env, [CLAUDE_PAGES.env]: '1' }),
       abortController: this.abort,
       includePartialMessages: true,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: briefing || undefined },
@@ -362,7 +374,8 @@ export class ClaudeRunner implements Runner {
       canUseTool: claudeCanUseTool({
         ownTool: (toolName) => this.ownTool(toolName),
         askQuestions: (questions, signal, toolUseId) => this.host.askQuestions(questions, signal, toolUseId),
-        requestPermission: (toolName, input, canAlwaysAllow, signal) => this.host.requestPermission(toolName, input, canAlwaysAllow, signal)
+        requestPermission: (toolName, input, canAlwaysAllow, signal, asker) => this.host.requestPermission(toolName, input, canAlwaysAllow, signal, asker),
+        askedByPage: (toolName, input) => this.pages.askedBy(toolName, input)
       }),
       stderr: (data) => {
         this.stderrTail = (this.stderrTail + data).slice(-2000)
@@ -374,6 +387,8 @@ export class ClaudeRunner implements Runner {
     // Background work belongs to a process: a new one starts with none.
     this.tasks.clear()
     this.host.setBackground([])
+    this.capabilities = new Set()
+    this.pages.reset()
     this.q = query({ prompt: this.input, options })
     this.host.setMcpServers('unknown')
     void this.pump(this.q)
@@ -434,6 +449,7 @@ export class ClaudeRunner implements Runner {
           this.host.setProviderSessionId(message.session_id)
           if (starts) this.host.briefingDelivered()
           this.terminalCommands = new Set(message.terminal_slash_commands ?? [])
+          this.capabilities = new Set(message.capabilities ?? [])
           this.checkAutoMode(message.permissionMode)
           if (!this.listedCommands && this.q) {
             this.listedCommands = true
@@ -562,12 +578,15 @@ export class ClaudeRunner implements Runner {
         const content = message.message.content
         if (!parent && message.uuid) this.host.conversationAt(message.uuid)
         if (!Array.isArray(content)) break
-        for (const block of content) {
-          if (block.type !== 'tool_result') continue
+        const results = content.flatMap((block) => (block.type === 'tool_result' ? [block] : []))
+        // The whole result, for the page its server may ship: it reports one, for a message of one result.
+        const whole = results.length === 1 ? wholeResult(message.tool_use_result) : undefined
+        for (const block of results) {
           this.host.toolEnded(block.tool_use_id, {
             status: block.is_error ? 'error' : 'done',
-            output: truncate(contentToText(block.content)),
-            ...(parent && { parent })
+            ...resultContent(block.content),
+            ...(parent && { parent }),
+            ...(whole && { whole })
           })
         }
         break

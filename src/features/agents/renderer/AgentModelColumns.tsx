@@ -83,7 +83,7 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
                 {usable && listed && <CatalogNote provider={provider} catalog={catalogs[provider]} className="py-2 pr-1 pl-3" />}
               </div>
             ) : (
-              <Button variant="ghost" className="m-1 text-muted-foreground" onClick={() => onConfigure(provider)}>
+              <Button variant="quiet" className="m-1" onClick={() => onConfigure(provider)}>
                 Configure {providerName(provider)}
               </Button>
             )}

@@ -13,7 +13,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 - Turns are reused while their items are unchanged (`groupTurns`' cache); `TranscriptView` (the thread), `TurnFold`,
   `TurnTimeline`, the messages and `MarkdownContent` are memoized, with stable callbacks from `ChatView`
   (`useStableCallback`). `TranscriptView` reads the chat's items itself (`ChatView` never does), so a key re-renders the
-  composer only, and a streamed item the streaming chat's thread and live turn only (finished turns skip).
+  composer only, a streamed item the live turn only.
 - A subagent's calls are tool items with `parent` (the call that started it: Claude's `parent_tool_use_id`, Copilot's
   `agentId` mapped through `subagent.started`). `groupTurns` keeps them out of the timeline and gives them to their
   parent's entry (`children`), in its turn even when they come after it ended (a subagent sent to the background);
@@ -23,8 +23,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 ## Timeline and fold
 
 - The live turn (the last, while running) grows its `TurnTimeline`: `ToolCallRow`s, back-to-back browser calls as one
-  `BrowserStepsRow`, the text between calls as `AgentNote`s, set like an answer (same colour, size and width). Rows and
-  notes use the thread's text size.
+  `BrowserStepsRow`, the text between calls as `AgentNote`s, set like an answer.
 - A row says what the call did: a shell call's own description (`toolIntent`), else its command; files by name and
   folder (`fileLabel`; Codex's "Edit files" lists each; the full path is in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
@@ -33,7 +32,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   stays in sight under that message, the script's failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
   turn also keeps its answer (the assistant items after its last call). The rest folds into `TurnFold` when it holds
-  two items or a note (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
+  two items, a note or a call with a page (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
 - A live turn keeps everything after its first call in the fold, messages after the latest call included (another
   call may follow; they do not count for folding), so the thread never moves a message into the fold. A turn with no
   call yet streams its answer outside, where it stays as the `lead` once a call comes.
@@ -41,6 +40,8 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   every kind, notes not counted); live, "15 tool calls (2 failed)", and while closed only the latest note and the
   call it is on now under it (`liveTail`; a browser group is one row). The time runs on the
   `WorkingIndicator` below ("Working for 1m 56s", from the turn's start).
+- Images a tool returned (`ToolImages.tsx`; `toolImagePlace` says where): a row of thumbnails per MCP tool under the
+  work, the same element live and finished, so none loads again; else in the opened call's Output.
 - Folds start closed, each remembered by turn id (live and finished alike); the "Expand tool calls" setting opens
   folds as well as rows.
 
@@ -64,13 +65,13 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   workspace's launcher (`data-slot="workspace-launcher"`). A wheel on it scrolls the thread.
 - Pointing at it 150 ms, Enter, Space or a letter on it, or Go to Turn opens the list (`Popover` + `Command`): the
   messages as Copy writes them (`userMessageText`), a search (`searchTurns`: every word, any case, marked), ↑ ↓ Enter;
-  it takes the keyboard (the caret in its search, a click on the open list's rail too) and gives it back on close.
+  it takes the keyboard and gives it back on close.
   Focused, ↑ ↓ step turns (`stepTarget`), Esc goes to the composer. A turn too near the end to reach the top takes the
-  thread to its end (`placeTurn`): the scroller's own jump would add blank room under it, dropped at the next scroll.
+  thread to its end (`placeTurn`).
 
 ## Replies on a passage
 
-The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.
+The kind and its IPC: `src/features/quotes/CLAUDE.md`.
 - Any text of the chat's own transcript can be quoted: answers, notes, the user's messages, tool and subagent rows,
   each marked by `quoteMark` (`data-transcript-item` / `data-transcript-source` / `data-tool`); buttons, pills and
   `data-quote-skip` never count (`transcript-quote.ts`: `rangeText` reads a laid-out copy with `innerText`).
@@ -81,10 +82,14 @@ The kind, its prompt and its IPC: `src/features/quotes/CLAUDE.md`.
   message" ⌘↵, Esc / Cancel drop it. The passage is painted meanwhile with `::highlight(renshi-quote)` (`paintQuote`).
 - `useTranscriptQuotes` (the chat's side): the pill goes at the end of the message, the caret after it. A click on an
   unsent one's pill (composer or queued message) edits its comment in `QuoteEditPopover` by the pill; on a sent one
-  it shows the passage: the chat's `RevealContext` opens the folds and rows holding the item (`useRevealItem`), the
+  it shows the passage: `RevealContext` opens the folds and rows holding the item (`useRevealItem`), the
   scroller jumps there (`ScrollerBridge`, so it stops following the end) and the passage flashes (`findQuote`).
 
 ## Typography
+
+A run's first chat has "Routine, today at 09:00" above its first message (features/routines' `RoutineRunLine`). A
+`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only (apps share that
+component and have no routines): a card alone in its block, rows for a list of them, a chip in a sentence.
 
 Assistant markdown is styled by the `chat-prose` utility of `@renshi/design`'s `theme.css` (no typography plugin; apps
 use it too); fenced code is `MarkdownContent`'s shadcn `CodeBlock` + shiki (`use-highlighted-code`). Links in the

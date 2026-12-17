@@ -67,6 +67,8 @@ export interface AppManifest {
   version?: string
   /** package.json's author, set when the app is first shared (the one of the app it is a copy of: package.json's `basedOn`). */
   author?: string
+  /** package.json's `license` as written ("MIT", "SEE LICENSE IN LICENSE.md"); unset when it names none. */
+  license?: string
   /** `publisher/name`: `vqa/linear`, `you/linear-tickets`. Set by Renshi when it installs the app. */
   id?: string
   /** The app's name (the Marketplace, the install dialog's default installation name). */
@@ -440,8 +442,15 @@ export interface AppListing {
   icon?: string
   /** Its README.md: what it does, for the About tab. */
   about?: string
-  /** Who made it ("Mara Keller"); unset for the user's own apps that were never shared. */
+  /** Who publishes it ("Mara Keller", "Neocap SRL" for the included apps); unset for the user's own apps that were never shared. */
   author?: string
+  /** A LICENSE, LICENCE or COPYING file (`.md`, `.txt` too) at the app's root. */
+  licenseFile?: boolean
+  /**
+   * From a Git repository (or installed from one no longer followed) that the user is not known to publish to:
+   * "Not reviewed by Renshi".
+   */
+  unreviewed?: boolean
   /** The user may change it: their own, or shared from a repository they can publish to (or might: only GitHub says in advance). */
   owner: boolean
   /** The version on this computer, and when it was published (its own files' date when it never was). */

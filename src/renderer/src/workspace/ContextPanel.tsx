@@ -234,8 +234,8 @@ function SkillRow({ skill }: { skill: ContextSkill }) {
             {skill.missing.length} {skill.missing.length === 1 ? 'value' : 'values'} not set
           </Badge>
         )}
-        <Badge variant="outline" className="font-mono">
-          {skill.invoke}
+        <Badge variant="outline">
+          <span className="font-mono">{skill.invoke}</span>
         </Badge>
       </div>
       <p className="text-xs text-muted-foreground">{skill.description}</p>

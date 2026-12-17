@@ -5,7 +5,7 @@ import { isSecretKey, keyHostPatterns, parseHostPattern } from '../../shared/key
 import { pagePathProblem, pageUrlProblem, type AppPageDef } from '../../shared/pages'
 
 /**
- * An app's manifest (package.json's `renshi` field, merged over the package's own name, version, description and author),
+ * An app's manifest (package.json's `renshi` field, merged over the package's own name, version, description, author and license),
  * checked field by field. Reading is lenient: a field or key that breaks a rule is left out and named in `problems`,
  * so a bad manifest never hides an installed app. Building, Install and Update refuse while there are problems
  * (`strictManifest`): with keys and their hosts deciding where secrets go, nothing runs on a manifest that breaks them.
@@ -152,11 +152,13 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
   if (keys) keys = keys.map((key) => (isSecretKey(key) ? { ...key, hosts: keyHostPatterns(key, { keys, mcp }) } : key))
 
   const author = json.author
+  const license = typeof json.license === 'string' ? json.license.trim() : ''
   const manifest: AppManifest = {
     ...(id && { id }),
     name: String(json.name || 'Untitled app'),
     ...(typeof json.version === 'string' && json.version && { version: json.version }),
     ...(typeof author === 'string' && author && { author }),
+    ...(license && { license }),
     ...(json.description ? { description: String(json.description) } : {}),
     ...(icon && { icon }),
     ...(sdk && { sdk }),

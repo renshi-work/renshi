@@ -42,7 +42,7 @@ export function NotificationFilterChips({
           name="name"
           aria-label="View name"
           defaultValue={suggestedViewName(apps, filter)}
-          className="h-7 flex-1 px-2 text-sm"
+          className="h-7 flex-1"
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setNaming(false)
@@ -68,9 +68,9 @@ export function NotificationFilterChips({
   return (
     <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
       {chips.map(({ label, without }) => (
-        <Badge key={label} variant="secondary" className="pr-0.5">
+        <Badge key={label} variant="secondary">
           {label}
-          <Button variant="ghost" size="icon-xs" aria-label={`Remove ${label}`} className="size-4" onClick={() => onChange(without)}>
+          <Button variant="ghost" size="icon-xs" aria-label={`Remove ${label}`} className="-mr-1.5 size-4" onClick={() => onChange(without)}>
             <XIcon />
           </Button>
         </Badge>

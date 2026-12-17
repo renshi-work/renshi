@@ -35,7 +35,7 @@ export function ListSearch({
         aria-label={placeholder}
         placeholder={placeholder}
         spellCheck={false}
-        className="text-2sm md:text-2sm"
+        textSize="sm"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

@@ -33,13 +33,13 @@ export function BranchPicker({ cwd, value, onChange }: { cwd: string; value?: st
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="w-64 justify-start font-mono text-xs">
+        <Button variant="outline" size="sm" className="w-64 justify-start">
           <GitBranchIcon data-icon="inline-start" />
-          <span className="truncate">{value || 'Default branch'}</span>
+          <span className="truncate font-mono text-xs">{value || 'Default branch'}</span>
           <ChevronDownIcon data-icon="inline-end" className="ml-auto" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-72">
         <Command>
           <CommandInput placeholder="Search or type a branch" value={search} onValueChange={setSearch} />
           <CommandList>
@@ -70,8 +70,8 @@ export function BranchPicker({ cwd, value, onChange }: { cwd: string; value?: st
                 {branches.length > 0 && <CommandSeparator />}
                 <CommandGroup heading="Branches">
                   {branches.map((branch) => (
-                    <CommandItem key={branch} value={branch} className="font-mono text-xs" onSelect={() => pick(branch)}>
-                      <span className="truncate">{branch}</span>
+                    <CommandItem key={branch} value={branch} onSelect={() => pick(branch)}>
+                      <span className="truncate font-mono text-xs">{branch}</span>
                       {branch === value && <CheckIcon className="ml-auto" />}
                     </CommandItem>
                   ))}

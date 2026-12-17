@@ -36,6 +36,7 @@ import { appDataDir, appFolder, appManifest, installation } from '../keys/holder
 import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../keys/keys'
 import { withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
+import { isLicenseFile, isUnreviewed } from './facts'
 import { changedMigration, nextMigration, prepareMigration, triedMigrations, tryMigrations, type PreparedMigration } from '../data/migrations'
 import {
   addressOf,
@@ -101,6 +102,16 @@ function saveState(change: (state: State) => void) {
   writeJsonAtomic(stateFile(), state, { space: 2 })
 }
 
+/** A push went through: the user publishes to that repository (GitHub's own answer still wins at the next fetch). */
+function notePublishes(repository: string) {
+  try {
+    saveState((s) => (s.repositories[repository] = { ...s.repositories[repository], canPublish: true }))
+  } catch (err) {
+    // Only what the Marketplace says of the repository's apps: never a reason for a share to fail.
+    console.warn(`Noting that you publish to ${repository}:`, err)
+  }
+}
+
 /** The apps of each repository's copy, read once per fetch. */
 const published = new Map<string, Promise<PublishedApp[]>>()
 function appsOf(repository: string): Promise<PublishedApp[]> {
@@ -163,6 +174,8 @@ const aboutOf = (dir: string) => {
   return file && readFileSync(join(dir, file), 'utf8').trim()
 }
 
+const hasLicenseFile = (dir: string) => readdirSync(dir, { withFileTypes: true }).some((e) => e.isFile() && isLicenseFile(e.name))
+
 export async function listApps(): Promise<AppListing[]> {
   const out: AppListing[] = []
   const installed = new Set(getSettings().apps.map((a) => a.app))
@@ -185,15 +198,17 @@ export async function listApps(): Promise<AppListing[]> {
     const version = latest?.history.find((v) => v.version === manifest.version)
     const icon = iconData(dir, manifest.icon)
     const about = aboutOf(dir)
+    const licenseFile = hasLicenseFile(dir)
     out.push({
       id,
       manifest,
       included,
       ...(icon && { icon }),
       ...(about && { about }),
-      // An included app's is Renshi (`AppAuthor`), not the company its package.json credits.
-      ...(!own && !included && manifest.author && { author: manifest.author }),
+      ...(!own && manifest.author && { author: manifest.author }),
+      ...(licenseFile && { licenseFile }),
       owner: own || (!!from && getState().repositories[publisher]?.canPublish !== false),
+      ...(isUnreviewed({ own, included, canPublish: getState().repositories[publisher]?.canPublish }) && { unreviewed: true }),
       ...(manifest.version && { version: manifest.version }),
       ...(!included && { versionAt: version?.at ?? statSync(manifestFile(dir)!).mtimeMs }),
       ...(from && { repository: listedRepository(from.repository) }),
@@ -212,7 +227,9 @@ export async function listApps(): Promise<AppListing[]> {
       ...(found.icon && { icon: found.icon }),
       ...(found.about && { about: found.about }),
       ...(found.author && { author: found.author }),
+      ...(found.licenseFile && { licenseFile: true }),
       owner: getState().repositories[repository.id]?.canPublish !== false,
+      ...(isUnreviewed({ own: false, included: false, canPublish: getState().repositories[repository.id]?.canPublish }) && { unreviewed: true }),
       version: found.version,
       versionAt: found.at,
       repository: listedRepository(repository),
@@ -811,6 +828,7 @@ async function shareTo(
     })
     if (!done) return { ok: false, problem: 'public', name: address.name }
     pushed = true
+    notePublishes(address.id)
     const { slug, commit } = done
     published.delete(address.id)
     keepRepository(address)
@@ -910,6 +928,7 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
     })
     if (!('commit' in result)) return { ok: false, problem: 'behind', ...result }
     const { commit, version } = result
+    notePublishes(repository.id)
     published.delete(repository.id)
     setArtifactApp(source, { app: known.app, base: commit, news: undefined })
     // Tried on this computer's data above. Should it fail now, the app's page says so, as for anyone's update.

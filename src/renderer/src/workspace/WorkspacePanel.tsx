@@ -15,7 +15,7 @@ import { isRecording } from '../../../features/captures/shared'
 import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
-import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useSessionLinkBrowsers, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
@@ -40,6 +40,7 @@ import { isArtifactRef } from '@/lib/artifacts'
 import { ChatTargetsContext, type ChatTargets } from '@/chat/chat-targets'
 import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../features/find/renderer'
 import { cn } from '@/lib/utils'
+import { LinkBrowsersContext } from '@/lib/link-browsers'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
@@ -209,6 +210,8 @@ function OpenWorkspacePanel({
     onSettings,
     onFullScreen: toggleFullScreen
   })
+  // The links of its documents and notes (the session's, whatever chat is active).
+  const linkBrowsers = useSessionLinkBrowsers({ sessionId: meta.id, open: browsers.openInBrowser, onSettings })
   const shownBrowser = browsers.shown
   // The browser's full screen (`full-screen.ts`): whatever needs another part of the app (another pill or none, another
   // chat; another session or screen unmounts this) ends it first.
@@ -494,6 +497,7 @@ function OpenWorkspacePanel({
 
   return (
     <OpenInBrowserContext.Provider value={browsers.openInBrowser}>
+    <LinkBrowsersContext.Provider value={linkBrowsers}>
     <ChatTargetsContext.Provider value={chatTargets}>
     <PaneContext.Provider value={offScreen ? null : panelEl}>
     {pillsSlot &&
@@ -580,6 +584,7 @@ function OpenWorkspacePanel({
     </section>
     </PaneContext.Provider>
     </ChatTargetsContext.Provider>
+    </LinkBrowsersContext.Provider>
     </OpenInBrowserContext.Provider>
   )
 }

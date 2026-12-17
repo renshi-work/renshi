@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@renshi/design/components/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
+import { cn } from '@/lib/utils'
 
 /**
  * A setting picked from a long list with a search field (a language, a time zone): "This computer's (…)" first, which
@@ -35,12 +36,12 @@ export function SearchSelect({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={label} className="w-64 justify-between font-normal">
-          <span className={value ? 'truncate' : 'truncate text-muted-foreground'}>{value ? current : `This computer's (${computer})`}</span>
+        <Button variant="outline" size="sm" aria-label={label} className="w-64 justify-between">
+          <span className={cn('truncate font-normal', !value && 'text-muted-foreground')}>{value ? current : `This computer's (${computer})`}</span>
           <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-0 p-0">
+      <PopoverContent align="end" padding="none" className="w-64">
         <Command>
           <CommandInput placeholder={placeholder} />
           <CommandList>

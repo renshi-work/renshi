@@ -220,7 +220,7 @@ export function BranchStatus({
               {failing > 0 && <span className="text-destructive">· {failing} failing</span>}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 gap-0 p-0">
+          <PopoverContent align="end" padding="none" className="w-80">
             <div className="flex max-h-64 flex-col overflow-y-auto py-1">
               {checks.map((check, i) => (
                 <CheckRow key={`${check.name}-${i}`} check={check} />

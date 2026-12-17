@@ -12,11 +12,11 @@ import { isSubagentCall, type TimelineEntry } from '@/chat/transcript/transcript
 export const TurnTimeline = memo(function TurnTimeline({
   entries,
   cwd,
-  onOpenInApp
+  sessionId
 }: {
   entries: TimelineEntry[]
   cwd: string
-  onOpenInApp?: (href: string) => void
+  sessionId: string
 }) {
   return (
     <Trace className="gap-1 py-0.5">
@@ -25,17 +25,17 @@ export const TurnTimeline = memo(function TurnTimeline({
           case 'tool':
             return isSubagentCall(entry.tool, entry.children) ? (
               <MessageActionMenu key={entry.id} actions={toolCopyActions(entry.tool, entry.children)}>
-                <SubagentRow tool={entry.tool} calls={entry.children ?? []} cwd={cwd} />
+                <SubagentRow tool={entry.tool} calls={entry.children ?? []} cwd={cwd} sessionId={sessionId} />
               </MessageActionMenu>
             ) : (
-              <ToolCallRow key={entry.id} tool={entry.tool} cwd={cwd} />
+              <ToolCallRow key={entry.id} tool={entry.tool} cwd={cwd} sessionId={sessionId} />
             )
           case 'browser-group':
-            return <BrowserStepsRow key={entry.id} tools={entry.tools} cwd={cwd} />
+            return <BrowserStepsRow key={entry.id} tools={entry.tools} cwd={cwd} sessionId={sessionId} />
           case 'note':
             return (
               <MessageActionMenu key={entry.id} actions={[{ kind: 'copy', label: 'Copy', run: () => copyText(entry.item.text) }]}>
-                <AgentNote itemId={entry.item.id} text={entry.item.text} onOpenInApp={onOpenInApp} />
+                <AgentNote itemId={entry.item.id} text={entry.item.text} />
               </MessageActionMenu>
             )
           case 'notice':

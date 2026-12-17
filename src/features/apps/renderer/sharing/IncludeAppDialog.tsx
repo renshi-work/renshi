@@ -53,8 +53,8 @@ export function IncludeAppDialog({
             <AppLogo icon={app.icon} name={app.manifest.name} size="md" />
             Update {app.manifest.name}
           </DialogTitle>
-          <DialogDescription className="text-foreground">
-            {app.manifest.name} was updated from another session. This one has to include it first.
+          <DialogDescription>
+            <span className="text-foreground">{app.manifest.name} was updated from another session. This one has to include it first.</span>
           </DialogDescription>
         </DialogHeader>
         {error && <FieldError>{error}</FieldError>}

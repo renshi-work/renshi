@@ -22,7 +22,7 @@ One conversation with one agent inside a **Session**.
 
 **Turn**:
 One exchange in a **Chat**, from a message the agent gets to the moment it stops working.
-_Avoid_: run
+_Avoid_: run (that is a **Routine**'s)
 
 **Queued message**:
 A message the user sent while the agent worked; it goes out when the **Turn** ends, unless the queue is paused.
@@ -100,11 +100,27 @@ _Avoid_: comment (on its own), code comment
 **Finding**:
 A check or a bug the agent recorded, for the session's report.
 
+### Routines
+
+**Routine**:
+A message Renshi sends by itself at the times the user gave, once or again and again, each time in a new **Session**. It runs on this computer, while Renshi is open.
+_Avoid_: automation, scheduled task, cron job
+
+**Run**:
+One time a **Routine** came due or was started by hand, up to the end of its **Session**'s first **Turn**. A time that passed without one is a missed run.
+_Avoid_: execution, job; **Test run** (a test's verdict)
+
 ### Apps
 
 **App page**:
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
+
+### Interactive results
+
+**Interactive result**:
+A page an MCP server ships for a tool's result, shown in the chat in a frame of its own. It can do only what Renshi answers it.
+_Avoid_: widget, MCP app (an app is something the user installs), embed
 
 ### Browsers
 
