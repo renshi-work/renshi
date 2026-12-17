@@ -48,3 +48,6 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
   `shared/frame.ts`. Until each wave-1 task lands they are stubs, marked `// wave 1: <task>` in `app-runtime.ts`,
   `frame-host.ts` and `main/handlers.ts`.
+- Accounts (SDK 1.6): `useAccounts` reads `FrameState.accounts` (`../install/use-accounts.ts`, never a secret);
+  `openAccountDialog` is op `openAccount`, run only on the user's press (`../install/CLAUDE.md`); server.ts's
+  `accounts()` and `mailConnection({ account })`: `main/server/CLAUDE.md`.

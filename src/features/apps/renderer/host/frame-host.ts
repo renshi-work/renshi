@@ -450,8 +450,9 @@ export class AppFrameHost {
         return ui.onDragIn?.(op.effect)
       // ---- SDK 1.6 (docs/architecture/mail-next-plan.md): parsed, then left alone until each wave-1 task builds its own.
       case 'openAccount':
-        // wave 1: A accounts (on the user's press: `install/AccountDialog.tsx`; answers the account's id or null)
-        return null
+        // A dialog only on the user's press in this frame: a page on its own opens nothing (null, as if cancelled).
+        if (!ui.userActed?.()) return null
+        return calls.openAccount({ ...(op.account !== undefined && { account: op.account }), ...(op.remove && { remove: true }) })
       case 'screen':
         // wave 1: B screen context (the commands store keeps it per place: `screenFor(sessionId)`)
         return

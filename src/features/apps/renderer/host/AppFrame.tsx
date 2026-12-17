@@ -23,6 +23,7 @@ import { AppFrameHost, type AppFrameHostUi } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
 import { useFrameSession } from './frame-session'
+import { useAccountInfos } from '../install/use-accounts'
 import { MissingCover } from './MissingCover'
 import { usePreviewLook } from './preview-look'
 import { placeStep } from './side-buttons'
@@ -142,7 +143,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
   /** The app's settings as a build declares them, here. */
   const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme }
+  // SDK 1.6: the installation's accounts (`useAccounts`), never a secret.
+  const accounts = useAccountInfos(source, build?.built)
+  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme, accounts }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).

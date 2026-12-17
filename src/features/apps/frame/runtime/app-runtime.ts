@@ -1,4 +1,5 @@
 import type {
+  AccountDialogOptions,
   AppAccountInfo,
   AppFile,
   AppModule,
@@ -633,10 +634,10 @@ function moduleOf(runtime: AppRuntime) {
     server,
     mcp,
     // ---- SDK 1.6 (docs/architecture/mail-next-plan.md): contracts only, each built by its wave-1 task.
-    // wave 1: A accounts (`installation.accounts`, pushed in `FrameState`)
-    useAccounts: (): AppAccountInfo[] => NO_ACCOUNTS,
-    // wave 1: A accounts (op `openAccount`, on the user's press)
-    openAccountDialog: async (): Promise<string | null> => null,
+    // A: the installation's accounts, pushed in `FrameState` (`accountInfos`: never a secret).
+    useAccounts: (): AppAccountInfo[] => link.useAccounts(),
+    /** Renshi's dialog for an account: add (none named), change, or remove; only from the user's press (else null). */
+    openAccountDialog: (options: AccountDialogOptions = {}): Promise<string | null> => link.openAccount(options),
     // wave 1: B screen context (ops `screen` / `screenItem`, `frame/screen.ts`)
     useScreenContext: () => {},
     // wave 1: B Ask agent (op `ask`, on the user's press)
@@ -661,8 +662,6 @@ function moduleOf(runtime: AppRuntime) {
     }
   } satisfies AppModule
 }
-
-const NO_ACCOUNTS: AppAccountInfo[] = []
 
 /** Outside a chat (and until wave 1 C builds it): nothing to send, nothing to tell. */
 const NO_CHAT: PageChat = {
