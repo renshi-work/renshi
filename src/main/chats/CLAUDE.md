@@ -1,8 +1,7 @@
 # Chats (main)
 
-`Chat` (`chat.ts`): one conversation of a session with one agent. It owns the runner (agents feature), the
-permission queue, the message queue, the transcript and the chat's per-request tool context, and it is the runners'
-`RunnerHost`. The session model it lives in: `src/main/sessions/CLAUDE.md`. The queue, `AskCard`, subagents and
+`Chat` (`chat.ts`): one conversation of a session with one agent. It owns the runner, the permission and message
+queues, the transcript and the per-request tool context; it is the runners' `RunnerHost`. The session model it lives in: `src/main/sessions/CLAUDE.md`. The queue, `AskCard`, subagents and
 background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 
 ## ChatHost
@@ -29,8 +28,9 @@ ones until the app quits. Auto and Full access never ask.
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
 `resumeNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
 keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep). Notes: what changed
-(below), then the session slices' (`SessionSlice.note`); after the words when they start with a command, none with
-the CLI's own (`/compact`…). A throw before that item gives the message back: a queued one
+(below), then the apps' pages' (`ChatApps.contextNote`), then the session slices' (`SessionSlice.note`); after the
+words when they start with a command, none with the CLI's own (`/compact`…). An app's page in the chat sends as the user
+(`Chat.sendFromPage`, tagged `from`: "via Mail"). A throw before that item gives the message back: a queued one
 goes first again (the error pauses the queue), a direct one rejects, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
@@ -43,8 +43,7 @@ enforces nothing, the tools' gating does.
 The chat keeps copies on its meta: `waitingFor` (the first pending request: questions or an app's keys are a question),
 `turnStartedAt`, `queued` / `queuePaused` (saved, not bumped). A message sent, the agent asking or stopping moves the
 session's `activityAt` (`ChatSessionHost.activity`; a message also unsettles it); streaming and showing a chat never
-do. Settling, the 14-day rule and the pull request read at turn end: `Session.setSettled`, `shouldAutoSettle`,
-`Session.pullRequestSeen`.
+do. Settling and the pull request at turn end: `Session.setSettled`, `shouldAutoSettle`, `Session.pullRequestSeen`.
 
 ## Retry and branches
 
@@ -76,8 +75,7 @@ docs/adr/0010: a conversation's start is never rewritten; a change goes with the
 What a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`). Rules in `src/shared/profiles.ts`, settings
 actions in `src/main/settings/profiles.ts`.
 
-- None is built in: every profile lives in `Settings.profiles`. A new install starts with
-  `STARTER_PROFILES` (the ids `builtin:qa` / `builtin:general` are historical).
+- None is built in: every profile lives in `Settings.profiles`. A new install starts with `STARTER_PROFILES`;
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
 - "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):
@@ -95,7 +93,7 @@ actions in `src/main/settings/profiles.ts`.
   `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
   older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
   before its first message lets go of its browsers (`Chat.syncProfile`).
-- `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
+- `profiles` and `defaultProfile` are user-only for the agent. Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
 
 Skills: `src/features/skills/CLAUDE.md`.
 

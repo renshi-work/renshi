@@ -47,4 +47,5 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
 - SDK 1.6 (`docs/architecture/mail-next-plan.md`): `useAccounts`, `openAccountDialog`, `useScreenContext`, `askAgent`,
   `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
   `shared/frame.ts`. Until each wave-1 task lands they are stubs, marked `// wave 1: <task>` in `app-runtime.ts`,
-  `frame-host.ts` and `main/handlers.ts`.
+  `frame-host.ts` and `main/handlers.ts`. `useToolCall`, `chat` and `useChatWorking` are built: `PageLink.chatPage`
+  (`frame/runtime/tool-call.ts`), only in a page shown in a chat.
