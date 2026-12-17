@@ -18,6 +18,14 @@ export interface AgentList {
   hidden?: string[]
   /** The model the agent runs when none is asked for (one of `models`). */
   defaultModel?: string
+  /** What the user's organization allows (Codex's managed policy, `configRequirements/read`). */
+  policy?: AgentPolicy
+}
+
+/** An organization's limits on the agent. */
+export interface AgentPolicy {
+  /** False: Full access is turned off. */
+  fullAccess: boolean
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
@@ -177,6 +185,48 @@ export function codexModels(printed: unknown, complete: boolean): AgentList | un
   if (!models.length) return undefined
   const hidden = texts(all.filter((row) => !isListed(row)).map((row) => row.slug))
   return { models, complete, ...(hidden.length && { hidden }), defaultModel: models[0].id }
+}
+
+/**
+ * The models Codex's app-server lists (`model/list`, every page, hidden ones included): its own model picker's list,
+ * as the account gets it. `isDefault` is the model it runs by default; `hidden` ones are not offered.
+ */
+export function codexAppModels(pages: unknown[], complete: boolean): AgentList | undefined {
+  const all = pages.flatMap((page) => (isRecord(page) ? rows(page.data) : [])).filter((row) => text(row.id) ?? text(row.model))
+  const ids = new Set<string>()
+  const hidden = new Set<string>()
+  let defaultModel: string | undefined
+  const models = all.flatMap((row) => {
+    const id = text(row.model) ?? text(row.id)!
+    if (row.hidden === true) {
+      hidden.add(id)
+      return []
+    }
+    if (ids.has(id)) return []
+    ids.add(id)
+    if (row.isDefault === true) defaultModel ??= id
+    return [
+      catalogModel({
+        id,
+        label: text(row.displayName) ?? id,
+        description: text(row.description),
+        ...levelsOf(rows(row.supportedReasoningEfforts).flatMap((l) => level(text(l.reasoningEffort), undefined, l.description))),
+        defaultEffort: text(row.defaultReasoningEffort),
+        ...codexFast(row.serviceTiers),
+        auto: false
+      })
+    ]
+  })
+  if (!models.length) return undefined
+  const unlisted = [...hidden].filter((id) => !ids.has(id))
+  return { models, complete, ...(unlisted.length && { hidden: unlisted }), defaultModel: defaultModel ?? models[0].id }
+}
+
+/** Codex's managed policy (`configRequirements/read`): Full access is off when its sandbox modes leave it out. */
+export function codexPolicy(answer: unknown): AgentPolicy | undefined {
+  const requirements = isRecord(answer) && isRecord(answer.requirements) ? answer.requirements : undefined
+  const modes = requirements?.allowedSandboxModes
+  return Array.isArray(modes) && !modes.includes('danger-full-access') ? { fullAccess: false } : undefined
 }
 
 // ---- Copilot --------------------------------------------------------------------

@@ -10,12 +10,15 @@ interface Message {
   method?: string
   params?: unknown
   result?: unknown
-  error?: { message?: string }
+  error?: { code?: number; message?: string }
 }
+
+/** JSON-RPC's code for a method the server does not have: an older Codex. */
+export const METHOD_NOT_FOUND = -32601
 
 /** A `codex app-server` of its own for a few questions: JSON-RPC, one message per line over stdio. */
 export interface CodexAppServer {
-  /** Rejects with Codex's own words, after `timeoutMs`, or when the process ends. */
+  /** Rejects with Codex's own words (its JSON-RPC code as `rpcCode`), after `timeoutMs`, or when the process ends. */
   request<T>(method: string, params: unknown, timeoutMs: number): Promise<T>
   /** The first notification of `method` that `matches`, one already received included. */
   notification<T>(method: string, matches: (params: T) => boolean, timeoutMs: number): Promise<T>
@@ -87,7 +90,7 @@ export async function openCodexAppServer(path: string, signal: AbortSignal, laun
     const reply = replies.get(message.id as number)
     if (!reply) return
     replies.delete(message.id as number)
-    if (message.error) reply.reject(new Error(message.error.message || 'Codex refused.'))
+    if (message.error) reply.reject(Object.assign(new Error(message.error.message || 'Codex refused.'), { rpcCode: message.error.code }))
     else reply.resolve(message.result)
   })
 
