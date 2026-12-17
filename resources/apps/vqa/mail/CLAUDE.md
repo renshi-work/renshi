@@ -34,8 +34,13 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 - `settings.tsx` (`/settings`, in Settings, Apps): name, signature and remote images saved as typed (`setPrefs`, after a
   400 ms pause and as the page goes), the servers from `account()`, Change key = `openAppSettings()` (Renshi's dialog).
 - `types.ts` is the contract between both sides; `text.ts` is pure.
+- Writing, `compose/`: `compose.tsx` (`useCompose`; `ComposeProvider` holds the drafts open, saves each a second after a
+  change and in Drafts after 30 s of changes and on close, sends, discards with Undo), `writer.tsx` (one form, under the
+  message or in a window), `dock.tsx` (the window, the bars, ⌘K's "This message"), `recipients.tsx`, `attachments.tsx`;
+  `people.ts` is pure. Open windows are kept in `useStored('compose.windows')`; a reply kept as a draft shows under its
+  message again when its conversation opens. A draft's added files are the database's: `saveDraft` keeps them.
 
 ## Tests
 
 `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
-`RENSHI_DOVECOT` names its ports (skipped otherwise).
+`RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-compose.test.ts` the writing's pure parts.

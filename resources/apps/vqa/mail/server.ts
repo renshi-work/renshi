@@ -7,7 +7,7 @@ import { MESSAGE_COLUMNS, allFolders, folderOf, hiddenFolders, marks, placeFolde
 import { copyMessages, syncFolder, syncFolders, syncOlder } from './sync'
 import { personLine, type Account, type Action, type ConversationText, type Place, type Prefs, type Problem } from './types'
 
-export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, startDraft } from './compose'
+export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, startDraft } from './compose'
 export { checkKeys, describeKeys } from './sign-in'
 import { DEFAULT_PREFS, prefs as readPrefs } from './compose'
 
