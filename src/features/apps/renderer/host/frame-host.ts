@@ -28,6 +28,7 @@ import { QueryShare } from './query-share'
 import { ACTIVATION_MS } from './user-acts'
 import { trackUi } from '@/lib/telemetry'
 import { releaseEditorKeys, windowEditorKeys } from './editor-keys'
+import type { EditorKey } from '../../../../shared/core/editor-keys'
 
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
@@ -219,8 +220,11 @@ export class AppFrameHost {
   /** The page's answers Renshi waits for (`screenItem`), by request. */
   private screenAsks = new Map<number, { resolve: (item: AppObject | null) => void; reject: (err: Error) => void }>()
   private screenAsked = 0
-  /** When ⌘J was last sent down to the page (`editorKey` `ask`). */
-  private askKeyAt = -Infinity
+  /**
+   * The menu key the page claimed, last sent down (`editorKey`), and when: the user's act for one op only, the first to
+   * use it. ⌘J opens Ask agent (`ask`) or lets the editor's Ask bar write (`write`), never both from one press.
+   */
+  private keyGiven: { key: EditorKey; at: number } | null = null
   /** When the page in a chat last sent (or drafted) a message (`chat.send`). */
   private lastMessage = -Infinity
 
@@ -343,12 +347,8 @@ export class AppFrameHost {
   /** For the app's other frames (and the query share). */
   post(message: FrameDown) {
     if (this.closed) return
-    // A menu key the page claimed (⌘J) is the user's act, as a press in the page is: it may ask the agent to write,
-    // and its Ask agent in return is the user's key (`ask`).
-    if (message.type === 'editorKey') {
-      this.keyGiven = performance.now()
-      if (message.key === 'ask') this.askKeyAt = performance.now()
-    }
+    // A menu key the page claimed is the user's act, as a press in the page is, for one op (`useKey`).
+    if (message.type === 'editorKey') this.keyGiven = { key: message.key, at: performance.now() }
     this.port.postMessage(message)
   }
 
@@ -570,9 +570,8 @@ export class AppFrameHost {
       }
       case 'ask': {
         // B: Renshi's Ask agent box (`renderer/ask/AskAgentBox`), only on the user's press or the ⌘J Renshi sent.
-        const keyed = performance.now() - this.askKeyAt <= ASK_KEY_MS
+        const keyed = this.useKey('ask', ASK_KEY_MS)
         if (!keyed && !ui.userActed?.()) throw new Error('askAgent works only when the user presses something in the page.')
-        this.askKeyAt = -Infinity
         if (!ui.onAsk) return null
         const object = op.item ? appObject(op.item, this.source, this.sessionId) : null
         return ui.onAsk({
@@ -617,8 +616,13 @@ export class AppFrameHost {
   /** The writes of this page running (by the op's id: main's name for each), and those answered, not yet counted. */
   private writes = new Map<number, string>()
   private written = new Set<number>()
-  /** When a menu key the page claimed was last sent down (`editorKey`). */
-  private keyGiven = -Infinity
+  /** The menu key sent down (`keyGiven`) is `key`, at most `ms` old: true once, it is used up. */
+  private useKey(key: EditorKey, ms: number): boolean {
+    const given = this.keyGiven
+    if (!given || given.key !== key || performance.now() - given.at > ms) return false
+    this.keyGiven = null
+    return true
+  }
 
   /**
    * The writing help (SDK 1.6): only on the user's press or key in this page (or a menu key it claimed), else refused.
@@ -626,7 +630,8 @@ export class AppFrameHost {
    */
   private async write(request: FrameOps['write']['request'], stream: boolean, id: number | undefined): Promise<WriteOutcome> {
     if (id === undefined) throw new Error('write is asked, never told.')
-    const acted = this.ui.userActed?.() || performance.now() - this.keyGiven < ACTIVATION_MS
+    // ⌘J at an editor's caret opens its Ask bar; a page that writes at once on it uses the key up (no Ask agent then).
+    const acted = this.ui.userActed?.() || this.useKey('ask', ACTIVATION_MS)
     if (!acted) return { ok: false, code: 'not-allowed', message: 'write() works only from the user’s press or key in the page: call it in a button’s onClick.' }
     const name = `${this.page}:${id}`
     this.writes.set(id, name)

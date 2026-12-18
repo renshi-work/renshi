@@ -5,6 +5,7 @@ import type { Project } from '../../../shared/core/projects'
 import { VARIABLE_NAME } from '../../../shared/variables'
 import { commandKeys } from './commands'
 import { APP_FILE_MAX_BYTES, APP_FILES_MAX, APP_FILES_MAX_BYTES } from './files'
+import { EDITOR_KEYS, type EditorKey } from '../../../shared/core/editor-keys'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
@@ -112,9 +113,6 @@ export const writeRequestSchema = z.object({
   preset: z.enum(['shorter', 'clearer', 'friendlier', 'fix', 'translate']).optional()
 })
 
-/** The Renshi menu keys a focused page claims (SDK 1.6): ⌘B for bold in a mail editor, ⌘J for Ask agent. */
-export const EDITOR_KEYS = ['bold', 'ask'] as const
-export type EditorKey = (typeof EDITOR_KEYS)[number]
 
 const request = z.object({
   url: text(64_000),

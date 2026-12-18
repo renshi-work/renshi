@@ -1,6 +1,6 @@
 import { IS_MAC } from './platform'
 import type { AppCommand } from './commands'
-import type { EditorKey } from '../../features/apps/shared'
+import type { EditorKey } from './editor-keys'
 
 /**
  * macOS keys, then the Windows/Linux ones where ⌘⌥ does not translate: Ctrl+Alt+letter is

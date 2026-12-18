@@ -3,7 +3,7 @@ import type { ZoomDirection } from '../../features/browsers/shared'
 import type { SystemChecks } from '../core/system'
 import type { TelemetryScope, UiEvent } from '../core/telemetry'
 import type { AppCommand } from '../core/commands'
-import type { EditorKey } from '../../features/apps/shared'
+import type { EditorKey } from '../core/editor-keys'
 import { defineContract } from '../ipc-contract'
 
 /** The computer and the app window: `window.api.system` (agents' status, startup checks, dialogs, clipboard, links, zoom). */

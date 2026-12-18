@@ -81,16 +81,14 @@ describe("what a page shows (useScreenContext's frame side)", () => {
     expect(replies.at(-1)).toEqual({ request: 3, item: null, error: 'Mailbox offline' })
   })
 
-  it('opens Ask agent on ⌘J with something on screen, never over an editor that writes with the agent', () => {
+  it('opens Ask agent on ⌘J only with something on screen', () => {
     const { screen, ask, flush } = page()
-    const doc = (inEditor: boolean) => ({ activeElement: { closest: (selector: string) => (inEditor && selector === '[data-editor-ask]' ? {} : null) } }) as never
-    expect(screen.askKey(doc(false))).toBe(false)
+    expect(screen.askKey()).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
     screen.set(screen.slot(), conversation)
     flush()
     expect(screen.has()).toBe(true)
-    expect(screen.askKey(doc(true))).toBe(false)
-    expect(ask).not.toHaveBeenCalled()
-    expect(screen.askKey(doc(false))).toBe(true)
+    expect(screen.askKey()).toBe(true)
     expect(ask).toHaveBeenCalledOnce()
   })
 

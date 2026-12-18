@@ -85,6 +85,7 @@ const { pageWrite } = await import('../../frame/runtime/app-runtime')
 const { reportWriteOutcome } = await import('../../frame/runtime/writes')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
+const { FrameEditorKeys } = await import('../../frame/kit/editor-keys')
 const { legacyApi } = await import('../../frame/runtime/legacy-api')
 
 const linear = { kind: 'installation', installationId: 'linear-1' } as const
@@ -110,7 +111,9 @@ async function frame(source: typeof linear | typeof jira | typeof preview, ui = 
   host.start({ build, state, embedded: false, geometry: { page: [0, 0, 0, 0], size: [800, 600], clip: null }, pointer: true })
   const start = await started
   opened.push({ close: () => (host.dispose(), port.close()) })
-  return { host, port, start, link: frameLink(port, start), raw: channel.port2 }
+  // The frame's claims on ⌘B / ⌘J, its focus in it (`kit/editor-keys.ts`): the page's own, not the module's.
+  const keys = new FrameEditorKeys({ tell: () => {}, hasFocus: () => true })
+  return { host, port, start, keys, link: frameLink(port, start, undefined, undefined, keys), raw: channel.port2 }
 }
 
 /** Posts a raw message as a page could, and waits for the reply with its id. */
@@ -764,8 +767,49 @@ describe('AppFrameHost: what the page shows, and Ask agent (SDK 1.6)', () => {
     await tick()
     await tick()
     expect(onAsk).toHaveBeenCalledTimes(2)
-    // The key counts once.
+    // The key counts once: neither a second Ask agent nor a write.
     await expect(link.ask()).rejects.toThrow(/presses/)
+    await expect(pageWrite(link, { instruction: 'Shorter', format: 'html' })).rejects.toMatchObject({ code: 'not-allowed' })
+    expect(apps.write).not.toHaveBeenCalled()
+  })
+
+  it("gives ⌘J to the editor with `ask` at the caret, else to Ask agent, else leaves it Renshi's", async () => {
+    const onAsk = vi.fn(async () => null)
+    const { host, link, keys } = await frame(linear, { onAsk, userActed: () => false })
+    // Nothing on screen, no editor: the page claims nothing, the key stays the terminal's.
+    expect(keys.keys()).toEqual([])
+    link.screen.set(link.screen.slot(), selection)
+    await tick()
+    expect(keys.keys()).toEqual(['ask'])
+    // The editor's Ask bar takes it first.
+    const editorAsk = vi.fn(() => true)
+    const blur = keys.focusEditor({ keys: ['bold', 'ask'], run: editorAsk })
+    host.post({ type: 'editorKey', key: 'ask' })
+    await tick()
+    await tick()
+    expect(editorAsk).toHaveBeenCalledOnce()
+    expect(onAsk).not.toHaveBeenCalled()
+    // Out of the editor: Ask agent.
+    blur()
+    host.post({ type: 'editorKey', key: 'ask' })
+    await tick()
+    await tick()
+    expect(onAsk).toHaveBeenCalledOnce()
+    expect(editorAsk).toHaveBeenCalledOnce()
+  })
+
+  it('lets ⌘J authorise one write, then no Ask agent from the same press', async () => {
+    const onAsk = vi.fn(async () => null)
+    const { host, link } = await frame(linear, { onAsk, userActed: () => false })
+    host.post({ type: 'editorKey', key: 'ask' })
+    void pageWrite(link, { instruction: 'Shorter', format: 'html' }).catch(() => {})
+    await tick()
+    expect(apps.write).toHaveBeenCalledOnce()
+    await expect(link.ask()).rejects.toThrow(/presses/)
+    // ⌘B (bold) is no act for a write.
+    host.post({ type: 'editorKey', key: 'bold' })
+    await expect(pageWrite(link, { instruction: 'Shorter', format: 'html' })).rejects.toMatchObject({ code: 'not-allowed' })
+    expect(apps.write).toHaveBeenCalledOnce()
   })
 
   it("hands a given item as the frame's app, whatever source the page names", async () => {

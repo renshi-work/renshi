@@ -41,20 +41,11 @@ export function clippedSet(set: AppItemSet): AppItemSet {
   }
 }
 
-/** Where the caret is in an editor that writes with the agent (`RichTextEditorProps.ask`): ⌘J is that editor's. */
-export const ASK_EDITOR_ATTRIBUTE = 'data-editor-ask'
-
-/** Whether ⌘J belongs to an editor with `ask` that has the caret (it marks its root `data-editor-ask`). */
-export function editorTakesAsk(doc: Pick<Document, 'activeElement'> | undefined = globalThis.document): boolean {
-  const focused = doc?.activeElement
-  return !!focused && typeof focused.closest === 'function' && !!focused.closest(`[${ASK_EDITOR_ATTRIBUTE}]`)
-}
-
 /**
  * What the page shows now (`useScreenContext`, SDK 1.6), kept in its frame with its `item`: one per page, the last
  * mounted that says something wins; unmounted (or hidden by an <Activity>), it goes. Renshi gets it without the item
  * (`send`, at most once a task, only when it changed), asks for the item when the user takes it (`answer`, the down
- * `screenItem`), and ⌘J opens Ask agent on it (`askKey`).
+ * `screenItem`), and ⌘J opens Ask agent on it (`askKey`, the page's claim in `kit/editor-keys.ts`).
  */
 export class PageScreen {
   private next = 0
@@ -116,11 +107,11 @@ export class PageScreen {
   }
 
   /**
-   * ⌘J reached the page (`editorKey` `ask`): Ask agent opens on the screen context, unless an editor with `ask` has the
-   * caret (that editor writes at it). False when it is not the page's to take.
+   * ⌘J reached the page's claim (`kit/editor-keys.ts`, after the focused editor's: an editor with `ask` at the caret
+   * writes there instead): Ask agent opens on the screen context. False with nothing on screen.
    */
-  askKey(doc?: Pick<Document, 'activeElement'>): boolean {
-    if (!this.current() || editorTakesAsk(doc)) return false
+  askKey(): boolean {
+    if (!this.current()) return false
     this.ask()
     return true
   }

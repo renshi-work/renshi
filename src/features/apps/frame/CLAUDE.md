@@ -23,8 +23,12 @@ notifications).
   the one Renshi pushes); `keys.ts` gives it each key the page left (pressed there or relayed down, in no field, no menu
   or dialog of the page open: `holdsKeys`), and a key it takes is prevented, never relayed up (`renderer/commands/CLAUDE.md`).
 - `kit/editor-keys.ts` (`FrameEditorKeys`): Renshi's menu keys the frame claims while it has the focus (op `editorKeys`;
-  `src/main/shell/CLAUDE.md`): the focused `RichTextEditor`'s (⌘B in mail mode, ⌘J with `ask`), else the page's
-  (`onAskKey`, for ⌘J without an editor's caret). The key comes down as `editorKey`, or is pressed in the page.
+  `src/main/shell/CLAUDE.md`): the focused `RichTextEditor`'s (⌘B in mail mode, ⌘J with `ask`), else the page's (⌘J
+  while it declares a screen context: Ask agent, claimed by `runtime/frame-link.ts`). The one path for both keys:
+  pressed in the page, or sent down as `editorKey` (heard by `frame-link.ts`), it goes to the editor's claim first, then
+  the page's. Nothing claimed: Renshi keeps the key (⌘J the terminal, ⌘B the sidebar). The parent takes a key sent down
+  as the user's act for one op only (`renderer/host/frame-host.ts` `useKey`): ⌘J opens Ask agent or lets a write run,
+  never both; ⌘B lets neither.
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the
@@ -54,5 +58,5 @@ notifications).
   "focus-without-user-activation 'none'"`), so the app iframe must keep its `sandbox`; artifact iframes are not
   concerned (probed on Electron 45).
 - `screen.ts` (`PageScreen`, SDK 1.6): `useScreenContext`'s latest mounted declaration, clipped, sent up as `screen`;
-  its `item()` made on Renshi's `screenItem` (the chip pressed, Ask agent sending). ⌘J comes down as `editorKey`
-  `ask`: Ask agent opens when the page declares a screen context and no editor marked `data-editor-ask` has the caret.
+  its `item()` made on Renshi's `screenItem` (the chip pressed, Ask agent sending). ⌘J (`askKey`, the page's claim in
+  `kit/editor-keys.ts`): Ask agent opens when the page declares a screen context and no editor with `ask` has the caret.

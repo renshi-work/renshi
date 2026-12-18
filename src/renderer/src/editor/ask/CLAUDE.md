@@ -32,4 +32,5 @@ and 7; plan: `docs/architecture/mail-next-plan.md`, part D.
 
 ⌘B (bold) and ⌘J (Ask agent) are Renshi's menu keys (Toggle Sidebar, Toggle Terminal). A focused editor in a frame
 claims them (`src/features/apps/frame/kit/editor-keys.ts`, op `editorKeys`): Renshi hides those items while it holds
-them (`src/main/shell/CLAUDE.md`), so the keys reach the page. ⌘J with no editor's caret is the page's (`onAskKey`).
+them (`src/main/shell/CLAUDE.md`), so the keys reach the page. ⌘J with no editor's caret is the page's: Ask agent, while
+it declares a screen context (`frame/runtime/frame-link.ts`).

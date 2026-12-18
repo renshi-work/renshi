@@ -1,5 +1,6 @@
 import type { AppCommand } from '../../../../shared/core/commands'
-import type { EditorKey, FrameDown } from '../../shared/frame'
+import type { EditorKey } from '../../../../shared/core/editor-keys'
+import type { FrameDown } from '../../shared/frame'
 import { systemClient } from '@/lib/clients'
 
 /** The frame that claims keys (its `AppFrameHost`): what Renshi sends it down. */

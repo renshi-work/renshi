@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountHolderId, accountInfos, holderOrAccount, accountKeyDefs, accountsOf, accountsProblem, isAccountId, isFirstAccount, newAccountId, parseHolderId } from './accounts'
+import { accountHolderId, accountInfos, holderOrAccount, installationKeysProblem, accountKeyDefs, accountsOf, accountsProblem, isAccountId, isFirstAccount, newAccountId, parseHolderId } from './accounts'
 import type { AppKeyDef } from './apps'
 import type { AppAccount, AppInstallation } from './types'
 
@@ -84,6 +84,26 @@ describe('accounts', () => {
     expect(infos[0].values).toEqual({ MAIL_ADDRESS: 'a@example.com', IMAP_SERVER: 'imap.example.com', SMTP_SERVER: 'smtp.example.com' })
     expect(JSON.stringify(infos)).not.toContain('leak')
     expect(accountInfos(holder, { keys: MAIL_KEYS })).toEqual([])
+  })
+
+  it('marks an installation in Settings for a problem on any account, not only the first', () => {
+    const manifest = { keys: [...MAIL_KEYS, { name: 'SIGNATURE', secret: false, optional: true }], accounts: MAIL_ACCOUNTS }
+    const full = ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD']
+    const first = { createdAt: 1, keys: full, keyChecks: { MAIL_PASSWORD: { ok: true } } }
+    const added = (over: Partial<AppAccount> = {}): AppAccount => ({ id: 'k3j9x2qa', createdAt: 2, keys: full, ...over })
+    expect(installationKeysProblem({ ...first, accounts: [added()] }, manifest)).toBeUndefined()
+    expect(installationKeysProblem({ ...first, accounts: [added({ keyChecks: { MAIL_PASSWORD: { ok: false, line: 'Wrong password.' } } })] }, manifest)).toBe('refused')
+    expect(installationKeysProblem({ ...first, accounts: [added({ keys: ['MAIL_ADDRESS'] })] }, manifest)).toBe('missing')
+    // Only an added mailbox, none in the flat set: fine; no mailbox at all: missing.
+    expect(installationKeysProblem({ createdAt: 1, accounts: [added()] }, manifest)).toBeUndefined()
+    expect(installationKeysProblem({ createdAt: 1 }, manifest)).toBe('missing')
+    // A key outside the set lives in the flat keys.
+    const withToken = { keys: [...manifest.keys, { name: 'TOKEN' }], accounts: MAIL_ACCOUNTS }
+    expect(installationKeysProblem({ ...first, accounts: [added()] }, withToken)).toBe('missing')
+    // An app without `accounts`: its flat keys, as before; without its manifest, only a refusal counts.
+    expect(installationKeysProblem({ keys: ['MAIL_ADDRESS'] }, { keys: MAIL_KEYS })).toBe('missing')
+    expect(installationKeysProblem({ keys: full }, { keys: MAIL_KEYS })).toBeUndefined()
+    expect(installationKeysProblem({}, undefined)).toBeUndefined()
   })
 
   it("makes an account after the first a holder of its own, with the installation's other fields untouched", () => {

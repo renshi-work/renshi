@@ -136,6 +136,24 @@ function accountInfo(account: AppAccount, defs: AppKeyDef[], label: string): App
 }
 
 /**
+ * What Settings marks on an installation (its row's dot), over every account: a key one of them refused, else a key one
+ * of them lacks (a key outside the set lacking in the flat keys too); undefined when none. An app without `accounts`:
+ * its flat keys, as before. Without its manifest, only what was refused.
+ */
+export function installationKeysProblem(holder: AccountsHolder, manifest: Pick<AppManifest, 'accounts' | 'keys'> | undefined): 'refused' | 'missing' | undefined {
+  const checks = [holder.keyChecks, ...(holder.accounts ?? []).map((a) => a.keyChecks)]
+  if (checks.some((c) => Object.values(c ?? {}).some((check) => check && !check.ok))) return 'refused'
+  if (!manifest) return undefined
+  const set = new Set(manifest.accounts?.keys ?? [])
+  const own = (manifest.keys ?? []).filter((def) => !set.has(def.name))
+  if (!keysComplete(own, holder.keys)) return 'missing'
+  if (!manifest.accounts) return undefined
+  const defs = accountKeyDefs(manifest)
+  const accounts = accountsOf(holder)
+  return accounts.length && accounts.every((a) => keysComplete(defs, a.keys)) ? undefined : 'missing'
+}
+
+/**
  * A holder by its id (`holderById`), or an installation's account after the first (`<installationId>~<account>`): a
  * holder of its own, with its own keys, checks and hosts, its `installation` the one it belongs to, and no servers.
  */

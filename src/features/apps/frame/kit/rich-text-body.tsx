@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Extension, getHTMLFromFragment, type Editor } from '@tiptap/react'
 import type { RichTextEditorHandle, RichTextEditorProps } from '@renshi/app-sdk'
 import { applyFormat, askControls, NoteEditor, writtenHtml, type NoteAsk } from '@/editor'
-import type { EditorKey } from '../../shared/frame'
+import type { EditorKey } from '../../../../shared/core/editor-keys'
 import { frameEditorKeys } from './editor-keys'
 import { setHandleEditor } from './rich-text-editors'
 
@@ -42,7 +42,8 @@ function handleOf(editor: Editor): RichTextEditorHandle {
 
 /**
  * While the editor has the caret, the frame claims Renshi's menu keys (`frame/kit/editor-keys.ts`): ⌘B in a mail editor
- * (TipTap's own bold takes it), ⌘J with `ask` (Ask agent here). None once it blurs or goes.
+ * (TipTap's own bold takes it), ⌘J with `ask` (its Ask bar at the caret, before the page's Ask agent). None once it
+ * blurs or goes.
  */
 function claimKeys(editor: Editor, keys: EditorKey[]) {
   if (!keys.length) return

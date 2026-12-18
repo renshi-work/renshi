@@ -5,6 +5,7 @@ import type { FrameAsked, FrameAttached, FrameState, FrameStart, LegacyApiEvent,
 import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
 import { PageScreen } from '../screen'
+import { frameEditorKeys, type FrameEditorKeys } from '../kit/editor-keys'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
@@ -37,7 +38,9 @@ export function frameLink(
     (context) => port.tell('screen', { context }),
     (answer) => port.tell('screenItem', answer),
     () => void port.ask('ask', {}).catch(ignore)
-  )
+  ),
+  /** The frame's claims on Renshi's menu keys (⌘B, ⌘J), shared with the kit's editors. */
+  editorKeys: Pick<FrameEditorKeys, 'claimPage' | 'run'> = frameEditorKeys()
 ): FrameLink {
   let state = start.state
   const listeners = new Set<() => void>()
@@ -75,8 +78,14 @@ export function frameLink(
   port.on('command', ({ id, group }) => void commands.run(id, group))
   // SDK 1.6: Renshi takes what is on screen (the chat's suggestion, Ask agent): the item is made now.
   port.on('screenItem', ({ request }) => void screen.answer(request))
-  // ⌘J claimed by the page: Ask agent on what is on screen, unless an editor with `ask` has the caret (it writes there).
-  port.on('editorKey', ({ key }) => void (key === 'ask' && screen.askKey()))
+  // A menu key the frame claimed, sent down (the menu took it anyway): the focused editor's claim first, else the page's.
+  port.on('editorKey', ({ key }) => void editorKeys.run(key))
+  // While the page has something on screen it claims ⌘J: Ask agent on it, when no editor with `ask` has the caret.
+  let askClaim: (() => void) | undefined
+  screen.subscribe(() => {
+    askClaim?.()
+    askClaim = screen.has() ? editorKeys.claimPage({ keys: ['ask'], run: () => screen.askKey() }) : undefined
+  })
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })

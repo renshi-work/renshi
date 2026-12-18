@@ -1,4 +1,4 @@
-import type { EditorKey } from '../../shared/frame'
+import type { EditorKey } from '../../../../shared/core/editor-keys'
 import { IS_MAC } from '../../../../shared/core/platform'
 import { kitPort } from './kit-port'
 import { ignore } from '@/lib/report'
@@ -12,8 +12,9 @@ export interface EditorKeyClaim {
 /**
  * The menu keys the page claims while it has the focus (SDK 1.6, op `editorKeys`; Renshi hides its menu items, so ⌘B and
  * ⌘J reach the page): a focused mail editor claims `bold`, an editor with `ask` and a page with a screen context `ask`.
- * A pressed key (here, or sent down as `editorKey` when the menu took it anyway) goes to the focused editor's claim
- * first, then to the page's (`onAskKey`).
+ * The one path for both keys: a pressed key (here, or sent down as `editorKey` when the menu took it anyway,
+ * `runtime/frame-link.ts`) goes to the focused editor's claim first (its Ask bar at the caret, its bold), then to the
+ * page's (Ask agent on what is on screen). Nothing claimed: the key stays Renshi's (⌘J the terminal, ⌘B the sidebar).
  */
 export class FrameEditorKeys {
   /** The focused editor's (one at a time), then the page's standing ones. */
@@ -74,23 +75,21 @@ export class FrameEditorKeys {
 
 let shared: FrameEditorKeys | undefined
 
-/** The frame's (the kit's editors and the page's screen share it), wired to the port and the window on first use. */
+/**
+ * The frame's (the kit's editors and the page's screen share it), telling Renshi over the port and hearing the window on
+ * first use. The keys Renshi sends down (`editorKey`) reach it through the page's link (`runtime/frame-link.ts`).
+ */
 export function frameEditorKeys(): FrameEditorKeys {
   if (shared) return shared
+  // None in a test in Node (no DOM): the claims still hold, nothing is heard.
+  const win = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : undefined
   const made = new FrameEditorKeys({
     tell: (keys) => kitPort().then((port) => port.tell('editorKeys', { keys })).catch(ignore),
-    hasFocus: () => document.hasFocus()
+    hasFocus: () => !!win && win.document.hasFocus()
   })
-  kitPort().then((port) => port.on('editorKey', ({ key }) => void made.run(key))).catch(ignore)
-  window.addEventListener('keydown', (e) => made.keydown(e))
-  window.addEventListener('focus', () => made.update())
-  window.addEventListener('blur', () => made.update())
+  win?.addEventListener('keydown', (e) => made.keydown(e))
+  win?.addEventListener('focus', () => made.update())
+  win?.addEventListener('blur', () => made.update())
   shared = made
   return made
 }
-
-/**
- * The hook for the page's screen context (`useScreenContext`): ⌘J opens Ask agent while the frame has the focus and no
- * editor with `ask` has the caret. `open` returns false when it has nothing to open. The returned function ends it.
- */
-export const onAskKey = (open: () => boolean): (() => void) => frameEditorKeys().claimPage({ keys: ['ask'], run: () => open() })

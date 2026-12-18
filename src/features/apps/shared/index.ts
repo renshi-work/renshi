@@ -16,4 +16,4 @@ export { settingsForApps, type SettingsWithVariables } from './settings-for-apps
 export { appsContract, type AppPageCall, type AppPageRequest, type PagePlace, type AppsCalls, type AppsEvents, type ShownAppPage } from './contract'
 export { sessionInfo } from './session-info'
 export { appItemSharedKind } from './kind'
-export { EDITOR_KEYS, type EditorKey } from './frame'
+export { EDITOR_KEYS, type EditorKey } from '../../../shared/core/editor-keys'
