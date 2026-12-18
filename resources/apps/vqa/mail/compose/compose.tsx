@@ -456,17 +456,20 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
       const now = await mail.draftOf(d.id).catch(() => 'unknown' as const)
       if (now == null) {
         settle(d.id)
-        if (toasted.current.has(d.id)) toast.success(sentWord(d), { id: toastOf(d.id), duration: 4000 })
+        // In the toast's place, without its Undo.
+        if (toasted.current.has(d.id)) toast.success(sentWord(d), { id: toastOf(d.id), duration: 4000, action: undefined })
         void latest.current.sync()
         local.reload()
         break
       }
       if (now !== 'unknown' && now.sendAt == null) {
         settle(d.id)
-        if (now.sendError) {
-          toast.error('Not sent', { id: toastOf(d.id), duration: 8000, description: now.sendError })
-          if (toasted.current.has(d.id)) reopen(now)
-        } else toast.dismiss(toastOf(d.id))
+        // Sent from here: its writer opens again saying why (`open`). Else (the agent's) a toast says it.
+        if (now.sendError && toasted.current.has(d.id)) {
+          toast.dismiss(toastOf(d.id))
+          reopen(now)
+        } else if (now.sendError) toast.error('Not sent', { id: toastOf(d.id), duration: 8000, description: now.sendError, action: undefined })
+        else toast.dismiss(toastOf(d.id))
         local.reload()
         break
       }
