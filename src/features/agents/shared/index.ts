@@ -19,7 +19,9 @@ export {
   PLAIN_SKILL_NAMES,
   plainSkillNames,
   skillCommandName,
-  skillInvocation
+  skillInvocation,
+  WRITE_AGENTS,
+  writingAgents
 } from './agents'
 export {
   CLAUDE_ALIASES,

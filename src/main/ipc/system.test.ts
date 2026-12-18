@@ -15,6 +15,7 @@ function handlersWith(patch: Partial<SystemHandlersDeps> = {}) {
     appPage: () => page,
     setFindAvailable: vi.fn(),
     setSaveAvailable: vi.fn(),
+    setEditorKeys: vi.fn(),
     leaving: () => null,
     track: vi.fn(),
     telemetry: () => ({ crashReports: true, usageData: true }),
@@ -25,6 +26,14 @@ function handlersWith(patch: Partial<SystemHandlersDeps> = {}) {
 }
 
 describe('systemHandlers', () => {
+  it('passes on only the menu keys there are, each once', () => {
+    const { handlers, deps } = handlersWith()
+    handlers.setEditorKeys(['ask', 'bold', 'ask', 'italic' as never])
+    handlers.setEditorKeys('bold' as never)
+    expect(deps.setEditorKeys).toHaveBeenNthCalledWith(1, ['bold', 'ask'])
+    expect(deps.setEditorKeys).toHaveBeenNthCalledWith(2, [])
+  })
+
   it('tells the interface what this build sends', async () => {
     const scope = { crashReports: true, usageData: false }
     const { handlers } = handlersWith({ telemetry: () => scope })

@@ -1,8 +1,9 @@
 import { Menu, type MenuItemConstructorOptions } from 'electron'
-import { CHAT_ARROWS, SHORTCUTS } from '../../shared/core/shortcuts'
+import { CHAT_ARROWS, SHORTCUTS, type Shortcut } from '../../shared/core/shortcuts'
 import { isMac } from '../platform'
 import type { AppCommand } from '../../shared/core/commands'
 import type { ZoomDirection } from '../../features/browsers/shared'
+import type { EditorKey } from '../../features/apps/shared'
 
 /** "mod+shift+e" -> "CmdOrCtrl+Shift+E" */
 function accelerator(keys: string): string {
@@ -39,18 +40,18 @@ export function installMenu(
   history: (action: 'undo' | 'redo') => void,
   options: { feedback: boolean } = { feedback: false }
 ) {
-  const item = (
-    shortcut: { label: string; keys: string; command: AppCommand },
-    label = shortcut.label,
-    id?: string
-  ): MenuItemConstructorOptions => ({
-    id,
+  const item = (shortcut: Shortcut, label = shortcut.label, itemId?: string): MenuItemConstructorOptions => {
+    // A key an app page may claim (`editorKey`) is hideable: hidden, it reaches the page.
+    const id = itemId ?? (shortcut.editorKey && editorKeyItem(shortcut.editorKey))
+    return {
+      id,
     label,
-    accelerator: accelerator(shortcut.keys),
-    // A hidden item must leave its keys to the page or the focused field (macOS keeps them otherwise).
-    ...(id && HIDEABLE_ITEMS.includes(id) ? { acceleratorWorksWhenHidden: false } : {}),
-    click: () => send(shortcut.command)
-  })
+      accelerator: accelerator(shortcut.keys),
+      // A hidden item must leave its keys to the page or the focused field (macOS keeps them otherwise).
+      ...(id && HIDEABLE_ITEMS.includes(id) ? { acceleratorWorksWhenHidden: false } : {}),
+      click: () => send(shortcut.command)
+    }
+  }
 
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
@@ -283,10 +284,23 @@ const REPORT_ITEM = 'export-report'
 const SAVE_ITEM = 'save-file'
 /** Off unless the session on screen has a closed chat. */
 const REOPEN_ITEM = 'reopen-chat'
+/** The item of the shortcut whose keys an app page claims as `key` (shortcuts.ts `editorKey`): Toggle Sidebar, Toggle Terminal. */
+const editorKeyItem = (key: EditorKey) => `editor-key-${key}`
+const EDITOR_KEY_ITEMS = Object.values(SHORTCUTS as Record<string, Shortcut>).flatMap((s) => (s.editorKey ? [editorKeyItem(s.editorKey)] : []))
 /** Items updateMenu hides: their shortcuts must not fire while hidden. */
-const HIDEABLE_ITEMS = [...BROWSER_ITEMS, ...PAGE_ITEMS, REPORT_ITEM]
+const HIDEABLE_ITEMS = [...BROWSER_ITEMS, ...PAGE_ITEMS, REPORT_ITEM, ...EDITOR_KEY_ITEMS]
 
-type MenuState = { browser: boolean; page: boolean; find: boolean; save: boolean; report: boolean; reopen: boolean; fullScreen: boolean }
+type MenuState = {
+  browser: boolean
+  page: boolean
+  find: boolean
+  save: boolean
+  report: boolean
+  reopen: boolean
+  fullScreen: boolean
+  /** The keys the focused app page claims (`system.setEditorKeys`): their items hide, so the keys reach the page. */
+  editorKeys: readonly EditorKey[]
+}
 let shown: ({ menu: Menu } & MenuState) | null = null
 
 /**
@@ -295,7 +309,8 @@ let shown: ({ menu: Menu } & MenuState) | null = null
  * enabled only while the session on screen has a closed chat. Hidden items are
  * disabled too, so their shortcuts reach the page or the focused field. The find items stay in the Edit menu, enabled
  * only while something can be searched (a browser or a document on screen, Settings); Save is enabled only while a file
- * saved by hand is on screen.
+ * saved by hand is on screen. Toggle Sidebar (⌘B) and Toggle Terminal (⌘J) hide while an app page with the focus claims
+ * their keys (a mail editor's bold, Ask agent).
  */
 export function updateMenu(state: MenuState) {
   const menu = Menu.getApplicationMenu()
@@ -309,7 +324,8 @@ export function updateMenu(state: MenuState) {
     shown.save === state.save &&
     shown.report === state.report &&
     shown.reopen === state.reopen &&
-    shown.fullScreen === state.fullScreen
+    shown.fullScreen === state.fullScreen &&
+    shown.editorKeys.join() === state.editorKeys.join()
   )
     return
   shown = { menu, ...state }
@@ -340,4 +356,7 @@ export function updateMenu(state: MenuState) {
   if (reopen) reopen.enabled = state.reopen
   const fullScreen = menu.getMenuItemById(PAGE_ITEM.fullScreen)
   if (fullScreen) fullScreen.checked = state.fullScreen
+  for (const shortcut of Object.values(SHORTCUTS as Record<string, Shortcut>)) {
+    if (shortcut.editorKey) show([editorKeyItem(shortcut.editorKey)], !state.editorKeys.includes(shortcut.editorKey))
+  }
 }

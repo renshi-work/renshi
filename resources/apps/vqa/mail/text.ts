@@ -15,11 +15,12 @@ export function decodeEntities(text: string): string {
   })
 }
 
-/** HTML's text: blocks become lines, nothing of head, style or script. */
-export function htmlText(html: string): string {
+/** HTML's text: blocks become lines, nothing of head, style or script; a picture `[image: its alt]` (`pictures`). */
+export function htmlText(html: string, { pictures = true } = {}): string {
   const text = html
     .replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi, (_whole, attrs: string) => (pictures ? escapeHtml(pictureText(attrs)) : ''))
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n')
     .replace(/<[^>]*>/g, '')
@@ -103,4 +104,163 @@ export function textHtml(text: string): string {
     .split(/\n{2,}/)
     .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
     .join('')
+}
+
+/** The tags an email's text keeps: those of the mail editor's schema (`noteBlocks(…, 'mail')`), and `img` (`mailTag`). */
+const MAIL_TAGS: Record<string, string> = {
+  p: 'p',
+  div: 'p',
+  br: 'br',
+  strong: 'strong',
+  b: 'strong',
+  em: 'em',
+  i: 'em',
+  u: 'u',
+  s: 's',
+  del: 's',
+  strike: 's',
+  a: 'a',
+  ul: 'ul',
+  ol: 'ol',
+  li: 'li',
+  blockquote: 'blockquote',
+  h1: 'h1',
+  h2: 'h2',
+  h3: 'h3',
+  h4: 'h4',
+  h5: 'h5',
+  h6: 'h6',
+  hr: 'hr',
+  span: 'span',
+  img: 'img'
+}
+/** Dropped with everything inside them. */
+const MAIL_DROPPED = new Set(['script', 'style', 'template', 'textarea', 'title', 'noscript', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'select'])
+/** A span keeps a colour or a size only (the editor's TextStyle), as values that carry nothing else. */
+const MAIL_STYLE = /^\s*(color|font-size)\s*:\s*(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d.,\s%]+\)|\d+(?:\.\d+)?(?:px|pt|em|rem|%))\s*$/i
+
+/** An attribute's value as written (quoted or not), `null` when absent. */
+function attributeOf(attrs: string, name: string): string | null {
+  const found = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs)
+  return found ? (found[1] ?? found[2] ?? found[3] ?? '') : null
+}
+
+/** A link's address as a browser reads it (entities decoded, spaces and controls gone): `&#106;avascript:` is seen. */
+const hrefOf = (value: string) => [...decodeEntities(value.replace(/&colon;/gi, ':'))].filter((c) => c.charCodeAt(0) > 0x20 && !/\s/.test(c)).join('')
+
+/** A picture's text: `[image: its alt]`, `[image]` without one. */
+export function pictureText(attrs: string): string {
+  const alt = decodeEntities(attributeOf(attrs, 'alt') ?? '')
+    .replace(/[\s\u00a0]+/g, ' ')
+    .trim()
+  return alt ? `[image: ${alt}]` : '[image]'
+}
+
+/** The Content-ID a `cid:` address names (RFC 2392: URL-encoded, no brackets), else undefined. */
+export function cidOf(src: string): string | undefined {
+  const found = /^cid:(.+)$/i.exec(hrefOf(src))
+  if (!found) return undefined
+  try {
+    return decodeURIComponent(found[1])
+  } catch {
+    return found[1]
+  }
+}
+
+/** A Content-ID as the text writes it: `cid:` and the id URL-encoded (RFC 2392), its `@` kept. */
+export const cidUrl = (cid: string) => `cid:${encodeURIComponent(cid).replace(/%40/g, '@')}`
+
+/** A picture's tag and its attributes. */
+const IMG_TAG = /<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi
+
+/** The Content-IDs of the pictures an HTML shows, in order, once each. */
+export function pictureCids(html: string): string[] {
+  const found = new Set<string>()
+  for (const m of html.matchAll(IMG_TAG)) {
+    const cid = cidOf(attributeOf(m[1], 'src') ?? '')
+    if (cid) found.add(cid)
+  }
+  return [...found]
+}
+
+/** A `data:` picture of a kind mail programs show, its bytes as base64. */
+const DATA_PICTURE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([a-z0-9+/=\s]*)$/i
+
+/**
+ * HTML whose `data:` pictures (PNG, JPEG, GIF, WebP; another mail program's) are each made a draft's own by `own`, given
+ * its type and base64: it answers the `cid:` address the text writes, or undefined when the picture cannot be kept,
+ * which then leaves its alt as text. Every other picture stays as it is.
+ */
+export function ownDataPictures(html: string, own: (type: string, base64: string) => string | undefined): string {
+  return html.replace(IMG_TAG, (whole, attrs: string) => {
+    const src = attributeOf(attrs, 'src')
+    const found = src ? DATA_PICTURE.exec(src.trim()) : null
+    if (!src || !found) return whole
+    const url = own(found[1].toLowerCase(), found[2].replace(/\s+/g, ''))
+    if (url) return whole.replace(src, () => url)
+    return escapeHtml(decodeEntities(attributeOf(attrs, 'alt') ?? '').trim())
+  })
+}
+
+/** The sizes a picture keeps when sent, in pixels: one outside them (`width="0"`) is the picture's own size. */
+const PICTURE_SIZE = { min: 16, max: 4000 }
+
+/** What `mailHtml` keeps besides text: the Content-IDs of the draft's own pictures (none: every picture dropped). */
+export interface MailHtmlOptions {
+  pictures?: ReadonlySet<string>
+}
+
+function mailTag(name: string, closing: boolean, attrs: string, { pictures }: MailHtmlOptions): string {
+  if (name === 'img') {
+    // Only the draft's own pictures, by their Content-ID: a remote address, a data: picture, another's cid go.
+    const cid = closing ? undefined : cidOf(attributeOf(attrs, 'src') ?? '')
+    if (!cid || !pictures?.has(cid)) return ''
+    const alt = decodeEntities(attributeOf(attrs, 'alt') ?? '')
+    // A size another mail program wrote, kept when it is one a picture is seen at (never shrunk to nothing).
+    const size = (['width', 'height'] as const)
+      .map((n) => [n, attributeOf(attrs, n)?.trim()] as const)
+      .filter(([, v]) => v && /^\d{1,5}$/.test(v) && Number(v) >= PICTURE_SIZE.min && Number(v) <= PICTURE_SIZE.max)
+    return `<img src="${escapeHtml(cidUrl(cid))}" alt="${escapeHtml(alt)}"${size.map(([n, v]) => ` ${n}="${v}"`).join('')}>`
+  }
+  if (name === 'br' || name === 'hr') return closing ? '' : `<${name}>`
+  if (closing) return `</${name}>`
+  if (name === 'a') {
+    const href = hrefOf(attributeOf(attrs, 'href') ?? '')
+    return /^(https?:|mailto:)/i.test(href) ? `<a href="${escapeHtml(href)}">` : '<a>'
+  }
+  if (name === 'span') {
+    const parts = (attributeOf(attrs, 'style') ?? '').split(';').filter((part) => MAIL_STYLE.test(part))
+    return parts.length ? `<span style="${escapeHtml(parts.map((p) => p.trim()).join('; '))}">` : '<span>'
+  }
+  return `<${name}>`
+}
+
+/**
+ * HTML reduced to what an email's text holds, read tag by tag (never a pattern replaced in place, which a split tag
+ * such as `<<x>img …>` gets through): the editor's tags rebuilt with their safe attributes only (a link's http, https or
+ * mailto address; a span's colour and size; a picture's `cid:` of one of `pictures`, its alt and sizes of 16 to 4000 pixels), every
+ * other tag dropped (its text kept, but a script's, a style's…), and any `<` or `>` left in the text escaped. The
+ * agent's HTML goes through it, and every draft's as it is sent, so what goes is what the editor showed.
+ */
+export function mailHtml(html: string, options: MailHtmlOptions = {}): string {
+  let out = ''
+  let at = 0
+  const text = (s: string) => s.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const tag = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[!?][^>]*>?|<(\/?)([a-z][a-z0-9-]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    out += text(html.slice(at, m.index))
+    at = tag.lastIndex
+    const [, slash, rawName, attrs = ''] = m
+    if (!rawName) continue
+    const name = rawName.toLowerCase()
+    if (!slash && MAIL_DROPPED.has(name)) {
+      const close = new RegExp(`</${name}\\s*>`, 'i').exec(html.slice(at))
+      at = close ? at + close.index + close[0].length : html.length
+      tag.lastIndex = at
+      continue
+    }
+    const kept = MAIL_TAGS[name]
+    if (kept) out += mailTag(kept, !!slash, attrs, options)
+  }
+  return out + text(html.slice(at))
 }

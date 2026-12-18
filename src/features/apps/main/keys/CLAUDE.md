@@ -48,5 +48,12 @@
   keeps the card up.
 - The lines the user reads ("Connected to ‹account› as ‹user›", "‹service› no longer accepts this key" with a `warning`
   dot on its Settings row, "‹service› did not accept this key.") are `renderer/apps.ts`'s.
+- Accounts (SDK 1.6, manifest `accounts`, `shared/accounts.ts`): account `1` is the installation's flat keys (a v1
+  installation, nothing moved); each other one is an `AppInstallation.accounts` entry, its own holder `<id>~<account>`
+  (`holderOrAccount`, `saveHolder`, `ownerId`), keychain `<id>~<account>:<NAME>`, its own `keyHosts`, no servers. `addAccount`
+  checks only what is typed (never another account's keys) and refuses a label already there; the first ever goes in the
+  flat keys. `removeAccount` clears its keys (`1`: the set's flat ones), then server.ts hears `onAccountRemoved`
+  (`handlers.ts`). `checkInstallationKeys` checks each account. `fetchScope(source).account(id)`: an account's keys
+  for `mailConnection`; `keyInUse` is false for a removed account's.
 - Not done: "Use the key of ‹an installation›" in the composer card (a second app for an installed service asks again);
   after an update that adds a host, the key is not sent there until Change key (no update-time dialog); host binding does not hold against a page asking with another installation's source (F03).

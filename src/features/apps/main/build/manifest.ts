@@ -1,6 +1,6 @@
 import { sdkRangeAccepts } from '@renshi/app-sdk'
 import { z } from 'zod'
-import { type AppKeyDef, type AppManifest, type AppPlace, type AppServerDef, type AppSettingDef, type AppViewDef, DEFAULT_SERVER, INCLUDED_PUBLISHER, SERVER_NAME } from '../../shared'
+import { accountsProblem, type AppAccountsDef, type AppKeyDef, type AppManifest, type AppPlace, type AppServerDef, type AppSettingDef, type AppViewDef, DEFAULT_SERVER, INCLUDED_PUBLISHER, SERVER_NAME } from '../../shared'
 import { isSecretKey, keyHostPatterns, parseHostPattern, placeholders } from '../../shared/keys'
 import { pagePathProblem, pageUrlProblem, type AppPageDef } from '../../shared/pages'
 
@@ -119,10 +119,24 @@ const viewSchema = z.object({
   icon: z.string().regex(/^[a-z][a-z0-9-]*$/, 'a lucide icon, such as "flask-conical"').optional()
 })
 
+/** The settings Renshi adds to an app (`renshi.writingAgent` for an app with `write`): an app's own never start so. */
+export const RENSHI_SETTINGS = 'renshi.'
+
+/** The keys of one account (SDK 1.6); checked against the keys after (`accountsProblem`). */
+const accountsSchema = z.object({
+  keys: z.array(z.string()).min(1, 'the keys that make one account'),
+  label: z.string(),
+  noun: z.string().trim().min(1).max(40).optional(),
+  plural: z.string().trim().min(1).max(40).optional()
+})
+
 /** A setting Renshi draws: a choice needs its choices, the others take none. */
 const settingSchema = z
   .object({
-    id: z.string().regex(/^[a-z][A-Za-z0-9_-]*$/, 'letters, digits, - and _, starting with a lower-case letter'),
+    id: z
+      .string()
+      .refine((id) => !id.startsWith(RENSHI_SETTINGS), `"${RENSHI_SETTINGS}…" is Renshi's own`)
+      .regex(/^[a-z][A-Za-z0-9_-]*$/, 'letters, digits, - and _, starting with a lower-case letter'),
     label: z.string().trim().min(1, 'what it sets, such as "Release branch"'),
     description: z.string().optional(),
     type: z.enum(['choice', 'switch', 'text']),
@@ -263,6 +277,14 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
   // Every secret key says where it goes, its default resolved: what the key fields show and what main freezes.
   if (keys) keys = keys.map((key) => (isSecretKey(key) ? { ...key, hosts: keyHostPatterns(key, { keys, mcp }) } : key))
 
+  // After the keys and their hosts: the set must hold where its secrets go.
+  let accounts = take<AppAccountsDef>('accounts', accountsSchema, json.accounts)
+  const accountsWrong = accounts && accountsProblem({ accounts, keys })
+  if (accountsWrong) {
+    problems.push(`${field}.accounts.${accountsWrong}`)
+    accounts = undefined
+  }
+
   const author = json.author
   const license = typeof json.license === 'string' ? json.license.trim() : ''
   const manifest: AppManifest = {
@@ -286,7 +308,9 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
     ...(typeof json.system === 'boolean' && { system: json.system }),
     ...(keys && { keys }),
     ...(pages && { pages }),
-    ...(mcp && { mcp })
+    ...(mcp && { mcp }),
+    ...(accounts && { accounts }),
+    ...(flag('write') && { write: true })
   }
   return { manifest, problems }
 }

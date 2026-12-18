@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { EditorContent, Extension, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent } from 'react'
+import { EditorContent, Extension, getHTMLFromFragment, posToDOMRect, useEditor, type Editor, type Extensions, type JSONContent } from '@tiptap/react'
 import { DragHandle } from '@tiptap/extension-drag-handle-react'
 import { Placeholder } from '@tiptap/extensions'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { PluginKey } from '@tiptap/pm/state'
 import { offset } from '@floating-ui/dom'
 import { GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { FindHighlights } from './find-editor'
 import { createLatest, MentionCommand, MentionNode, type MentionMenuProps, type NoteMentions } from './mentions'
-import { NoteBubbleMenu } from './NoteBubbleMenu'
+import { NoteBubbleMenu, type BubbleSlots } from './NoteBubbleMenu'
 import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
 import { MediaPaste, settleMedia, type NoteMedia } from './media-paste'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
-import { noteBlocks } from './note-schema'
+import { noteBlocks, type NoteMode } from './note-schema'
+import { PlainPaste } from './plain-paste'
+import { answerFragment } from './ask/answer-html'
+import { AskController, type AskDom, type NoteAsk } from './ask/ask-controller'
+import { AskAgentButton, NoteAskLine, NoteAskPanel, NoteProposalBar } from './ask/NoteAskPanel'
+import { isUserEdit, NoteProposals } from './ask/proposal'
 import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
@@ -32,6 +38,22 @@ function handlePosition() {
       table = yes
     }
   }
+}
+
+/** What Ask agent needs of the page: the selection as HTML, an answer read by the schema. */
+const ASK_DOM: AskDom = {
+  html: (state, from, to) => getHTMLFromFragment(state.doc.slice(from, to).content, state.schema),
+  parse: answerFragment
+}
+
+/** Each editor's Ask agent, for its owner (an app's `RichTextEditorHandle`: `propose`, `openAsk`). */
+const askers = new WeakMap<Editor, AskController>()
+export const askControls = (editor: Editor): AskController | undefined => askers.get(editor)
+
+/** A focus leaving the bar for a menu it opened (Translate ▸) is still the bar's. */
+const stillInBar = (e: FocusEvent) => {
+  const next = e.relatedTarget as Element | null
+  return !!next && (e.currentTarget.contains(next) || !!next.closest('[data-radix-popper-content-wrapper], [role="menu"]'))
 }
 
 /** What an empty block says: `empty`, when given, in an empty editor. */
@@ -70,6 +92,9 @@ export function NoteEditor({
   claimsClick,
   onOpenFile,
   media,
+  mode = 'notes',
+  ask,
+  proposals = !!ask,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -106,9 +131,19 @@ export function NoteEditor({
   onOpenFile?: (href: string) => void
   /** With `imageSrc`: takes the pictures, videos and sounds pasted and dropped, and saves those of the web. */
   media?: NoteMedia
+  /**
+   * `mail`: what an email holds (no code, code block, table or to-do; text size and colour; ⇧⌘V pastes plain text), its
+   * selection's bar under the text. Read once.
+   */
+  mode?: NoteMode
+  /** The agent writes in the editor: Ask agent ✦ on a selection, ⌘J at the caret (`askControls(editor).open()`). Read once: given or not. */
+  ask?: NoteAsk
+  /** Changes can be proposed (`askControls(editor).propose`), shown as a diff to accept or discard. With `ask`, always. */
+  proposals?: boolean
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
+  const mail = mode === 'mail'
   // An app's HTML keeps what a note's JSON does (a table's header row, its widths).
   const tableMode = contentType === 'markdown' ? 'markdown' : 'json'
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
@@ -125,22 +160,28 @@ export function NoteEditor({
   // The mentions' search and insert as last given, read by the "@" extension at each use.
   const [latestMentions] = useState(() => createLatest(mentions))
   const [latestMedia] = useState(() => createLatest(media))
+  const [latestAsk] = useState(() => createLatest(ask))
+  const [asker] = useState(() => createLatest<AskController | null>(null))
+  const [bubbleKey] = useState(() => new PluginKey('noteBubbleMenu'))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
     latestMentions.set(mentions)
     latestMedia.set(media)
+    latestAsk.set(ask)
   })
 
   const editor = useEditor(
     {
       extensions: [
-        ...noteBlocks(contentType, imageSrc),
+        ...noteBlocks(contentType, imageSrc, mode),
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
-        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode }),
+        SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode, noteMode: mode }),
         FindHighlights,
         ...(imageSrc ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: imageSrc })] : []),
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
+        ...(mail ? [PlainPaste] : []),
+        ...(proposals ? [NoteProposals.configure({ onKey: (key) => (asker.get()?.answer(key === 'accept' ? 'accepted' : 'discarded'), !!asker.get()) })] : []),
         ...(mentions
           ? [
               MentionCommand.configure({ mentions: latestMentions.get, onChange: setMention, onKeyDown: mentionKeys.handle }),
@@ -194,8 +235,9 @@ export function NoteEditor({
       // An edit is a transaction that changed the document. TipTap also says "update" when only a plugin's appended
       // transaction did (a trailing paragraph after a list, a table made whole), on a transaction that changed nothing:
       // the text as loaded, tidied, which an owner saving on change would write back unasked.
+      // A proposal's own steps (shown, discarded) are not the user's either: Accept is.
       onUpdate: ({ editor: e, transaction }) => {
-        if (transaction.docChanged) callbacks.current.onChange(e)
+        if (isUserEdit(transaction)) callbacks.current.onChange(e)
       }
     },
     // Created once: later prop changes reach it through the refs and the effects below.
@@ -210,6 +252,58 @@ export function NoteEditor({
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
     if (editable) settleMedia(editor.view)
   }, [editor, editable])
+
+  // Ask agent: one per editor instance (an <Activity> shown again brings a new one).
+  const askController = useMemo(() => {
+    if (!proposals) return null
+    const made = new AskController(
+      {
+        get state() {
+          return editor.state
+        },
+        get schema() {
+          return editor.schema
+        },
+        get isEditable() {
+          return editor.isEditable
+        },
+        get isDestroyed() {
+          return editor.isDestroyed
+        },
+        dispatch: (tr) => editor.view.dispatch(tr),
+        focus: () => void (!editor.isDestroyed && editor.commands.focus())
+      },
+      latestAsk.get,
+      ASK_DOM
+    )
+    askers.set(editor, made)
+    return made
+  }, [editor, proposals, latestAsk])
+  useEffect(() => {
+    asker.set(askController)
+    if (!askController || editor.isDestroyed) return
+    const map = ({ transaction }: { transaction: Parameters<AskController['mapThrough']>[0] }) => askController.mapThrough(transaction)
+    // Back in the text: the field or the caret's line closes (what is written or proposed stays).
+    const back = () => {
+      const kind = askController.phase().kind
+      if (kind === 'open' || kind === 'line') askController.close()
+    }
+    editor.on('transaction', map)
+    editor.on('focus', back)
+    return () => {
+      editor.off('transaction', map)
+      editor.off('focus', back)
+      askController.dispose()
+      if (asker.get() === askController) asker.set(null)
+    }
+  }, [editor, askController, asker])
+  const idle = useCallback(() => () => {}, [])
+  const phase = useSyncExternalStore(askController?.subscribe ?? idle, askController?.phase ?? (() => IDLE))
+  // The bar follows Ask agent: shown where the text asked about is, hidden once it is done.
+  useEffect(() => {
+    if (editor.isDestroyed || !bubbleKey.get(editor.state)) return
+    editor.view.dispatch(editor.state.tr.setMeta(bubbleKey, phase.kind === 'idle' ? 'hide' : 'show').setMeta('addToHistory', false))
+  }, [editor, bubbleKey, phase])
 
   useEffect(() => {
     if (!editor.isDestroyed) callbacks.current.onReady?.(editor)
@@ -286,10 +380,57 @@ export function NoteEditor({
         <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
         {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
-      <NoteBubbleMenu editor={editor} files={!!onOpenFile} hidden={isTableBusy} onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined} onAddToChat={onAddToChat && (() => onAddToChat(editor))} />
+      <NoteBubbleMenu
+        editor={editor}
+        files={!!onOpenFile}
+        hidden={isTableBusy}
+        onComment={onComment ? () => callbacks.current.onComment?.(editor) : undefined}
+        onAddToChat={onAddToChat && (() => onAddToChat(editor))}
+        mode={mode}
+        slots={askSlots(askController, phase, ask, editor, bubbleKey)}
+      />
       {linkAuthor && <NoteLinkCard editor={editor} editable={editable} claimsClick={claimsClick} onOpenFile={onOpenFile} imageSrc={imageSrc} onSaveMedia={media?.onSave} />}
       {slash && editable && <NoteSlashMenu menu={slash} keys={slashKeys} />}
       {mention && editable && <NoteMentionMenu menu={mention} keys={mentionKeys} />}
     </>
   )
+}
+
+const IDLE = { kind: 'idle' } as const
+
+/** Ask agent in the selection's bar: its button, its panel, the caret's line and the proposal's bar. */
+function askSlots(asker: AskController | null, phase: ReturnType<AskController['phase']>, ask: NoteAsk | undefined, editor: Editor, pluginKey: PluginKey): BubbleSlots {
+  if (!asker) return { pluginKey }
+  const leave = (e: FocusEvent) => {
+    if (stillInBar(e) || e.relatedTarget === editor.view.dom) return
+    if (phase.kind === 'open' || phase.kind === 'line') asker.close()
+  }
+  const target = 'target' in phase ? phase.target : null
+  const caret = !!target && target.from === target.to
+  return {
+    pluginKey,
+    pinned: () => asker.active,
+    anchor: () => {
+      const now = asker.phase()
+      if (!('target' in now) || editor.isDestroyed) return null
+      const size = editor.state.doc.content.size
+      const rect = posToDOMRect(editor.view, Math.min(now.target.from, size), Math.min(now.target.to, size))
+      return { getBoundingClientRect: () => rect, getClientRects: () => [rect] }
+    },
+    after: ask && <AskAgentButton ask={asker} pressed={phase.kind !== 'idle'} />,
+    below:
+      ask && !caret && (phase.kind === 'open' || phase.kind === 'writing' || phase.kind === 'failed') ? (
+        <div onBlur={leave}>
+          <NoteAskPanel ask={asker} phase={phase} presets={ask.presets} />
+        </div>
+      ) : undefined,
+    takeover:
+      phase.kind === 'proposed' ? (
+        <NoteProposalBar ask={asker} phase={phase} />
+      ) : caret && (phase.kind === 'line' || phase.kind === 'writing' || phase.kind === 'failed') ? (
+        <div onBlur={leave}>
+          <NoteAskLine ask={asker} phase={phase} />
+        </div>
+      ) : undefined
+  }
 }

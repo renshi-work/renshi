@@ -1,8 +1,12 @@
 import type { PermissionMode } from '../../../../shared/core/agents'
+import type { ContextChange } from '../../../../shared/core/context'
+import { untrusted } from '../../../../shared/core/untrusted'
+import { withUntrustedRule } from '../check-report'
+import { holderName } from '../keys/holders'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import type { CallRow } from '../../../interactive-results/shared'
-import { mainKey, type AppKeyRequest, type AppToolRow } from '../../shared'
+import { isPreviewHolder, mainKey, type AppKeyRequest, type AppToolRow } from '../../shared'
 import type { ChatConnector } from './agent-connectors'
 import { ConnectorPages } from './connector-pages'
 
@@ -10,8 +14,11 @@ import { ConnectorPages } from './connector-pages'
 export interface ChatAppsHost {
   sessionId(): string
   chatId(): ChatId
-  /** The composer's card asking leave to use a tool; "always" = Allow for this chat. `page`: the server whose page asked. */
-  requestPermission(toolName: string, input: unknown, canAlwaysAllow: boolean, signal: AbortSignal, page?: string): Promise<'allow' | 'always' | 'deny'>
+  /**
+   * The composer's card asking leave to use a tool; "always" = Allow for this chat. `page`: the server whose page asked.
+   * `given`: allowed with no card shown (what a routine's run was allowed).
+   */
+  requestPermission(toolName: string, input: unknown, canAlwaysAllow: boolean, signal: AbortSignal, page?: string): Promise<'allow' | 'always' | 'deny' | 'given'>
   /** The chat's permission mode now (Full access asks nothing). */
   permissionMode(): PermissionMode
   /** Before a command an app's own tool runs for the session (`Chat.approveJob`). */
@@ -26,7 +33,34 @@ export interface ChatAppsHost {
   notice(text: string): void
   /** The tools the session's chats get changed: their agents are told with the next message. */
   briefingsChanged(): void
+  /** SDK 1.6: what the apps' pages in the chat have to tell its agent (`chat.setContext`), newest first. */
+  pageContexts?(): PageContextNote[]
+  /** SDK 1.6: those went with a message (`contextNote`): not said again. Gives what puts them back (`takeBackContext`). */
+  contextTold?(callIds: string[]): () => void
 }
+
+/** What one app's page in the chat has to tell the agent: its call, the app's holder, the tool as people name it. */
+export interface PageContextNote {
+  callId: string
+  holder: string
+  tool: string
+  text: string
+  at: number
+}
+
+/** The calls whose page's words go with one message: the newest. */
+const CONTEXT_CALLS = 5
+
+/** `at` as the agent reads it: "14:07 (2026-12-17)", in the user's time. */
+function asOf(at: number): string {
+  const d = new Date(at)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${two(d.getHours())}:${two(d.getMinutes())} (${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())})`
+}
+
+/** A card's answer as `ChatApps.approveTool` gives it. */
+const approval = (decision: 'allow' | 'always' | 'deny' | 'given'): 'asked' | 'allowed' | false =>
+  decision === 'deny' ? false : decision === 'given' ? 'allowed' : 'asked'
 
 /** How long what a tool gave the person waits for its row, and how many wait. */
 const ANSWER_KEPT_MS = 15 * 60_000
@@ -54,6 +88,8 @@ export class ChatApps {
   private connectorNotices = new Map<string, number>()
   /** Keys check_app asked for in this chat (`<holder>:<name>`): each once, a Skip is not asked again. */
   private askedKeys = new Set<string>()
+  /** What puts back the pages' words the last message carried (`contextNote`), until its turn ends. */
+  private contextBack?: () => void
   /** What the apps' own tools gave the person, until the call's row ends (`takeAnswer`): oldest first. */
   private answers: { name: string; input: string; row: AppToolRow; at: number }[] = []
 
@@ -76,13 +112,17 @@ export class ChatApps {
 
   /**
    * Asks before an app's tool set to Ask runs; "Allow for this chat" covers that tool for the rest of the chat.
-   * `page`: the server whose page asked for it (the card says so).
+   * `page`: the server whose page asked for it (the card says so). `always`: an own tool that asks each time.
+   * `asked`: the user answered a card for this very call (`ToolContext.asked`); `allowed`: no card was shown (an earlier
+   * "Allow for this chat", a routine's allowance); false: declined.
    */
-  async approveTool(toolName: string, input: unknown, signal: AbortSignal, page?: string): Promise<boolean> {
-    if (this.allowedTools.has(toolName)) return true
+  async approveTool(toolName: string, input: unknown, signal: AbortSignal, page?: string, always = false): Promise<'asked' | 'allowed' | false> {
+    // `asks: 'always'` (SDK 1.6): each call, whatever was allowed before, and no "Allow for this chat" to give.
+    if (always) return approval(await this.host.requestPermission(toolName, input, false, signal, page))
+    if (this.allowedTools.has(toolName)) return 'allowed'
     const decision = await this.host.requestPermission(toolName, input, true, signal, page)
     if (decision === 'always') this.allowedTools.add(toolName)
-    return decision !== 'deny'
+    return approval(decision)
   }
 
   /** One of an app's servers could not be reached when the agent looked for its tools: one quiet notice in the chat. */
@@ -124,5 +164,46 @@ export class ChatApps {
   /** The tools the session's chats get changed (check_app listed the tools of an app being built): their agents are told with the next message. */
   toolsChanged() {
     this.host.briefingsChanged()
+  }
+
+  /**
+   * SDK 1.6, a note of `Chat.deliver`: what the apps' pages in this chat told the agent since (`chat.setContext`), the
+   * latest text of each call, for the newest few calls; fenced, as the page's words may quote others'. Once told, a text
+   * is not said again (a restart included: `contextTold` keeps it with the call); only those sent are told, the older
+   * ones wait for the next message. Empty when there is nothing new.
+   */
+  contextNote(): string {
+    this.contextBack = undefined
+    const pending = this.host.pageContexts?.() ?? []
+    if (!pending.length) return ''
+    const shown = pending.slice(0, CONTEXT_CALLS)
+    this.contextBack = this.host.contextTold?.(shown.map((p) => p.callId))
+    const lines = shown.map((p) => {
+      const app = holderName(p.holder)
+      return `- ${app}, ${p.tool}, as of ${asOf(p.at)}: ${untrusted(app, p.text)}`
+    })
+    return withUntrustedRule(["What the apps' pages in this chat say now, each for one of your calls (the user sees and uses these pages):", ...lines]).join('\n')
+  }
+
+  /** The message that carried `contextNote` may not have reached the agent (its send failed): its words wait again. */
+  takeBackContext() {
+    this.contextBack?.()
+    this.contextBack = undefined
+  }
+
+  /** The turn that carried `contextNote` ended: what it told stays told. */
+  contextSettled() {
+    this.contextBack = undefined
+  }
+
+  /** SDK 1.6: the app a page that sends the user's message is of (`chat.send`), by name; none for a preview (the agent's code). */
+  pageApp(holder: string): string | undefined {
+    return isPreviewHolder(holder) ? undefined : holderName(holder)
+  }
+
+  /** SDK 1.6: the Context tab's lines for what goes with the next message: one per app whose page has something to tell. */
+  pendingContext(): ContextChange[] {
+    const pending = (this.host.pageContexts?.() ?? []).slice(0, CONTEXT_CALLS)
+    return pending.map((p) => ({ label: `${holderName(p.holder)}’s page`, detail: p.tool }))
   }
 }

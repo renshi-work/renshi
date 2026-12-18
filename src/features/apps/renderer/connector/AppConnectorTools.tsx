@@ -55,7 +55,8 @@ export function AppConnectorTools({
   /** The card's last line (`AppConnectorAgents`). */
   children?: ReactNode
 }) {
-  const tools = state?.tools ?? []
+  // A tool only the app's pages call (SDK 1.6) is never the agent's: nothing to choose.
+  const tools = (state?.tools ?? []).filter((t) => !t.pageOnly)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({ write: true, command: true })
   const [unfolded, setUnfolded] = useState<string | null>(null)
@@ -116,7 +117,7 @@ export function AppConnectorTools({
           </button>
           {isNew(tool) && <Badge variant="secondary">New</Badge>}
           <span className="flex-1" />
-          <ConnectorAccessSelect value={access} label={label} onChange={(v) => set([tool.name], v)} />
+          <ConnectorAccessSelect value={access} label={label} alwaysAsks={tool.asks === 'always'} onChange={(v) => set([tool.name], v)} />
         </div>
         {shown && (
           <div className="flex flex-col gap-1 pb-1">

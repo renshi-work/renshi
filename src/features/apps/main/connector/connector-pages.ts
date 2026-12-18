@@ -3,7 +3,8 @@ import { toolUi, type CallRow, type ConnectorSource, type ResultContent, type Re
 import { connectorOf, toolAccess } from '../../shared'
 import { holder } from '../keys/holders'
 import type { ChatConnector } from './agent-connectors'
-import { asksOf, callConnectorTool, connectorLive, readConnectorResource, type ConnectorTarget } from './connector'
+import { asksOf, callConnectorTool, connectorLive, forAgent, readConnectorResource, type ConnectorTarget } from './connector'
+import { toolPage } from './own-source'
 
 /**
  * The `_meta` key under which an agent sends a call's id with `tools/call`: its row's id. Proven with the real CLIs
@@ -36,6 +37,8 @@ interface Passed {
   row?: string
   /** Its answer, once it came. */
   result?: CallToolResult
+  /** SDK 1.6: what an app's own tool's `run` gave, for its page in the chat. */
+  data?: { value: unknown }
 }
 
 /** JSON with every object's keys sorted: the same arguments read the same whoever wrote them. */
@@ -61,6 +64,8 @@ function asResult(answer: CallToolResult): ResultContent {
  */
 export class ConnectorPages implements ConnectorSource {
   private passed: Passed[] = []
+  /** The data of the calls `result` took, until `data` takes it (by row id). */
+  private taken = new Map<string, { value: unknown }>()
 
   constructor(private host: ConnectorPagesHost) {}
 
@@ -90,6 +95,12 @@ export class ConnectorPages implements ConnectorSource {
     if (!found) return undefined
     const live = await connectorLive(found.connector.installationId, found.connector.server).catch(() => undefined)
     const listed = live?.tools.find((t) => t.name === found.tool)
+    // SDK 1.6: an app's own tool names a page of the app, which its own frame draws (never a `ui://` page).
+    const path = listed && forAgent(listed) ? toolPage(listed) : undefined
+    if (listed && path) {
+      const title = listed.title ?? listed.annotations?.title
+      return { server: found.server, app: { holder: found.connector.installationId, path, tool: found.tool, ...(title && { title }) } }
+    }
     const uri = listed && toolUi(listed).uri
     return uri ? { server: found.server, uri } : undefined
   }
@@ -125,13 +136,16 @@ export class ConnectorPages implements ConnectorSource {
    * The agent called `tool` of the connector `server` (its proxy, `connectorServer`): kept to give its row the answer.
    * Returns what takes the answer once it came.
    */
-  called(call: { server: string; tool: string; args: Record<string, unknown>; meta?: Record<string, unknown> }): (answer: CallToolResult) => void {
+  called(call: { server: string; tool: string; args: Record<string, unknown>; meta?: Record<string, unknown> }): (answer: CallToolResult, data?: { value: unknown }) => void {
     const sent = CALL_ID_META.map((key) => call.meta?.[key]).find((id): id is string => typeof id === 'string' && !!id)
     const passed: Passed = { server: call.server, tool: call.tool, args: canonical(call.args), ...(sent && { row: sent }) }
     passed.row ??= this.host.running().find((row) => this.same(passed, row) && !this.passed.some((p) => p.row === row.id))?.id
     this.passed.push(passed)
     if (this.passed.length > KEPT) this.passed.shift()
-    return (answer) => void (passed.result = answer)
+    return (answer, data) => {
+      passed.result = answer
+      if (data) passed.data = data
+    }
   }
 
   /** Whether a row is that call: the same connector, tool and arguments. */
@@ -146,6 +160,16 @@ export class ConnectorPages implements ConnectorSource {
     const passed = this.passed[index]
     if (!passed?.result) return undefined
     this.passed.splice(index, 1)
+    if (passed.data) {
+      this.taken.set(row.id, passed.data)
+      while (this.taken.size > KEPT) this.taken.delete(this.taken.keys().next().value!)
+    }
     return asResult(passed.result)
+  }
+
+  data(row: CallRow): { value: unknown } | undefined {
+    const found = this.taken.get(row.id)
+    this.taken.delete(row.id)
+    return found
   }
 }

@@ -70,13 +70,25 @@ declare module '@renshi/ui' {
   export { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@renshi/design/components/trace'
   // Renshi's own components and helpers.
   import type { ComponentType } from 'react'
-  import type { RichTextEditorProps, UiModule } from '@renshi/app-sdk'
+  import type { RichTextEditorProps, RichTextToolbarProps, UiModule } from '@renshi/app-sdk'
   type UiComponent = ComponentType<any>
   export const AppToolbar: UiComponent
   export const AppToolbarSpacer: UiComponent
   export const MarkdownContent: UiComponent
   export const RichTextEditor: ComponentType<RichTextEditorProps>
-  export type { RichTextEditorHandle, RichTextEditorProps, RichTextMention, RichTextMentions } from '@renshi/app-sdk'
+  export const RichTextToolbar: ComponentType<RichTextToolbarProps>
+  export type {
+    RichTextAsk,
+    RichTextPictures,
+    RichTextEditorHandle,
+    RichTextEditorProps,
+    RichTextFormat,
+    RichTextMention,
+    RichTextMentions,
+    RichTextRange,
+    RichTextSelection,
+    RichTextToolbarProps
+  } from '@renshi/app-sdk'
   export const StatusDot: UiComponent
   export const ViewLayout: UiComponent
   export const ViewLayoutContent: UiComponent
@@ -93,9 +105,11 @@ declare module '@renshi/app' {
   export const AttachToChatButton: AppModule['AttachToChatButton']
   export const AttachToChatMenuItem: AppModule['AttachToChatMenuItem']
   export const addAppView: AppModule['addAppView']
+  export const askAgent: AppModule['askAgent']
   /** @deprecated Use the other members; `api` is not part of SDK 2. */
   export const api: AppModule['api']
   export const attachToChat: AppModule['attachToChat']
+  export const chat: AppModule['chat']
   export const composeSkill: AppModule['composeSkill']
   export const currentProject: AppModule['currentProject']
   export const db: AppModule['db']
@@ -104,6 +118,7 @@ declare module '@renshi/app' {
   export const fetchDataUrl: AppModule['fetchDataUrl']
   export const fileUrl: AppModule['fileUrl']
   export const mcp: AppModule['mcp']
+  export const openAccountDialog: AppModule['openAccountDialog']
   export const openAppSettings: AppModule['openAppSettings']
   export const openEnvironments: AppModule['openEnvironments']
   export const openSession: AppModule['openSession']
@@ -121,8 +136,10 @@ declare module '@renshi/app' {
   export const showInFiles: AppModule['showInFiles']
   export const showInFolder: AppModule['showInFolder']
   export const startSession: AppModule['startSession']
+  export const useAccounts: AppModule['useAccounts']
   export const useAppViews: AppModule['useAppViews']
   export const useChatOnScreen: AppModule['useChatOnScreen']
+  export const useChatWorking: AppModule['useChatWorking']
   export const useCommands: AppModule['useCommands']
   export const useData: AppModule['useData']
   export const useEmbedded: AppModule['useEmbedded']
@@ -130,12 +147,15 @@ declare module '@renshi/app' {
   export const useProjects: AppModule['useProjects']
   export const useQuery: AppModule['useQuery']
   export const useRefresh: AppModule['useRefresh']
+  export const useScreenContext: AppModule['useScreenContext']
   export const useSession: AppModule['useSession']
   export const useSessions: AppModule['useSessions']
   export const useSetting: AppModule['useSetting']
   export const useSql: AppModule['useSql']
   export const useStored: AppModule['useStored']
+  export const useToolCall: AppModule['useToolCall']
   export const useViewState: AppModule['useViewState']
+  export const write: AppModule['write']
 }
 
 /** The POC's name for @renshi/app. */
@@ -145,6 +165,7 @@ declare module '@renshi/inbox' {
 
 declare module '@renshi/server' {
   import type { ServerModule } from '@renshi/app-sdk/server'
+  export const accounts: ServerModule['accounts']
   export const dataDir: ServerModule['dataDir']
   export const db: ServerModule['db']
   export const dir: ServerModule['dir']

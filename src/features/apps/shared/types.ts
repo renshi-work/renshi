@@ -1,6 +1,7 @@
 /**
  * The apps feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
+import type { WriteErrorCode } from '@renshi/app-sdk'
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { NotificationAlerts, NotificationSettings } from '../../notifications/shared'
@@ -65,6 +66,11 @@ export interface AppInstallation {
   keyChecks?: Record<string, AppKeyCheck>
   /** Where each secret key may go (`AppKeyDef.hosts` patterns), frozen by main when the user entered it (`keyHostsOf`). */
   keyHosts?: Record<string, string[]>
+  /**
+   * The accounts after the first (manifest `accounts`, SDK 1.6: Mail's other mailboxes), each a holder of its own
+   * (`<id>~<account>`). The first is the flat keys above, account `1`. Read with `accountsOf` (`./accounts.ts`).
+   */
+  accounts?: AppAccount[]
   views: AppView[]
   /** Its settings Renshi draws (`AppManifest.fields`): what was chosen, for the app and per project. */
   settings?: AppSettingValues
@@ -78,6 +84,24 @@ export interface AppInstallation {
    */
   system?: true
 }
+
+/** An installation's account after the first (`AppInstallation.accounts`): its own set of the manifest's `accounts.keys`. */
+export interface AppAccount {
+  /** 8 random characters (`newAccountId`), never `1`. */
+  id: string
+  createdAt: number
+  /** As the installation's own fields, for this account's keys. */
+  keys?: string[]
+  keyValues?: Record<string, string>
+  keyChecks?: Record<string, AppKeyCheck>
+  keyHosts?: Record<string, string[]>
+}
+
+/** What main's writing help gives (`apps.write`, `main/write.ts`): the text written, or why not (SDK 1.6, `WriteErrorCode`). */
+export type WriteOutcome = { ok: true; html: string; agent: string } | { ok: false; code: WriteErrorCode; message: string }
+
+/** `apps.addAccount`'s answer: the new account's id once the app's check accepted its keys, else what it refused. */
+export type AppAccountResult = { ok: true; account: string } | { ok: false; refused: string[]; lines?: Record<string, string> }
 
 /** Where a view shows: a row in the sidebar (a full-screen page), or a tab of sessions' workspace. */
 export type AppPlace = 'sidebar' | 'sessions'

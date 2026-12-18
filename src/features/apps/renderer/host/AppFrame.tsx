@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { AlertCircleIcon } from 'lucide-react'
 import type { NavigationType } from 'react-router'
 import { appKey, settingsFor, settingValues, type AppSource, type AppView } from '../../shared'
-import { FRAME_CONNECT, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
+import { FRAME_CONNECT, type FrameAsked, type FrameGeometry, type FrameLinkState, type FrameState, type FrameText } from '../../shared/frame'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Skeleton } from '@renshi/design/components/skeleton'
 import { useAttachableChats } from '@/chat/use-attachable-chats'
@@ -11,7 +11,8 @@ import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { appsClient } from '../client'
-import { closePlace, declare, openPlace, showShortcuts, updatePlace } from '../commands/store'
+import { AskAgentBox } from '../ask/AskAgentBox'
+import { closePlace, declare, openPlace, setPlaceShown, setScreen, showShortcuts, updatePlace } from '../commands/store'
 import { renshiProjects, renshiSessions } from '../runtime/app-runtime'
 import { openAddView, setPageTitle, setViewCount, useChatOnScreen, ViewHistory, viewHistory } from '../views/app-views'
 import { AppBar, AppLocationContext } from './AppBar'
@@ -19,10 +20,11 @@ import { AppBarUpdate } from './AppBarUpdate'
 import type { AppHostProps } from './AppHost'
 import { AppUpdateNotice } from './AppUpdateNotice'
 import { frameBuildInfo, type FrameBuildInfo } from './frame-builds'
-import { AppFrameHost, type AppFrameHostUi } from './frame-host'
+import { AppFrameHost, type AppFrameHostUi, type FrameAsk } from './frame-host'
 import { FrameLinkStates, useOpenFrameLink } from './frame-links'
 import { FramePlace, pageModality } from './frame-place'
 import { useFrameSession } from './frame-session'
+import { useAccountInfos } from '../install/use-accounts'
 import { MissingCover } from './MissingCover'
 import { usePreviewLook } from './preview-look'
 import { placeStep } from './side-buttons'
@@ -98,7 +100,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project, result }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
@@ -117,6 +119,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   // While the page's dialog, menu or popover is open, a session browser steps aside as for Renshi's own.
   useOverlayHold(popup)
   const [links, setLinks] = useState<string[]>([])
+  /** SDK 1.6's Ask agent, open over the page's place (B): the page's ask, answered when the box closes. */
+  const [asking, setAsking] = useState<{ ask: FrameAsk; done: (asked: FrameAsked | null) => void } | null>(null)
   const opener = useOpenFrameLink()
   const placeRef = useRef<HTMLDivElement>(null)
   const mount = useRef<Mounted | null>(null)
@@ -142,13 +146,30 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
   /** The app's settings as a build declares them, here. */
   const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme }
+  const accounts = useAccountInfos(source, build?.built)
+  const state: Omit<FrameState, 'hidden'> = {
+    sessions,
+    projects,
+    views,
+    chats,
+    chatOnScreen,
+    currentProject,
+    settings: settingsOf(build),
+    theme,
+    text,
+    session: build?.session ? session : undefined,
+    opaque: theme !== renshiTheme,
+    // SDK 1.6: the installation's accounts (`useAccounts`), never a secret.
+    accounts,
+    // SDK 1.6, a page in a chat (`useChatWorking`).
+    ...(result && { chatWorking: result.working })
+  }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session, result })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session, result }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement, build: Build) => {
@@ -174,18 +195,34 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         else if (view) setViewCount(view, count)
       },
       onTitle: (title) => {
+        latest.current.result?.onTitle?.(title)
         updatePlace(placeId, { title })
         if (latest.current.slot) setPageTitle(latest.current.slot, title)
       },
       onCommands: (groups) => declare(placeId, groups),
+      // B: what the page shows, for the chat's suggestion and `current_app_page`; Ask agent on its user's press.
+      onScreen: (context) => setScreen(placeId, context),
+      onAsk: (ask) =>
+        new Promise<FrameAsked | null>((done) =>
+          setAsking((before) => {
+            before?.done(null)
+            return { ask, done }
+          })
+        ),
       // Only on the user's key: a page cannot open Renshi's sheet of its own accord.
       onShortcuts: () => mount.current?.place.userKeyed() && showShortcuts(placeId),
       onAddView: (draft) => latest.current.slot && openAddView(latest.current.slot, draft),
       windowRect: (rect) => mount.current?.place.windowRect(rect),
       grantFocus: () => mount.current?.place.grantFocus() ?? false,
       userActed: () => mount.current?.place.userActed() ?? false,
+      focused: () => mount.current?.place.focused() ?? false,
       onOverlay: (overlay) => mount.current?.place.setOverlay(overlay),
-      onHeight: (height) => mount.current?.place.setHeight(height),
+      onHeight: (height) => {
+        mount.current?.place.setHeight(height)
+        latest.current.result?.onHeight?.(height)
+      },
+      // SDK 1.6: the own tool's call a page in a chat shows.
+      result: () => latest.current.result,
       onKey: (pressed) => mount.current?.place.key(pressed),
       onHistory: (action) => mount.current?.place.history(action),
       onModality: pageModality,
@@ -251,6 +288,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     setLinks([])
     setMissing(false)
     declare(placeId, [])
+    setScreen(placeId, null)
+    setAsking((before) => (before?.done(null), null))
     const ready = latest.current.build
     if (!ready || ready.error) return
     connect(shown, Promise.resolve()).catch((err: unknown) => mount.current === shown && setBuild({ built: ready.built, error: errorMessage(err), uses: [] }))
@@ -268,6 +307,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       const app = JSON.parse(sourceKey) as AppSource
       const frame = adopt(takeSpare(app, version) ?? pageFrame(app), place)
       mount.current = { frame, place: new FramePlace(place, frame.element, inScroller, setPopup) }
+      // A page in a chat hears none of Renshi's keys: they are the chat's (and its question cards').
+      mount.current.place.keysOff = !!result
       mount.current.place.sync(true)
       // A prepared spare starts now, on the build it loaded: the page shows in the next frames.
       const ready = frame.prepared
@@ -309,8 +350,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     const app = JSON.parse(sourceKey) as AppSource
     openPlace(
       placeId,
-      { installation: app.kind === 'installation' ? app.installationId : undefined, name: latest.current.build?.name ?? '', icon: latest.current.build?.icon },
+      { installation: app.kind === 'installation' ? app.installationId : undefined, sessionId: inSession, name: latest.current.build?.name ?? '', icon: latest.current.build?.icon },
       {
+        screenItem: () => host()?.screenItem() ?? Promise.resolve(null),
         onScreen: () => mount.current?.place.onScreen() ?? false,
         keyboardAt: () => mount.current?.place.focusedAt ?? -Infinity,
         focused: () => mount.current?.place.focused() ?? false,
@@ -321,8 +363,16 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         }
       }
     )
-    return () => closePlace(placeId)
-  }, [embedded, sourceKey, placeId])
+    // B: shown or not (the workspace hidden, another pill on top), for what the chat suggests.
+    const observer = new IntersectionObserver(([entry]) => setPlaceShown(placeId, entry.isIntersecting))
+    observer.observe(placeRef.current!)
+    return () => {
+      observer.disconnect()
+      closePlace(placeId)
+    }
+  }, [embedded, sourceKey, placeId, inSession])
+  // An embedded page has no place in the store: what it said it shows leaves with it all the same.
+  useEffect(() => () => setScreen(placeId, null), [placeId])
   useEffect(() => {
     if (build && !build.error) updatePlace(placeId, { name: build.name ?? '', icon: build.icon })
   }, [build, placeId])
@@ -391,6 +441,17 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     if (changed.theme && mount.current) mount.current.frame.element.style.colorScheme = changed.theme
     if (Object.keys(changed).length) running.push(changed)
   })
+
+  // SDK 1.6: the call a page in a chat shows, down as it changes (its data came, it failed).
+  const callJson = result && JSON.stringify(result.call)
+  const sentCall = useRef<string>(undefined)
+  useEffect(() => {
+    const running = host()
+    if (!started || !running || !callJson || sentCall.current === callJson) return
+    sentCall.current = callJson
+    const call = latest.current.result?.call
+    if (call) running.post({ type: 'toolCall', call })
+  }, [started, callJson])
 
   // Once as it mounts (its slot may still say what the last frame found), then each change: an effect an <Activity> runs
   // again says nothing new.
@@ -463,8 +524,21 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
           P: the iframe goes here (FramePlace), pulled out to the window's size, the page box back on P. Under the cover it
           keeps its size but is not seen: no press, focus or overlay of the page reaches the user.
         */}
-        <div ref={placeRef} className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', missing && 'invisible')} />
+        <div ref={placeRef} data-app-frame="" className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', missing && 'invisible')} />
         {missing && <MissingCover appName={build?.name} webUrl={webUrl} onRetry={() => host()?.reload()} />}
+        {asking && (
+          <AskAgentBox
+            ask={asking.ask}
+            appName={build?.name ?? ''}
+            icon={build?.icon}
+            chats={chats}
+            sessionId={inSession}
+            onDone={(asked) => {
+              asking.done(asked)
+              setAsking(null)
+            }}
+          />
+        )}
       </div>
       {!rendered && !failed && (
         <div className="absolute inset-0 flex flex-col gap-3 p-4">

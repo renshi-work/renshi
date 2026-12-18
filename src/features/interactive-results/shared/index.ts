@@ -34,6 +34,13 @@ export interface InteractiveResultsCalls {
   readResource(call: CallRef & { uri: string }): Promise<ResultResource>
   /** The page could not be shown (telemetry: the reason only). */
   failed(call: CallRef & { reason: ResultFailure }): void
+  /**
+   * SDK 1.6, an app's page in the chat (`chat.send`), after the user's press there: the user's message in that chat,
+   * tagged as from the app (`TranscriptItem.from`). Only for an installed app's own tool's call.
+   */
+  send(call: CallRef & { text: string }): Promise<void>
+  /** SDK 1.6 (`chat.setContext`): what the app's page tells the agent with the next message, the latest replacing the one before. */
+  context(call: CallRef & { text: string }): Promise<void>
 }
 
 /** What main tells the window of the pages it shows. Sent only while one is loaded. */
@@ -43,6 +50,6 @@ export interface InteractiveResultsEvents {
 }
 
 export const interactiveResultsContract = defineContract<InteractiveResultsCalls, InteractiveResultsEvents>('interactiveResults', {
-  calls: { open: 'invoke', result: 'invoke', close: 'send', height: 'send', callTool: 'invoke', readResource: 'invoke', failed: 'send' },
+  calls: { open: 'invoke', result: 'invoke', close: 'send', height: 'send', callTool: 'invoke', readResource: 'invoke', failed: 'send', send: 'invoke', context: 'invoke' },
   events: { input: true, failed: true }
 })

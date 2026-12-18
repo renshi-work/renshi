@@ -214,7 +214,9 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     // A save the page sent before the file was in keeps it.
     const resaved = await call<{ attachments: { name: string }[] }>('saveDraft', { ...withComma, html: '<p>Both plugs are free.</p>' })
     expect(resaved.attachments.map((a) => a.name)).toEqual(['plan.txt'])
-    expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sent', thread })
+    // Held for Undo, then sent: as if its time came.
+    expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sending', thread })
+    await call('sendDue', Date.now() + 60_000)
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(0)
     const after = await call<{ messages: { mine: boolean; folder: string }[] }>('conversation', thread, { box: 'inbox' })
     expect(after.messages.map((m) => m.folder)).toEqual(['Inbox', 'Sent', 'Inbox', 'Sent'])
@@ -278,5 +280,126 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     const refused = await call<{ ok: boolean; key: string; line: string }>('checkKeys')
     values.MAIL_PASSWORD = PASSWORD
     expect(refused).toMatchObject({ ok: false, key: 'MAIL_PASSWORD', line: `127.0.0.1:${IMAP_PORT} did not accept this email and password.` })
+  })
+})
+
+/**
+ * Several mailboxes (Mail, next), against the same Dovecot: two users, each an account of one installation, each with
+ * its own keys. The agent's tools run in `resources/apps/vqa/mail/server.test.ts` on a fake server.
+ */
+describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('Mail with two mailboxes against Dovecot', () => {
+  let root: string
+  let host: ServerHost
+  const stamp = Date.now().toString(36)
+  const users = { '1': `sam.${stamp}@harbourline.example`, b2: `ops.${stamp}@quay.example` } as Record<string, string>
+  const valuesOf = (account: string): Record<string, string> => ({
+    MAIL_ADDRESS: users[account],
+    MAIL_PASSWORD: PASSWORD,
+    IMAP_SERVER: `127.0.0.1:${IMAP_PORT}`,
+    SMTP_SERVER: `127.0.0.1:${SMTP_PORT}`
+  })
+  const scopeOf = (account: string) => ({ key: (n: string) => valuesOf(account)[n], secret: (n: string) => n === 'MAIL_PASSWORD', hosts: () => ['imaps://{{IMAP_SERVER}}', 'smtps://{{SMTP_SERVER}}'] })
+  let accounts = ['1', 'b2'].map((id, i) => ({ id, label: users[id], values: { MAIL_ADDRESS: users[id], IMAP_SERVER: `127.0.0.1:${IMAP_PORT}`, SMTP_SERVER: `127.0.0.1:${SMTP_PORT}` }, state: 'connected' as const, createdAt: i }))
+  const call = <T>(name: string, ...args: unknown[]) => host.call([name], args) as Promise<T>
+
+  async function append(account: string, folder: string, raw: string) {
+    const link = await openMail({ protocol: 'imap', server: '{{IMAP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' }, scopeOf(account))
+    const { Duplex } = await import('node:stream')
+    const stream = new Duplex({
+      read() {},
+      write(chunk, _e, done) {
+        link.socket.write(chunk, done)
+      },
+      final(done) {
+        link.socket.end()
+        done()
+      }
+    })
+    stream.push(link.start)
+    link.socket.on('data', (c: Buffer) => stream.push(c))
+    link.socket.on('end', () => stream.push(null))
+    link.socket.on('error', () => {})
+    Object.assign(stream, { setKeepAlive: () => stream, setTimeout: () => stream, setNoDelay: () => stream, ref: () => stream, unref: () => stream })
+    const flow = new ImapFlow({ host: 'mail', port: 993, secure: true, logger: false, transport: { connect: (_o: unknown, done: () => void) => (setImmediate(done), stream) } } as never)
+    await flow.connect()
+    await flow.append(folder, raw)
+    await flow.logout()
+  }
+
+  const raw = (o: { from: string; to: string; subject: string; id: string; minutes: number; body: string }) =>
+    [`From: ${o.from}`, `To: ${o.to}`, `Subject: ${o.subject}`, `Message-ID: <${o.id}>`, `Date: ${new Date(Date.UTC(2026, 11, 16, 9, o.minutes)).toUTCString()}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', o.body].join('\r\n')
+
+  beforeAll(async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'renshi-mail2-')))
+    const entry = join(root, 'app-server-host.cjs')
+    writeFileSync(entry, (await bundleServerHost(join(import.meta.dirname, 'host-entry.ts'))).code)
+    const data = join(root, 'data')
+    mkdirSync(data)
+    expect(migrateApp(APP, data, false)).toBe(true)
+    host = startServerHost({
+      entry,
+      execPath: process.execPath,
+      tier: 'confined',
+      server: (await buildServer(APP))!,
+      data,
+      lists: () => ({ projects: [], sessions: [], accounts }),
+      fetch: async () => ({ status: 500, statusText: 'No', headers: {}, body: '' }),
+      notify: () => {},
+      output: () => {},
+      // Each account's keys go to its own sign-in only.
+      mail: (req) => openMail(req, scopeOf(req.account ?? '1')),
+      mailServers: async () => ({ source: 'none' })
+    })
+    const both = raw({ from: 'Port notices <notices@port.example>', to: `${users['1']}, ${users.b2}`, subject: 'Berth 4 closed on Friday', id: `n1.${stamp}@port.example`, minutes: 0, body: 'Maintenance all day.' })
+    await append('1', 'INBOX', both)
+    await append('b2', 'INBOX', both)
+    await append('b2', 'INBOX', raw({ from: 'Nadia <nadia@quay-logistics.example>', to: users.b2, subject: 'Crane 4 report', id: `c1.${stamp}@quay.example`, minutes: 10, body: 'The report is attached.' }))
+    for (let i = 0; i < 12; i++) await append('1', 'INBOX', raw({ from: 'Alerts <alerts@crane.example>', to: users['1'], subject: `Crane alert ${i}`, id: `a${i}.${stamp}@crane.example`, minutes: 20 + i, body: 'Load over limit.' }))
+  }, 60_000)
+
+  afterAll(async () => {
+    await host?.stop()
+    if (root) rmSync(root, { recursive: true, force: true })
+  })
+
+  it('syncs both, lists every inbox, and keeps the same message in two mailboxes apart', async () => {
+    expect(await call('sync')).toBeNull()
+    const rows = (await call<{ rows: { subject: string; account: string; thread: string }[] }>('list', { box: 'inbox' })).rows
+    const berth = rows.filter((r) => r.subject === 'Berth 4 closed on Friday')
+    expect(berth.map((r) => r.account).sort()).toEqual(['1', 'b2'])
+    expect(berth[0].thread).not.toBe(berth[1].thread)
+    expect((await call<{ rows: unknown[] }>('list', { box: 'inbox', account: 'b2' })).rows).toHaveLength(2)
+  })
+
+  it('answers from the mailbox the message came to', async () => {
+    const rows = (await call<{ rows: { subject: string; thread: string }[] }>('list', { box: 'inbox', account: 'b2' })).rows
+    const conv = await call<{ last: number }>('conversation', rows.find((r) => r.subject === 'Crane 4 report')!.thread, { box: 'inbox' })
+    const draft = await call<{ id: string; account: string }>('startDraft', 'reply', conv.last)
+    expect(draft.account).toBe('b2')
+    await call('saveDraft', { ...draft, html: '<p>Thanks.</p>' }, { server: true })
+    expect((await call<{ counts: Record<string, number> }>('folders', 'b2')).counts.drafts).toBe(1)
+    expect((await call<{ counts: Record<string, number> }>('folders', '1')).counts.drafts ?? 0).toBe(0)
+    await call('sendDraft', draft.id)
+    await call('sendDue', Date.now() + 60_000)
+    expect((await call<{ rows: { subject: string }[] }>('list', { box: 'sent', account: 'b2' })).rows.map((r) => r.subject)).toEqual(['Re: Crane 4 report'])
+  }, 30_000)
+
+  it('counts what a search matches on the server, archives it in steps with one Undo', async () => {
+    const query = { place: { box: 'inbox' }, q: 'alert' }
+    expect(await call('matchCount', query)).toBe(12)
+    let step = await call<{ cursor?: string; undo?: string; said?: string }>('bulk', query, [], { kind: 'archive' })
+    while (step.cursor) step = await call('bulk', query, [], { kind: 'archive' }, step.cursor)
+    expect(step.said).toBe('12 conversations archived')
+    expect((await call<{ rows: unknown[] }>('list', { box: 'archive', account: '1' })).rows).toHaveLength(12)
+    await call('undo', step.undo)
+    await call('sync', { box: 'inbox', account: '1' })
+    expect((await call<{ rows: { subject: string }[] }>('list', { box: 'inbox', account: '1' })).rows.filter((r) => r.subject.startsWith('Crane alert'))).toHaveLength(12)
+  }, 30_000)
+
+  it('forgets a removed mailbox', async () => {
+    accounts = accounts.filter((a) => a.id !== 'b2')
+    await call('onAccountRemoved', 'b2')
+    const rows = (await call<{ rows: { account: string }[] }>('list', { box: 'inbox' })).rows
+    expect(rows.every((r) => r.account === '1')).toBe(true)
   })
 })

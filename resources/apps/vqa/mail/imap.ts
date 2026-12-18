@@ -1,26 +1,52 @@
-import { mailConnection } from '@renshi/server'
+import { accounts as renshiAccounts, mailConnection } from '@renshi/server'
 import { ImapFlow, type MailboxObject } from 'imapflow'
-import type { Problem } from './types'
+import { FIRST_ACCOUNT, type AccountId, type Problem } from './types'
 
 /**
- * The mailbox's connections, signed in by Renshi with the installation's keys: server.ts never sees the password
- * (`mailConnection`). One IMAP connection is kept while the app runs; each use of a folder takes its lock.
+ * The mailboxes' connections, signed in by Renshi with each account's keys: server.ts never sees a password
+ * (`mailConnection`), and an account's password reaches only its own servers. One IMAP connection is kept per mailbox
+ * while the app runs; each use of a folder takes its lock.
  */
 export const IMAP = { protocol: 'imap', server: '{{IMAP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' } as const
 export const SMTP = { protocol: 'smtp', server: '{{SMTP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' } as const
 
-let client: ImapFlow | undefined
-let opening: Promise<ImapFlow> | undefined
-/** The address Renshi signed in as: the From of what the user sends. */
-let signedInAs: string | undefined
-/** Where the mailbox is, as Renshi names the servers it reached ("imap.example.com", its port when not the usual one). */
-let imapServer: string | undefined
-let smtpServer: string | undefined
-let smtpAsking: Promise<string | undefined> | undefined
+/** The installation's mailboxes as Renshi tells them (the first first); a host before SDK 1.6 has the first alone. */
+export function mailAccounts(): { id: AccountId; label?: string; values: Record<string, string>; state: 'connected' | 'refused' | 'missing' | 'unchecked'; line?: string; createdAt: number }[] {
+  const listed = typeof renshiAccounts === 'function' ? renshiAccounts() : []
+  return listed.length ? listed : [{ id: FIRST_ACCOUNT, values: {}, state: 'unchecked', createdAt: 0 }]
+}
+
+/** The ids of the mailboxes, the first first. */
+export const accountIds = (): AccountId[] => mailAccounts().map((a) => a.id)
+
+/** The installation's first mailbox: what a v1 call without one means. */
+export const firstAccount = (): AccountId => accountIds()[0] ?? FIRST_ACCOUNT
+
+/** One mailbox's connection and what Renshi said of it. */
+interface Link {
+  client?: ImapFlow
+  opening?: Promise<ImapFlow>
+  /** The address Renshi signed in as: the From of what the user sends. */
+  signedInAs?: string
+  /** Where the mailbox is, as Renshi names the servers it reached ("imap.example.com", its port when not the usual one). */
+  imapServer?: string
+  smtpServer?: string
+  smtpAsking?: Promise<string | undefined>
+}
+
+const links = new Map<AccountId, Link>()
+const linkOf = (account: AccountId): Link => {
+  let link = links.get(account)
+  if (!link) links.set(account, (link = {}))
+  return link
+}
+
+/** The options of `mailConnection` toward one account (none: Renshi's first, as a key check runs). */
+export const toward = <T extends object>(options: T, account?: AccountId): T & { account?: AccountId } => (account === undefined ? options : { ...options, account })
 
 /** An ImapFlow on a connection Renshi signed in, over the stream `mailConnection` gives. */
-export async function openImap(): Promise<{ client: ImapFlow; user?: string; server?: string }> {
-  const stream = await mailConnection(IMAP)
+export async function openImap(account?: AccountId): Promise<{ client: ImapFlow; user?: string; server?: string }> {
+  const stream = await mailConnection(toward(IMAP, account))
   const flow = new ImapFlow({
     // Not dialled: the stream is. ImapFlow names it in its logs only.
     host: 'mail',
@@ -40,45 +66,52 @@ export async function openImap(): Promise<{ client: ImapFlow; user?: string; ser
   return { client: flow, user: stream.user, server: stream.server }
 }
 
-export async function imap(): Promise<ImapFlow> {
-  if (client?.usable) return client
-  opening ??= openImap()
+export async function imap(account: AccountId): Promise<ImapFlow> {
+  const link = linkOf(account)
+  if (link.client?.usable) return link.client
+  link.opening ??= openImap(account)
     .then(({ client: flow, user, server }) => {
-      client = flow
-      signedInAs = user ?? signedInAs
-      imapServer = server || imapServer
+      link.client = flow
+      link.signedInAs = user ?? link.signedInAs
+      link.imapServer = server || link.imapServer
       flow.on('close', () => {
-        if (client === flow) client = undefined
+        if (link.client === flow) link.client = undefined
       })
       return flow
     })
-    .finally(() => (opening = undefined))
-  return opening
+    .finally(() => (link.opening = undefined))
+  return link.opening
 }
 
-/** The mailbox's own address, once signed in. */
-export async function myAddress(): Promise<string | undefined> {
-  if (!signedInAs) await imap().catch(() => undefined)
-  return signedInAs
+/** A mailbox's own address: Renshi's word on its keys, else who it signed in as. */
+export async function myAddress(account: AccountId): Promise<string | undefined> {
+  const known = mailAccounts().find((a) => a.id === account)
+  const label = known?.label || known?.values.MAIL_ADDRESS
+  if (label) return label
+  const link = linkOf(account)
+  if (!link.signedInAs) await imap(account).catch(() => undefined)
+  return link.signedInAs
 }
 
 /** The incoming server, once signed in. */
-export async function incomingServer(): Promise<string | undefined> {
-  if (!imapServer) await imap().catch(() => undefined)
-  return imapServer
+export async function incomingServer(account: AccountId): Promise<string | undefined> {
+  const link = linkOf(account)
+  if (!link.imapServer) await imap(account).catch(() => undefined)
+  return link.imapServer
 }
 
 /** The outgoing server: signed in once to learn it (then left), the answer kept while the app runs. */
-export async function outgoingServer(): Promise<string | undefined> {
-  if (smtpServer) return smtpServer
-  smtpAsking ??= mailConnection(SMTP)
+export async function outgoingServer(account: AccountId): Promise<string | undefined> {
+  const link = linkOf(account)
+  if (link.smtpServer) return link.smtpServer
+  link.smtpAsking ??= mailConnection(toward(SMTP, account))
     .then((stream) => {
       stream.end('QUIT\r\n')
-      return (smtpServer = stream.server || undefined)
+      return (link.smtpServer = stream.server || undefined)
     })
     .catch(() => undefined)
-    .finally(() => (smtpAsking = undefined))
-  return smtpAsking
+    .finally(() => (link.smtpAsking = undefined))
+  return link.smtpAsking
 }
 
 /** Gmail and Google Workspace: labels, its own threads, Sent kept by Google itself. */
@@ -86,9 +119,9 @@ export function isGmail(flow: ImapFlow): boolean {
   return flow.capabilities.has('X-GM-EXT-1')
 }
 
-/** Runs `use` with the folder selected, holding its lock. */
-export async function withFolder<T>(path: string, use: (flow: ImapFlow, box: MailboxObject) => Promise<T>): Promise<T> {
-  const flow = await imap()
+/** Runs `use` with one mailbox's folder selected, holding its lock. */
+export async function withFolder<T>(account: AccountId, path: string, use: (flow: ImapFlow, box: MailboxObject) => Promise<T>): Promise<T> {
+  const flow = await imap(account)
   const lock = await flow.getMailboxLock(path)
   try {
     return await use(flow, flow.mailbox as MailboxObject)
@@ -97,10 +130,12 @@ export async function withFolder<T>(path: string, use: (flow: ImapFlow, box: Mai
   }
 }
 
-/** Closes the connection (after a refused password, so the next try signs in again). */
-export function dropImap() {
-  const flow = client
-  client = undefined
+/** Closes a mailbox's connection (after a refused password, so the next try signs in again), or forgets it (removed). */
+export function dropImap(account: AccountId, forget = false) {
+  const link = links.get(account)
+  const flow = link?.client
+  if (link) link.client = undefined
+  if (forget) links.delete(account)
   flow?.close()
 }
 

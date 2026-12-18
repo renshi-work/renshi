@@ -110,3 +110,16 @@ export function skillInvocation(provider: ProviderId, name: string, plugin: stri
   return `${COMMAND_PREFIX[provider]}${skillCommandName(provider, name, plugin)}`
 }
 
+
+/**
+ * Agents that write for an app (`write` of `@renshi/app`, Settings' "Writing help"): Claude Code and Copilot, each a
+ * quiet turn that keeps nothing. Codex keeps every thread in its history on disk (the email would stay there); DeepSeek
+ * has no one-shot path.
+ */
+export const WRITE_AGENTS: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: true, deepseek: false }
+
+/** The agents asked to write when the app's setting names none, in order: those of the loadout first, then the others. */
+export function writingAgents(loadout: readonly { provider: ProviderId }[]): ProviderId[] {
+  const first = loadout.map((m) => m.provider).filter((p) => WRITE_AGENTS[p])
+  return [...new Set([...first, ...PROVIDER_IDS.filter((p) => WRITE_AGENTS[p])])]
+}

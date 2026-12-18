@@ -80,11 +80,25 @@ export interface ResultResource {
   contents: { uri: string; mimeType?: string; text?: string; blob?: string; _meta?: Record<string, unknown> }[]
 }
 
-/** Where a tool's page is: its server, as the chat's agent names it, and the page's `ui://` address there. */
-export interface ToolPageRef {
-  server: string
-  uri: string
+/**
+ * SDK 1.6: an installed app's own tool whose call shows as one of the app's pages (`ToolDef.page`), drawn by the app's
+ * own frame (`AppFrame`), not in a frame of this feature: the app is code the user chose, not a server's page.
+ */
+export interface AppPageRef {
+  /** The installation (or preview) whose tool it is: `AppHolder.id`. */
+  holder: string
+  /** The app's route that shows it (`/agent/review`). */
+  path: `/${string}`
+  /** The tool, as the app names it (`draft_replies`), and its title (`Reply review`). */
+  tool: string
+  title?: string
 }
+
+/**
+ * Where a tool's page is: its server, as the chat's agent names it, and the page's `ui://` address there; or, for an
+ * app's own tool, the app's page (`app`).
+ */
+export type ToolPageRef = { server: string; uri: string } | { server: string; app: AppPageRef }
 
 /**
  * What one agent gives for pages, one small source each (Claude Code's: agents/main/claude-pages.ts). Each method reads
@@ -118,12 +132,29 @@ export interface ConnectorSource extends ResultSource {
   owns(server: string): boolean
   /** The whole result of the row's call as the server gave it, once that call ended; undefined when none is matched to it. */
   result(row: CallRow): ResultContent | undefined
+  /** SDK 1.6: what an app's own tool's `run` gave for its page, once `result` took the row's call; undefined for none. */
+  data?(row: CallRow): { value: unknown } | undefined
+}
+
+/** SDK 1.6: what an app's page in a chat told the agent (`chat.setContext`). */
+export interface PageContext {
+  /** The latest text, waiting for the user's next message, and when it was said. */
+  pending?: { text: string; at: number }
+  /** The text that went with a message: not said again. */
+  told?: string
 }
 
 /** A call with a page as the chat keeps it beside its transcript: never in the transcript, which goes to the window. */
 export interface SavedCall {
   server: string
+  /** The server's page (`ui://`); an app's own tool's call has `app` instead (and an empty `uri`). */
   uri: string
+  /** SDK 1.6: an app's own tool's call, shown by the app's page in its own frame. */
+  app?: AppPageRef
+  /** SDK 1.6: what the app's `run` gave, for its page (`useToolCall().data`), once the call ended. */
+  data?: unknown
+  /** SDK 1.6: what the app's page told the agent. */
+  context?: PageContext
   /** The call's arguments, whole: what the page is sent. */
   input: Record<string, unknown>
   /** Its result once it ended, whole. */
@@ -134,10 +165,25 @@ export interface SavedCall {
   expired?: true
 }
 
-/** A call's page, opened for the window: an address that answers until it is closed. */
+/** A call's page, opened for the window: an address that answers until it is closed; or an app's page (`app`). */
 export type OpenedCall =
   | { page: ResultPage; server: string; input: Record<string, unknown>; result?: ResultContent; height?: number; tools: ResultTool[] }
+  | OpenedAppCall
   | { failed: ResultFailure | 'missing' }
+
+/**
+ * SDK 1.6: an app's own tool's call, for the app's page that shows it: nothing is registered, the window opens it again
+ * to see it end. `ended`: the call is over (`data` then is what `run` gave; `failed`: it threw).
+ */
+export interface OpenedAppCall {
+  app: AppPageRef
+  server: string
+  input: Record<string, unknown>
+  data?: unknown
+  ended?: true
+  failed?: true
+  height?: number
+}
 
 /** One call of a chat. */
 export interface CallRef {

@@ -126,10 +126,10 @@ function sessionOf({ grant, ...session }: NonNullable<WireContext['session']>): 
   }
 }
 
-function contextOf(id: number, { caller, session }: WireContext): ToolContext {
+function contextOf(id: number, { caller, session, asked }: WireContext): ToolContext {
   const controller = new AbortController()
   signals.set(id, controller)
-  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal }
+  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal, ...(asked && caller.kind === 'agent' && { asked: true }) }
 }
 
 /** Mail connections main signed in to, by this child's id for them (`mailConnection`). */
@@ -220,7 +220,14 @@ class MailStream extends Duplex {
 
 function mailConnection(options: MailConnectionOptions): Promise<Duplex> {
   const id = ++nextMail
-  const req: MailConnectionOptions = { protocol: options?.protocol, server: options?.server, user: options?.user, password: options?.password }
+  const req: MailConnectionOptions = {
+    protocol: options?.protocol,
+    server: options?.server,
+    user: options?.user,
+    password: options?.password,
+    // SDK 1.6: whose keys (main checks it is one of the holder's accounts).
+    ...(options?.account !== undefined && { account: options.account })
+  }
   return new Promise((resolve, reject) => {
     opening.set(id, { resolve, reject })
     send({ type: 'mail-open', id, req })
@@ -280,6 +287,8 @@ function load(config: HostConfig): { exports: unknown; tools: Record<string, Too
     },
     projects: () => lists.projects,
     sessions: () => lists.sessions,
+    // SDK 1.6: main fills them from the installation (`accountInfos`), never a secret.
+    accounts: () => lists.accounts ?? [],
     setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
     tool: ownTool,
     dir,

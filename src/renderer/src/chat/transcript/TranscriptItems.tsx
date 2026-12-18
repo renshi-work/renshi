@@ -28,6 +28,7 @@ export const UserMessage = memo(function UserMessage({
   text,
   parts,
   artifacts,
+  via,
   onOpenArtifact
 }: {
   /** The transcript item (a passage of it can be quoted). */
@@ -36,10 +37,12 @@ export const UserMessage = memo(function UserMessage({
   text: string
   parts?: MessagePart[]
   artifacts?: Attachable[]
+  /** SDK 1.6: the app whose page in the chat sent it, on the user's press (`MessageFrom`): "via Mail" under it. */
+  via?: string
   onOpenArtifact: (artifactId: string) => void
 }) {
   if (parts)
-    return <InlineUserMessage itemId={itemId} sessionId={sessionId} parts={parts} artifacts={artifacts ?? []} onOpenArtifact={onOpenArtifact} />
+    return <InlineUserMessage itemId={itemId} sessionId={sessionId} parts={parts} artifacts={artifacts ?? []} via={via} onOpenArtifact={onOpenArtifact} />
   // Sent without places in the text (older messages, the browser's Reply): the pills above the bubble.
   const pills = text.trim() ? artifacts : artifacts?.filter((a) => !hasCard(a))
   return (
@@ -60,6 +63,7 @@ export const UserMessage = memo(function UserMessage({
           </Bubble>
         )}
         {artifacts && <AttachmentCards artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
+        {via && <ViaLine app={via} />}
       </MessageContent>
     </Message>
   )
@@ -108,12 +112,14 @@ function InlineUserMessage({
   sessionId,
   parts: saved,
   artifacts,
+  via,
   onOpenArtifact
 }: {
   itemId: string
   sessionId: string
   parts: MessagePart[]
   artifacts: Attachable[]
+  via?: string
   onOpenArtifact: (artifactId: string) => void
 }) {
   const carded = new Set(artifacts.filter(hasCard).map((a) => a.id))
@@ -154,9 +160,15 @@ function InlineUserMessage({
           </Bubble>
         )}
         <AttachmentCards artifacts={artifacts} onOpenArtifact={onOpenArtifact} />
+        {via && <ViaLine app={via} />}
       </MessageContent>
     </Message>
   )
+}
+
+/** Under a message an app's page sent (`chat.send`): which app, so the user sees it was not typed. */
+function ViaLine({ app }: { app: string }) {
+  return <span className="max-w-full truncate px-1 text-xs text-muted-foreground">via {app}</span>
 }
 
 /** The agent's answer: full-width markdown, no bubble. */

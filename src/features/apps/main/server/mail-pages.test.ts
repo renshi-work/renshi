@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { copyTime, listTime, messageTime, recipientsLine, replyAllUseful, sizeText } from '../../../../../resources/apps/vqa/mail/format'
+import {
+  accountViewsOf,
+  actionVerb,
+  andList,
+  copyTime,
+  countText,
+  listTime,
+  mailboxInitial,
+  mailboxPatch,
+  messageTime,
+  placeFromParams,
+  recipientsLine,
+  replyAllUseful,
+  scopeOf,
+  sendingText,
+  sizeText
+} from '../../../../../resources/apps/vqa/mail/format'
+import { MAIL_SERVER, REST_TOOL, setItem } from '../../../../../resources/apps/vqa/mail/items'
+import * as sel from '../../../../../resources/apps/vqa/mail/selection'
+import { conversationPath, mailboxLabel, mailboxTitle, placePath, type ListQuery, type ListRow } from '../../../../../resources/apps/vqa/mail/types'
 import {
   cleanCss,
   cleanSrcset,
@@ -13,7 +32,10 @@ import {
   type SafeNode
 } from '../../../../../resources/apps/vqa/mail/safe-html'
 
-/** Mail's pure page helpers (resources/apps/vqa/mail): times, people, and making a stranger's HTML safe. */
+/**
+ * Mail's pure page helpers (resources/apps/vqa/mail): times, people, making a stranger's HTML safe; places with several
+ * mailboxes, the selection, the set item a chat gets.
+ */
 
 // ---- a tree with the members `sanitize` uses -------------------------------------------------------------------------
 
@@ -262,6 +284,14 @@ describe('format', () => {
     expect(copyTime(Date.UTC(2026, 11, 16, 14, 2), now)).toBe('14:02')
   })
 
+  it('counts down a message being sent', () => {
+    expect(sendingText(now + 10_000, now)).toBe('Sending in 10 s')
+    expect(sendingText(now + 7_400, now)).toBe('Sending in 8 s')
+    expect(sendingText(now + 1, now)).toBe('Sending in 1 s')
+    expect(sendingText(now, now)).toBe('Sending…')
+    expect(sendingText(now - 2000, now)).toBe('Sending…')
+  })
+
   it('writes sizes', () => {
     expect(sizeText(1.2 * 1024 * 1024)).toBe('1.2 MB')
     expect(sizeText(3 * 1024 * 1024)).toBe('3 MB')
@@ -282,5 +312,184 @@ describe('format', () => {
     expect(replyAllUseful({ from: aleks, to: [sam, tomas], cc: [], replyTo: [], mine: false }, me)).toBe(true)
     expect(replyAllUseful({ from: sam, to: [aleks], cc: [], replyTo: [], mine: true }, me)).toBe(false)
     expect(replyAllUseful({ from: sam, to: [aleks, tomas], cc: [], replyTo: [], mine: true }, me)).toBe(true)
+  })
+})
+
+// ---- Mail, next: places with several mailboxes, the selection, the set item ----------------------------------------
+
+describe('places of several mailboxes', () => {
+  it('reads a page’s place from its path, every mailbox without /m/', () => {
+    expect(placeFromParams({ box: 'inbox' })).toEqual({ box: 'inbox' })
+    expect(placeFromParams({})).toEqual({ box: 'inbox' })
+    expect(placeFromParams({ account: 'k3x9q2ab', box: 'sent' })).toEqual({ box: 'sent', account: 'k3x9q2ab' })
+    expect(placeFromParams({ account: '1', folder: 'Customers/Meridian' })).toEqual({ folder: 'Customers/Meridian', account: '1' })
+    expect(placeFromParams({ folder: 'Invoices' })).toEqual({ folder: 'Invoices' })
+  })
+
+  it('writes the paths back: v1’s without a mailbox, /m/<account>/… with one', () => {
+    expect(placePath({ box: 'inbox' })).toBe('/inbox')
+    expect(placePath({ folder: 'A/B' })).toBe('/folder/A%2FB')
+    expect(placePath({ box: 'archive', account: 'k3x9q2ab' })).toBe('/m/k3x9q2ab/archive')
+    expect(conversationPath({ folder: 'A/B', account: '1' }, 't1')).toBe('/m/1/folder/A%2FB/t1')
+    for (const place of [{ box: 'drafts' as const, account: 'zz' }, { folder: 'Ünïcode / x', account: '1' }]) {
+      const [, , account, ...rest] = placePath(place).split('/')
+      const params = rest[0] === 'folder' ? { account, folder: decodeURIComponent(rest[1]) } : { account, box: rest[0] }
+      expect(placeFromParams(params)).toEqual(place)
+    }
+  })
+
+  it('names where a list looks, with its mailbox only when there are several', () => {
+    const one = [{ id: '1', address: 'sam@harbourline.example' }]
+    const three = [...one, { id: 'p', address: 'sam.okafor@tidemail.example' }, { id: 's', address: 'support@harbourline.example' }]
+    expect(scopeOf({ box: 'inbox' }, 'Inbox', one)).toBe('Inbox')
+    expect(scopeOf({ box: 'inbox' }, 'All inboxes', three)).toBe('All mailboxes')
+    expect(scopeOf({ box: 'starred' }, 'Starred', three)).toBe('Starred · All mailboxes')
+    expect(scopeOf({ box: 'inbox', account: 's' }, 'Inbox', three)).toBe('Inbox · support@harbourline.example')
+    expect(scopeOf({ box: 'inbox', account: 'p' }, 'Inbox', [...one, { id: 'p', address: 'sam.okafor@tidemail.example', mailboxName: 'Personal' }])).toBe('Inbox · Personal')
+    expect(andList(['A'])).toBe('A')
+    expect(andList(['A', 'B', 'C'])).toBe('A, B and C')
+    expect(mailboxInitial('sam@harbourline.example')).toBe('H')
+    expect(mailboxInitial('ölaf@äpfel.example')).toBe('Ä')
+    expect(mailboxInitial('sam@harbourline.example', ' work')).toBe('W')
+    expect(mailboxInitial('sam@harbourline.example', '  ')).toBe('H')
+  })
+
+  it('names a mailbox by its name in Mail, else its address, with the address where there is room', () => {
+    const address = 'sam@harbourline.example'
+    expect(mailboxLabel({ address })).toBe(address)
+    expect(mailboxLabel({ address, mailboxName: '  ' })).toBe(address)
+    expect(mailboxLabel({ address, mailboxName: ' Work ' })).toBe('Work')
+    expect(mailboxTitle({ address })).toBe(address)
+    expect(mailboxTitle({ address, mailboxName: 'Work' })).toBe(`Work (${address})`)
+    expect(mailboxTitle({ address, mailboxName: address })).toBe(address)
+  })
+
+  it('shows the mailboxes from Renshi’s accounts until server.ts’s view answers', () => {
+    const views = accountViewsOf(
+      [
+        { id: '1', label: 'sam@harbourline.example', values: { MAIL_ADDRESS: 'sam@harbourline.example', IMAP_SERVER: 'imap.h.example:993' }, state: 'connected' },
+        { id: 'k3x9q2ab', values: { MAIL_ADDRESS: 'support@harbourline.example' }, state: 'refused', line: 'Wrong password' }
+      ],
+      { name: 'Sam', signature: '—Sam', mailboxName: 'Work', accounts: { k3x9q2ab: { name: 'Support', signature: '', mailboxName: ' ' } }, defaultAccount: 'k3x9q2ab' }
+    )
+    expect(views.map((v) => [v.id, v.address, v.mailboxName, v.name, v.default, v.color, v.state])).toEqual([
+      ['1', 'sam@harbourline.example', 'Work', 'Sam', false, 0, 'connected'],
+      ['k3x9q2ab', 'support@harbourline.example', undefined, 'Support', true, 1, 'refused']
+    ])
+    expect(views[0].imap).toBe('imap.h.example:993')
+    expect(views[1].line).toBe('Wrong password')
+    expect(accountViewsOf([])).toEqual([])
+  })
+
+  it('saves a mailbox’s names and signature where its mailbox keeps them', () => {
+    const prefs = { name: 'Sam', signature: '', accounts: { a: { name: 'A', signature: 'sig A' } } }
+    expect(mailboxPatch(prefs, '1', { name: 'Sam O.' })).toEqual({ name: 'Sam O.' })
+    expect(mailboxPatch(prefs, 'a', { signature: 'new' })).toEqual({ accounts: { a: { name: 'A', signature: 'new' } } })
+    expect(mailboxPatch(prefs, 'b', { name: 'B' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A' }, b: { name: 'B', signature: '' } } })
+    // Its name in Mail: the first mailbox's at the top too, the others' beside their name and signature.
+    expect(mailboxPatch(prefs, '1', { mailboxName: 'Work' })).toEqual({ mailboxName: 'Work' })
+    expect(mailboxPatch(prefs, 'a', { mailboxName: 'Support' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A', mailboxName: 'Support' } } })
+  })
+
+  it('says what a run of bulk does', () => {
+    expect(actionVerb({ kind: 'archive' })).toBe('Archiving')
+    expect(actionVerb({ kind: 'move', folder: 'INBOX/Customers' }, 'Customers')).toBe('Moving to Customers')
+    expect(actionVerb({ kind: 'read', read: false })).toBe('Marking as unread')
+    expect(countText(2480)).toBe('2,480')
+  })
+})
+
+describe('the selection', () => {
+  const order = ['a', 'b', 'c', 'd', 'e']
+  const query: ListQuery = { place: { box: 'inbox' }, q: 'invoice' }
+
+  it('toggles one row, which becomes the anchor', () => {
+    const one = sel.toggle(sel.NONE, 'b')
+    expect(one).toEqual({ mode: 'ids', ids: ['b'], anchor: 'b' })
+    expect(sel.isSelected(one, 'b')).toBe(true)
+    expect(sel.selectedCount(sel.toggle(one, 'b'))).toBe(0)
+  })
+
+  it('⇧-click selects or clears the range to the anchor, as the anchor is', () => {
+    const ticked = sel.rangeTo(sel.toggle(sel.NONE, 'b'), order, 'd')
+    expect(sel.selectedOf(ticked, order)).toEqual(['b', 'c', 'd'])
+    expect(sel.anchorOf(ticked)).toBe('d')
+    // From an unticked anchor the range is cleared.
+    const cleared = sel.rangeTo(sel.toggle(ticked, 'c'), order, 'e')
+    expect(sel.selectedOf(cleared, order)).toEqual(['b'])
+    // Upwards too, and with no anchor it toggles.
+    expect(sel.selectedOf(sel.rangeTo(sel.toggle(sel.NONE, 'd'), order, 'a'), order)).toEqual(['a', 'b', 'c', 'd'])
+    expect(sel.selectedOf(sel.rangeTo(sel.NONE, order, 'c'), order)).toEqual(['c'])
+  })
+
+  it('⇧J / ⇧K tick the keyboard’s row and the next one', () => {
+    const down = sel.extend(sel.NONE, order, 'b', 1)
+    expect(down.at).toBe('c')
+    expect(sel.selectedOf(down.selection, order)).toEqual(['b', 'c'])
+    const up = sel.extend(down.selection, order, 'b', -1)
+    expect(sel.selectedOf(up.selection, order)).toEqual(['a', 'b', 'c'])
+    expect(sel.extend(sel.NONE, order, 'e', 1)).toMatchObject({ at: 'e' })
+    expect(sel.extend(sel.NONE, order, undefined, -1).at).toBe('e')
+  })
+
+  it('selects all that match, past the loaded rows, unticking some', () => {
+    const all = sel.all(query, 248)
+    expect(sel.selectedCount(all)).toBe(248)
+    expect(sel.isSelected(all, 'zz')).toBe(true)
+    const less = sel.toggle(sel.toggle(all, 'c'), 'd')
+    expect(less).toMatchObject({ mode: 'all', except: ['c', 'd'] })
+    expect(sel.selectedCount(less)).toBe(246)
+    expect(sel.idsOf(less, order)).toEqual(['a', 'b', 'e'])
+    // The anchor, d, is unticked: the range to e is cleared.
+    expect(sel.selectedOf(sel.rangeTo(less, order, 'e'), order)).toEqual(['a', 'b'])
+    expect(sel.isEmpty(sel.toggle(sel.all(query, 1), 'a'))).toBe(true)
+  })
+})
+
+describe('the set item', () => {
+  const row = (i: number, account?: string): ListRow => ({
+    thread: `t${i}`,
+    subject: i === 0 ? ' ' : `Invoice ${i}`,
+    people: 'Dana Whitlock',
+    to: false,
+    count: 1,
+    unread: false,
+    starred: false,
+    attachments: false,
+    draft: false,
+    snippet: '',
+    at: Date.UTC(2026, 11, 16, 14, 20),
+    ...(account && { account })
+  })
+  const now = Date.UTC(2026, 11, 16, 15, 0)
+
+  it('carries a selection’s first 50 rows and every id, the rest listed by id', () => {
+    const rows = Array.from({ length: 60 }, (_, i) => row(i, i % 2 ? 's' : undefined))
+    const item = setItem({ of: 'selection', count: 60, rows, ids: rows.map((r) => r.thread), scope: 'All mailboxes', path: '/inbox', mailbox: (r) => (r.account ? 'support@h.example' : undefined), at: now })
+    expect(item.set).toMatchObject({ of: 'selection', count: 60, noun: 'conversation', scope: 'All mailboxes', at: now })
+    expect(item.set!.rows).toHaveLength(50)
+    expect(item.set!.rows[0]).toEqual({ id: 't0', title: 'No subject', line: `Dana Whitlock · ${listTime(rows[0].at, now)}` })
+    expect(item.set!.rows[1].line).toContain('support@h.example')
+    expect(item.set!.ids).toHaveLength(60)
+    expect(item.set!.rest).toEqual({ server: MAIL_SERVER, tool: REST_TOOL, input: { threads: rows.map((r) => r.thread) } })
+    expect(item.title).toBe('60 conversations')
+    expect(item.text).toContain("10 more: read them with Mail's list_conversations tool.")
+  })
+
+  it('needs no rest for a small selection, and lists a select-all by its query but the unticked', () => {
+    const small = setItem({ of: 'selection', count: 2, rows: [row(1), row(2)], ids: ['t1', 't2'], scope: 'Inbox', path: '/inbox' })
+    expect(small.set!.rest).toBeUndefined()
+    const all = setItem({ of: 'selection', count: 246, rows: [row(1)], query: { place: { box: 'inbox' } }, except: ['t9'], scope: 'Inbox', path: '/inbox' })
+    expect(all.set!.ids).toBeUndefined()
+    expect(all.set!.rest!.input).toEqual({ query: { place: { box: 'inbox' } }, except: ['t9'] })
+  })
+
+  it('makes a search an item: its words, its count, the tool for the rest', () => {
+    const query: ListQuery = { place: { box: 'inbox' }, q: 'from:acme invoice' }
+    const item = setItem({ of: 'search', count: 23, rows: [row(1), row(2)], q: 'from:acme invoice', query, scope: 'Inbox', path: '/inbox?q=from%3Aacme+invoice' })
+    expect(item.title).toBe('Search: from:acme invoice')
+    expect(item.meta).toBe('23 conversations · Inbox')
+    expect(item.set).toMatchObject({ of: 'search', query: 'from:acme invoice', count: 23, rest: { tool: REST_TOOL, input: { query } } })
+    expect(item.path).toBe('/inbox?q=from%3Aacme+invoice')
   })
 })

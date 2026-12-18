@@ -32,7 +32,7 @@ import type { ChatApps } from './chat-apps'
 import { answerLinks } from './item-links'
 import { appInProject, holder, holderManifest, holderName, saveHolder } from '../keys/holders'
 import { packageSource } from './package-source'
-import { ASKS_META, ownSource } from './own-source'
+import { ASKS_META, ownSource, toolPage } from './own-source'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import { remoteSource, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
@@ -141,7 +141,7 @@ function failure(err: unknown): string {
 /** When an app's own tool asks (`ToolDef.asks`); none for a vendor's. */
 export function asksOf(tool: Tool): ToolAsks | undefined {
   const asks = tool._meta?.[ASKS_META]
-  return asks === 'never' || asks === 'each' || asks === 'command' ? asks : undefined
+  return asks === 'never' || asks === 'each' || asks === 'command' || asks === 'always' ? asks : undefined
 }
 
 /** The tools as the Tools tab keeps them; a tool that was not there before is marked new. */
@@ -166,7 +166,9 @@ function record(holderId: string, server: string, result: { tools: Tool[] } | { 
         ...(t.description && { description: t.description }),
         ...(t.annotations?.readOnlyHint === true && { readOnly: true }),
         ...(asksOf(t) && { asks: asksOf(t) }),
-        ...(addedAt && { addedAt })
+        ...(addedAt && { addedAt }),
+        ...(toolPage(t) && { page: toolPage(t) }),
+        ...(!forAgent(t) && { pageOnly: true as const })
       }
     })
     if (!before.error && JSON.stringify(tools) === JSON.stringify(before.tools)) return
@@ -282,9 +284,10 @@ export interface ConnectorCall {
   name: string
   args: Record<string, unknown>
   page?: boolean
+  /** SDK 1.6: what an app's own tool's `run` gave, for its page in the chat (`ToolDef.page`). */
+  forPage?(data: unknown): void
 }
 
-/**
 /**
  * Calls a tool of one of an app's servers under its rules, for the agent or for a page: a server turned off, a tool Off,
  * or one not for that caller (the agent never calls one reserved for the page, a page only one it may) is refused; one
@@ -318,16 +321,22 @@ export async function callConnectorTool(
   const toolName = `mcp__${serverName}__${name}`
   // A tool that runs the project's code asks for that code, as the commands do (`approveJob`), not for each call.
   const command = asksOf(tool) === 'command'
-  if (access === 'ask' && !command && target.permissionMode() !== 'bypass') {
-    const ok = await target.apps.approveTool(toolName, args, signal, page ? serverName : undefined)
+  // SDK 1.6, `asks: 'always'` (sending an email): the agent's every call is asked, in Full access too, never "for this chat".
+  const always = asksOf(tool) === 'always' && !page
+  let asked = false
+  if (always || (access === 'ask' && !command && target.permissionMode() !== 'bypass')) {
+    const ok = await target.apps.approveTool(toolName, args, signal, page ? serverName : undefined, always)
     if (!ok) throw new Error('The user declined. Do not retry this call unless they ask you to.')
+    // Only a card the user answered for this call: an earlier "Allow for this chat" or a routine's allowance is not one.
+    asked = ok === 'asked'
   }
   // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
   const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))
   // What the answer gives the person goes to the agent's row; a page's call has none.
   const person = page ? undefined : (extras: ForPerson) => target.apps.answered(toolName, args, { holder: holderId, ...extras })
   try {
-    const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person }))
+    const from = { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person, ...(asked && { asked }), ...(call.forPage && { forPage: call.forPage }) }
+    const answer = toolResult(await current.source.call(name, args, from))
     // A program that did not start for an earlier call did for this one.
     if (state()?.error) record(holderId, server, { tools: current.tools })
     noteCall(holderId, tool, answer)
@@ -381,12 +390,14 @@ export function connectorServer(holderId: string, server: string, serverName: st
     const { name, arguments: args, _meta } = request.params
     const noted = target.apps.pages.called({ server: serverName, tool: name, args: args ?? {}, meta: _meta })
     let answer: CallToolResult
+    // What an own tool's `run` gave, for its page in the chat (SDK 1.6): with the answer to the row, never to the agent.
+    let data: { value: unknown } | undefined
     try {
-      answer = await callConnectorTool(holderId, server, serverName, target, { name, args: args ?? {} }, signal)
+      answer = await callConnectorTool(holderId, server, serverName, target, { name, args: args ?? {}, forPage: (value) => (data = { value }) }, signal)
     } catch (err) {
       answer = text(errorMessage(err), true)
     }
-    noted(answer)
+    noted(answer, data)
     return answer
   })
 

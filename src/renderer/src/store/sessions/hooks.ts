@@ -57,6 +57,10 @@ export function useWaitingChats(): Waiting[] {
   }, [key, meta])
 }
 
+/** The chat's agent is at work (its meta's status): what an app's page in it reads (`useChatWorking`). */
+export const useChatRunning = (id: ChatId): boolean =>
+  useStore(sessionStore, (s) => s.open?.meta.chats.find((c) => c.id === id)?.status === 'running')
+
 /** One chat's state in the session on screen, undefined until it is loaded. */
 export const useChat = (id: ChatId): ChatData | undefined => useStore(sessionStore, (s) => s.open?.chats[id])
 

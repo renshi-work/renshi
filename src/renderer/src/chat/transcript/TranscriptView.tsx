@@ -199,6 +199,7 @@ function renderItem(
           text={item.text}
           parts={item.parts}
           artifacts={item.artifacts}
+          via={item.from?.app}
           onOpenArtifact={onOpenArtifact}
         />
       )

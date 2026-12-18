@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Duplex } from 'node:stream'
 import type { ToolMaker } from './session'
-import type { ProjectInfo, RunResult, ServerNotifications, ServerSession, SettingChoice, SettingValue, SqlParams } from './types'
+import type { AppAccountInfo, ProjectInfo, RunResult, ServerNotifications, ServerSession, SettingChoice, SettingValue, SqlParams } from './types'
 
 /**
  * `@renshi/server`: what an app's server.ts gets from Renshi (it runs in Renshi's main process). Apart from the pages' modules
@@ -32,6 +32,11 @@ export interface MailConnectionOptions {
   user: string
   /** `{{MAIL_PASSWORD}}`. */
   password: string
+  /**
+   * SDK 1.6: the account whose keys fill the fields (`AppAccountInfo.id`), and whose frozen hosts they may go to; without
+   * it, the first account. An unknown one rejects with `MAIL_NO_KEY`.
+   */
+  account?: string
 }
 
 /** A signed-in connection (`mailConnection`). */
@@ -77,6 +82,8 @@ export interface ServerModule {
    * switch: false). `project` (its path) for a field kept `"per": "project"`.
    */
   setting(id: string, project?: string): SettingValue | undefined
+  /** SDK 1.6: the installation's accounts (manifest `accounts`), the first one first: never a secret. */
+  accounts(): AppAccountInfo[]
   /** SDK 1.5: a tool of the app's own server (`renshi.mcp.<name>.tools`), exported by name from that module. */
   tool: ToolMaker
   /** The app's own folder (its source). */
@@ -96,5 +103,8 @@ export interface ServerModule {
 /** SDK 1.5: `export function settingChoices(id, project?)` of a server.ts, for a field with `"choices": "server"`. */
 export type SettingChoices = (id: string, project?: string) => SettingChoice[] | string[] | Promise<SettingChoice[] | string[]>
 
-export type { SettingChoice, SettingValue }
+/** SDK 1.6: `export function onAccountRemoved(account)` of a server.ts: the user removed that account; drop its data. */
+export type OnAccountRemoved = (account: string) => void | Promise<void>
+
+export type { AppAccountInfo, SettingChoice, SettingValue }
 export type { AgentAnswer, AppSession, ChangedFile, JobEnd, LostJob, OldTestBatch, SessionCommand, SessionJob, ToolCaller, ToolContext, ToolDef, ToolMaker } from './session'

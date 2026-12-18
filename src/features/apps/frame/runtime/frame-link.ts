@@ -1,15 +1,21 @@
 import { useSyncExternalStore } from 'react'
-import type { StartSessionOptions } from '@renshi/app-sdk'
-import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
-import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import type { AccountDialogOptions, AppAccountInfo, StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
+import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest, type WriteOutcome } from '../../shared'
+import type { FrameAsked, FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
+import { PageScreen } from '../screen'
+import { frameEditorKeys, type FrameEditorKeys } from '../kit/editor-keys'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
 import { SharedQueryCache } from './shared-queries'
+import { setWriteOutcomes, type WriteUse } from './writes'
+import { chatPageLink } from './tool-call'
+import { pressGrant } from '../press-grant'
 
 const ignore = () => undefined
+const NO_ACCOUNTS: AppAccountInfo[] = []
 
 /** The frame's link, and Renshi's state as the page itself reads it (its theme, hidden). */
 export interface FrameLink extends PageLink {
@@ -28,7 +34,14 @@ export function frameLink(
   commands = new PageCommands(
     (groups) => port.tell('commands', { groups }),
     () => port.tell('shortcuts', {})
-  )
+  ),
+  screen = new PageScreen(
+    (context) => port.tell('screen', { context }),
+    (answer) => port.tell('screenItem', answer),
+    () => void port.ask('ask', {}).catch(ignore)
+  ),
+  /** The frame's claims on Renshi's menu keys (⌘B, ⌘J), shared with the kit's editors. */
+  editorKeys: Pick<FrameEditorKeys, 'claimPage' | 'run'> = frameEditorKeys()
 ): FrameLink {
   let state = start.state
   const listeners = new Set<() => void>()
@@ -64,11 +77,46 @@ export function frameLink(
   })
   // ⌘K ran one of the page's commands.
   port.on('command', ({ id, group }) => void commands.run(id, group))
+  // SDK 1.6: Renshi takes what is on screen (the chat's suggestion, Ask agent): the item is made now.
+  port.on('screenItem', ({ request }) => void screen.answer(request))
+  // A menu key the frame claimed, sent down (the menu took it anyway): the focused editor's claim first, else the page's.
+  port.on('editorKey', ({ key }) => void editorKeys.run(key))
+  // While the page has something on screen it claims ⌘J: Ask agent on it, when no editor with `ask` has the caret.
+  let askClaim: (() => void) | undefined
+  screen.subscribe(() => {
+    askClaim?.()
+    askClaim = screen.has() ? editorKeys.claimPage({ keys: ['ask'], run: () => screen.askKey() }) : undefined
+  })
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })
 
   const read = <T>(name: string, ...args: unknown[]) => port.ask('legacyApi', { name, args }) as Promise<T>
+
+  /** The latest write that answered with text: what the editor's report is about. */
+  let lastWrite: number | undefined
+  const writeOutcome = (outcome: WriteUse) => {
+    if (lastWrite === undefined) return
+    port.tell('writeOutcome', { write: lastWrite, outcome })
+    lastWrite = undefined
+  }
+  setWriteOutcomes(writeOutcome)
+
+  /** SDK 1.6's writing help: one asking op; the answer so far comes down under its id, a cancel names it. */
+  const write = async (request: WriteRequest, { signal, onText }: { signal?: AbortSignal; onText?: (html: string) => void }): Promise<WriteOutcome> => {
+    const { id, reply } = port.asked('write', { request, stream: !!onText })
+    const off = onText && port.on('writeText', (m) => m.write === id && !signal?.aborted && onText(m.text))
+    const cancel = () => port.tell('writeCancel', { write: id })
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      const outcome = (await reply) as WriteOutcome
+      if (outcome.ok) lastWrite = id
+      return outcome
+    } finally {
+      off?.()
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
 
   return {
     appKey: start.appKey,
@@ -84,13 +132,16 @@ export function frameLink(
     currentProject: () => state.currentProject,
     useSetting: (id: string) => useSyncExternalStore(subscribe, () => (Object.hasOwn(state.settings, id) ? state.settings[id] : undefined)),
     useSession: () => useField('session'),
+    // SDK 1.6: none until Renshi pushes them (a preview without keys has none).
+    useAccounts: () => useField('accounts') ?? NO_ACCOUNTS,
 
     // ---- calls
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
     fetchDataUrl: (request: AppFetchRequest) => port.ask('fetchDataUrl', { url: request.url, headers: request.headers }) as Promise<string>,
     sql: (request: AppSqlRequest) => port.ask('sql', { request }),
-    call: (name: string, args: unknown[]) => port.ask('call', { name, args }),
-    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input }),
+    // A picture's grant, while the kit hands the app one (`../press-grant.ts`).
+    call: (name: string, args: unknown[]) => port.ask('call', { name, args, ...pressGrant() }),
+    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input, ...pressGrant() }),
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,
@@ -101,6 +152,10 @@ export function frameLink(
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
+    write,
+    writeOutcome,
+    openAccount: (options: AccountDialogOptions) =>
+      port.ask('openAccount', { ...(options.account !== undefined && { account: options.account }), ...(options.remove && { remove: true }) }) as Promise<string | null>,
     openVariables: (names: string[], environment?: string) => port.tell('openVariables', { names, ...(environment !== undefined && { environment }) }),
     openEnvironments: () => port.tell('openEnvironments', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),
@@ -125,6 +180,9 @@ export function frameLink(
     },
     dragEnd: ignore,
     commands,
+    screen,
+    ask: (item?: AppItemData, prompt?: string) =>
+      port.ask('ask', { ...(item && { item }), ...(prompt !== undefined && { prompt }) }) as Promise<FrameAsked | null>,
 
     // ---- state kept with Renshi
     readViewState: (name: string) => (viewState.has(name) ? { value: viewState.get(name) } : undefined),
@@ -160,6 +218,7 @@ export function frameLink(
       caches.set(build, cache)
       return cache
     },
+    chatPage: chatPageLink(port, () => state, subscribe),
     legacy: (refused: (message: string) => void): LegacyApiHost => ({
       homeDir: start.homeDir,
       listProjects: () => read('listProjects'),

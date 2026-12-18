@@ -17,10 +17,38 @@ export const BOX_NAMES: Record<Box, string> = {
 }
 
 /**
- * Where a list is: one of the boxes, or a folder of the user's by its path on the server. A page's path names it:
- * `/inbox`, `/folder/<path, encoded>`.
+ * One of the installation's mailboxes: its account's id (`AppAccountInfo.id` of `useAccounts()` / `accounts()`).
  */
-export type Place = { box: Box } | { folder: string }
+export type AccountId = string
+
+/**
+ * The first mailbox: the installation's own keys, the one v1 had. Its rows keep v1's thread ids, and data from before
+ * several mailboxes is its own (the columns' default).
+ */
+export const FIRST_ACCOUNT: AccountId = '1'
+
+/**
+ * Where a list is: one of the boxes, or a folder of the user's by its path on the server, in one mailbox (`account`) or
+ * in every one (no `account`: "All inboxes"). A page's path names it: `/inbox` (every mailbox), `/m/<account>/inbox`,
+ * `/m/<account>/folder/<path, encoded>`; v1's `/folder/<path>` is the first mailbox that has it.
+ */
+export type Place = ({ box: Box } | { folder: string }) & { account?: AccountId }
+
+/** What a list holds: a place, narrowed by its Unread tab and words searched (`matchCount`, `bulk`, a set's `rest`). */
+export interface ListQuery {
+  place: Place
+  unread?: boolean
+  /** Words searched. */
+  q?: string
+  /** A search in every folder but Trash and Spam (of the place's mailbox, or of every one). */
+  everywhere?: boolean
+}
+
+/**
+ * The conversations ticked in a list (`selection.ts`): some by their thread ids, or all those a query matches but
+ * `except`, `count` of them when it was taken (`anchor`: the last one ticked, where ⇧-click extends from).
+ */
+export type MailSelection = { mode: 'ids'; ids: string[]; anchor?: string } | { mode: 'all'; query: ListQuery; count: number; except: string[]; anchor?: string }
 
 export interface Person {
   name?: string
@@ -32,6 +60,8 @@ export interface FolderRow {
   /** Its whole name, parents included: "Customers / Meridian". */
   name: string
   unread: number
+  /** Its mailbox, when the folders of several are listed together (`folders()` with several mailboxes). */
+  account?: AccountId
 }
 
 export interface Folders {
@@ -64,10 +94,14 @@ export interface ListRow {
   at: number
   /** A search in every folder: the folder it was found in ("Archive"). */
   where?: string
+  /** Its mailbox, where several are listed together (the row's coloured initial); absent: the first. */
+  account?: AccountId
+  /** Its draft is being sent (held for Undo): "Sending…", not "Draft". */
+  sending?: boolean
 }
 
 /** Why the server was not reached: shown over the list or the conversation, the local copy still readable. */
-export type Problem = { kind: 'offline' | 'password' | 'server'; text: string }
+export type Problem = { kind: 'offline' | 'password' | 'server'; text: string; account?: AccountId }
 
 export interface ListPage {
   rows: ListRow[]
@@ -104,6 +138,8 @@ export interface MessageView {
   attachments: boolean
   /** The folder it is in, for "Inbox", "Sent" beside it. */
   folder: string
+  /** A draft being sent (held for Undo): it shows "Sending…", not Edit draft. */
+  sending?: boolean
 }
 
 /** A message's body, fetched when it is opened. */
@@ -131,6 +167,8 @@ export interface Conversation {
   last?: number
   /** A conversation found nowhere (deleted, moved by another app). */
   gone?: boolean
+  /** Its mailbox (the head names it when there are several); absent: the first. */
+  account?: AccountId
 }
 
 /** What a conversation item gives the agent: its messages as text, built by `conversationText`. */
@@ -149,6 +187,8 @@ export type Action =
   | { kind: 'notSpam' }
   | { kind: 'inbox' }
   | { kind: 'move'; folder: string }
+  /** A copy in that folder too, the conversation staying where it is: Gmail's label. */
+  | { kind: 'label'; folder: string }
   | { kind: 'read'; read: boolean }
   | { kind: 'star'; star: boolean }
 
@@ -172,6 +212,8 @@ export interface DraftAttachment {
 /** A message being written: kept on this computer at each change, and in the mailbox's Drafts. */
 export interface Draft {
   id: string
+  /** The mailbox it is sent from: a reply's is its message's, a new one the place's, else the default. */
+  account: AccountId
   kind: DraftKind
   /** The conversation it answers or forwards. */
   thread?: string
@@ -190,16 +232,57 @@ export interface Draft {
   savedAt?: number
   /** Kept in the mailbox's Drafts. */
   saved?: boolean
+  /** Its version: each change adds one, the user's and the agent's (`update_draft` and Send refuse an older one). */
+  revision?: number
+  /** Who wrote this version: the user, or the agent (`draft_replies`, `update_draft`). */
+  by?: 'user' | 'agent'
+  /** The text before the agent's last change: the review shows the change, with Keep / Revert. */
+  previous?: string
+  /** Sent, and held until then (ms) for Undo: locked, every change refused. */
+  sendAt?: number
+  /** Why its last send failed: it came back to Drafts. */
+  sendError?: string
+}
+
+/** How long a message sent is held before it goes, for Undo (Settings' "Undo send"); 10 s unless chosen. */
+export const UNDO_SEND_SECONDS = [5, 10, 20, 30] as const
+export type UndoSendSeconds = (typeof UNDO_SEND_SECONDS)[number]
+export const DEFAULT_UNDO_SEND: UndoSendSeconds = 10
+
+/** A message sent: held until `sendAt`, then it goes, unless Undo (`undoSend`) takes it back first. */
+export interface HeldSend {
+  said: string
+  draft: string
+  sendAt: number
+  seconds: number
+  thread?: string
+}
+
+/** One mailbox's own prefs (the first one's are `Prefs`' top fields, v1's). */
+export interface MailboxPrefs {
+  /** "Your name": the From's name, shown to the people written to. */
+  name: string
+  signature: string
+  /** Its name in Mail ("Work"), the user's alone: without one, its address stands for it (`mailboxLabel`). */
+  mailboxName?: string
 }
 
 export interface Prefs {
-  /** "Name shown to others": the From's name. */
+  /** "Your name": the From's name (the first mailbox's; the others' in `accounts`). */
   name: string
   signature: string
+  /** The first mailbox's name in Mail (`MailboxPrefs.mailboxName`). */
+  mailboxName?: string
+  /** The other mailboxes' prefs, by account. */
+  accounts?: Record<AccountId, MailboxPrefs>
+  /** Where a new message is sent from outside a mailbox's place; the first without. */
+  defaultAccount?: AccountId
   /** Remote images: shown always, or asked for each message. */
   images: 'ask' | 'always'
   /** Senders whose images always show ("Always from ‹sender›"). */
   imagesFrom: string[]
+  /** How many seconds a message sent is held for Undo (`UNDO_SEND_SECONDS`). */
+  undoSend?: UndoSendSeconds
 }
 
 /** What the settings page shows of where the mailbox is. */
@@ -207,6 +290,110 @@ export interface Account {
   address?: string
   imap?: string
   smtp?: string
+}
+
+/** One mailbox as the pages show it (`accountsView`): Settings → Mailboxes, the sidebar, the From menu. */
+export interface AccountView {
+  id: AccountId
+  address: string
+  /** Its name in Mail ("Work"), when the user gave one: shown for it, else the address (`mailboxLabel`). */
+  mailboxName?: string
+  /** The user's name shown to others, and the signature. */
+  name: string
+  signature: string
+  /** Renshi's word on its keys (`AppAccountInfo.state`): a refused one cannot send. */
+  state: 'connected' | 'refused' | 'missing' | 'unchecked'
+  /** Refused: the server's words. */
+  line?: string
+  imap?: string
+  smtp?: string
+  /** Where a new message goes from outside a mailbox's place. */
+  default: boolean
+  /** Its initial's colour, 0–7, kept as long as it exists. */
+  color: number
+  /** Its last sync's problem. */
+  problem?: Problem
+  /** Its first sync, while it runs: how far, 0–1. */
+  progress?: number
+}
+
+// ---- the agent's sets, drafts and actions (the chat's pages, `/agent/*` and `/set/:set`)
+
+/** Where one conversation of an agent's set stands: open, sent, its draft kept, skipped, archived. */
+export type AgentSetItemState = 'open' | 'sent' | 'kept' | 'skipped' | 'archived'
+
+/** One conversation the agent found or answered (`search_mail`, `draft_replies`). */
+export interface AgentSetItem {
+  thread: string
+  account: AccountId
+  subject: string
+  /** Who wrote it, as a list row says it. */
+  people: string
+  snippet: string
+  at: number
+  unread: boolean
+  /** The agent's draft for it (`draft_replies`). */
+  draft?: string
+  state: AgentSetItemState
+  /** No longer in the mailbox ("No longer in this mailbox"). */
+  gone?: boolean
+  /** Its draft is being sent, held until then (ms) for Undo. */
+  sendAt?: number
+}
+
+/**
+ * What the agent handed over in a chat: conversations it found (`list`, page `/agent/list`) or answered with drafts
+ * (`review`, page `/agent/review`). Opened in Mail as `/set/<id>` until it expires (then 404).
+ */
+export interface AgentSet {
+  id: string
+  kind: 'list' | 'review'
+  /** "Unanswered from Meridian". */
+  title: string
+  /** The search it came from, when it came from one. */
+  query?: ListQuery
+  /** How many matched, all of them (`items` holds the first). */
+  count: number
+  items: AgentSetItem[]
+  createdAt: number
+  expiresAt: number
+}
+
+/** Where an agent's action stands: waiting for the user's Confirm, done, undone, cancelled, or gone stale. */
+export type AgentActionState = 'pending' | 'done' | 'undone' | 'cancelled' | 'expired'
+
+/**
+ * An action the agent asked for (`archive`, `move`, `label`, `mark_read`, `star`; page `/agent/action`): over 5
+ * conversations it waits as `pending` for the user's Confirm, else it is done at once, with Undo.
+ */
+export interface AgentAction {
+  id: string
+  action: Action
+  /** How many conversations, all of them. */
+  count: number
+  /** The first 5, as the card lists them. */
+  first: { thread: string; account: AccountId; subject: string; people: string }[]
+  state: AgentActionState
+  /** Once done: the toast's words and Undo's token. */
+  said?: string
+  undo?: string
+  createdAt: number
+}
+
+/** A step of the reply review on one conversation (`review_step`): what its buttons do besides Send (`reopen`: Undo of its archive). */
+export type ReviewStep = 'skip' | 'keep' | 'archive' | 'revert' | 'reopen'
+
+/** One call of `bulk` (500 conversations at most): how far the run is, and where the next call starts. */
+export interface BulkStep {
+  done: number
+  total: number
+  /** The next call's start; absent once the run is over. */
+  cursor?: string
+  /** Over: the toast's words, and one Undo for the whole run. */
+  said?: string
+  undo?: string
+  /** Cut short by the server: why (`undo` then takes back what was done). */
+  stopped?: string
 }
 
 /** The sessions linked to conversations, by `onSession` or "Attach to chat". */
@@ -221,7 +408,8 @@ export function conversationPath(place: Place, thread: string): string {
 }
 
 export function placePath(place: Place): string {
-  return 'box' in place ? `/${place.box}` : `/folder/${encodeURIComponent(place.folder)}`
+  const inside = 'box' in place ? `/${place.box}` : `/folder/${encodeURIComponent(place.folder)}`
+  return place.account === undefined ? inside : `/m/${encodeURIComponent(place.account)}${inside}`
 }
 
 /** A person as a list shows them: the name, else the address. */
@@ -234,4 +422,20 @@ export function personLine(p: Person): string {
   return p.name?.trim() ? `${p.name.trim()} <${p.address}>` : p.address
 }
 
+/** A mailbox as the pages and texts name it: its name in Mail ("Work"), else its address. */
+export function mailboxLabel(a: { mailboxName?: string; address: string }): string {
+  return a.mailboxName?.trim() || a.address
+}
+
+/** A mailbox named with its address where there is room (a tooltip, the agent): "Work (sam@…)", else the address. */
+export function mailboxTitle(a: { mailboxName?: string; address: string }): string {
+  const name = a.mailboxName?.trim()
+  return name && name !== a.address ? `${name} (${a.address})` : a.address
+}
+
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024
+
+/** The pictures a draft's text takes (pasted, dropped or picked in the editor): the kinds every mail program shows. */
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+/** One picture at most; with the attachments they go up to `MAX_ATTACHMENTS_BYTES` in all. */
+export const MAX_PICTURE_BYTES = 10 * 1024 * 1024
