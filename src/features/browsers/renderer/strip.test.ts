@@ -154,6 +154,13 @@ describe('browserRequestEffect', () => {
     ])
   })
 
+  it('opens a site view in a browser of its own, and adds the page on screen as one (only on screen)', () => {
+    expect(browserRequestEffect({ kind: 'open-site-view', id: 'v1' }, { shown, picked })).toEqual([{ type: 'open-view', view: 'v1' }])
+    expect(browserRequestEffect({ kind: 'open-site-view', id: 'v1' }, { shown: null, picked: undefined })).toEqual([{ type: 'open-view', view: 'v1' }])
+    expect(browserRequestEffect({ kind: 'add-site-view' }, { shown, picked })).toEqual([{ type: 'site-view', id: id('a') }])
+    expect(browserRequestEffect({ kind: 'add-site-view' }, { shown: null, picked })).toEqual([])
+  })
+
   it('acts on the browser on screen, else the one looked at last, which it shows', () => {
     expect(browserRequestEffect({ kind: 'find-in-page' }, { shown, picked })).toEqual([{ type: 'show', id: id('a') }, { type: 'find', id: id('a') }])
     const show = [{ type: 'show', id: id('b') }]

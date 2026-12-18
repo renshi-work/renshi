@@ -68,6 +68,10 @@ export type WorkspaceRequest =
   /** History over the page, or bookmark the page, of the browser on screen or the one looked at last (the palette). */
   | { kind: 'browser-history' }
   | { kind: 'bookmark-page' }
+  /** Add the page of the browser on screen as a view of the project (the palette, while it is an identity's web page). */
+  | { kind: 'add-site-view' }
+  /** A site view of the project (`SiteView.id`): a new browser on it, shown (the palette). */
+  | { kind: 'open-site-view'; id: string }
   /** Full screen for the browser on screen, or the one looked at last, shown first (the palette). */
   | { kind: 'browser-full-screen' }
 

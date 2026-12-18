@@ -1,16 +1,20 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { ChevronsLeftIcon, ChevronsRightIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@renshi/design/components/context-menu'
+import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { NewBrowserMenu, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { NewBrowserMenu, SiteViewMenuItems, SiteViewNameField, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { launcherKeyStep } from '@/lib/pill-keys'
 import { cn } from '@/lib/utils'
-import { LaunchItemIcon, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
+import { LaunchItemIcon, launchItemKey, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
 
 /**
  * What the workspace can show, while it has nothing open (`workspace/CLAUDE.md`): a card at the right of the chat
  * pane, under the bar. A list with names under a "Workspace" title, or a rail of icons named in their tooltips; the
  * chevron at its top switches (`names`). ↑/↓ move between the rows, ↵ opens; New browser opens its menu (identities, Private, New identity…).
+ * A site view's row has a right-click menu (Rename, Copy address, Remove view); F2 renames it too, in place in the list,
+ * in a small field beside the rail.
  */
 export function WorkspaceLauncher({
   items,
@@ -24,7 +28,7 @@ export function WorkspaceLauncher({
   /** A list with names (else a rail of icons). */
   names: boolean
   onNames: (names: boolean) => void
-  browsers: Pick<WorkspaceBrowsers, 'project' | 'list' | 'openNew'>
+  browsers: Pick<WorkspaceBrowsers, 'project' | 'list' | 'openNew' | 'renameView' | 'removeView'>
   onLaunch: (item: WorkspaceLaunchItem) => void
 }) {
   const card = useRef<HTMLDivElement>(null)
@@ -32,6 +36,9 @@ export function WorkspaceLauncher({
   const [kept, setStop] = useState(0)
   // The list can get shorter (a tab becomes absent): the keyboard stop stays on a row.
   const stop = Math.min(kept, items.length - 1)
+  // The site view whose name is edited (its id); the right-click menu's closing must not take the focus from the field.
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const renameNext = useRef(false)
   const rowClass = cn(
     'flex h-8 shrink-0 items-center rounded-md text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent [&_svg:not([class*=size-])]:size-4',
     names ? 'w-full gap-2 px-2' : 'size-8 justify-center'
@@ -72,6 +79,28 @@ export function WorkspaceLauncher({
       >
         {items.map((item, i) => {
           const label = launchItemLabel(item)
+          const key = launchItemKey(item)
+          const view = item.kind === 'site-view' ? item.view : null
+          const editing = !!view && renaming === view.id
+          const nameField = view && (
+            <SiteViewNameField
+              name={view.name}
+              onDone={(name) => {
+                setRenaming(null)
+                if (name) browsers.renameView(view, name)
+                setTimeout(() => card.current?.querySelectorAll<HTMLElement>('[data-launch-row]')[i]?.focus())
+              }}
+            />
+          )
+          // Renamed in place in the list: the field takes the label's place.
+          if (editing && names) {
+            return (
+              <div key={key} className={cn(rowClass, 'text-foreground hover:bg-transparent')}>
+                <LaunchItemIcon item={item} />
+                {nameField}
+              </div>
+            )
+          }
           let trigger: ReactNode = (
             <button
               type="button"
@@ -81,12 +110,58 @@ export function WorkspaceLauncher({
               className={rowClass}
               onFocus={() => setStop(i)}
               onClick={item.kind === 'new-browser' ? undefined : () => onLaunch(item)}
+              onKeyDown={
+                view
+                  ? (e) => {
+                      if (e.key !== 'F2') return
+                      e.preventDefault()
+                      setRenaming(view.id)
+                    }
+                  : undefined
+              }
             >
               <LaunchItemIcon item={item} />
               {names && <span className="truncate">{label}</span>}
             </button>
           )
           if (!names) trigger = <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          if (view && !names) trigger = <PopoverAnchor asChild>{trigger}</PopoverAnchor>
+          if (view) {
+            trigger = (
+              <ContextMenu>
+                <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
+                <ContextMenuContent
+                  className="w-48"
+                  onCloseAutoFocus={(e) => {
+                    if (!renameNext.current) return
+                    renameNext.current = false
+                    e.preventDefault()
+                  }}
+                >
+                  <SiteViewMenuItems
+                    view={view}
+                    onRename={() => {
+                      renameNext.current = true
+                      setRenaming(view.id)
+                    }}
+                    // The workspace is hidden while the launcher shows: no browser row to offer it back.
+                    onRemove={() => browsers.removeView(view, false)}
+                  />
+                </ContextMenuContent>
+              </ContextMenu>
+            )
+          }
+          // Renamed beside the rail: a small field next to the icon.
+          if (view && !names) {
+            trigger = (
+              <Popover open={editing} onOpenChange={(open) => !open && setRenaming(null)}>
+                {trigger}
+                <PopoverContent side="left" padding="sm" className="w-48">
+                  {editing && nameField}
+                </PopoverContent>
+              </Popover>
+            )
+          }
           if (item.kind === 'new-browser') {
             trigger = (
               <NewBrowserMenu project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} side="left">
@@ -94,9 +169,9 @@ export function WorkspaceLauncher({
               </NewBrowserMenu>
             )
           }
-          if (names) return <Fragment key={label}>{trigger}</Fragment>
+          if (names) return <Fragment key={key}>{trigger}</Fragment>
           return (
-            <Tooltip key={label}>
+            <Tooltip key={key}>
               {trigger}
               <TooltipContent side="left">{label}</TooltipContent>
             </Tooltip>

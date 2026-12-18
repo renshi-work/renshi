@@ -12,7 +12,7 @@ describe('toolbarPlaces', () => {
   })
 
   it('has every tool in a wide toolbar, Full screen too until it is entered', () => {
-    const all = { row: false, fullScreen: true, comment: true, viewport: true, screenshot: true, addressFloor: true }
+    const all = { row: false, fullScreen: true, comment: true, viewport: true, screenshot: true, addressFloor: true, siteView: true }
     expect(toolbarPlaces(wide)).toEqual(all)
     expect(toolbarPlaces({ ...wide, picking: true })).toEqual(all)
     expect(toolbarPlaces({ ...wide, recording: true })).toEqual(all)
@@ -20,7 +20,7 @@ describe('toolbarPlaces', () => {
   })
 
   it('leaves Comment, the viewport and Full screen to ⋯ in a narrow panel', () => {
-    expect(toolbarPlaces({ ...wide, compact: true })).toEqual({ row: false, fullScreen: false, comment: false, viewport: false, screenshot: true, addressFloor: true })
+    expect(toolbarPlaces({ ...wide, compact: true })).toEqual({ row: false, fullScreen: false, comment: false, viewport: false, screenshot: true, addressFloor: true, siteView: true })
   })
 
   it('keeps Comment in a narrow toolbar while picking, in the place of Screenshot', () => {
@@ -28,7 +28,8 @@ describe('toolbarPlaces', () => {
   })
 
   it('gives a narrow toolbar to Stop while recording', () => {
-    expect(toolbarPlaces({ ...wide, compact: true, recording: true })).toMatchObject({ comment: false, screenshot: false, addressFloor: false })
+    // Add as a view leaves the address to ⋯ then.
+    expect(toolbarPlaces({ ...wide, compact: true, recording: true })).toMatchObject({ comment: false, screenshot: false, addressFloor: false, siteView: false })
   })
 
   it('is not narrow until measured', () => {
@@ -50,7 +51,7 @@ describe('focusHeir', () => {
   })
 
   it('falls back to ⋯, which holds what a narrow toolbar leaves out', () => {
-    for (const lost of ['full-screen', 'comment', 'viewport'] as const) expect(focusHeir(lost, among('new-tab', 'more'))).toBe('more')
+    for (const lost of ['full-screen', 'comment', 'viewport', 'site-view'] as const) expect(focusHeir(lost, among('new-tab', 'more'))).toBe('more')
     expect(focusHeir('comment', among())).toBeUndefined()
   })
 })
