@@ -1,12 +1,12 @@
 // pnpm try <check.cjs> [--timeout <s>] [--out <dir>]: after pnpm build, launches the built app as pnpm smoke does (a
 // throwaway data folder, fake agent CLIs: scripts/fake-agent.cjs; on Linux without a DISPLAY an Xvfb of its own), waits
 // for the window at 1440×900, then runs the check, a file exporting
-//   module.exports = async ({ app, page, shot, video, newSession, openSettings, menu, dump, step, prompts, project, out }) => { … }
+//   module.exports = async ({ app, page, shot, video, newSession, openSettings, menu, dump, step, prompts, models, project, out }) => { … }
 // How to write one: scripts/CLAUDE.md; an example: scripts/try-examples/settings.cjs. A locator waits 5 s at most
 // (page.setDefaultTimeout), the whole run --timeout seconds (120). On a failure or the deadline: a screenshot
 // (failure.png), the visible buttons (dump), exit 1. Electron, ffmpeg and Xvfb never outlive the run.
 const fs = require('fs'), os = require('os'), path = require('path')
-const { closeApp, ensureDisplay, fakeAgents, killGroup, launchApp, menu, readPrompts, spawnDetached, throwawayData, wait } = require('./app-launch.cjs')
+const { closeApp, ensureDisplay, fakeAgents, killGroup, launchApp, menu, modelsFile, readPrompts, spawnDetached, throwawayData, wait } = require('./app-launch.cjs')
 
 const WIDTH = 1440, HEIGHT = 900
 const LOCATOR_TIMEOUT = 5000
@@ -118,6 +118,10 @@ async function dump() {
     try { remove() } catch { /* left for the OS's temporary files */ }
   })
   const env = { ...fakeAgents(data), ...(screen.display && { DISPLAY: screen.display }) }
+  const check = require(file)
+  if (typeof check !== 'function') throw new Error(`${file} must export an async function: module.exports = async ({ page, shot, … }) => { … }`)
+  // How the agents answer for their models from the start (the app reads them as it opens).
+  if (check.models) fs.writeFileSync(modelsFile(data), JSON.stringify(check.models))
 
   app = await launchApp(data, env)
   cleanups.push(() => closeApp(app))
@@ -170,9 +174,7 @@ async function dump() {
     }
   }
 
-  const check = require(file)
-  if (typeof check !== 'function') throw new Error(`${file} must export an async function: module.exports = async ({ page, shot, … }) => { … }`)
-  await check({ app, page, shot, video, newSession, openSettings, menu: (label, top) => menu(app, label, top), dump, step, prompts: () => readPrompts(data), project, out })
+  await check({ app, page, shot, video, newSession, openSettings, menu: (label, top) => menu(app, label, top), dump, step, prompts: () => readPrompts(data), models: (how) => fs.writeFileSync(modelsFile(data), JSON.stringify(how)), project, out })
   clearTimeout(deadline)
   await end(0)
 })().catch(fail)

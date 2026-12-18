@@ -54,7 +54,7 @@ const settings: Settings = {
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false } }))
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
-vi.mock('../projects/projects', () => ({ getProject: () => ({ path: PROJECT, name: 'shop', addedAt: 0, git: true, tests: { framework: 'playwright', configs: ['playwright.config.ts'] } }) }))
+vi.mock('../projects/projects', () => ({ getProject: () => ({ path: PROJECT, name: 'shop', addedAt: 0, git: true }) }))
 // The briefing names the OS and shell: fixed, so the snapshots read the same on every machine.
 vi.mock('../platform', async (original) => ({ ...(await original<object>()), isMac: true, isWindows: false, isLinux: false, osName: () => 'macOS' }))
 vi.stubEnv('SHELL', '/bin/zsh')
@@ -96,6 +96,7 @@ const session = (first: ChatMeta): SessionMeta => ({
   project: PROJECT,
   cwd: '/home/ada/renshi/worktrees/shop/checkout',
   worktree: { branch: 'ada/checkout', base: 'origin/develop' },
+  tests: { framework: 'playwright', configs: ['playwright.config.ts'] },
   files: 'session',
   environment: { id: 'env-staging', name: 'Staging' },
   startUrl: 'https://staging.shop.test',

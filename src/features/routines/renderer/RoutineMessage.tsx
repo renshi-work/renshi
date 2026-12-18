@@ -7,7 +7,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { shortcutLabel } from '@/lib/shortcuts'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { AgentPicker, ModelPicker, pickAgent, PermissionsMenu, tellDropped, useCatalogs } from '../../agents/renderer'
-import { chatModel, chatPermission, sessionDefaults, type ModelValue } from '../../agents/shared'
+import { chatModel, chatPermission, resolvedDefaults, type ModelValue } from '../../agents/shared'
 import type { RoutineState } from '../shared'
 import { changeRoutine, saveMessage } from './actions'
 import { dropDraft, keepDraft, useMessageDraft } from './place'
@@ -16,7 +16,7 @@ import { dropDraft, keepDraft, useMessageDraft } from './place'
  * What the routine sends, in a box like the composer's: the message, changed in place (Cancel and Save come with the
  * first change), and the pickers of what a run starts with, each saved at once.
  */
-export function RoutineMessage({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId) => void }) {
+export function RoutineMessage({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId, target?: string) => void }) {
   const draft = useMessageDraft(routine.id)
   const text = draft?.text ?? routine.message
   const changed = draft !== undefined
@@ -92,14 +92,15 @@ export function RoutineMessage({ routine, onSettings }: { routine: RoutineState;
 }
 
 /** The agent, its model and its permissions: a run's chat starts on them. */
-function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId) => void }) {
+function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettings: (page: SettingsPageId, target?: string) => void }) {
   const settings = useSettings()
   const catalogs = useCatalogs()
   const { provider } = routine
   const value: ModelValue = {
     provider,
-    model: chatModel(settings, routine),
-    effort: routine.effort ?? sessionDefaults(settings, provider).effort,
+    // Never picked: the CLI's default once its list is read (main takes it when the run starts).
+    model: chatModel(settings, { provider, model: routine.model || resolvedDefaults(settings, provider, catalogs).model }),
+    effort: routine.effort || resolvedDefaults(settings, provider, catalogs).effort,
     fast: !!routine.fast
   }
   const chosen = routine.permissionMode
@@ -125,6 +126,7 @@ function AgentPickers({ routine, onSettings }: { routine: RoutineState; onSettin
           tellDropped(dropped)
         }}
         onEditDefaults={() => onSettings('models')}
+        onConfigure={() => onSettings('agents', `agent:${routine.provider}`)}
       />
       <PermissionsMenu
         // Its notes are about a chat that began; what each mode does is all a routine needs.

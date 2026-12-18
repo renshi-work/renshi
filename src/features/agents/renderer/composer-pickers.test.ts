@@ -3,12 +3,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, FALLBACK_CATALOGS } from '../shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 
 // Rendered to a string: the stores have no server snapshot.
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
 vi.mock('./use-codex-workspaces', () => ({ useCodexWorkspaces: () => ({ workspaces: [] }), chosenWorkspace: () => undefined }))
-vi.mock('./use-catalogs', () => ({ useCatalogs: () => FALLBACK_CATALOGS }))
+vi.mock('./use-catalogs', () => ({ useCatalogs: () => TEST_CATALOGS }))
 vi.mock('@/hooks/use-settings', () => ({ useSettings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS, loadout: [] }) }))
 
 const { ModelPicker } = await import('./ModelPicker')

@@ -6,6 +6,7 @@ import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { SessionAppItem } from '../../features/apps/shared'
 import type { BrowserState, SessionBrowser } from '../../features/browsers/shared'
 import type { Finding, FindingCounts } from '../../features/findings/shared'
+import type { ProjectTests } from '../../features/tests/shared'
 import type { Attachable } from '../attachables'
 import type { BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from './agents'
 import type { BrowserId, ChatId } from './ids'
@@ -153,6 +154,11 @@ export interface SessionMeta {
   pullRequest?: 'open' | 'merged' | 'closed'
   /** The branch the Changes tab compares its changes with, once the user chose one; unset: where its branch started. */
   targetBranch?: string
+  /**
+   * The Playwright configs in its own folder (`cwd`), which may differ from the project folder's (another branch):
+   * its Test Cases and Test Results tabs and the config its tests run with. Looked for again by `Session.syncTests`.
+   */
+  tests?: ProjectTests
   /** The user saved a file of its folder in Files: it is no blank session, and stays where it works. */
   filesEdited?: true
   /** Findings of all its chats. */

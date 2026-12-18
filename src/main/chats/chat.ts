@@ -7,7 +7,7 @@ import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
+import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, modelKnown, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
@@ -16,7 +16,7 @@ import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, awaitCatalog, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
@@ -75,6 +75,19 @@ interface BriefingNews {
 
 /** A briefing of which the agent has nothing left. */
 const NOTHING: Briefing = { sections: [] }
+
+/**
+ * A turn on the agent's default model whose list could not be read: the window shows the CLI's words, the app log only
+ * that it failed (an agent's message may hold an account or a key: `features/agents/main/catalog/CLAUDE.md`).
+ */
+class ModelsUnread extends Error {
+  readonly logged: string
+  constructor(provider: ProviderId, words?: string) {
+    const failed = `Could not read ${AGENT_NAMES[provider]}’s models`
+    super(words ? `${failed}: ${words}` : `${failed}.`)
+    this.logged = `${failed}.`
+  }
+}
 
 const union = (a: SectionId[] = [], b: SectionId[]): SectionId[] => [...new Set([...a, ...b])]
 
@@ -864,6 +877,12 @@ export class Chat implements RunnerHost {
     this.agentRef = ref
   }
 
+  adoptModel(model: string) {
+    if (this.meta.model || !model) return
+    this.meta.model = model
+    this.touch()
+  }
+
   setProviderSessionId(id: string) {
     if (this.meta.providerSessionId === id) return
     this.meta.providerSessionId = id
@@ -1003,12 +1022,13 @@ export class Chat implements RunnerHost {
     this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
   }
 
-  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
+  /** `logged`: what the app log keeps of the error, when the window's words must stay out of it (an agent's own message). */
+  turnEnded(runnerError?: string, cause?: TurnErrorCause, logged = runnerError) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
-        appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
+        appLog.error('agent', `${this.meta.provider}: ${logged}`)
         this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
@@ -1032,7 +1052,7 @@ export class Chat implements RunnerHost {
     }
     this.stopRequested = false
     if (error) {
-      appLog.error('agent', `${this.meta.provider}: ${error}`)
+      appLog.error('agent', `${this.meta.provider}: ${logged}`)
       this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
@@ -1282,6 +1302,7 @@ export class Chat implements RunnerHost {
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
+      await this.resolveModel()
       this.adoptLegacyBriefing()
       const news = this.news()
       if (news.restart) this.restartAgent()
@@ -1309,7 +1330,7 @@ export class Chat implements RunnerHost {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi', err instanceof ModelsUnread ? err.logged : message)
     }
   }
 
@@ -1419,14 +1440,17 @@ export class Chat implements RunnerHost {
       meta.effort = defaults.effort
       meta.fast = defaults.fast || undefined
     }
-    // Clearing the model or effort means the app's default, never the CLI's.
-    if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
-    if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
+    // Clearing the model or effort means the agent's default: the one picked, else the CLI's once read.
+    const defaults = () => resolvedDefaults(getSettings(), meta.provider, agentCatalogs())
+    if (options.model !== undefined) meta.model = options.model || defaults().model
+    if (options.effort !== undefined) meta.effort = options.effort || defaults().effort
     if (options.fast !== undefined) meta.fast = options.fast || undefined
     // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
     if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
-      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
-      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
+      const effort = meta.effort || defaults().effort
+      // A chat on its agent's default (no model yet) is fitted to the model it will run: the one its picker shows.
+      const model = chatModel(getSettings(), { provider: meta.provider, model: meta.model || defaults().model })
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model, effort, fast: !!meta.fast })
       meta.effort = fitted.effort
       meta.fast = fitted.fast || undefined
     }
@@ -1449,6 +1473,30 @@ export class Chat implements RunnerHost {
     }
     this.applying = Promise.all([this.applying, this.applyToAgent(change)])
     return !!profile
+  }
+
+  /**
+   * A chat on its agent's default model when none was picked (`model` empty: a routine, an agent's tool, a message sent
+   * before the list came) takes the CLI's default once its list is read; no runner is given an empty model. An agent
+   * whose models only a chat tells (DeepSeek) picks its own. A read that fails ends the turn in the agent's words.
+   */
+  private async resolveModel() {
+    const { provider } = this.meta
+    if (MODELS_FROM_CHATS[provider]) return
+    const picked = chatModel(getSettings(), this.meta)
+    // A model no list describes while its agent's list is loading: that list says what it takes before it starts. A
+    // failed or read list is the answer already (undescribed: no effort or Fast).
+    if (picked && agentCatalogs()[provider].state === 'loading' && !modelKnown(agentCatalogs(), provider, picked)) await awaitCatalog(provider)
+    if (picked) return
+    await refreshCatalog(provider)
+    const catalog = agentCatalogs()[provider]
+    const { model, effort } = resolvedDefaults(getSettings(), provider, agentCatalogs())
+    if (!model) throw new ModelsUnread(provider, catalog.error)
+    // No process has the chat yet (or it restarts for the model): set, not configured.
+    const fitted = fitOptions(agentCatalogs(), { provider, model: chatModel(getSettings(), { provider, model }), effort: this.meta.effort || effort, fast: !!this.meta.fast })
+    Object.assign(this.meta, { model, effort: fitted.effort, fast: fitted.fast || undefined })
+    this.fitPermission(this.meta.chosenPermission ?? this.meta.permissionMode)
+    this.touch()
   }
 
   /** Settles once every change so far is on the agent process, or waits for a new one. */

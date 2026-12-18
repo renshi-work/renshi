@@ -130,7 +130,10 @@ beforeEach(() => {
   told.length = 0
   runners.length = 0
   state.projects.clear()
-  state.settings = { ...structuredClone(DEFAULT_SETTINGS), branchPrefix: 'none', projects: {} }
+  // A model picked: no chat here waits for an agent's list.
+  const settings = structuredClone(DEFAULT_SETTINGS)
+  settings.agents.claude = { model: 'claude-opus-5-5', effort: 'medium' }
+  state.settings = { ...settings, branchPrefix: 'none', projects: {} }
 })
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.shutdown()
@@ -387,6 +390,34 @@ describe("a draft's first message", () => {
     await a.chat.send(a.parts)
     await expect(b.chat.send(b.parts)).rejects.toThrow('shared is now open in the session “Fix the coupon”, so this session cannot pick it up. Choose another branch.')
     expect(branches(app)).toEqual(['main', 'shared'])
+  })
+
+  it("knows its folder's Playwright configs before its first message: the copy's, and the tabs stay", async () => {
+    const app = project('app')
+    // On the branch the copy starts from, five folders down; gone from the project folder's working copy.
+    const deep = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+    mkdirSync(join(app, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(app, deep), 'export default {}\n')
+    git(app, 'add', '.')
+    git(app, 'commit', '-m', 'Tests')
+    rmSync(join(app, 'envs'), { recursive: true })
+    const d = await written(app)
+    await d.chat.send(d.parts)
+    expect(d.meta.cwd).not.toBe(app)
+    expect(d.meta.tests).toEqual({ framework: 'playwright', configs: [deep] })
+    // Sent after them (the briefing names the config while the built-in tests stand in for the Testing app).
+    expect(runners[0].sent).toHaveLength(1)
+    // The window never saw it placed without them (its test tabs would close).
+    const placed = events.filter((e) => e.type === 'sessions:meta' && e.meta?.id === d.id && !e.meta.draft)
+    expect(placed.length).toBeGreaterThan(0)
+    expect(placed.every((e) => e.meta?.tests?.configs[0] === deep)).toBe(true)
+
+    // Made at once ("Edit with the agent", a routine): the same, before its first message goes.
+    const created = await d.manager.create({ project: app, worktree: false, prompt: 'Run the tests' })
+    expect(created.tests).toBeUndefined()
+    writeFileSync(join(app, 'playwright.config.ts'), 'export default {}\n')
+    const again = await d.manager.create({ project: app, worktree: false, prompt: 'Run the tests' })
+    expect(again.tests).toEqual({ framework: 'playwright', configs: ['playwright.config.ts'] })
   })
 
   it('a file never committed keeps its path in the project folder', async () => {

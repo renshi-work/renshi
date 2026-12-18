@@ -77,6 +77,10 @@ describe('the launch patch', () => {
     ])
   })
 
+  it('names no model for a chat on the CLI’s default: dsh starts on its own', () => {
+    expect(deepseekPatch({ model: '', servers: [] }, 'deepseek-official')).toEqual([{ id: 'acp', config: { provider: 'deepseek-official' } }])
+  })
+
   it('is written to the scratch folder, and model values are read on its route', () => {
     const scratch = mkdtempSync(join(tmpdir(), 'renshi-dsh-'))
     try {

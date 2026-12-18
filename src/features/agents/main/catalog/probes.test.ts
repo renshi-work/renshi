@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,11 +17,19 @@ const { CATALOG_PROBES } = await import('./probes')
 const keysFolder = join(mkdtempSync(join(tmpdir(), 'renshi-probes-test-')), 'keys')
 afterAll(() => rmSync(join(keysFolder, '..'), { recursive: true, force: true }))
 
+// A Codex that answers as FAKE_CODEX says (../testing/fake-codex.mjs), its CODEX_HOME beside the keys.
+const codexHome = join(keysFolder, '..')
+const codex = join(codexHome, 'codex')
+writeFileSync(codex, `#!/bin/sh\nexec '${process.execPath}' '${join(__dirname, '..', 'testing', 'fake-codex.mjs')}' "$@"\n`)
+chmodSync(codex, 0o755)
+let fake: object = {}
+
 const settings = { connections: structuredClone(DEFAULT_CONNECTIONS) } as AgentSettings
 configureAgents({
   settings: () => settings,
   onSettingsChange: () => {},
-  agentEnv: () => ({ PATH: '/bin' }),
+  agentEnv: () => ({ PATH: process.env.PATH ?? '/bin', CODEX_HOME: codexHome, FAKE_CODEX: JSON.stringify(fake) }),
+  appVersion: '1.0.0',
   secrets: { get: () => 'sk-test', set: () => {}, ids: () => [], unreadable: () => [] },
   keysFolder
 } as unknown as AgentsHost)
@@ -64,6 +72,62 @@ describe('Codex’s probe', () => {
     expect(asks('api-key')).toBe(true)
     expect(asks('api-key', { baseUrl: 'https://llm.example.com' })).toBe(false)
     for (const method of ['azure', 'openrouter', 'groq', 'ollama', 'gateway']) expect(asks(method)).toBe(false)
+  })
+
+  const level = (reasoningEffort: string) => ({ reasoningEffort, description: `${reasoningEffort}…` })
+  const model = (id: string, has: object = {}) => ({
+    id,
+    model: id,
+    displayName: id.toUpperCase(),
+    description: `About ${id}`,
+    hidden: false,
+    supportedReasoningEfforts: [level('low'), level('ultra')],
+    defaultReasoningEffort: 'low',
+    serviceTiers: [{ id: 'priority', name: 'Fast', description: '2x speed, increased usage' }],
+    isDefault: false,
+    ...has
+  })
+  const log = () => (existsSync(join(codexHome, 'log')) ? readFileSync(join(codexHome, 'log'), 'utf8').split('\n').filter(Boolean) : [])
+  const read = () => CATALOG_PROBES.codex!.read({ path: codex, version: '0.175.0' }, never)
+  beforeEach(() => rmSync(join(codexHome, 'log'), { force: true }))
+
+  it('reads every page of Codex’s own picker list, in its words', async () => {
+    fake = { pages: [[model('gpt-a'), model('gpt-b', { isDefault: true })], [model('gpt-old', { hidden: true }), model('gpt-c')]] }
+    const list = await read()
+    expect(list?.models.map((m) => m.id)).toEqual(['gpt-a', 'gpt-b', 'gpt-c'])
+    expect(list).toMatchObject({ complete: true, hidden: ['gpt-old'], defaultModel: 'gpt-b' })
+    expect(list?.models[0]).toEqual({
+      id: 'gpt-a',
+      label: 'GPT-A',
+      description: 'About gpt-a',
+      efforts: ['low', 'ultra'],
+      effortOptions: [{ id: 'low', description: 'low…' }, { id: 'ultra', description: 'ultra…' }],
+      defaultEffort: 'low',
+      fast: true,
+      fastOption: { name: 'Fast', description: '2x speed, increased usage' },
+      auto: false
+    })
+    expect(list?.policy).toBeUndefined()
+    expect(log().filter((line) => line.startsWith('{'))).toEqual(['{"includeHidden":true}', '{"includeHidden":true,"cursor":"1"}'])
+  })
+
+  it('says when the organization turned Full access off', async () => {
+    fake = { pages: [[model('gpt-a')]], requirements: { allowedSandboxModes: ['read-only', 'workspace-write'] } }
+    expect((await read())?.policy).toEqual({ fullAccess: false })
+    fake = { pages: [[model('gpt-a')]], requirements: { allowedSandboxModes: ['danger-full-access'] } }
+    expect((await read())?.policy).toBeUndefined()
+  })
+
+  it('fails in Codex’s words', async () => {
+    fake = { modelListError: 'failed to refresh token: 401 Unauthorized' }
+    await expect(read()).rejects.toThrow('failed to refresh token: 401 Unauthorized')
+  })
+
+  it('falls back on `codex debug models` for a Codex without `model/list`', async () => {
+    fake = { old: true, printed: [{ slug: 'gpt-x', display_name: 'GPT-X', visibility: 'list', priority: 1 }], bundled: [] }
+    const list = await read()
+    expect(list?.models.map((m) => m.label)).toEqual(['GPT-X'])
+    expect(log()).toContain('debug models --bundled')
   })
 })
 

@@ -36,7 +36,18 @@ const { titleFromMessage, forkConversation } = vi.hoisted(() => ({
   titleFromMessage: vi.fn<(text: string, options?: { provider: string }) => Promise<string | null>>(async () => null),
   forkConversation: vi.fn<() => Promise<string>>(async () => Promise.reject(new Error('No conversation in this test')))
 }))
-vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage, forkConversation }))
+/** Claude Code's list as read: what these tests pick from. */
+const { CATALOGS } = vi.hoisted(() => {
+  const claude = (id: string, efforts: string[], auto: boolean, fast = false) => ({ id, label: id, efforts, fast, auto })
+  const loading = { state: 'loading', models: [], complete: false, remembered: [] }
+  const models = [
+    claude('claude-opus-5-5', ['low', 'medium', 'high', 'xhigh', 'max'], true, true),
+    claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
+    { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
+  ]
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [] }, codex: loading, copilot: loading, deepseek: loading } }
+})
+vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage, forkConversation, agentCatalogs: () => CATALOGS }))
 
 // The branch's rename after the first message: the test says when it lands and with what name.
 const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<string | null>>(async () => null) }))
@@ -864,6 +875,78 @@ describe('the branch checked out in a separate copy', () => {
     head('third')
     session.beforeSend(meta.chats[0].id, [])
     expect(meta.worktree?.checkedOut).toBe('third')
+  })
+})
+
+describe('the Playwright configs of its folder', () => {
+  const DEEP = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+  const configIn = (cwd: string) => {
+    mkdirSync(join(cwd, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(cwd, DEEP), '')
+  }
+  /** The walks queued so far have ended: one of another session's, queued after them, has. */
+  const walked = () => open().session.syncTests()
+
+  it("are looked for in the session's own folder at a turn's end, and gone when the config is", async () => {
+    const { session, meta, events } = open()
+    await session.syncTests()
+    expect(meta.tests).toBeUndefined()
+    expect(events).toEqual([])
+    configIn(meta.cwd)
+    session.turnEnded(meta.chats[0].id)
+    await walked()
+    expect(meta.tests).toEqual({ framework: 'playwright', configs: [DEEP] })
+    expect(events).toContain('sessions.meta')
+    expect(meta.updatedAt).toBe(0)
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    session.turnEnded(meta.chats[0].id)
+    await walked()
+    expect(meta.tests).toBeUndefined()
+  })
+
+  it('are looked for once before its first message this launch, then again when the branch checked out moves, in the project folder too', async () => {
+    const { session, meta } = open()
+    mkdirSync(join(meta.cwd, '.git'))
+    const head = (branch: string) => writeFileSync(join(meta.cwd, '.git', 'HEAD'), `ref: refs/heads/${branch}\n`)
+    head('acceptance-testing')
+    configIn(meta.cwd)
+    session.beforeSend(meta.chats[0].id, [])
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    // Same branch: no walk.
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    head('other')
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests).toBeUndefined()
+    expect(meta.worktree).toBeUndefined()
+  })
+
+  it('are seeded without a word, and never looked for in a draft or after the session is gone', async () => {
+    const { session, meta, events } = open()
+    session.seedTests({ framework: 'playwright', configs: ['playwright.config.ts'] })
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+    expect(events).toEqual([])
+    // Seeded: shown or sent, it does not look again until something moves.
+    session.lookForTestsOnce()
+    await walked()
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+
+    const draft = open()
+    draft.meta.draft = { separate: false, git: false }
+    configIn(draft.meta.cwd)
+    await draft.session.syncTests()
+    expect(draft.meta.tests).toBeUndefined()
+
+    const gone = open()
+    configIn(gone.meta.cwd)
+    const pending = gone.session.syncTests()
+    gone.session.dispose()
+    await pending
+    expect(gone.meta.tests).toBeUndefined()
   })
 })
 

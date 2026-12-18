@@ -447,8 +447,16 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     }
   }
   block('Run command', own.runScript, 'project-run')
-  // The config is the Testing app's (its setting `config`, which get_settings lists): Project settings no longer has it.
-  lines.push('', '## Playwright tests', info?.tests?.configs.length ? `Configs found: ${info.tests.configs.join(', ')}. The Testing app runs them; which config it uses is its setting \`config\` for this project (\`set_app_setting\`).` : 'No playwright.config found.')
+  // The configs are the session's own folder's (a draft's: the project folder's); which one runs is the Testing app's
+  // setting `config` (get_settings lists it): Project settings no longer has it.
+  const tests = ctx.session.draft ? info?.tests : ctx.session.tests
+  lines.push(
+    '',
+    '## Playwright tests',
+    tests?.configs.length
+      ? `Configs found in this session's folder: ${tests.configs.join(', ')}. The Testing app runs them; which config it uses is its setting \`config\` for this project (\`set_app_setting\`).`
+      : "No playwright.config found in this session's folder."
+  )
   block('App repository', own.appRepository, 'project-app-repo')
   block('Project instructions', own.instructions, 'project-notes')
   lines.push(

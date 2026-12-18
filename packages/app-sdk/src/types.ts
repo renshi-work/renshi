@@ -148,6 +148,8 @@ export interface ServerSession {
   id: string
   title: string
   project: string
+  /** SDK 1.5: the folder it works in (its separate copy, or the project's), for an app with `"session": true` only. */
+  folder?: string
 }
 
 /** An environment of the session's project: a name whose variables a command may run with. */

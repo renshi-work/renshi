@@ -8,10 +8,12 @@ import {
   agentList,
   CONNECTIONS,
   catalogModel,
-  effortLabel,
+  effortName,
+  fastOption,
   fitOptions,
   launchOptions,
   modelCapabilities,
+  startingEffort,
   LOADOUT_SIZE,
   PROVIDER_IDS,
   activeConnection,
@@ -93,7 +95,7 @@ export function registerAgentTools(server: McpServer, host: AgentToolsHost) {
         return fitOptions(catalogs, {
           provider: m.provider,
           model,
-          effort: m.effort || saved?.effort || settings.agents[m.provider].effort,
+          effort: m.effort || saved?.effort || settings.agents[m.provider].effort || startingEffort(catalogs, m.provider, model),
           fast: m.fast ?? saved?.fast ?? false
         })
       })
@@ -163,11 +165,12 @@ function offeredModels(settings: Settings, provider: ProviderId): string[] | und
   return all.length ? all : undefined
 }
 
-/** " (High, Fast)": a loadout model's options, as far as the model has them, in the words of the approval. */
+/** " (High, Fast)": a loadout model's options, as far as the model has them, named as its agent names them. */
 function optionsText(m: LoadoutModel): string {
-  const { effort, fast } = fitOptions(agentCatalogs(), m)
-  const levels = modelCapabilities(agentCatalogs(), m.provider, m.model).efforts.length > 0
-  const options = [levels ? effortLabel(effort) : '', fast ? 'Fast' : ''].filter(Boolean)
+  const catalogs = agentCatalogs()
+  const { effort, fast } = fitOptions(catalogs, m)
+  const can = modelCapabilities(catalogs, m.provider, m.model)
+  const options = [can.efforts.length ? effortName(catalogs, m.provider, m.model, effort) : '', fast && can.fast ? fastOption(catalogs, m.provider, m.model).name : ''].filter(Boolean)
   return options.length ? ` (${options.join(', ')})` : ''
 }
 

@@ -13,11 +13,12 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
   mark alone, `role="img"`, no menu, its name in a tooltip. Its menu lists the connected agents, each after its mark (plus the one in use, flagged "Not connected" or "Needs an update") and "Add agent…" (Settings →
   Agents) while one is not set up. Switching resets model, effort and Fast to that agent's defaults
   (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode the user chose.
-- `ModelPicker` lists only that agent's models (`useCatalogs`), its loadout models first (those its connection still
-  offers), then the model's own effort levels and Fast, neither shown (nor on the button) on a model without them, and
-  "Edit defaults". "New" and "No longer listed" come from `modelChoices`. Opening it calls `refreshCatalog` (main decides
-  whether the list is stale); its heading names the Codex workspace when the account has several (`chosenWorkspace`);
-  `CatalogNote.tsx` shows it being read, or that the agent did not answer, with "Try again".
+- `ModelPicker` lists only that agent's models as read in this run (`useCatalogs`), in its CLI's words: each a name
+  over its description (`CutText`: cut on one line, whole after 1 s), its loadout models first, then the model's
+  levels (`effortOptions`, with descriptions: `w-64`) and Fast (`fastOption`), neither on a model without them, and
+  "Edit defaults". While read: one loading line; failed: `CatalogState.tsx`'s error, "Try again" and "Configure
+  ‹agent›" (`onConfigure`). The button keeps a picked model's name; none yet: "Loading models…" or "No model". Opening
+  it calls `refreshCatalog`; its heading names the Codex workspace when there are several (`chosenWorkspace`).
 - Picking fits the rest (`pick-options.ts`: `pickModel`, `pickAgent`, the rules of `shared/capabilities.ts` main uses
   too). What the model or agent cannot keep is told by one toast (`tellDropped`), once main has the change; never in the
   picker, on load or on restore. A loadout slot brings its own effort and Fast.
@@ -48,7 +49,8 @@ how a switch goes; with one it is a row of the facts.
 ## Default models (page id `models`)
 
 `DefaultModelsSettings`: the loadout's slots (`ModelLoadout`: effort and Fast as its model has them, Make default, Remove), filled from
-`AgentModelColumns` (every model of each connected agent, drag or click; "Configure …" for an agent not connected),
+`AgentModelColumns` (every model of each connected agent once read, drag or click; else the loading line or the error of
+`CatalogState.tsx`; "Configure …" for an agent not connected),
 then default permissions with what each connected agent runs (`defaultPermissionLine`). Opening the page refreshes the
 connected agents' lists. A new slot is `newSlot` (fitted, Fast off). Always save through the `loadout` action, never a patch: it also sets
 `defaultProvider` and each agent's defaults from its first loadout model.

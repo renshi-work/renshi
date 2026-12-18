@@ -26,9 +26,32 @@ import { ResultStore } from '../../features/interactive-results/main'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', getAppPath: () => '/tmp/renshi-test', isPackaged: false, getVersion: () => '0' } }))
 const tracked: Array<[string, Record<string, unknown>]> = []
-vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: () => {}, line: () => {} } }))
+const { logged } = vi.hoisted(() => ({ logged: [] as string[] }))
+vi.mock('../telemetry', () => ({ track: (event: string, properties: Record<string, unknown>) => tracked.push([event, properties]), appLog: { error: (_area: string, line: string) => logged.push(line), line: () => {} } }))
 let settings: Settings = structuredClone(DEFAULT_SETTINGS)
 vi.mock('../settings/store', () => ({ getSettings: () => settings }))
+
+/** Claude Code's list as read: what these tests pick from. */
+const { CATALOGS } = vi.hoisted(() => {
+  const claude = (id: string, efforts: string[], auto: boolean, fast = false) => ({ id, label: id, efforts, fast, auto })
+  const loading = { state: 'loading', models: [], complete: false, remembered: [] }
+  const models = [
+    claude('claude-opus-5-5', ['low', 'medium', 'high', 'xhigh', 'max'], true, true),
+    claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
+    { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
+  ]
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [], defaultModel: 'claude-opus-4-6' }, codex: loading, copilot: loading, deepseek: loading } }
+})
+/** The agents a chat waited for the list of, and what that read does. */
+const { awaited } = vi.hoisted(() => ({ awaited: { providers: [] as string[], read: (): void => {} } }))
+vi.mock('../../features/agents/main', async (original) => ({
+  ...(await original<object>()),
+  agentCatalogs: () => CATALOGS,
+  awaitCatalog: async (provider: string) => {
+    awaited.providers.push(provider)
+    awaited.read()
+  }
+}))
 // The context folder: what is written of each briefing is kept here, nothing on disk.
 const written: string[] = []
 let diskFull = false
@@ -1044,6 +1067,81 @@ describe('a new agent process', () => {
 })
 
 describe('a chat’s model, options and permissions', () => {
+  it('a chat on the agent’s default takes the CLI’s once its list is read, before the agent starts', async () => {
+    const t = open({ chat: { model: '', effort: '' } })
+    await t.chat.send([{ text: 'First' }])
+    expect([t.meta.model, t.meta.effort]).toEqual(['claude-opus-4-6', 'medium'])
+    expect(t.runners).toHaveLength(1)
+  })
+
+  it('a chat on the agent’s default whose list cannot be read ends its turn saying so, with no agent started', async () => {
+    const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
+    await t.chat.send([{ text: 'First' }])
+    expect(t.runners).toHaveLength(0)
+    expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
+  })
+
+  describe('a picked model no list describes', () => {
+    const codex = CATALOGS.codex
+    const set = (catalog: object) => Object.assign(CATALOGS, { codex: { ...codex, ...catalog } })
+    const start = async () => {
+      awaited.providers = []
+      const t = open({ chat: { provider: 'codex', model: 'my-deployment', effort: 'high' } })
+      await t.chat.send([{ text: 'First' }])
+      return t
+    }
+    afterEach(() => {
+      Object.assign(CATALOGS, { codex })
+      awaited.read = () => {}
+    })
+
+    it('waits for its agent’s list while it loads, then starts', async () => {
+      set({ state: 'loading' })
+      awaited.read = () => set({ state: 'live', models: [{ id: 'my-deployment', label: 'Mine', efforts: ['low', 'high'], fast: false, auto: false }] })
+      const t = await start()
+      expect(awaited.providers).toEqual(['codex'])
+      expect(t.runners).toHaveLength(1)
+    })
+    it('does not wait on a list read without it, nor on one that failed: it starts at once', async () => {
+      for (const state of ['live', 'failed']) {
+        set({ state, models: [] })
+        const t = await start()
+        expect(awaited.providers).toEqual([])
+        expect(t.runners).toHaveLength(1)
+      }
+    })
+  })
+
+  it('the agent’s own words on a failed read reach the window, never the app log', async () => {
+    const codex = CATALOGS.codex
+    Object.assign(CATALOGS, { codex: { ...codex, state: 'failed', error: 'token for me@example.com expired' } })
+    try {
+      logged.length = 0
+      const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
+      await t.chat.send([{ text: 'First' }])
+      expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models: token for me@example.com expired')
+      expect(logged.join('\n')).toContain('Could not read Codex’s models.')
+      expect(logged.join('\n')).not.toContain('me@example.com')
+    } finally {
+      Object.assign(CATALOGS, { codex })
+    }
+  })
+
+  it('an effort or Fast picked on the agent’s default before the first message is kept for the model it shows', async () => {
+    const claude = CATALOGS.claude
+    Object.assign(CATALOGS, { claude: { ...claude, defaultModel: 'claude-opus-5-5' } })
+    try {
+      const t = open({ chat: { model: '', effort: '' } })
+      t.chat.configure({ effort: 'xhigh' })
+      t.chat.configure({ fast: true })
+      expect([t.meta.effort, t.meta.fast]).toEqual(['xhigh', true])
+      await t.chat.send([{ text: 'First' }])
+      expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-opus-5-5', 'xhigh', true])
+    } finally {
+      Object.assign(CATALOGS, { claude })
+    }
+  })
+
   const modes = (t: ReturnType<typeof open>) => [t.meta.permissionMode, t.meta.chosenPermission]
 
   it('an old Codex chat saved with a mode Codex lacks opens Sandboxed, its choice kept for another agent', () => {
