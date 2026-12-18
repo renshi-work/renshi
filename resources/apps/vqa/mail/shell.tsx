@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { toast } from '@renshi/ui'
-import { setCount, useAccounts, useData, useEmbedded, useQuery, useScreenContext, useSessions } from '@renshi/app'
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, toast } from '@renshi/ui'
+import { openAccountDialog, setCount, useAccounts, useData, useEmbedded, useQuery, useScreenContext, useSessions } from '@renshi/app'
+import { InboxIcon, PlusIcon } from 'lucide-react'
 import type { ScreenContext } from '@renshi/app-sdk'
 import { useReads } from './agent/tools'
 import { mail } from './calls'
@@ -179,7 +180,36 @@ export function useMailboxList(): { accounts: AccountView[]; reload: () => void;
   return { accounts, reload: views.reload, loading: !accounts.length && views.data === undefined && !views.error }
 }
 
+/** The mailboxes' pages, or, with no mailbox (the last one removed), one Add mailbox: nothing to get or show. */
 export function MailShell() {
+  const { accounts, loading } = useMailboxList()
+  if (!loading && !accounts.length) return <NoMailboxYet />
+  return <MailPlaces />
+}
+
+function NoMailboxYet() {
+  return (
+    <div className="flex h-full min-h-0 w-full items-center justify-center p-6">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <InboxIcon />
+          </EmptyMedia>
+          <EmptyTitle>No mailbox yet</EmptyTitle>
+          <EmptyDescription>Add your email address and its password. Mail finds the servers, then gets your mail.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button onClick={() => void openAccountDialog()}>
+            <PlusIcon data-icon="inline-start" />
+            Add mailbox
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </div>
+  )
+}
+
+function MailPlaces() {
   const params = useParams()
   const [search] = useSearchParams()
   const navigate = useNavigate()

@@ -47,7 +47,7 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 - `app.tsx`: the paths. `/inbox`… are every mailbox's (`/inbox` is All inboxes), `/m/<account>/…` one mailbox's; v1's
   `/folder/<path>` opens in the first mailbox that has it. With one mailbox the paths, sidebar and rows are v1's.
   `calls.ts`: server.ts typed for the pages; `agent/tools.ts` types `mcp.mail` from `mcp/mail.ts`.
-- `shell.tsx` (`useMail`): the mailboxes (`useMailboxes`: `accountsView`, read as `agent/tools.ts` `useReads` says, else
+- `shell.tsx` (`useMail`; none: `NoMailboxYet`): the mailboxes (`useMailboxes`: `accountsView`, read as `agent/tools.ts` `useReads` says, else
   Renshi's `useAccounts`; the one source of the pages, the chat's and the From menu's too), the place, the list with
   actions shown before the server answers (a label hides nothing), the selection, the width (folders from 1152 px, one
   column under 720), the server's news each minute, and what is on screen for the agent (`useScreenContext`: the
