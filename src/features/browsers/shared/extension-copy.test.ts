@@ -40,6 +40,7 @@ describe('the consent’s words (2b, 2f, 4k)', () => {
   it('refuses what cannot load, with no way to add it', () => {
     const words = consentWords(consent({ refused: 'It is a Manifest V2 extension, which Chrome no longer runs.', support: 'none' }))
     expect(words.action).toBeNull()
+    expect(words.scope).toBe('')
     expect(words.callout).toMatchObject({ tone: 'destructive', lines: ['It is a Manifest V2 extension, which Chrome no longer runs.'] })
   })
 

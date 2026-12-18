@@ -73,7 +73,7 @@ export interface ConsentCallout {
   lines: string[]
 }
 
-/** What the one question before adding says (2b, 2f, a refusal, an update's review 4k). `action` null: nothing to add. */
+/** What the one question before adding says (2b, 2f, a refusal, an update's review 4k). `action` null (and no `scope`): nothing to add. */
 export function consentWords(consent: ExtensionConsent): {
   title: string
   source: string
@@ -90,7 +90,7 @@ export function consentWords(consent: ExtensionConsent): {
       source: sourceLine(consent),
       canLabel: 'It can',
       callout: { tone: 'destructive', title: 'This extension can’t be added', gaps: [], lines: [consent.refused] },
-      scope,
+      scope: '',
       action: null
     }
   const most = consent.support === 'most-missing'

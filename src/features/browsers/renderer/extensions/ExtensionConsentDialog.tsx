@@ -90,7 +90,7 @@ export function ExtensionConsentDialog({
             ))}
           </ExtensionCallout>
         )}
-        <p className="text-xs text-muted-foreground">{words?.scope}</p>
+        {words?.scope && <p className="text-xs text-muted-foreground">{words.scope}</p>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
