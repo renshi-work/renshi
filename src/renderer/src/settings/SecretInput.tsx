@@ -3,6 +3,7 @@ import { KeyRoundIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Input } from '@renshi/design/components/input'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '@/lib/errors'
 
 /**
  * A token field that never shows the saved value: it goes to the OS keychain on Save, and
@@ -31,13 +32,18 @@ export function SecretInput({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  /** Why the last Save was refused (no keyring…): shown under the field, which keeps what was typed. */
+  const [error, setError] = useState<string | null>(null)
   const save = async () => {
     if (!draft.trim()) return
     setBusy(true)
+    setError(null)
     try {
       await onSave(draft.trim())
       setDraft('')
       setEditing(false)
+    } catch (err) {
+      setError(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -61,7 +67,7 @@ export function SecretInput({
       </div>
     )
   }
-  return (
+  const field = (
     <div className="flex items-center gap-2">
       <Input
         type="password"
@@ -71,6 +77,7 @@ export function SecretInput({
         placeholder={placeholder}
         spellCheck={false}
         value={draft}
+        aria-invalid={!!error || undefined}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') void save()
@@ -85,6 +92,15 @@ export function SecretInput({
         Save
       </Button>
       {extra}
+    </div>
+  )
+  if (!error) return field
+  return (
+    <div className="flex flex-col gap-2">
+      {field}
+      <p role="alert" className="text-sm text-destructive">
+        {error}
+      </p>
     </div>
   )
 }
