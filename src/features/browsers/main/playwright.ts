@@ -15,7 +15,8 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { withoutAgentOverlay } from './agent-overlay'
-import { CdpBridge } from './cdp-bridge'
+import { CdpBridge, isExtensionUrl } from './cdp-bridge'
+import { withoutExtensionUi } from './extensions/walls-dom'
 import { hookPage } from './page-hooks'
 import { PASTE_FILES, browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
 import { PASTE_FILES_TOOL, markedPage, pasteFiles, pasteInPage } from './paste-files'
@@ -47,6 +48,11 @@ export interface SessionTabs {
   activate(wc: WebContents): void
   /** Calls back with every tab that opens from now on (the user's, the page's popups, the agent's). */
   onTabOpened(listener: (wc: WebContents) => void): () => void
+}
+
+/** A browser's tabs as the agent's tools list them: not one showing an extension's page (the bridge refuses it too). */
+export function agentTabs(session: Pick<SessionTabs, 'tabs'>): WebContents[] {
+  return session.tabs().filter((wc) => !isExtensionUrl(wc.getURL()))
 }
 
 /**
@@ -98,8 +104,16 @@ export class PlaywrightBridge {
     return this.cdp?.port ?? undefined
   }
 
+  constructor() {
+    exposeAgentToolsForTry(this)
+  }
+
   private bridge(): CdpBridge {
-    return (this.cdp ??= new CdpBridge())
+    // Every screenshot Playwright takes (the page, an element, full page) leaves out the cursor and glow drawn for the
+    // user and every extension's drawing, whatever "Agents can use it" says: at the CDP command, so none escapes.
+    return (this.cdp ??= new CdpBridge({
+      capture: (page, take) => withoutAgentOverlay(page as unknown as WebContents, () => withoutExtensionUi(page, take))
+    }))
   }
 
   private async context(): Promise<BrowserContext> {
@@ -267,9 +281,9 @@ export class PlaywrightBridge {
         pages.set(wc, page)
         page.once('close', () => pages.delete(wc))
       }
-      // browser_tabs select shows that tab to the user; the agent's screenshots leave out the cursor and glow drawn
-      // for the user. Hooked once per page, this connection's browser winning (see page-hooks.ts).
-      hookPage(page, { activate: () => session.activate(wc), screenshot: (take) => withoutAgentOverlay(wc, take) })
+      // browser_tabs select shows that tab to the user (screenshots are the bridge's `capture`). Hooked once per page, this
+      // connection's browser winning (see page-hooks.ts).
+      hookPage(page, { activate: () => session.activate(wc), screenshot: (take) => take() })
       if (!announced.has(page)) {
         announced.add(page)
         for (const listener of listeners) listener(page)
@@ -281,7 +295,10 @@ export class PlaywrightBridge {
     const offTabs = session.onTabOpened((wc) => void adopt(wc).catch(() => {}))
     const scoped = scopeToTabs(
       context,
-      () => session.tabs().flatMap((wc) => pages.get(wc) ?? []).filter((p) => !p.isClosed()),
+      () =>
+        agentTabs(session)
+          .flatMap((wc) => pages.get(wc) ?? [])
+          .filter((p) => !p.isClosed()),
       () => adopt(session.open()),
       listeners
     )
@@ -317,3 +334,38 @@ export class PlaywrightBridge {
     this.cdp = null
   }
 }
+
+/**
+ * The walls' matrix check (`scripts/try-examples/browser-extensions-walls.cjs`) calls the agent's browser tools as an
+ * agent's call arrives (this bridge, its CDP bridge and scope) on tabs it names, with no agent and no chat message:
+ * only when launched from the repository (`electron .`, never a packaged build) with `RENSHI_TRY_WALLS` set.
+ */
+function exposeAgentToolsForTry(bridge: PlaywrightBridge) {
+  if (!process.defaultApp || !process.env.RENSHI_TRY_WALLS) return
+  const g = globalThis as { __renshiTryAgentTools?: unknown }
+  if (g.__renshiTryAgentTools) return
+  g.__renshiTryAgentTools = async (tabIds: number[], outputDir: string) => {
+    const { webContents } = await import('electron')
+    const alive = () => tabIds.map((id) => webContents.fromId(id)).filter((wc): wc is WebContents => !!wc && !wc.isDestroyed())
+    const tabs: SessionTabs = {
+      tabs: alive,
+      current: () => alive()[0],
+      open: () => {
+        throw new Error('No new tab in the walls check.')
+      },
+      activate: () => {},
+      onTabOpened: () => () => {}
+    }
+    const server = await bridge.createServer({ current: () => ({ id: 'try', tabs }), alive: () => true, wrote: () => {} }, outputDir, outputDir, {})
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverSide)
+    const client = new Client({ name: 'walls-check', version: '0' })
+    await client.connect(clientSide)
+    return {
+      call: (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args }, undefined, { timeout: 30_000 }),
+      list: () => client.listTools(),
+      close: () => client.close()
+    }
+  }
+}
+
