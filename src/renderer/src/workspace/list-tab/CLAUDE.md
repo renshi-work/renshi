@@ -46,6 +46,11 @@ type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested; a row that leave
 `role="tree"`: `ItemTree` here, `FileTree` in Files. `RowTooltip` has the path of a name that is cut, `TreeMenu` is the
 right-click menu of all the rows.
 
+`NameField` is a name typed in place (Files and Artifacts: a rename, a new entry), as a row's name (`TreeRow`'s
+`editing`) or `FileHeader`'s last segment: Enter takes it when `validate` lets it, Esc cancels, leaving takes a valid
+change; the reason under it; a refusal from main keeps the text. It keeps its events from the row and the tree.
+`nameSelection` selects a file's name up to its extension.
+
 Search (Artifacts, Uploads): `ListSearch` heads the list (Files' field: Esc clears, ↓ to the first hit, ↵ opens it);
 `findItems` ranks item titles and the files of listed folders by name (`mentionRank`, never a folder inside), and
 `ItemTree`'s `found` shows the hits as flat rows (name in bold through `FoundName`, `foundParts` as in Files, where it is

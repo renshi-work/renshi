@@ -18,6 +18,7 @@ import { FileTypeIcon } from '@/components/FileTypeIcon'
 import { MiddleText } from '@/components/MiddleText'
 import { ToolbarButton } from '@/components/ToolbarButton'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { NameField } from '@/workspace/list-tab'
 import { cn } from '@/lib/utils'
 import { droppedFolders } from './path-room'
 import type { PageHeaderProps, PageMenuItem, PathFile, PathSegment } from './types'
@@ -52,7 +53,11 @@ export function FileHeader({
   const folders = onBack ? [] : path.slice(0, -1)
   const name = path[path.length - 1]
   const { group, nav, sizes, dropped } = usePathRoom()
+  // Why the name typed in the path is refused: no room for it beside the field.
+  const [refused, setRefused] = useState<string | null>(null)
+  const message = name.editing ? refused : null
   return (
+    <>
     <header className="flex h-11 shrink-0 items-center gap-3 px-3">
       <div ref={group} className="flex min-w-0 flex-1 items-center gap-2">
         {onBack && (
@@ -82,7 +87,11 @@ export function FileHeader({
               <Next />
             </Fragment>
           ))}
-          <Segment segment={name} name={{ path: path.map((segment) => segment.label).join('/'), partial: dropped > 0 }} />
+          {name.editing ? (
+            <NameField key={name.editing.key} editing={name.editing} onMessage={setRefused} className="w-48 shrink" />
+          ) : (
+            <Segment segment={name} name={{ path: path.map((segment) => segment.label).join('/'), partial: dropped > 0 }} />
+          )}
         </nav>
         {status}
       </div>
@@ -142,6 +151,8 @@ export function FileHeader({
         )}
       </div>
     </header>
+    {message && <p className="-mt-1.5 shrink-0 px-3 pb-2 text-xs text-destructive">{message}</p>}
+    </>
   )
 }
 

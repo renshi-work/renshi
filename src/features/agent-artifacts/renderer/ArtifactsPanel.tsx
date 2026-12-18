@@ -14,9 +14,8 @@ import { artifactFileId, artifactFiles, renameArtifactFiles } from './artifact-f
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
-import { RenameArtifactDialog, type RenameRequest } from './RenameArtifactDialog'
 import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -95,7 +94,11 @@ export function ArtifactsPanel({
   /** From `listLayout` (WorkspacePanel knows the width). */
   shape: ListShape
 }) {
-  const [renaming, setRenaming] = useState<RenameRequest | null>(null)
+  /**
+   * The name typed in place, of the artifact (`path` "") or of a file or folder inside: in its row, or in the header when
+   * asked from ⋯ (`fromMenu`) while the tree is not on screen.
+   */
+  const [editing, setEditing] = useState<{ id: string; path: string; fromMenu: boolean; field: NameEditing } | null>(null)
   const [deleting, setDeleting] = useState<AgentArtifact | null>(null)
   const [error, setError] = useState('')
   const run = (action: Promise<unknown>) => {
@@ -263,55 +266,68 @@ export function ArtifactsPanel({
     ) : (
       keyLine || dataLine || undefined
     )
-  /** The artifact's display title; the file keeps its name. */
-  const renameArtifact = (a: AgentArtifact) =>
-    setRenaming({
-      key: a.id,
-      row: `a:${a.id}`,
-      title: 'Rename artifact',
-      description: (
-        <>
-          Only the title shown in the app changes. The file stays <span className="font-mono">{a.path}</span>, so the agent&apos;s references keep
-          working. Clear the title to go back to the document&apos;s own.
-        </>
-      ),
-      label: 'Title',
-      initial: a.title,
-      submit: (title) => client.rename(sessionId, a.id, title)
+  /** Closes the name field; the keyboard goes back to the row (under its new key once renamed), where the tree shows. */
+  const doneEditing = (row: string) => {
+    setEditing(null)
+    focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
+  }
+  /** The artifact's display title; the file keeps its name. Cleared, it goes back to the document's own. */
+  const renameArtifact = (a: AgentArtifact, fromMenu = true) => {
+    const row = `a:${a.id}`
+    setEditing({
+      id: a.id,
+      path: '',
+      fromMenu,
+      field: {
+        key: `${a.id}:${nextEdit()}`,
+        label: `Rename ${a.title}`,
+        initial: a.title,
+        validate: () => null,
+        submit: async (title) => {
+          await client.rename(sessionId, a.id, title)
+          doneEditing(row)
+        },
+        onCancel: () => doneEditing(row)
+      }
     })
+  }
   /** A file or folder inside a folder artifact, renamed on disk in its own folder. */
-  const renameEntry = (a: AgentArtifact, path: string) => {
+  const renameEntry = (a: AgentArtifact, path: string, fromMenu = true) => {
     const entry = entryAt(listingOf(a.id).entries, path)
     if (!entry) return
     const name = baseName(path)
-    const dot = name.lastIndexOf('.')
-    setRenaming({
-      key: `${a.id}/${path}`,
-      row: `f:${a.id}/${path}`,
-      title: entry.type === 'dir' ? 'Rename folder' : 'Rename file',
-      label: 'Name',
-      initial: name,
-      select: entry.type === 'file' && dot > 0 ? [0, dot] : undefined,
-      validate: (value) => entryNameError(value, name, entrySiblings(listingOf(a.id).entries ?? [], path)),
-      submit: async (value) => {
-        const key = artifactFileId(a.id, path)
-        // What waits to be saved goes to the file it was typed in first.
-        const waiting = files.unsaved().filter((id) => id === key || id.startsWith(`${key}/`))
-        if (waiting.length) await files.saveAll(waiting).catch(ignore)
-        const { file: to } = await client.renameEntry(sessionId, a.id, path, value)
-        renameArtifactFiles(sessionId, a.id, path, to)
-        // What the folder shows, picked or not, stays open under its new name.
-        const was = openPaths[a.id] ?? (a.id === current.id ? (target ?? undefined) : undefined)
-        const open = was === undefined ? undefined : renamedPath(was, path, to)
-        if (open !== undefined) {
-          setOpenPaths((paths) => ({ ...paths, [a.id]: open }))
-          setRenamedOpen((renamed) => ({ ...renamed, [a.id]: open }))
-        }
-        setHistoryFor((shown) => {
-          const moved = shown?.startsWith(`${a.id}/`) && renamedPath(shown.slice(a.id.length + 1), path, to)
-          return moved ? artifactFileId(a.id, moved) : shown
-        })
-        return `f:${a.id}/${to}`
+    const row = `f:${a.id}/${path}`
+    setEditing({
+      id: a.id,
+      path,
+      fromMenu,
+      field: {
+        key: `${a.id}/${path}:${nextEdit()}`,
+        label: `Rename ${name}`,
+        initial: name,
+        select: nameSelection(name, entry.type === 'dir'),
+        validate: (value) => entryNameError(value, name, entrySiblings(listingOf(a.id).entries ?? [], path)),
+        submit: async (value) => {
+          const key = artifactFileId(a.id, path)
+          // What waits to be saved goes to the file it was typed in first.
+          const waiting = files.unsaved().filter((id) => id === key || id.startsWith(`${key}/`))
+          if (waiting.length) await files.saveAll(waiting).catch(ignore)
+          const { file: to } = await client.renameEntry(sessionId, a.id, path, value)
+          renameArtifactFiles(sessionId, a.id, path, to)
+          // What the folder shows, picked or not, stays open under its new name.
+          const was = openPaths[a.id] ?? (a.id === current.id ? (target ?? undefined) : undefined)
+          const open = was === undefined ? undefined : renamedPath(was, path, to)
+          if (open !== undefined) {
+            setOpenPaths((paths) => ({ ...paths, [a.id]: open }))
+            setRenamedOpen((renamed) => ({ ...renamed, [a.id]: open }))
+          }
+          setHistoryFor((shown) => {
+            const moved = shown?.startsWith(`${a.id}/`) && renamedPath(shown.slice(a.id.length + 1), path, to)
+            return moved ? artifactFileId(a.id, moved) : shown
+          })
+          doneEditing(`f:${a.id}/${to}`)
+        },
+        onCancel: () => doneEditing(row)
       }
     })
   }
@@ -322,12 +338,19 @@ export function ArtifactsPanel({
     const key = artifactFileId(a.id, path)
     return ![...files.store.get().values()].some((f) => f.saving && (f.id === key || f.id.startsWith(`${key}/`)))
   }
+  /** F2 or Rename on a row of the tree: typed in that row. */
   const rename = (id: string, path?: string) => {
     const a = byId(id)
     if (!a) return
-    if (!path) return renameArtifact(a)
-    if (canRenameEntry(a, path)) renameEntry(a, path)
+    if (!path) return renameArtifact(a, false)
+    if (canRenameEntry(a, path)) renameEntry(a, path, false)
   }
+  /** The tree's field: asked from a row, or from ⋯ while the tree is on screen (`covered`: a stacked page over it). */
+  const editingOf = (covered: boolean) => (id: string, path: string) =>
+    editing && (!editing.fromMenu || !covered) && editing.id === id && editing.path === path ? editing.field : null
+  /** The header's: asked from ⋯ while the tree is not on screen (hidden, none, or under the page: `onBack`). */
+  const headerEditing = (onBack?: () => void) =>
+    editing?.fromMenu && (shape !== 'tree' || !!onBack) && editing.id === current.id && editing.path === (target ?? '') ? editing.field : null
   const listing = listingOf(current.id)
   // Where it is in the artifact.
   const above = target ? target.split('/').slice(0, -1) : []
@@ -335,14 +358,15 @@ export function ArtifactsPanel({
     (listing.entries ?? [])
       .filter((e) => e.path === (folder ? `${folder}/` : '') + baseName(e.path))
       .map((e) => ({ label: baseName(e.path), folder: e.type === 'dir', current: e.path === target, onSelect: () => open(current.id, e.path) }))
-  const whole: PathSegment = { label: current.title, onSelect: () => renameArtifact(current), actionLabel: `Rename ${current.title}` }
-  const path: PathSegment[] = !target
-    ? [whole]
-    : [
-        { label: current.title, files: filesIn('') },
-        ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) })),
-        { label: baseName(target) }
-      ]
+  /** The path in the header, its name typed in place when `editing` is given. */
+  const pathWith = (editing: NameEditing | null): PathSegment[] =>
+    !target
+      ? [{ label: current.title, onSelect: () => renameArtifact(current), actionLabel: `Rename ${current.title}`, editing }]
+      : [
+          { label: current.title, files: filesIn('') },
+          ...above.map((name, i) => ({ label: name, files: filesIn(above.slice(0, i + 1).join('/')) })),
+          { label: baseName(target), editing }
+        ]
   const attach = (a: AgentArtifact, inside: string) => {
     const ref = refFor(attached, a.id, inside || undefined)
     run(ref ? attachablesClient.attach(chatId, ref.id, false) : client.attach(chatId, a.id, inside || undefined))
@@ -419,7 +443,7 @@ export function ArtifactsPanel({
     )
   }
   const header: PageHeaderProps = {
-    path,
+    path: pathWith(null),
     leading: shape === 'hidden' && <ShowListButton list="items" />,
     actions: appFolder && status && (
       <InstallAppButton key={current.id} sessionId={sessionId} chatId={chatId} artifact={current} status={status} app={app} onChanged={refresh} onError={setError} />
@@ -453,7 +477,7 @@ export function ArtifactsPanel({
           file={file}
           path={`${artifactsPath}/${current.path}${file && `/${file}`}`}
           comments={currentComments}
-          header={{ ...header, onBack }}
+          header={{ ...header, path: pathWith(headerEditing(onBack)), onBack }}
           error={error}
           history={historyFor === fileKey}
           onHistory={(shown) => setHistoryFor(shown ? fileKey : null)}
@@ -469,7 +493,7 @@ export function ArtifactsPanel({
         />
       ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <FileHeader {...header} onBack={onBack} />
+          <FileHeader {...header} path={pathWith(headerEditing(onBack))} onBack={onBack} />
           {appFacts && <div className="truncate px-3 pb-2 text-xs text-muted-foreground tabular-nums">{appFacts}</div>}
           {error && <p className="border-b px-3 py-2 text-xs wrap-break-word text-destructive">{error}</p>}
           {folderBody}
@@ -521,6 +545,7 @@ export function ArtifactsPanel({
               onSelect={onSelect}
               onOpen={open}
               onRename={rename}
+              editingOf={editingOf(shape === 'hidden' || (stacked && !!selected))}
               found={found}
             />
           </div>
@@ -537,16 +562,6 @@ export function ArtifactsPanel({
         <ChangeAppKeyDialog of={preview.source} holderId={preview.holder.id} defs={appKeys} open onOpenChange={setChangingKey} />
       )}
       {sharing && <ShareAppDialog app={sharing.app} open={sharing.open} onOpenChange={(open) => setSharing({ ...sharing, open })} />}
-      <RenameArtifactDialog
-        request={renaming}
-        onClose={() => setRenaming(null)}
-        returnFocus={(row) => {
-          // The keyboard goes back to the row, under its new name once the folder is listed again; not to a hidden list.
-          if (!rail.current?.querySelector('[role="treeitem"]')) return false
-          focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
-          return true
-        }}
-      />
       <DeleteAgentArtifactDialog
         artifact={deleting}
         comments={deleting ? commentsOf(comments, deleting.id).length : 0}
@@ -559,6 +574,10 @@ export function ArtifactsPanel({
     </>
   )
 }
+
+let edits = 0
+/** Tells one name field from the next. */
+const nextEdit = () => ++edits
 
 /**
  * Focuses what `selector` finds under `root` as soon as it is drawn there, for up to 2 s (a list waiting on main), unless
