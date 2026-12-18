@@ -32,16 +32,15 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 - `pnpm dev` – run the app
 - `pnpm typecheck` – TypeScript (main + renderer)
 - `pnpm typecheck:apps` – the included apps against `@renshi/app-sdk`'s declarations
-- `pnpm lint` / `pnpm lint:fix` – ESLint incl. Tailwind/design-token rules and the style (single quotes, no semicolons; no formatter)
+- `pnpm lint` / `pnpm lint:fix` – ESLint: Tailwind/design-token rules and the style (single quotes, no semicolons; no formatter)
 - `pnpm test` – Vitest, the `*.test.ts` files (see Feature modules)
-- `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
-- `pnpm smoke` – after `pnpm build`: launches the app on a throwaway data folder, calls the contracts, walks the UI (session, workspace tabs, a browser, terminal, Settings pages, palette), prints errors
+- `pnpm check` – typecheck (app and included apps) + lint + test (before finishing any change)
+- `pnpm smoke` – after `pnpm build`: the app on a throwaway data folder, calls the contracts, walks the UI (session, workspace tabs, a browser, terminal, Settings pages, palette), prints errors
   (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
 - `pnpm try <check>` – after `pnpm build`: a few lines that drive the built app (`scripts/CLAUDE.md`)
 - `pnpm check:agents` – the installed CLIs on a mock model (`scripts/CLAUDE.md`)
-- `pnpm dist` – build the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`,
-  `dist:linux`)
-- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`
+- `pnpm dist` – the installers for the current OS into `dist/` (`scripts/dist.mjs`; also `dist:mac`, `dist:win`, `dist:linux`)
+- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS reads the menu bar / Dock name there
 
 ## Platforms
 
@@ -91,8 +90,9 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `apps` – apps the agent writes: building, running, keys, connectors, sharing, the Marketplace and views.
 - `notifications` – what installed apps report; `updates` – the app's own updates; `star-prompt` – the GitHub star toast.
 - `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
+- `tracing` – the user's own traces of each turn, over OpenTelemetry.
 - `feedback` – Send feedback, reported to Sentry.
-- `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
+- `dev-feedback` – the `pnpm dev` feedback widget (every call site behind `import.meta.env.DEV`).
 - `files` – the page of an open file (Artifacts, Files, Uploads, Downloads), file helpers, and the path containment every
   kept file goes through (`keptFile`).
 

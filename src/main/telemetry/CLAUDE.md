@@ -19,6 +19,8 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 - Identity: a random install id (`userData/install-id`, `userId()`) plus `Settings.userName`, given to Sentry's user
   and PostHog's `identify` and updated on change.
 - Renshi sends the Renshi team no conversations, but for a chat the user adds to Send feedback.
+- The user's own traces (Settings → Tracing, `src/features/tracing/CLAUDE.md`) are not telemetry: their channel, to
+  their tool, on their own OpenTelemetry provider, never Sentry's; nothing here reads or words them.
 
 ## The app log and Send feedback
 
