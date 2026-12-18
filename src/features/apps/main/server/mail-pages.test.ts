@@ -21,7 +21,9 @@ import {
   signaturesHelp,
   sizeText,
   sourceOf,
-  webPicturesNote
+  movedCaret,
+  webPicturesNote,
+  withSavedPictures
 } from '../../../../../resources/apps/vqa/mail/format'
 import { MAIL_SERVER, REST_TOOL, setItem } from '../../../../../resources/apps/vqa/mail/items'
 import * as sel from '../../../../../resources/apps/vqa/mail/selection'
@@ -592,5 +594,24 @@ describe('a mailbox’s signatures page', () => {
     expect(sourceOf('<p>\n Hi</p>')).toBe('<p>\n Hi</p>')
     expect(sourceOf('')).toBe('')
     expect(sourceOf('Sam')).toBe('Sam')
+  })
+
+  it('shows the HTML tab its data: pictures as the mailbox’s cid: ones once saved, the rest as typed, the caret near', () => {
+    const logo = `data:image/png;base64,${'A'.repeat(5000)}`
+    const typed = `<table>\n  <tr><td><img alt="Logo" src="${logo}" width="52"></td>\n  <td>Sam <img src='cid:old@renshi'> <img src=${logo}></td></tr>\n</table>`
+    const saved = `<table><tr><td><img src="cid:a@renshi" alt="Logo" width="52"></td><td>Sam <img src="cid:old@renshi"> <img src="cid:a@renshi"></td></tr></table>`
+    const shown = withSavedPictures(typed, saved)!
+    expect(shown).toBe(`<table>\n  <tr><td><img alt="Logo" src="cid:a@renshi" width="52"></td>\n  <td>Sam <img src='cid:old@renshi'> <img src=cid:a@renshi></td></tr>\n</table>`)
+    // Saved again, it sends cid: only.
+    expect(shown).not.toContain('data:')
+    // No data: picture typed: nothing to change; the saved pictures not lining up: the saved HTML.
+    expect(withSavedPictures('<p>Sam <img src="cid:a@renshi"></p>', '<p>Sam <img src="cid:a@renshi"></p>')).toBeUndefined()
+    expect(withSavedPictures(`<p><img src="${logo}" alt="x"><img src="cid:other@renshi" alt="Other"></p>`, '<p><img src="cid:a@renshi" alt="x">Other</p>')).toBe(
+      sourceOf('<p><img src="cid:a@renshi" alt="x">Other</p>')
+    )
+    // The caret: where it was before the change, as far from the end after it.
+    const end = typed.indexOf('</table>')
+    expect(movedCaret(typed, shown, 3)).toBe(3)
+    expect(movedCaret(typed, shown, end)).toBe(shown.indexOf('</table>'))
   })
 })

@@ -293,3 +293,54 @@ export function sourceOf(html: string): string {
   flush()
   return lines.join('\n')
 }
+
+const SOURCE_IMG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
+const SOURCE_SRC = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
+
+/** Each `<img>`'s address in an HTML text, in order, with where its value starts and ends (none: an empty one there). */
+function pictureAddresses(html: string): { src: string; start: number; end: number }[] {
+  const found: { src: string; start: number; end: number }[] = []
+  for (const tag of html.matchAll(SOURCE_IMG)) {
+    const src = SOURCE_SRC.exec(tag[0])
+    if (!src) {
+      found.push({ src: '', start: -1, end: -1 })
+      continue
+    }
+    const value = src[1] ?? src[2] ?? src[3] ?? ''
+    const start = tag.index + src.index + src[0].length - value.length - (src[3] === undefined ? 1 : 0)
+    found.push({ src: value, start, end: start + value.length })
+  }
+  return found
+}
+
+/**
+ * The HTML tab's text once a save made its `data:` pictures the mailbox's (`saveSignature`): each `data:` address
+ * replaced by the saved one's `cid:` at the same place, the rest as typed, so the next save sends `cid:` and the caret
+ * stays near. When the saved pictures do not line up with the typed ones (one dropped), the saved HTML (`sourceOf`).
+ * Undefined when the text wrote no `data:` picture.
+ */
+export function withSavedPictures(source: string, saved: string): string | undefined {
+  const typed = pictureAddresses(source)
+  if (!typed.some((p) => /^\s*data:/i.test(p.src))) return undefined
+  const kept = pictureAddresses(saved)
+  if (kept.length !== typed.length) return sourceOf(saved)
+  let text = source
+  for (let i = typed.length - 1; i >= 0; i--) {
+    const { src, start, end } = typed[i]
+    if (!/^\s*data:/i.test(src)) continue
+    if (!/^cid:/i.test(kept[i].src)) return sourceOf(saved)
+    text = `${text.slice(0, start)}${kept[i].src}${text.slice(end)}`
+  }
+  return text
+}
+
+/** Where a caret at `at` in `before` goes once the text is `after`: kept before the change, as far from the end after it. */
+export function movedCaret(before: string, after: string, at: number): number {
+  let head = 0
+  while (head < before.length && head < after.length && before[head] === after[head]) head++
+  let tail = 0
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
+  if (at <= head) return at
+  if (at >= before.length - tail) return after.length - (before.length - at)
+  return after.length - tail
+}

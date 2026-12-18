@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { format } from 'date-fns'
 import { useQuery } from '@renshi/app'
 import {
@@ -30,7 +30,7 @@ import {
 } from '@renshi/ui'
 import { CheckIcon, CircleAlertIcon, CodeIcon, ImageIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { mail } from './calls'
-import { newSignatureName, removedTitle, savedText, signaturesHelp, sourceOf, webPicturesNote } from './format'
+import { movedCaret, newSignatureName, removedTitle, savedText, signaturesHelp, sourceOf, webPicturesNote, withSavedPictures } from './format'
 import { ProblemAlert } from './parts'
 import { sanitize } from './safe-html'
 import { SAVE_MS } from './settings-parts'
@@ -130,8 +130,8 @@ function Editor({
   const [refused, setRefused] = useState<{ name: string; reason: string }[]>([])
   const [webFailed, setWebFailed] = useState<RichTextWebPicture[]>([])
 
-  const latest = useRef({ current, list, tab })
-  latest.current = { current, list, tab }
+  const latest = useRef({ current, list, tab, source })
+  latest.current = { current, list, tab, source }
   /** What waits to be saved, and saves one after the other so an older one never lands last. */
   const waiting = useRef<Signature | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -150,12 +150,14 @@ function Editor({
         const saved = await mail.saveSignature(account, sig, options)
         setList(saved.list)
         if (mine()) setState({ kind: 'saved', at: saved.signature.savedAt ?? Date.now() })
-        if (saved.removed.length) {
-          setRemoved({ items: saved.removed, pasted: false })
-          // Typed in the HTML tab and nothing typed since: the source shows what was kept.
-          if (from === 'html' && mine() && !waiting.current && latest.current.tab === 'html') {
+        if (saved.removed.length) setRemoved({ items: saved.removed, pasted: false })
+        // Typed in the HTML tab and nothing typed since: the source shows what was kept, or at least its `data:` pictures
+        // as the mailbox's `cid:` ones (else each save would send them again), and the next save starts from the saved.
+        if (from === 'html' && mine() && !waiting.current && latest.current.tab === 'html' && latest.current.source === sig.html) {
+          const shown = saved.removed.length ? sourceOf(saved.signature.html) : withSavedPictures(sig.html, saved.signature.html)
+          if (shown !== undefined) {
             setCurrent(saved.signature)
-            setSource(sourceOf(saved.signature.html))
+            setSource(shown)
           }
         }
         if (isNew || options.at !== undefined) onChanged()
@@ -636,6 +638,19 @@ function SignatureWriter({
 /** HTML: the source in numbered lines, to read, edit or paste into. */
 function SourceEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   const lines = Math.max(1, value.split('\n').length)
+  const field = useRef<HTMLTextAreaElement>(null)
+  /** The text and selection last seen in the field: a text given from outside (a save's pictures) keeps the caret near. */
+  const seen = useRef({ text: value, start: 0, end: 0 })
+  const note = (el: HTMLTextAreaElement) => {
+    seen.current = { text: el.value, start: el.selectionStart, end: el.selectionEnd }
+  }
+  useLayoutEffect(() => {
+    const el = field.current
+    const before = seen.current
+    if (!el || before.text === value) return
+    if (document.activeElement === el) el.setSelectionRange(movedCaret(before.text, value, before.start), movedCaret(before.text, value, before.end))
+    note(el)
+  }, [value])
   return (
     <div className="flex min-h-22 gap-3 overflow-x-auto p-3.5 font-mono text-xs leading-5">
       <div aria-hidden className="flex flex-none flex-col text-right text-muted-foreground tabular-nums select-none">
@@ -644,6 +659,7 @@ function SourceEditor({ value, onChange }: { value: string; onChange: (text: str
         ))}
       </div>
       <textarea
+        ref={field}
         aria-label="Signature HTML"
         wrap="off"
         spellCheck={false}
@@ -652,7 +668,11 @@ function SourceEditor({ value, onChange }: { value: string; onChange: (text: str
         value={value}
         placeholder="<p>Your signature’s HTML</p>"
         className="field-sizing-content min-w-0 flex-1 resize-none overflow-hidden bg-transparent whitespace-pre outline-none placeholder:text-muted-foreground"
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          note(e.target)
+          onChange(e.target.value)
+        }}
+        onSelect={(e) => note(e.currentTarget)}
       />
     </div>
   )
