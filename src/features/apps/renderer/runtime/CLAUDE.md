@@ -45,7 +45,8 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   swept after a day (each `openFile`; an uninstall takes the folder). `openAppSettings()` opens the installation's
   page with its Change key dialog (`CHANGE_KEY_TARGET`).
 - SDK 1.6 (`docs/architecture/mail-next-plan.md`): `useAccounts`, `openAccountDialog`, `useScreenContext`, `askAgent`,
-  `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
+  `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar`, `RichTextEditor`'s `pictures` (`frame/CLAUDE.md`)
+  and server.ts's `accounts()`, their ops in
   `shared/frame.ts`. `useToolCall`, `chat` and `useChatWorking`: `PageLink.chatPage` (`frame/runtime/tool-call.ts`),
   only in a page shown in a chat.
 - A page in a chat draws what the agent wrote (its call's input), so there what may act beyond the app's own database

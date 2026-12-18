@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { RichTextEditorProps } from '@renshi/app-sdk'
 import { Skeleton } from '@renshi/design/components/skeleton'
 import { ignore } from '@/lib/report'
+import { PictureSources } from './picture-sources'
 
 /** The editor and TipTap, loaded the first time an app shows one. */
 const Body = lazy(() => import('./rich-text-body'))
@@ -20,21 +21,24 @@ const Waiting = () => <Skeleton className="h-16 w-full" />
 
 /**
  * `@renshi/ui`'s RichTextEditor (SDK 1.2): Renshi's Notes editor (`@/editor` `NoteEditor`, compact) on an app's HTML or
- * Markdown. The pictures of `value` are fetched first (`imageSrc` may ask the app's server), so the editor never draws
- * one it cannot show; a picture pasted later loads from its address.
+ * Markdown. The pictures of `value` are asked of `imageSrc` first (it may ask the app's server), so the editor never
+ * draws one it cannot show; one that appears later (SDK 1.6: added through `pictures`, inserted) is asked then, a
+ * placeholder in its place meanwhile (`PictureSources`).
  */
 export function RichTextEditor(props: RichTextEditorProps) {
   const { value, format, imageSrc } = props
-  const [shown, setShown] = useState<Map<string, string> | undefined>(() => (imageSrc ? undefined : new Map()))
+  const [sources] = useState(() => new PictureSources(imageSrc))
+  // Given or not is read once; the latest one given is asked.
+  useEffect(() => {
+    if (imageSrc) sources.follow(imageSrc)
+  })
+  const [ready, setReady] = useState(!imageSrc)
   useEffect(() => {
     if (!imageSrc) return
     let live = true
-    const sources = [...new Set(picturesOf(value, format))]
-    // allSettled never rejects: a picture that could not be fetched loads from its address.
-    void Promise.allSettled(sources.map(async (src) => [src, await imageSrc(src)] as const))
-      .then((all) => {
-        if (live) setShown(new Map(all.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))))
-      })
+    // `ask` never rejects: a picture that could not be fetched loads from its address.
+    void Promise.all([...new Set(picturesOf(value, format))].map(sources.ask))
+      .then(() => live && setReady(true))
       .catch(ignore)
     return () => {
       live = false
@@ -42,10 +46,10 @@ export function RichTextEditor(props: RichTextEditorProps) {
     // The text it starts from, read once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  if (!shown) return <Waiting />
+  if (!ready) return <Waiting />
   return (
     <Suspense fallback={<Waiting />}>
-      <Body {...props} imageSrc={(src: string) => shown.get(src) ?? src} />
+      <Body {...props} sources={sources} />
     </Suspense>
   )
 }
