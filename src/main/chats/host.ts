@@ -68,6 +68,8 @@ export interface ChatSessionHost {
   readonly place?: (words: string, parts: MessagePart[]) => Promise<void>
   /** What the first message waits for: the branch named after the session, the setup script. */
   beforeFirstSend(): Promise<void>
+  /** Whether another chat of the session had a message (a closed one did): `message_sent`'s `starts_session`. */
+  othersStarted(): boolean
   /** A message is about to go out with these attachables: the session's slices fill and check them. */
   beforeSend(attachables: Attachable[]): void
   /** The session's slices' Catch-up notes for the message going out (each told once), "" for none. */

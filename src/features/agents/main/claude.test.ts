@@ -8,6 +8,7 @@ import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import type { RunnerChat, RunnerChange } from './runner'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 
 // Only the pure parts and the stream's end run: no Claude Code process is started.
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', isPackaged: false }, clipboard: {}, nativeImage: {} }))
@@ -35,6 +36,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     }
   }
 }))
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), agentCatalogs: () => TEST_CATALOGS }))
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/claude', startFailure: async (_id: string, error: string) => error }))
 
 const { ClaudeRunner, claudeCanUseTool, claudeConfigGuard } = await import('./claude')

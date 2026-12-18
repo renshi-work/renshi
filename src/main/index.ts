@@ -34,7 +34,7 @@ import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
-import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
+import { addProject, cloneProject, detectAllProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
 import type { Project } from '../shared/core/projects'
 import { createChatArrows } from './shell/chat-arrows'
@@ -398,7 +398,7 @@ function usedBefore(from: SessionManager): UsageFacts {
   }
 }
 
-/** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
+/** A chat's profile for telemetry (`profileTelemetry`): its id, hashed by `track`, and who made it; never its name or text. */
 const telemetryProfile = (id: string | undefined) => profileTelemetry(resolveProfile(getSettings(), id ?? getSettings().defaultProfile))
 
 /** The notification whose banner was clicked while the window was closed (macOS): the new window asks for it. */
@@ -483,7 +483,7 @@ configureApps({
   secrets: appSecrets,
   projects: () => listProjects(),
   // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
-  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project, cwd }) => ({ id, title, project, folder: cwd })),
   session: (id) => {
     if (manager?.drafts.has(id)) return 'draft'
     const session = manager?.find(id)
@@ -684,14 +684,13 @@ function registerIpc() {
     sessionsHandlers({
       manager: sessions,
       openPath: (path) => shell.openPath(path),
-      defaultProvider: () => getSettings().defaultProvider,
       telemetryProfile,
       track
     })
   )
   contracts.implement(
     CONTRACTS.chats,
-    chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
+    chatsHandlers({ manager: sessions, telemetryProfile, track })
   )
   /** Adds a project; a new one starts without the apps shown in "All projects" (`app.views.pin`). */
   async function pinningViews(add: () => Promise<Project>): Promise<Project> {
@@ -829,7 +828,6 @@ function registerIpc() {
     testsHandlers({
       tests: (id) => sessions().session(id).tests,
       chatTests: (chatId) => sessions().chatSession(chatId).tests,
-      detect: detectProjectTests,
       showInFolder: (path) => shell.showItemInFolder(path),
       track
     })

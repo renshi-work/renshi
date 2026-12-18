@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { AppWindowIcon, ArrowUpIcon, ListEndIcon, SquareIcon, XIcon } from 'lucide-react'
-import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
+import { BACKGROUND_STOP, connectionModel, MODELS_FROM_CHATS, resolvedDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
 import type { Attachable } from '../../../shared/attachables'
@@ -43,7 +43,7 @@ import { MessageEditor, type FieldState, type PillChange } from '@/chat/composer
 import { ArtifactPicker } from '@/chat/composer/ArtifactPicker'
 import { ContextUsage } from '@/chat/composer/ContextUsage'
 import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
-import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useOutdatedAgent } from '../../../features/agents/renderer'
+import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useCatalogs, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
 import { useSessionLinkBrowsers } from '../../../features/browsers/renderer'
@@ -267,8 +267,10 @@ function ChatView({
   const settings = useSettings()
   const { sendWith } = settings
   const projects = useProjects()
-  // Chats saved without a model or effort run with the app's defaults (as main launches them).
-  const defaults = sessionDefaults(settings, chat.provider)
+  // Chats without a model or effort run with the agent's defaults: those picked, else the CLI's once its list is read
+  // (as main launches them).
+  const catalogs = useCatalogs()
+  const defaults = resolvedDefaults(settings, chat.provider, catalogs)
   const profile = useChatProfile(chat)
   // A draft's project can change: its files and commands are asked again.
   const scope = `${chat.id}:${session.project}`
@@ -749,7 +751,9 @@ function ChatView({
   // meanwhile would go to the one being deleted. While the agent works, sending queues the message.
   // An agent too old for Renshi could not answer: the draft waits for its update (the card above the composer).
   const outdated = useOutdatedAgent(chat.provider)
-  const canSend = !placePending && !outdated && hasContent && !creating
+  // On the CLI's default model, not read yet: the draft waits for the list (DeepSeek picks its own).
+  const awaitsModel = !modelValue.model && !MODELS_FROM_CHATS[chat.provider] && !running
+  const canSend = !placePending && !outdated && hasContent && !creating && !awaitsModel
   const buttons = composerButtons({ running: running && !creating, hasContent })
   const send = async () => {
     const editor = editorRef.current
@@ -765,12 +769,13 @@ function ChatView({
     try {
       if (session.draft) {
         // It says itself what went wrong, and gives the message back wherever the user is by then.
-        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts)) recordMessageSent()
+        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts, 'message_box'))
+          recordMessageSent()
         return
       }
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
-      await chatsClient.send(chat.id, parts)
+      await chatsClient.send(chat.id, parts, 'message_box')
       recordMessageSent()
     } catch (err) {
       setError(errorMessage(err))
@@ -1069,6 +1074,7 @@ function ChatView({
                     permission={chosenPermission}
                     onChange={configure}
                     onEditDefaults={onEditDefaults}
+                    onConfigure={() => onSettings('agents', `agent:${chat.provider}`)}
                   />
                   <PermissionsMenu
                     value={chat.permissionMode}

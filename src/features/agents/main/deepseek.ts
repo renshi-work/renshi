@@ -111,7 +111,8 @@ const serverName = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, '_').slice(
  */
 export function deepseekPatch(ctx: Pick<AcpContext, 'model' | 'servers' | 'skillsDir'>, route: DeepseekRoute): unknown[] {
   return [
-    { id: 'acp', config: { provider: route, model: ctx.model } },
+    // No model: dsh starts on its own (a chat on the CLI's default).
+    { id: 'acp', config: { provider: route, ...(ctx.model && { model: ctx.model }) } },
     ...(ctx.skillsDir ? [{ id: 'skill-filesystem', config: { customSkillDirs: [ctx.skillsDir] } }] : []),
     ...(ctx.servers.length
       ? [

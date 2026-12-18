@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { FILES_FOLDERS } from '../../../shared/core/legacy-names'
 import type { ProjectTests, TestCase, TestCatalog } from '../shared'
@@ -10,26 +10,56 @@ import type { ProjectTests, TestCase, TestCatalog } from '../shared'
  */
 
 const CONFIG_NAMES = ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'].map((ext) => `playwright.config.${ext}`)
-const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', 'vendor', ...FILES_FOLDERS, '.context', '.playwright-mcp', 'coverage'])
-const MAX_DEPTH = 4
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'out',
+  '.next',
+  'vendor',
+  ...FILES_FOLDERS,
+  '.context',
+  '.playwright-mcp',
+  'coverage',
+  'target',
+  '__pycache__',
+  'Pods',
+  'bower_components'
+])
+/** A Python virtual environment (whatever its name: `venv`, `env`…) holds this file: its packages are not looked in. */
+const VENV_MARKER = 'pyvenv.cfg'
+/** How many folders down a config is looked for (`envs/dev/app/tests/e2e/playwright.config.ts` is 5). */
+const MAX_DEPTH = 6
+/** How many folders one look reads at most (it runs at every turn's end): a huge tree is only partly searched. */
+export const MAX_FOLDERS = 3000
 
-/** Finds Playwright config files in a project folder, shallowest first. */
-export function detectTests(projectPath: string): ProjectTests | undefined {
+/**
+ * Finds Playwright config files in a folder (a project's, a session's), shallowest first. Folders are read level by
+ * level, so when `maxFolders` runs out it is the deepest that go unread, never a shallow config beside a big folder.
+ */
+export async function detectTests(projectPath: string, maxFolders = MAX_FOLDERS): Promise<ProjectTests | undefined> {
   const configs: string[] = []
-  const walk = (dir: string, depth: number) => {
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
+  let level = [projectPath]
+  let visited = 0
+  for (let depth = 0; level.length && depth <= MAX_DEPTH; depth++) {
+    const next: string[] = []
+    for (const dir of level) {
+      if (visited++ >= maxFolders) break
+      let entries
+      try {
+        entries = await readdir(dir, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      if (entries.some((e) => e.isFile() && e.name === VENV_MARKER)) continue
+      for (const e of entries) if (e.isFile() && CONFIG_NAMES.includes(e.name)) configs.push(relative(projectPath, join(dir, e.name)))
+      for (const e of entries) {
+        if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) next.push(join(dir, e.name))
+      }
     }
-    for (const e of entries) if (e.isFile() && CONFIG_NAMES.includes(e.name)) configs.push(relative(projectPath, join(dir, e.name)))
-    if (depth >= MAX_DEPTH) return
-    for (const e of entries) {
-      if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) walk(join(dir, e.name), depth + 1)
-    }
+    level = next.sort()
   }
-  walk(projectPath, 0)
   if (!configs.length) return undefined
   configs.sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b))
   return { framework: 'playwright', configs }

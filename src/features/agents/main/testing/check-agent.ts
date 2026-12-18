@@ -98,6 +98,14 @@ const TESTING_BRIEFING =
   `- The "${TESTING_SERVER}" server has the tools of Testing, an app the user installed in Renshi: the user sees what its tools do in that app. ` +
   "Renshi asks the user before the tools that need it, so do not ask again in the chat. In the app's words: \"Run the project's Playwright tests as batches " +
   'the user follows in Testing, and read every result: steps, errors, pictures, videos, traces."'
+/** The model each chat runs here: named, so no check waits for the agent's list (the mock model answers whatever it is). */
+const CHECK_MODELS: Record<ProviderId, { model: string; effort: string }> = {
+  claude: { model: 'claude-opus-5-5', effort: 'medium' },
+  codex: { model: 'gpt-6.2-sol', effort: 'medium' },
+  copilot: { model: 'claude-opus-5.5', effort: 'medium' },
+  deepseek: { model: 'deepseek-flash', effort: 'high' }
+}
+
 /** `run_tests` as each CLI names a server's tool to its model: the mock calls the one offered. */
 const RUN_TESTS: MockCall[] = [`mcp__${TESTING_SERVER}__run_tests`, 'run_tests', `${TESTING_SERVER}-run_tests`].map((tool) => ({ tool, input: {} }))
 
@@ -356,7 +364,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
   if (pageServer) agent.pages?.serve(env, pageServer.url)
   const connector = await startPageServer()
 
-  const fake = fakeRunnerHost(id)
+  const fake = fakeRunnerHost(id, CHECK_MODELS[id])
   const tools = `${mock.url}/mcp/mock-token`
   let chat: RunnerChat = fake.host.chat
   let decision: 'allow' | 'deny' = 'allow'

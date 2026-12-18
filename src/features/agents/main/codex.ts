@@ -4,7 +4,7 @@ import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
 import { withTimeout } from '../../../shared/core/async'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
-import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
+import { activeConnection, agentPermission, chatModel, CODEX_TOOL_NAMES, launchOptions, modelCapabilities } from '../shared'
 import { agentCatalogs, completeList } from './catalog'
 import { codexCallSays, codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
 import { CodexPages, codexConfigArgs, codexWholeResult } from './codex-pages'
@@ -129,6 +129,10 @@ export const codexSpeed = (fast: boolean): NonNullable<CodexOptions['config']> =
 /** A TOML inline table from string pairs (JSON strings are valid TOML basic strings). */
 const tomlTable = (pairs: Array<[string, string]>) => `{${pairs.map(([k, v]) => `${JSON.stringify(k)}=${v}`).join(', ')}}`
 
+/** The mode a Codex chat runs with: a Full access saved before the organization turned it off runs Sandboxed. */
+export const codexMode = (chat: { model?: string; permissionMode: PermissionMode }): PermissionMode =>
+  agentPermission('codex', chat.permissionMode, modelCapabilities(agentCatalogs(), 'codex', chat.model ?? ''))
+
 /**
  * Codex's sandbox for a permission mode. Full access runs unsandboxed. Every other mode runs in the `renshi` permission
  * profile: Codex's own workspace-write (`:workspace`: the folder, the temp folders, `.git` / `.codex` / `.agents`
@@ -186,7 +190,7 @@ export class CodexRunner implements Runner {
   /** Asks before a page's tool call, which Codex runs without asking anyone. */
   private asking = new PageAsking({
     provider: 'codex',
-    mode: () => this.host.chat.permissionMode,
+    mode: () => codexMode(this.host.chat),
     requestPermission: (...args) => this.host.requestPermission(...args)
   })
   /** The pages its MCP servers ship (features/interactive-results). */
@@ -226,7 +230,7 @@ export class CodexRunner implements Runner {
 
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
-    const sandbox = codexSandbox(chat.permissionMode, this.host.skillsPluginDir(), agentsHost().keysFolder)
+    const sandbox = codexSandbox(codexMode({ ...chat, model: run.model }), this.host.skillsPluginDir(), agentsHost().keysFolder)
     const env = withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs)
     this.cli = { executable, env, cwd: session.cwd, overrides: OPENAI_BROWSER_PLUGINS.map((name) => `plugins.${name}.enabled=false`) }
     // Servers' pages are read with the config, keys and folder the turns run with: the same sign-ins.

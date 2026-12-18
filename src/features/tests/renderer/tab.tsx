@@ -72,10 +72,12 @@ function TestBatchesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps) {
 }
 
 /**
- * The test tabs exist in Playwright projects, and wherever batches were run before, only while they stand in for the
- * Testing app, which took their place: where it is installed and cannot start (`testingDownIn`), until they go.
+ * The test tabs exist where the session's folder has a Playwright config (the project folder's while it is a draft:
+ * its folder may not exist yet), and wherever batches were run before, only while they stand in for the Testing app,
+ * which took their place: where it is installed and cannot start (`testingDownIn`), until they go.
  */
-const hasTests = ({ data, project, apps }: TabSession) => !!testingDownIn(apps, data.meta.project, project) && (!!project?.tests || data.artifacts.some(isTestBatch))
+const hasTests = ({ data, project, apps }: TabSession) =>
+  !!testingDownIn(apps, data.meta.project, project) && (!!(data.meta.draft ? project?.tests : data.meta.tests) || data.artifacts.some(isTestBatch))
 
 /** The Test Cases tab: the suite Playwright lists in the session's folder, to run or attach. */
 export const testCasesTab: WorkspaceTabEntry<WorkspaceTabContext, 'tests'> = { id: 'tests', available: hasTests, column: true, Panel: TestCasesTab }

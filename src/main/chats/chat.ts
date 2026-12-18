@@ -5,9 +5,11 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../sh
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessageFrom, MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import { chatTelemetry, type MessageOrigin } from '../../shared/core/telemetry'
+import type { CausedBy, TrackArgs } from '../../shared/core/telemetry-events'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
-import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
+import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, modelKnown, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
 import { chatProfile, hasAppTools, isNoProfile, profileTelemetry, withLegacyTools } from '../../shared/profiles'
 import { hasInlineAttachments, messageWords } from '../../shared/core/messages'
 import { isUnknownPart } from '../../shared/core/newer'
@@ -16,7 +18,7 @@ import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, awaitCatalog, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
@@ -75,6 +77,19 @@ interface BriefingNews {
 
 /** A briefing of which the agent has nothing left. */
 const NOTHING: Briefing = { sections: [] }
+
+/**
+ * A turn on the agent's default model whose list could not be read: the window shows the CLI's words, the app log only
+ * that it failed (an agent's message may hold an account or a key: `features/agents/main/catalog/CLAUDE.md`).
+ */
+class ModelsUnread extends Error {
+  readonly logged: string
+  constructor(provider: ProviderId, words?: string) {
+    const failed = `Could not read ${AGENT_NAMES[provider]}’s models`
+    super(words ? `${failed}: ${words}` : `${failed}.`)
+    this.logged = `${failed}.`
+  }
+}
 
 const union = (a: SectionId[] = [], b: SectionId[]): SectionId[] => [...new Set([...a, ...b])]
 
@@ -233,7 +248,8 @@ export class Chat implements RunnerHost {
     connectors: () => this.apps.pages,
     store: () => this.host.session.results(),
     mark: (callId, page) => this.markPage(callId, page),
-    track: (event, properties) => track(event, { agent: this.meta.provider, ...properties })
+    // The chat's ids complete the event (TypeScript cannot follow an Omit put back together).
+    track: (event, properties) => track(event, ...([{ ...this.telemetryIds(), ...properties }] as unknown as TrackArgs<typeof event>))
   })
 
   /** SDK 1.6: its latest calls shown by a page (`AgentItem.page`), for what an app's page tells the agent. */
@@ -250,8 +266,10 @@ export class Chat implements RunnerHost {
     const app = saved?.app && this.apps.pageApp(saved.app.holder)
     if (!app) throw new Error('Only an installed app’s page in this chat sends a message.')
     const from = { app, callId }
-    if (this.meta.status === 'running') return this.enqueue([{ text }], from)
-    return this.deliver([{ text }], { own: true, from })
+    // Pressed in the app's page: the user's, with an app's button.
+    const origin: MessageOrigin = { by: 'user', via: 'app_button' }
+    if (this.meta.status === 'running') return this.enqueue([{ text }], origin, from)
+    return this.deliver([{ text }], { own: true, from, origin })
   }
 
   /** SDK 1.6: an app's page told the agent something for the next message (`chat.setContext`): the Context tab reads again. */
@@ -263,9 +281,17 @@ export class Chat implements RunnerHost {
     this.contextChanged()
   }
 
-  /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
-  private turn?: { start: number; from: number; usage?: TurnUsage }
+  /**
+   * The turn in progress, for its usage event: when it started, where its transcript items start, its tokens, and who
+   * started it (`agent`: the agent began one by itself, as after background work ended; a retry is the user's).
+   */
+  private turn?: { start: number; from: number; usage?: TurnUsage; by: CausedBy | 'agent' }
 
+
+  /** What every usage event about this chat carries: its CLI and the random ids of its session and itself. */
+  telemetryIds() {
+    return chatTelemetry(this.meta)
+  }
 
   /** The conversation started: its profile is fixed from then on (see freezeChatProfile). */
   get started(): boolean {
@@ -375,12 +401,12 @@ export class Chat implements RunnerHost {
    * Keeps a message written while the agent works. Its attachments leave the draft with it: those placed in the text
    * stay in place, the others (attached from a tab meanwhile) are put at its end.
    */
-  private enqueue(parts: MessagePart[], from?: MessageFrom) {
+  private enqueue(parts: MessagePart[], origin: MessageOrigin, from?: MessageFrom) {
     const kept = parts.filter(queuedPart)
     const inline = new Set(kept.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
     // A page's message (`from`) takes none of the draft's attachments.
     const others = from ? [] : this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
-    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), ...(from && { from }) }
+    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), origin, ...(from && { from }) }
     if (!message.parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
     if (!from) this.attached.splice(0)
     this.queue.push(message)
@@ -389,15 +415,15 @@ export class Chat implements RunnerHost {
     this.host.ledger.changed()
   }
 
-  /** Sends the first queued message (or `id`) when the agent is free. */
-  private sendQueued(id?: string) {
+  /** Sends the first queued message (or `id`) when the agent is free. `early`: "Stop and send" stopped the turn for it. */
+  private sendQueued(id?: string, early = false) {
     if (this.meta.status === 'running') return
     const index = id ? this.queue.findIndex((m) => m.id === id) : 0
     const message = this.queue[index]
     if (!message) return
     this.queue.splice(index, 1)
     this.emitQueue()
-    void this.deliver(message.parts, { queued: message }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
+    void this.deliver(message.parts, { queued: message, early }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
   }
 
   resumeQueue() {
@@ -487,7 +513,7 @@ export class Chat implements RunnerHost {
   turnStarted() {
     if (this.meta.status === 'running') return
     this.stopRequested = false
-    this.turn = { start: Date.now(), from: this.items.length }
+    this.turn = { start: Date.now(), from: this.items.length, by: 'agent' }
     this.setStatus('running')
   }
 
@@ -903,6 +929,12 @@ export class Chat implements RunnerHost {
     this.agentRef = ref
   }
 
+  adoptModel(model: string) {
+    if (this.meta.model || !model) return
+    this.meta.model = model
+    this.touch()
+  }
+
   setProviderSessionId(id: string) {
     if (this.meta.providerSessionId === id) return
     this.meta.providerSessionId = id
@@ -924,6 +956,24 @@ export class Chat implements RunnerHost {
     if (totals) this.meta.usageTotals = totals
   }
 
+  /**
+   * `message_sent`, once a message is in the transcript: who sent it and with what (`origin`), whether it starts the
+   * session (no chat of it had a message) or this chat, whether it waited in the queue and "Stop and send" sent it,
+   * how many items went with it. Never its words.
+   */
+  private trackSent(origin: MessageOrigin, sent: { startsChat: boolean; queued: boolean; early: boolean; attachments: number }) {
+    track('message_sent', {
+      ...this.telemetryIds(),
+      by: origin.by,
+      sent_via: origin.via,
+      starts_session: sent.startsChat && !this.host.session.othersStarted(),
+      starts_chat: sent.startsChat,
+      queued: sent.queued,
+      sent_early: sent.early,
+      attachment_count: sent.attachments
+    })
+  }
+
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
   /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
   private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
@@ -934,12 +984,13 @@ export class Chat implements RunnerHost {
     const { def } = activeConnection(getSettings().connections, meta.provider)
     const usage = turn.usage
     track('agent_turn_ended', {
-      agent: meta.provider,
-      agent_version: this.host.agent.version(meta.provider),
+      ...this.telemetryIds(),
+      by: turn.by,
+      cli_version: this.host.agent.version(meta.provider),
       model: meta.model,
       effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
-      profile: profileTelemetry(this.profile),
+      ...profileTelemetry(this.profile),
       connection: def.id,
       connection_kind: def.kind,
       outcome,
@@ -1042,12 +1093,13 @@ export class Chat implements RunnerHost {
     this.upsert({ id: randomUUID(), kind: 'notice', level: 'error', text: error, ts: Date.now(), ...(note && { note }) })
   }
 
-  turnEnded(runnerError?: string, cause?: TurnErrorCause) {
+  /** `logged`: what the app log keeps of the error, when the window's words must stay out of it (an agent's own message). */
+  turnEnded(runnerError?: string, cause?: TurnErrorCause, logged = runnerError) {
     if (this.meta.status !== 'running') {
       // The agent's process ended between turns (Claude Code's CLI ends after its last result): that turn is closed.
       this.stopRequested = false
       if (runnerError) {
-        appLog.error('agent', `${this.meta.provider}: ${runnerError}`)
+        appLog.error('agent', `${this.meta.provider}: ${logged}`)
         this.turnError(runnerError, cause)
         this.host.session.activity('stopped')
         this.setStatus('error')
@@ -1072,7 +1124,7 @@ export class Chat implements RunnerHost {
     }
     this.stopRequested = false
     if (error) {
-      appLog.error('agent', `${this.meta.provider}: ${error}`)
+      appLog.error('agent', `${this.meta.provider}: ${logged}`)
       this.turnError(error, cause)
     }
     this.upsert({ id: randomUUID(), kind: 'turn-end', ts: Date.now(), ...(stopped ? { stopped: true as const } : {}), ...(this.agentRef ? { agentRef: this.agentRef } : {}) })
@@ -1091,7 +1143,7 @@ export class Chat implements RunnerHost {
     const said = error ? `Stopped with an error: ${error}` : summarize(this.meta.counts)
     if (next) {
       this.host.app.wentOn(said)
-      return this.sendQueued()
+      return this.sendQueued(undefined, sendNow)
     }
     this.host.app.notify('finish', said)
   }
@@ -1221,12 +1273,12 @@ export class Chat implements RunnerHost {
    * Each artifact is numbered: "[Attachment 2: login.png]" in the text, "# Attachment 2 · …" on
    * its section after it.
    */
-  async send(parts: MessagePart[]) {
+  async send(parts: MessagePart[], origin: MessageOrigin) {
     const { place } = this.host.session
-    if (place) return this.sendFirst(place, parts)
+    if (place) return this.sendFirst(place, parts, origin)
     // While the agent works the message waits its turn (the queue is Renshi's own, the same for every agent).
-    if (this.meta.status === 'running') return this.enqueue(parts)
-    return this.deliver(parts)
+    if (this.meta.status === 'running') return this.enqueue(parts, origin)
+    return this.deliver(parts, { origin })
   }
 
   /**
@@ -1234,7 +1286,7 @@ export class Chat implements RunnerHost {
    * out like any other. When the session cannot be made the chat is empty again, the attachments are back on its next
    * message and the error is the caller's; from there on the message is in the chat, and an error a notice of its turn.
    */
-  private async sendFirst(place: NonNullable<ChatHost['session']['place']>, written: MessagePart[]) {
+  private async sendFirst(place: NonNullable<ChatHost['session']['place']>, written: MessagePart[], origin: MessageOrigin) {
     if (this.meta.status === 'running') throw new Error('This message is already being sent.')
     const inline = new Set(written.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
     const parts: MessagePart[] = [...written, ...this.attached.filter((id) => !inline.has(id)).map((artifactId) => ({ artifactId }))]
@@ -1257,7 +1309,7 @@ export class Chat implements RunnerHost {
       this.host.emit.state({ sessionId: this.session.id, chatId: this.id, state: this.state() })
       throw err
     }
-    return this.deliver(parts, { own: true, itemId })
+    return this.deliver(parts, { own: true, itemId, origin })
   }
 
   /**
@@ -1278,11 +1330,21 @@ export class Chat implements RunnerHost {
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
    * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
    * the draft's stay. `itemId`: the message is in the transcript already (`sendFirst`), so no error gives it back.
-   * `resumed`: no message, the variables the user entered (`continueWithVariables`).
+   * `resumed`: no message, the variables the user entered (`continueWithVariables`). `origin` (a queued one's own):
+   * who sent it and with what, counted as `message_sent` once it is in the transcript; none for a retry. `early`: a
+   * queued one "Stop and send" stopped the turn for.
    */
   private async deliver(
     parts: MessagePart[],
-    { queued, own = !!queued, itemId, resumed, from = queued?.from }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; from?: MessageFrom } = {}
+    {
+      queued,
+      own = !!queued,
+      itemId,
+      resumed,
+      origin = queued?.origin,
+      early = false,
+      from = queued?.from
+    }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; origin?: MessageOrigin; early?: boolean; from?: MessageFrom } = {}
   ) {
     // A Stop while its session was being made counts.
     if (!itemId) this.stopRequested = false
@@ -1299,7 +1361,10 @@ export class Chat implements RunnerHost {
     /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
     let opened = !!itemId
     let reachedAgent = false
-    this.turn = { start: Date.now(), from: this.items.length }
+    // Before its own item is written (a draft's first message is in the transcript already: `itemId`).
+    const startsChat = !this.items.slice(this.meta.branch?.items ?? 0).some((i) => i.kind === 'user' && i.id !== itemId)
+    const by = origin?.by ?? 'user'
+    this.turn = { start: Date.now(), from: this.items.length, by }
     this.setStatus('running')
     try {
       const artifacts = known
@@ -1318,6 +1383,7 @@ export class Chat implements RunnerHost {
             }
       )
       opened = true
+      if (origin && !resumed) this.trackSent(origin, { startsChat, queued: !!queued, early, attachments: artifacts.length })
       this.host.session.activity('sent')
       this.host.ledger.markSent(known)
       if (ids.length) this.host.ledger.changed()
@@ -1334,10 +1400,11 @@ export class Chat implements RunnerHost {
       this.touch()
       const skills = sessionSkills(this.session)
       const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], skills)
-      if (skill) track('skill_used', { skill, agent: this.meta.provider })
+      if (skill) track('skill_used', { ...this.telemetryIds(), skill, by })
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
+      await this.resolveModel()
       this.adoptLegacyBriefing()
       const news = this.news()
       if (news.restart) this.restartAgent()
@@ -1367,7 +1434,7 @@ export class Chat implements RunnerHost {
         this.queue.unshift(queued)
         this.emitQueue()
       }
-      this.turnEnded(message, reachedAgent ? undefined : 'renshi')
+      this.turnEnded(message, reachedAgent ? undefined : 'renshi', err instanceof ModelsUnread ? err.logged : message)
     }
   }
 
@@ -1451,7 +1518,7 @@ export class Chat implements RunnerHost {
 
   async interrupt() {
     if (this.meta.status !== 'running') return
-    track('agent_stopped', { agent: this.meta.provider })
+    track('agent_stopped', this.telemetryIds())
     this.stopRequested = true
     this.denyAllPermissions()
     // Not sent yet (setup script): the turn ends in `deliver` once it sees the flag.
@@ -1493,14 +1560,17 @@ export class Chat implements RunnerHost {
       meta.effort = defaults.effort
       meta.fast = defaults.fast || undefined
     }
-    // Clearing the model or effort means the app's default, never the CLI's.
-    if (options.model !== undefined) meta.model = options.model || sessionDefaults(getSettings(), meta.provider).model
-    if (options.effort !== undefined) meta.effort = options.effort || sessionDefaults(getSettings(), meta.provider).effort
+    // Clearing the model or effort means the agent's default: the one picked, else the CLI's once read.
+    const defaults = () => resolvedDefaults(getSettings(), meta.provider, agentCatalogs())
+    if (options.model !== undefined) meta.model = options.model || defaults().model
+    if (options.effort !== undefined) meta.effort = options.effort || defaults().effort
     if (options.fast !== undefined) meta.fast = options.fast || undefined
     // The model decides which effort, Fast and Auto it takes. The pickers fit the same way, and say what changed.
     if (options.model !== undefined || options.effort !== undefined || options.fast !== undefined) {
-      const effort = meta.effort || sessionDefaults(getSettings(), meta.provider).effort
-      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model: chatModel(getSettings(), meta), effort, fast: !!meta.fast })
+      const effort = meta.effort || defaults().effort
+      // A chat on its agent's default (no model yet) is fitted to the model it will run: the one its picker shows.
+      const model = chatModel(getSettings(), { provider: meta.provider, model: meta.model || defaults().model })
+      const fitted = fitOptions(agentCatalogs(), { provider: meta.provider, model, effort, fast: !!meta.fast })
       meta.effort = fitted.effort
       meta.fast = fitted.fast || undefined
     }
@@ -1523,6 +1593,30 @@ export class Chat implements RunnerHost {
     }
     this.applying = Promise.all([this.applying, this.applyToAgent(change)])
     return !!profile
+  }
+
+  /**
+   * A chat on its agent's default model when none was picked (`model` empty: a routine, an agent's tool, a message sent
+   * before the list came) takes the CLI's default once its list is read; no runner is given an empty model. An agent
+   * whose models only a chat tells (DeepSeek) picks its own. A read that fails ends the turn in the agent's words.
+   */
+  private async resolveModel() {
+    const { provider } = this.meta
+    if (MODELS_FROM_CHATS[provider]) return
+    const picked = chatModel(getSettings(), this.meta)
+    // A model no list describes while its agent's list is loading: that list says what it takes before it starts. A
+    // failed or read list is the answer already (undescribed: no effort or Fast).
+    if (picked && agentCatalogs()[provider].state === 'loading' && !modelKnown(agentCatalogs(), provider, picked)) await awaitCatalog(provider)
+    if (picked) return
+    await refreshCatalog(provider)
+    const catalog = agentCatalogs()[provider]
+    const { model, effort } = resolvedDefaults(getSettings(), provider, agentCatalogs())
+    if (!model) throw new ModelsUnread(provider, catalog.error)
+    // No process has the chat yet (or it restarts for the model): set, not configured.
+    const fitted = fitOptions(agentCatalogs(), { provider, model: chatModel(getSettings(), { provider, model }), effort: this.meta.effort || effort, fast: !!this.meta.fast })
+    Object.assign(this.meta, { model, effort: fitted.effort, fast: fitted.fast || undefined })
+    this.fitPermission(this.meta.chosenPermission ?? this.meta.permissionMode)
+    this.touch()
   }
 
   /** Settles once every change so far is on the agent process, or waits for a new one. */

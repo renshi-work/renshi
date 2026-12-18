@@ -27,10 +27,13 @@ import { projectFilesContract } from '../../features/project-files/shared'
 import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
 import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
+import { detectTests } from '../../features/tests/main'
 import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import type { RoutineCenter } from '../../features/routines/main'
 import { playSound } from '../shell/sound'
 import { toolTelemetry } from '../../shared/telemetry'
+import { chatTelemetry, ROUTINE_SENT, userSent } from '../../shared/core/telemetry'
+import type { CausedBy } from '../../shared/core/telemetry-events'
 import { reportError, track } from '../telemetry'
 import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { flushSessions, loadSessions, removeSession } from './store'
@@ -55,6 +58,14 @@ export interface SessionManagerHooks {
   routines: RoutineCenter
   /** A chat closed, was deleted or went with its session: the pages its servers shipped stop being served. */
   chatGone?(sessionId: string, chatId: ChatId): void
+}
+
+/**
+ * `session_created` for a session made in main (a draft's first message, a routine's run; the window's others: the
+ * `sessions` handlers): its first chat's CLI, model and profile, the ids, and who made it.
+ */
+function trackSessionCreated(chat: ChatMeta, by: CausedBy) {
+  track('session_created', { ...chatTelemetry(chat), model: chat.model, ...profileTelemetry(resolveProfile(getSettings(), chat.profile)), by })
 }
 
 export class SessionManager {
@@ -95,7 +106,7 @@ export class SessionManager {
     deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
     adopt: (session) => this.add(session),
     uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
-    created: (chat) => track('session_created', { agent: chat.provider, model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)) })
+    created: (chat) => trackSessionCreated(chat, 'user')
   })
   /** Every open chat of every session. */
   private chatsById = new Map<ChatId, Chat>()
@@ -398,6 +409,8 @@ export class SessionManager {
       const session = this.sessionOrDraft(this.activeId)
       // Its agent artifacts are watched from the first time it is shown (or a message goes out), not from launch.
       if (!session.meta.draft) session.agentArtifacts.start()
+      // Its Playwright configs are looked for the first time it is shown this launch, not for every session at launch.
+      if (!session.meta.draft) session.lookForTestsOnce()
       this.showChat(session.active)
     }
     this.browsers.views.layout()
@@ -438,7 +451,10 @@ export class SessionManager {
       meta.cwd = cwd
       meta.worktree = worktree
     }
+    const tests = await detectTests(meta.cwd)
     const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
+    // Before the first message: its briefing names the config, its tabs show at once.
+    session.seedTests(tests)
     this.add(session)
     session.save()
     session.active.save()
@@ -448,7 +464,8 @@ export class SessionManager {
     if (meta.worktree && script) session.runSetup(script, first)
     // Errors end up in the transcript as a notice.
     // The worktree exists now: what was attached before the session existed goes with the first message.
-    void sendFirstMessage(first, opts).catch((err: unknown) => {
+    if (routine) trackSessionCreated(first.meta, 'routine')
+    void sendFirstMessage(first, opts, routine ? ROUTINE_SENT : userSent(opts.sentVia)).catch((err: unknown) => {
       first.notice('error', errorMessage(err))
       if (!routine) return
       // No turn began, so none will end: the run hears it here.
@@ -646,7 +663,7 @@ export class SessionManager {
       track('permission_answered', {
         answer: decision === 'always' ? 'allow_chat' : decision,
         tool: toolTelemetry(pending.request.toolName),
-        agent: chat.meta.provider
+        ...chatTelemetry(chat.meta)
       })
       return pending.resolve(decision)
     }

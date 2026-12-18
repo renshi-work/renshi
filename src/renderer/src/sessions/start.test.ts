@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import type { AppObject } from '../../../features/apps/shared'
-import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { PROVIDER_IDS, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
@@ -12,6 +12,9 @@ import { unsentOf, type Unsent } from './unsent'
 import { NO_PROJECT } from '../../../shared/core/no-project'
 import type { NewSessionRetry } from '@/screens/NewSession'
 import { createSessionStarter, type DraftDoc, type StarterPorts } from './start'
+
+/** No agent's list read yet: the models are as saved. */
+const CATALOGS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, { state: 'loading', models: [], complete: false, remembered: [] }])) as unknown as AgentCatalogs
 
 // Today's session start flows, as App.tsx ran them before they moved here (S1, R18–R21): which client call with which
 // options, what goes in the draft, what is opened, and what happens with no agent, no project, a failed start or a
@@ -69,7 +72,7 @@ function setup(state: State = {}) {
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
-    catalogs: () => FALLBACK_CATALOGS,
+    catalogs: () => CATALOGS,
     projects: () => state.projects ?? [P1, P2],
     orderedProjects: () => state.projects ?? [P1, P2],
     sessions: () => state.sessions ?? [],
@@ -181,7 +184,7 @@ function setup(state: State = {}) {
 
 /** What a blank session started in `path` asks main for. */
 function blankRequest(path: string, settings = DEFAULT_SETTINGS, providers = READY): CreateSessionOptions {
-  const model = startingModel(settings, providers, FALLBACK_CATALOGS)
+  const model = startingModel(settings, providers, CATALOGS)
   return {
     project: path,
     provider: model.provider,
@@ -705,16 +708,16 @@ describe('startFromApp (an app\'s startSession)', () => {
     const page = { id: 'draft1', chatId: 'draft1-c1', name: 'p1' }
     expect(await starter.startFromApp([ITEM], { prompt: 'Fix it', send: true })).toBe('draft1')
     expect(calls.slice(-2)).toEqual([
-      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }]],
+      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_button'],
       ['open', 'draft1']
     ])
     expect(drafts.size).toBe(0)
     const bare = setup({ projects: [P1] })
     await bare.starter.startFromApp([ITEM], { send: true })
-    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }]])
+    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }], 'app_button'])
     const words = setup({ projects: [P1] })
     await words.starter.startFromApp([], { prompt: 'Triage', send: true })
-    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }]])
+    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }], 'app_button'])
     expect(names(words.calls)).not.toContain('sessions.create')
   })
 

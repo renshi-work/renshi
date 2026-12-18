@@ -14,7 +14,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 describe('the saved lists', () => {
   it('come back as they were saved', () => {
     const file = join(dir, 'a.json')
-    const lists = withList(noLists(), 'codex', 'k', list([model('gpt-9', { newSince: 5, defaultEffort: 'low', aliases: ['nine'] })], { hidden: ['x'] }))
+    const words = { description: 'For coding.', effortOptions: [{ id: 'low', name: 'Light', description: 'Fast answers' }], fastOption: { name: 'Fast', description: '2x speed' } }
+    const lists = withList(noLists(), 'codex', 'k', list([model('gpt-9', { newSince: 5, defaultEffort: 'low', aliases: ['nine'], ...words })], { hidden: ['x'], defaultModel: 'gpt-9' }))
     saveLists(file, lists)
     expect(loadLists(file)).toEqual(lists)
   })
@@ -23,10 +24,15 @@ describe('the saved lists', () => {
     const file = join(dir, 'b.json')
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(loadLists(file)).toEqual(noLists())
-    for (const content of ['{"format":1,"agents"', '[]', 'null', '{}', '{"format":2,"agents":{"codex":{"k":{}}}}', '{"format":1,"agents":{"codex":[1],"other":{}}}']) {
+    for (const content of ['{"format":1,"agents"', '[]', 'null', '{}', '{"format":3,"agents":{"codex":{"k":{}}}}', '{"format":1,"agents":{"codex":[1],"other":{}}}']) {
       writeFileSync(file, content)
       expect(loadLists(file)).toEqual(noLists())
     }
+  })
+
+  it('read a list saved before they kept the agents’ words (format 1)', () => {
+    const { codex } = parseSaved({ format: 1, agents: { codex: { k: list([model('a')]) } } })
+    expect(codex.k).toEqual(list([model('a')]))
   })
 
   it('drop a model that cannot be read, and then do not claim to be complete', () => {
@@ -48,28 +54,26 @@ describe('markNew', () => {
   const marked = (...args: Parameters<typeof markNew>) => markNew(...args).filter((m) => m.newSince !== undefined).map((m) => m.id)
 
   it('marks a model the last list did not have', () => {
-    expect(marked('codex', list([model('gpt-9'), model('gpt-8')]), list([model('gpt-8')]), now)).toEqual(['gpt-9'])
+    expect(marked(list([model('gpt-9'), model('gpt-8')]), list([model('gpt-8')]), now)).toEqual(['gpt-9'])
   })
 
-  it('marks nothing on a first list, nor a model Renshi ships', () => {
-    expect(marked('codex', list([model('gpt-9')]), undefined, now)).toEqual([])
-    expect(marked('codex', list([model('gpt-6-sol')]), list([model('gpt-8')]), now)).toEqual([])
-    expect(marked('claude', list([model('us.anthropic.claude-opus-5', { aliases: ['claude-opus-5'] })]), list([model('x')]), now)).toEqual([])
+  it('marks nothing on a first list', () => {
+    expect(marked(list([model('gpt-9')]), undefined, now)).toEqual([])
   })
 
   it('marks the new model behind an alias that moved', () => {
     const before = list([model('claude-opus-9', { aliases: ['opus'] })])
-    expect(marked('claude', list([model('claude-opus-10', { aliases: ['opus'] }), model('claude-opus-9')]), before, now)).toEqual(['claude-opus-10'])
+    expect(marked(list([model('claude-opus-10', { aliases: ['opus'] }), model('claude-opus-9')]), before, now)).toEqual(['claude-opus-10'])
   })
 
   it('keeps the mark for a week', () => {
     const before = list([model('gpt-9', { newSince: now - 1000 }), model('gpt-8', { newSince: now - NEW_MODEL_MS })])
-    expect(markNew('codex', list([model('gpt-9'), model('gpt-8')]), before, now)).toEqual([model('gpt-9', { newSince: now - 1000 }), model('gpt-8')])
+    expect(markNew(list([model('gpt-9'), model('gpt-8')]), before, now)).toEqual([model('gpt-9', { newSince: now - 1000 }), model('gpt-8')])
   })
 
   it('does not compare with another account’s list, nor a complete list with a partial one', () => {
     const next = list([model('gpt-9')])
-    expect(marked('codex', next, list([model('gpt-8')]), now, false)).toEqual([])
-    expect(marked('codex', next, list([model('gpt-8')], { complete: false }), now)).toEqual([])
+    expect(marked(next, list([model('gpt-8')]), now, false)).toEqual([])
+    expect(marked(next, list([model('gpt-8')], { complete: false }), now)).toEqual([])
   })
 })

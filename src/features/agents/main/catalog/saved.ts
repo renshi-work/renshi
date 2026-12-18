@@ -1,6 +1,6 @@
 import { isRecord, readJson, writeJsonAtomic } from '../../../../main/platform'
 import type { ProviderId } from '../../../../shared/core/agents'
-import { MODEL_CATALOGS, NEW_MODEL_MS, PROVIDER_IDS, type CatalogModel } from '../../shared'
+import { NEW_MODEL_MS, PROVIDER_IDS, type CatalogModel, type EffortOption } from '../../shared'
 import type { AgentList } from './lists'
 
 /** A list an agent gave, as kept on disk: which install gave it and when. */
@@ -13,8 +13,10 @@ export interface SavedList extends AgentList {
 /** Each agent's lists by connection (`connectionKey`), one per connection: the last good one. */
 export type SavedLists = Record<ProviderId, Record<string, SavedList>>
 
-/** Bumped when a saved list can no longer be read as it is: older files are then ignored. */
-const FORMAT = 1
+/** Bumped when a saved list can no longer be read as it is: older files are then ignored. 2 added the agents' words. */
+const FORMAT = 2
+/** Formats still read: 1 is 2 without descriptions or names. */
+const READ_FORMATS = [1, 2]
 
 /** Connections kept per agent, the last read first. */
 const KEPT = 6
@@ -26,15 +28,24 @@ export const noLists = (): SavedLists => perAgent(() => ({}))
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 
+function savedLevel(value: unknown): EffortOption[] {
+  if (!isRecord(value) || !isText(value.id)) return []
+  return [{ id: value.id, ...(isText(value.name) && { name: value.name }), ...(isText(value.description) && { description: value.description }) }]
+}
+
 function savedModel(value: unknown): CatalogModel[] {
   if (!isRecord(value) || !isText(value.id) || !isText(value.label) || !Array.isArray(value.efforts)) return []
-  const { id, label, defaultEffort, newSince } = value
+  const { id, label, description, defaultEffort, newSince, fastOption } = value
   const aliases = Array.isArray(value.aliases) ? value.aliases.filter(isText) : []
+  const effortOptions = Array.isArray(value.effortOptions) ? value.effortOptions.flatMap(savedLevel) : []
   return [
     {
       id,
       label,
+      ...(isText(description) && { description }),
       ...(aliases.length && { aliases }),
+      ...(effortOptions.length && { effortOptions }),
+      ...(isRecord(fastOption) && isText(fastOption.name) && { fastOption: { name: fastOption.name, ...(isText(fastOption.description) && { description: fastOption.description }) } }),
       efforts: value.efforts.filter(isText),
       ...(isText(defaultEffort) && { defaultEffort }),
       fast: value.fast === true,
@@ -49,6 +60,7 @@ function savedList(value: unknown): SavedList | undefined {
   const models = value.models.flatMap(savedModel)
   if (!models.length) return undefined
   const hidden = Array.isArray(value.hidden) ? value.hidden.filter(isText) : []
+  const defaultModel = isText(value.defaultModel) && models.some((m) => m.id === value.defaultModel) ? value.defaultModel : undefined
   return {
     executable: isText(value.executable) ? value.executable : '',
     version: isText(value.version) ? value.version : '',
@@ -56,13 +68,14 @@ function savedList(value: unknown): SavedList | undefined {
     // A list that lost a row on the way no longer names every model.
     complete: value.complete === true && models.length === value.models.length,
     models,
-    ...(hidden.length && { hidden })
+    ...(hidden.length && { hidden }),
+    ...(defaultModel && { defaultModel })
   }
 }
 
 /** The file's lists, whatever is in it: what cannot be read is left out. */
 export function parseSaved(file: unknown): SavedLists {
-  const agents = isRecord(file) && file.format === FORMAT && isRecord(file.agents) ? file.agents : {}
+  const agents = isRecord(file) && READ_FORMATS.includes(file.format as number) && isRecord(file.agents) ? file.agents : {}
   return perAgent((id) => {
     const lists = agents[id]
     if (!isRecord(lists)) return {}
@@ -92,15 +105,13 @@ export function withList(lists: SavedLists, provider: ProviderId, key: string, l
 
 /**
  * `list`'s models with `newSince` on those that came out since `previous`, the last list of the same agent and
- * connection (an older version's too: an update may bring the model). None on a first list, nor on a model Renshi ships.
+ * connection (an older version's too: an update may bring the model). None on a first list.
  * `sameAccount` false: another account's list says nothing of what came out.
  */
-export function markNew(provider: ProviderId, list: AgentList, previous: AgentList | undefined, now: number, sameAccount = true): CatalogModel[] {
+export function markNew(list: AgentList, previous: AgentList | undefined, now: number, sameAccount = true): CatalogModel[] {
   // A partial list left models out: one that a complete list adds may be old.
   const comparable = !!previous && sameAccount && (previous.complete || !list.complete)
-  const ships = (model: CatalogModel) => MODEL_CATALOGS[provider].some((m) => m.id === model.id || model.aliases?.includes(m.id) || m.aliases?.includes(model.id))
   return list.models.map(({ newSince: _, ...model }) => {
-    if (ships(model)) return model
     const before = previous?.models.find((m) => m.id === model.id)
     const since = before ? before.newSince : comparable ? now : undefined
     return since !== undefined && now - since < NEW_MODEL_MS ? { ...model, newSince: since } : model

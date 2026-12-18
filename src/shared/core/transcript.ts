@@ -5,6 +5,7 @@ import type { AppKeyRequest } from '../../features/apps/shared'
 import type { Attachable } from '../attachables'
 import type { AgentItem, AgentQuestion } from './agents'
 import type { ChatId } from './ids'
+import type { MessageOrigin } from './telemetry'
 
 /**
  * A message as the composer writes it: text, and attachments where they were put
@@ -22,6 +23,8 @@ export interface QueuedMessage {
   createdAt: number
   /** SDK 1.6: sent from an app's page in the chat (`MessageFrom`). */
   from?: MessageFrom
+  /** Who sent it and with what, for `message_sent` when it goes out. Unset: a retry (`message_retried`), or older versions. */
+  origin?: MessageOrigin
 }
 
 /** SDK 1.6: a user's message an app's page in the chat sent on their press (`chat.send`): "via Mail" under it. */

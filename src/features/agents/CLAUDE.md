@@ -38,18 +38,16 @@ chat. Also their connections, models, logos and pickers.
 
 ## Models, efforts and the loadout
 
-- Model and effort are always explicit, never "the CLI's default": `agentDefaults()` (`shared/defaults.ts`) fills any
-  empty `Settings.agents` value and any chat saved without one.
-- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`; `main/catalog/CLAUDE.md`).
-  Only a `complete` one says a model is gone.
-  `shared/models.ts` is the fallback, never marked new.
+- An empty model is never picked: the CLI's default once read (`resolvedDefaults`), not saved. A chat on it waits
+  for the list (`Chat.resolveModel`); DeepSeek's (`MODELS_FROM_CHATS`) picks its own (`adoptModel`).
+- Only the list the agent gave in this run is offered (`main/catalog.ts`, `main/catalog/CLAUDE.md`): `loading`,
+  `live` or `failed` with its words. Only a `complete` one says a model is gone. Tests: `shared/testing/catalogs.ts`.
 - A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
   (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
-- `Runner.update`: Claude Code takes model, effort, Fast and mode live (background work goes on), ACP an effort; else
-  a new process at the next message.
+- `Runner.update`: Claude Code takes model, effort, Fast and mode live, ACP an effort; else a new process.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
-  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
+  install's is empty; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
   chats) is the first loadout model whose agent is ready.
 
 ## Permissions

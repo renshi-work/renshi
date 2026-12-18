@@ -29,8 +29,8 @@ The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoing
 `resumeNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
 keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep). Notes: what changed
 (below), then the apps' pages' (`ChatApps.contextNote`), then the session slices' (`SessionSlice.note`); after the
-words when they start with a command, none with the CLI's own (`/compact`…). An app's page in the chat sends as the user
-(`Chat.sendFromPage`, tagged `from`: "via Mail"). A throw before that item gives the message back: a queued one
+words when they start with a command, none with the CLI's own (`/compact`…). A page sends as the user
+(`Chat.sendFromPage`: "via Mail"). A throw before that item gives the message back: a queued one
 goes first again (the error pauses the queue), a direct one rejects, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
@@ -93,7 +93,7 @@ actions in `src/main/settings/profiles.ts`.
   `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
   older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
   before its first message lets go of its browsers (`Chat.syncProfile`).
-- `profiles` and `defaultProfile` are user-only for the agent. Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
+- `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: a hash of its id and who made it (`profileTelemetry`).
 
 Skills: `src/features/skills/CLAUDE.md`.
 

@@ -2,6 +2,7 @@ import type { Handlers } from '../../../shared/ipc-contract'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { CapturesCalls } from '../shared'
 import type { SessionCaptures } from './session-captures'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** Where a capture went, for telemetry: the chat on screen, another chat, or none yet (a new chat). */
 export type CaptureTarget = 'on_screen' | 'other' | 'new'
@@ -15,7 +16,7 @@ export interface CapturesHandlersDeps {
   /** Gives the app window the keyboard (a screenshot's Esc and Enter must reach the frozen page, not the browser's). */
   focusWindow(): void
   captureTarget(chatId: ChatId | null): CaptureTarget
-  track(event: 'capture_added', properties: Record<string, string | number | boolean>): void
+  track: Track
 }
 
 /** Main's side of `window.api.captures`. */

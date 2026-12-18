@@ -151,7 +151,7 @@ describe('writeText', () => {
     expect(ask.system).toContain('only these tags')
     // Counts and ids only.
     expect(events).toEqual([
-      expect.objectContaining({ provider: 'claude', kind: 'selection', preset: 'shorter', result: 'ok', inputChars: 'Shorter'.length + '<p>Long text</p>'.length, outputChars: '```html\n<p>Short</p>\n```'.length })
+      expect.objectContaining({ cli: 'claude', kind: 'selection', preset: 'shorter', result: 'ok', input_chars: 'Shorter'.length + '<p>Long text</p>'.length, output_chars: '```html\n<p>Short</p>\n```'.length })
     ])
     expect(JSON.stringify(events)).not.toContain('Long text')
   })
@@ -182,7 +182,7 @@ describe('writeText', () => {
     expect(signedOut.asked).toEqual([])
     const none = run(request(), { statuses: [status('codex')] })
     expect(await none.outcome).toMatchObject({ ok: false, code: 'no-agent' })
-    expect(none.events[0]).toMatchObject({ provider: 'none', result: 'no-agent', kind: 'caret' })
+    expect(none.events[0]).toMatchObject({ cli: 'none', result: 'no-agent', kind: 'caret' })
   })
 
   it('times out', async () => {

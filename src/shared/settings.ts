@@ -1,4 +1,4 @@
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, LEGACY_LOADOUT } from '../features/agents/shared'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } from '../features/agents/shared'
 import type { Settings } from './app-settings'
 import { QA_PROFILE_ID, STARTER_PROFILES, withLegacyTools } from './profiles'
 
@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPermissionMode: 'auto',
   autoPermissionDefault: true,
   agents: structuredClone(DEFAULT_AGENTS),
-  loadout: LEGACY_LOADOUT.map((provider) => ({ provider, ...DEFAULT_AGENTS[provider], fast: false })),
+  loadout: [],
   executables: {},
   connections: structuredClone(DEFAULT_CONNECTIONS),
   env: [],

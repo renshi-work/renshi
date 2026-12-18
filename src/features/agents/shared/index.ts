@@ -13,6 +13,7 @@ export {
   ACCOUNT_WORKSPACES,
   INSTALL_DOCS,
   BETA_AGENTS,
+  MODELS_FROM_CHATS,
   NODE_DOWNLOAD,
   agentList,
   PLAIN_SKILL_NAMES,
@@ -35,11 +36,13 @@ export {
   fieldValue,
   launchOptions,
   missingFields,
+  resolvedDefaults,
   sessionDefaults,
+  startingEffort,
   type ConnectionDef,
   type ConnectionField
 } from './connections'
-export { CLAUDE_ALIAS_MODELS, FALLBACK_CATALOGS, HIDDEN_EFFORTS, MODEL_CATALOGS } from './models'
+export { CLAUDE_ALIAS_MODELS } from './models'
 export {
   NEW_MODEL_MS,
   agentPermission,
@@ -47,10 +50,13 @@ export {
   chatPermission,
   droppedOptions,
   effortLabel,
+  effortName,
+  fastOption,
   fitEffort,
   fitOptions,
   modelCapabilities,
   modelIsNew,
+  modelKnown,
   modelLabel,
   modelUnlisted,
   permissionLabel,

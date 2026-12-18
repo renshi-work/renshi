@@ -44,6 +44,7 @@ import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
 import { cancelWrite, writeForPage, type PageWriteHost } from './page-write'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What main's side of the apps contract needs from the sessions. */
 export interface AppsHandlersHost {
@@ -52,7 +53,7 @@ export interface AppsHandlersHost {
   /** The app items of the session the chat belongs to. */
   sessionApps(chatId: ChatId): SessionAppItems
   /** Usage the built-in feature sent before an included app took it over: counts only (`testsRunEvent`). */
-  track(event: 'tests_run', properties: { cases: number }): void
+  track: Track
   /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
   attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
   /** SDK 1.6: a message of its own in that chat (`Chat.sendOwn`): queued while the agent works, the draft left alone. */

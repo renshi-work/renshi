@@ -242,7 +242,14 @@ export class AcpRunner implements Runner {
     const { launch } = this
     if (!launch) return false
     const model = optionOf(this.options, 'model')
-    if (model) {
+    // On the CLI's default: the chat records the model the agent started on.
+    if (model && !launch.model) {
+      const current = typeof model.currentValue === 'string' ? this.modelId(model.currentValue) : undefined
+      if (current) {
+        launch.model = current
+        this.host.adoptModel(current)
+      }
+    } else if (model) {
       const match = matchModel(model, launch.model, (value) => this.modelId(value))
       if (!match.found) {
         const ids = match.offered.join(', ')
@@ -257,7 +264,8 @@ export class AcpRunner implements Runner {
     const { launch } = this
     if (!launch) return false
     const effort = optionOf(this.options, 'thought_level')
-    if (effort) {
+    // None picked: the agent's own level stays.
+    if (effort && launch.effort) {
       const match = matchEffort(effort, launch.effort, modelCapabilities(agentCatalogs(), this.agent.id, launch.model).defaultEffort)
       if (match.stepped) {
         this.host.notice('info', `${this.modelLabel(launch.model)} does not take the "${launch.effort}" reasoning effort (it takes ${match.offered.join(', ')}): using "${match.stepped}".`)

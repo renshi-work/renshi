@@ -1,6 +1,6 @@
 import type { ChatMeta } from '../../shared/core/sessions'
 import type { MessagePart } from '../../shared/core/transcript'
-import { folderPeers, openChats } from '../../shared/chats'
+import { chatStarted, folderPeers, openChats } from '../../shared/chats'
 import { AGENT_NAMES } from '../../features/agents/shared'
 import { agentVersion, connectionFingerprint, createRunner, newerThanTestedNote } from '../../features/agents/main'
 import { chatApps, chatConnectors } from '../../features/apps/main'
@@ -29,6 +29,8 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
         return session.meta.draft ? (words: string, parts: MessagePart[]) => manager.drafts.place(session, words, parts) : undefined
       },
       beforeFirstSend: () => session.beforeFirstSend(),
+      // A closed chat counts only when something was said in it: one closed with a draft only is kept, empty.
+      othersStarted: () => session.meta.chats.some((c) => c.id !== chat.id && chatStarted(c, session.data.chats[c.id])),
       beforeSend: (attachables) => session.beforeSend(chat.id, attachables),
       sliceNotes: () => session.sliceNotes(chat.id),
       turnEnded: () => session.turnEnded(chat.id),

@@ -73,6 +73,7 @@ export function fakeRunnerHost(provider: ProviderId, chat: Partial<RunnerChat> =
     },
     notice: record('notice'),
     setProviderSessionId: record('setProviderSessionId'),
+    adoptModel: record('adoptModel'),
     conversationAt: record('conversationAt'),
     setContextUsage: record('setContextUsage'),
     addUsage: record('addUsage'),

@@ -33,6 +33,12 @@ export const NODE_DOWNLOAD = 'https://nodejs.org/en/download'
 export const AUTO_MODE: Record<ProviderId, boolean> = { claude: true, codex: false, copilot: false, deepseek: false }
 
 /**
+ * Agents whose models only a chat tells (DeepSeek: asking would save a session in its history): a chat on its CLI's
+ * default model goes out without waiting for the list, and the agent picks the model.
+ */
+export const MODELS_FROM_CHATS: Record<ProviderId, boolean> = { claude: false, codex: false, copilot: false, deepseek: true }
+
+/**
  * Agents that work in a sandbox instead of asking before each action: they offer "Sandboxed" (the `ask` mode) and Full
  * access. Codex cannot ask at all (`codex exec`); DeepSeek asks only to leave its sandbox.
  */

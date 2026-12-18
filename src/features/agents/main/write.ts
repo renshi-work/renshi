@@ -1,5 +1,6 @@
 import type { WriteErrorCode, WriteRequest } from '@renshi/app-sdk'
 import type { ProviderId } from '../../../shared/core/agents'
+import type { TelemetryEvents } from '../../../shared/core/telemetry-events'
 import { UNTRUSTED_RULE, untrusted } from '../../../shared/core/untrusted'
 import { AGENT_NAMES, WRITE_AGENTS, providerUsable, sessionDefaults, writingAgents, type AgentSettings, type ProviderStatus } from '../shared'
 import { agentsHost } from './host'
@@ -32,7 +33,7 @@ export interface WriteTextOptions {
   askers?: Record<ProviderId, QuietAsker | null>
   statuses?: () => Promise<ProviderStatus[]>
   settings?: () => Pick<AgentSettings, 'agents' | 'connections' | 'loadout'>
-  track?: (event: 'app_write', properties: Record<string, string | number>) => void
+  track?: (event: 'app_write', properties: TelemetryEvents['app_write']) => void
   timeoutMs?: number
 }
 
@@ -214,14 +215,14 @@ export async function writeText(request: WriteRequest, options: WriteTextOptions
   const used: { provider?: ProviderId; model?: string; outputChars: number } = { outputChars: 0 }
   const done = (outcome: WriteTextOutcome): WriteTextOutcome => {
     track('app_write', {
-      provider: used.provider ?? 'none',
+      cli: used.provider ?? 'none',
       model: used.model || 'none',
       kind: request.text?.trim() ? 'selection' : 'caret',
       preset: request.preset ?? 'none',
       result: outcome.ok ? 'ok' : outcome.code,
       ms: Date.now() - started,
-      inputChars,
-      outputChars: used.outputChars
+      input_chars: inputChars,
+      output_chars: used.outputChars
     })
     return outcome
   }

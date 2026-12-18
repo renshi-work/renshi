@@ -7,6 +7,7 @@ import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
 import type { SessionProjectFiles } from './slice'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface ProjectFilesHandlersDeps {
@@ -24,7 +25,7 @@ export interface ProjectFilesHandlersDeps {
   webGet: WebGet
   /** For telemetry: where a comment's file went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
-  track(event: 'file_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
+  track: Track
 }
 
 /** Main's side of `window.api.projectFiles`. */

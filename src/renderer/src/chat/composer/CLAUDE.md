@@ -32,8 +32,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 - The one card for all the agent waits on, in every permission mode. It takes the focus only when the message
   box is empty, and gives it back after an answer.
-- Permission: Deny `Esc` / Allow for this chat `mod+↵` / Allow once `↵` (`ask-keys.ts`, the user's keys only:
-  `userKey`): in the card, empty box or the chat shown, not in fields (a focused button keeps Enter). In a routine's run the 2nd
+- Permission: Deny `Esc` / Allow for this chat `mod+↵` / Allow once `↵` (`ask-keys.ts`, the user's keys:
+  `userKey`): in the card, empty box or the chat shown, not in fields (a focused button keeps ↵). In a routine's run the 2nd
   reads "Allow for this routine" (`ofRoutine`). A routine tool's request: features/routines' `RoutineAskBody`.
 - Questions (`PermissionRequest.questions`: 2–4 options, multiple choice, freeform), one at a time ("1 of 3"), the
   headers as steps: 1–9 pick (tick on multiple choice), Space picks or ticks the focused option, Enter goes on once
@@ -82,7 +82,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Sending
 
-- `chats.send(chatId, MessagePart[] | string)`. Main sends the items in part order, then the attached ones not in the
+- `chats.send(chatId, parts | string, 'message_box')`. Main sends the items in part order, then the attached ones not in the
   parts, each numbered: "[Attachment 2: login.png]" in the text (a left-out upload adds "(not sent: too large)") and
   "# Attachment 2 · …" on its section.
 - The transcript item keeps `text` (the words only, pills as their titles: `messageWords`) and `parts` (only when a

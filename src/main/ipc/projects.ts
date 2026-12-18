@@ -1,6 +1,7 @@
 import type { ProjectsCalls } from '../../shared/contracts/projects'
 import type { GithubRepo, Project } from '../../shared/core/projects'
 import type { Handlers } from '../../shared/ipc-contract'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /** What the `projects` handlers need from the app. */
 export interface ProjectsHandlersDeps {
@@ -23,7 +24,7 @@ export interface ProjectsHandlersDeps {
   githubUser(): Promise<string | null>
   /** Opens a terminal running `gh auth login`. */
   signInGithub(): Promise<void>
-  track(event: string, properties: Record<string, string>): void
+  track: Track
 }
 
 /** Main's side of `window.api.projects`. Git is only asked about projects that are git repositories. */
