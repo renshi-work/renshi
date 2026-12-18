@@ -1,7 +1,7 @@
 # Browser extensions: the build plan
 
-Status: waves 0, 1 and 2 done on `feature/browser-extensions` (from `rc`), 2026-12-18; the review and Anouar's
-1Password test next (what is left: the end of "Wave 2"). Design: "Browser extensions",
+Status: waves 0, 1 and 2 and the review (security and correctness, every finding fixed) done on
+`feature/browser-extensions` (from `rc`), 2026-12-18; Anouar's 1Password test next (what is left: the end of "Wave 2"). Design: "Browser extensions",
 https://claude.ai/artifact/HmNdwvRPpifEmPwvAcmfhp (39 boards in 6 rows, ids 1a–6e below; generator and plain HTML of
 each board: `~/renshi/design-sources/browser-extensions/`, `gen.py` + `ext.py`, `out/preview/<Board>.html`). Mechanics:
 the POC, branch `poc/browser-extensions` (9153d9a3, 622d63d7; `src/features/browsers/main/extensions.ts`,
