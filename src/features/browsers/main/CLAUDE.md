@@ -32,12 +32,12 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## The window's browsers (`window-browsers.ts`)
 
 - `views` (`browser-views.ts`) places every tab's native view and its DevTools. All stay attached (background tabs
-  keep rendering) and share the bounds the renderer reports (CSS px × the window's zoom factor). All are hidden while
+  keep rendering) and share the renderer's bounds (CSS px × the window's zoom factor). All are hidden while
   no session is on screen; only the shown browser of that session shows its DevTools.
 - `show(id)`: the browser the workspace shows, whatever chat is active. Its pages open if needed, its active tab is
   raised. `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's
   "Screenshot the page".
-- `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so; pages live on.
+- `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
 - An identity deleted closes its browsers in every session, clears its partition and drops its history;
@@ -80,10 +80,10 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   `CdpBridge`): the last release detaches it a turn later (a detach inside its events crashes Electron).
 - DevTools: a fresh view per opening through `setDevToolsWebContents`; closing tears it down here
   (`closeDevTools()` emits no `devtools-closed`). The console count resets on navigation.
-- Find is per tab; it searches the new page after a navigation and clears its highlights for bug-report screenshots.
+- Find is per tab; it searches the new page after a navigation, clears highlights for bug-report screenshots.
 - The right-click menu is the OS's own (`Menu.popup`), never Radix, so the page stays live. "Comment on This Element"
-  picks the element at that point with no pick step. No menu while the agent acts.
-- Spellcheck is Chromium's; off macOS its language follows the identity's.
+  picks the element at that point with no pick step. No menu while the agent acts; extensions' items precede Inspect.
+- Spellcheck: Chromium's; off macOS it follows the identity's language.
 - The agent's cursor and glow run in an isolated world, in one element with a closed shadow root (`aria-hidden`,
   `inert`), CSSOM and Web Animations only so a strict CSP page allows them; redrawn on `dom-ready` at the last
   pointer position and left out of bug-report and Playwright screenshots (`withoutAgentOverlay`). Its colour copies

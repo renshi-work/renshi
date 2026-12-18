@@ -27,10 +27,11 @@ export class BrowserExtensions implements ExtensionParts {
   forTabs(identity: string, owner: ExtensionsOwner): TabExtensions {
     return {
       ready: this.runtime.prepare(identity, owner),
-      tabOpened: (wc, select) => this.runtime.tabOpened(identity, wc, select),
-      tabSelected: (wc) => this.runtime.tabSelected(identity, wc),
+      tabOpened: (wc, select) => this.runtime.tabOpened(identity, wc, select, owner),
+      tabSelected: (wc) => this.runtime.tabSelected(identity, wc, owner),
       controlled: (wc, on) => this.walls.setControlled(identity, wc, on),
       state: (active, controlled) => this.runtime.state(identity, active, controlled),
+      menuItems: (wc, params, controlled) => this.runtime.menuItems(identity, wc, params, controlled),
       onChange: (listener) => this.runtime.onChange(identity, listener)
     }
   }

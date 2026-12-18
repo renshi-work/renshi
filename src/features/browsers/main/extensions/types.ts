@@ -1,4 +1,4 @@
-import type { BaseWindow, WebContents } from 'electron'
+import type { BaseWindow, ContextMenuParams, MenuItem, WebContents } from 'electron'
 import type { Emitter } from '../../../../shared/ipc-contract'
 import type { BrowserId } from '../../../../shared/core/ids'
 import type { Track } from '../../../../shared/core/telemetry-events'
@@ -45,6 +45,10 @@ export interface ExtensionsOwner {
   readonly window: BaseWindow
   /** Opens a tab on `url` in that browser and shows it; its contents. */
   openTab(url: string): WebContents
+  /** A chat controls the browser (it has a driver): extensions open no tab there. */
+  controlled(): boolean
+  /** The browser closed: it is no owner any more. */
+  closed(): boolean
 }
 
 /**
@@ -65,6 +69,8 @@ export interface TabExtensions {
   controlled(wc: WebContents, on: boolean): void
   /** What the toolbar shows for the active tab (`BrowserState.extensions`). */
   state(active: WebContents | null, controlled: boolean): BrowserExtensionsState
+  /** The extensions' `chrome.contextMenus` items for a right-click in the tab, none of one hidden there (main/page-menu.ts). */
+  menuItems(wc: WebContents, params: ContextMenuParams, controlled: boolean): MenuItem[]
   /** The toolbar's state changed (an icon, a badge, the popup, an extension loaded): `listener` sends the browser's state again. */
   onChange(listener: () => void): () => void
 }

@@ -28,6 +28,8 @@ export class BrowserViews {
       sources(): Iterable<ViewSource>
       /** A session is shown (otherwise every view is hidden). */
       anyActive(): boolean
+      /** The views were placed again (shown, hidden, raised, moved): what floats over a page follows (an extension's popup). */
+      laidOut?(): void
     }
   ) {}
 
@@ -98,6 +100,7 @@ export class BrowserViews {
         }
       }
     }
+    this.host.laidOut?.()
   }
 
   setBounds(rect: Rect | null) {
