@@ -82,6 +82,9 @@ function whenRemoved(node: Node, gone: () => void): () => void {
 function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; sessionId?: string; build: Build; history: ViewHistory; embedded: boolean; within?: string; state: Omit<FrameState, 'hidden'> }) {
   const host = new AppFrameHost(start.source, port, start.ui, start.sessionId)
   shown.place.host = host
+  // A spare made under the other theme: an iframe whose color-scheme differs from its page's paints an opaque
+  // backdrop, which covers Renshi's window once the frame is lifted over it.
+  shown.frame.element.style.colorScheme = start.state.theme
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
     build: { build: start.build.built, uses: start.build.uses, history: start.history.initial() },
