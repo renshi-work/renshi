@@ -29,16 +29,19 @@ export class BrowserExtensions implements ExtensionParts {
       ready: this.runtime.prepare(identity, owner),
       tabOpened: (wc, select) => this.runtime.tabOpened(identity, wc, select, owner),
       tabSelected: (wc) => this.runtime.tabSelected(identity, wc, owner),
-      controlled: (wc, on) => this.walls.setControlled(identity, wc, on),
+      controlled: (wc, on) => {
+        this.installer.tabControlled(wc, on)
+        this.walls.setControlled(identity, wc, on)
+      },
       state: (active, controlled) => this.runtime.state(identity, active, controlled),
       menuItems: (wc, params, controlled) => this.runtime.menuItems(identity, wc, params, controlled),
       onChange: (listener) => this.runtime.onChange(identity, listener)
     }
   }
 
-  /** A Private browser's tabs are made: the store's "Add to Chrome" there says a Private browser has none (6b). */
+  /** A Private browser's tabs are made: on a store extension's page they say a Private browser has none (6b). */
   forPrivate(partition: string) {
-    this.installer.setUpStore(null, partition)
+    this.installer.watchPrivateStore(partition)
   }
 
   /** The settings changed: extensions load or unload, the walls and the toolbars follow. */

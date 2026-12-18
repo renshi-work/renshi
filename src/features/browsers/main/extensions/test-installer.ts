@@ -1,12 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import type { Session, WebContents } from 'electron'
 import { vi } from 'vitest'
 import type { BrowserId } from '../../../../shared/core/ids'
 import type { BrowserExtensionsEvents, BrowserSettings } from '../../shared'
 import { removeExtension, saveExtension, setExtension } from '../identities/extensions'
 import { ExtensionInstaller, type InstallerElectron } from './install'
 import type { ExtensionParts } from './parts'
+import type { InstallChromeWebStore } from './store'
 import { testCrx, testKey, testZip, type TestKey } from './test-crx'
 import type { ExtensionSettingsAction, ExtensionsHost } from './types'
 
@@ -96,11 +98,20 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
   }
   const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn() }
   const parts = { runtime } as unknown as ExtensionParts
+  // One session per partition, and the store's tab on it (`contentsOf`), as Electron gives them.
+  const sessions = new Map<string, Session>()
+  const sessionOf = (partition: string) => {
+    if (!sessions.has(partition)) sessions.set(partition, { partition } as unknown as Session)
+    return sessions.get(partition)!
+  }
+  const tab = { id: 7, session: sessionOf('persist:renshi-identity-work'), isDestroyed: () => false, send: vi.fn() }
   const electron = {
-    installChromeWebStore: vi.fn(async () => {}),
-    session: (partition: string) => ({ partition }) as never,
-    contentsOf: () => ({}) as never,
-    clearExtensionData: vi.fn(async () => {})
+    installChromeWebStore: vi.fn(async (_options: Parameters<InstallChromeWebStore>[0], _guard: Parameters<InstallChromeWebStore>[1]) => {}),
+    session: sessionOf,
+    contentsOf: () => tab as unknown as WebContents,
+    clearExtensionData: vi.fn(async () => {}),
+    confirm: vi.fn(async () => true),
+    watchPages: vi.fn<(partition: string, listener: (wc: WebContents, url: string) => void) => void>()
   } satisfies InstallerElectron
   const store = fakeStore()
   const installer = new ExtensionInstaller(host, parts, {
@@ -112,7 +123,7 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
   })
   const record = (id: string) => settings.browserIdentities[0].extensions?.find((e) => e.id === id)
   const phases = () => events.progress.map((p) => p.phase)
-  return { installer, host, events, tracked, runtime, electron, store, folder, record, phases, settings: () => settings }
+  return { installer, host, events, tracked, runtime, electron, tab, store, folder, record, phases, settings: () => settings }
 }
 
 export type Harness = ReturnType<typeof harness>

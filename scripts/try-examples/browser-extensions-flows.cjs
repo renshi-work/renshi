@@ -2,7 +2,8 @@
 // app (docs/architecture/browser-extensions-plan.md, wave 2), fake agents proven first. Needs the network: Dark Reader
 // and uBlock Origin Lite come from the real Chrome Web Store (a pasted link, the store page's own button). Covers the
 // consent, pinning, the popup (native screenshot), Fake Vault from its folder, the switches and their asks, Options,
-// the narrow toolbar, Remove, the project page, a Private browser, the store page's Add and Remove, a relaunch.
+// the narrow toolbar, Remove, the project page, a Private browser, the store page's Add and Remove (asked: the
+// native question answered by a stand-in), its chrome.management refusing a "../" id, a relaunch.
 const fs = require('fs'), path = require('path')
 const startSite = require('../fixtures/browser-extensions/login-site.cjs')
 const { closeApp, fakeAgents, launchApp } = require('../app-launch.cjs')
@@ -297,14 +298,18 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     await page.keyboard.press('Escape')
   })
 
-  await step('the store page’s Add to Chrome in a Private browser (6b)', async () => {
+  await step('a store extension’s page in a Private browser: the row, no store library there (6b)', async () => {
     const list = (await page.evaluate(() => window.api.sessions.list())).find((m) => m.id === session.id).browsers
     const priv = list.find((b) => b.kind === 'private')
     await page.evaluate(([id, url]) => window.api.browsers.navigate(id, url), [priv.id, UBLOCK_LITE])
-    await sleep(7000)
+    await sleep(5000)
+    await rejectCookies(app, UBLOCK_LITE)
+    await sleep(5000)
     await shot('private-store-page')
-    await clickAddToChrome(app, UBLOCK_LITE)
-    await sleep(2500)
+    record('private store page has chrome.webstorePrivate', await app.evaluate(({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('https://chromewebstore.google.com/') && !w.session.isPersistent())
+      return wc ? wc.executeJavaScript('typeof chrome !== "undefined" && !!chrome.webstorePrivate', true) : 'no tab'
+    }))
     await page.getByRole('tab', { name: /^Private/ }).first().click()
     await sleep(800)
     await shot('private-store-row')
@@ -347,7 +352,24 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     fs.writeFileSync(path.join(out, 'native-work-store-page-after-add.png'), Buffer.from(b64, 'base64'))
   })
 
-  await step('the store page’s Remove removes it from Work too (no "missing" row)', async () => {
+  await step('the store page’s chrome.management: a "../" id refused, nothing asked or deleted', async () => {
+    const partition = 'persist:renshi-identity-' + identity
+    await app.evaluate(({ dialog }) => {
+      globalThis.__asked = []
+      dialog.showMessageBox = async (...args) => {
+        globalThis.__asked.push(args.at(-1).message)
+        return { response: 0, checkboxChecked: false }
+      }
+    })
+    const said = await app.evaluate(({ webContents, session }, partition) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('chromewebstore.google.com') && w.session === session.fromPartition(partition))
+      return wc?.executeJavaScript(`Promise.all(['../..', '..', '../../..'].map((id) => new Promise((done) => chrome.management.uninstall(id, { showConfirmDialog: false }, () => done(id)))))`, true)
+    }, partition)
+    record('store page uninstall ../', { said, asked: await app.evaluate(() => globalThis.__asked), dataFolder: fs.existsSync(path.join(data, 'settings.json')) })
+    if (!fs.existsSync(path.join(data, 'settings.json'))) throw new Error('the data folder went')
+  })
+
+  await step('the store page’s Remove asks, then removes it from Work too (no "missing" row)', async () => {
     const partition = 'persist:renshi-identity-' + identity
     const said = await app.evaluate(({ webContents, session }, partition) => {
       const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('chromewebstore.google.com') && w.session === session.fromPartition(partition))
@@ -355,6 +377,7 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     }, partition)
     record('store page remove', said)
     await sleep(3000)
+    record('store page remove asked', await app.evaluate(() => globalThis.__asked))
     const listed = await page.evaluate((id) => window.api.browserExtensions.list(id), identity)
     record('list after the store page removed it', listed.map((e) => ({ name: e.name, status: e.status })))
     await shot('after-store-remove')
@@ -392,6 +415,23 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     }
   })
   site.close()
+}
+
+/** Google's cookie question before the store (a browser with no cookies yet): rejected, until the store's page shows. */
+async function rejectCookies(app, url) {
+  const id = url.split('/').at(-1)
+  for (let i = 0; i < 20; i++) {
+    const r = await app.evaluate(async ({ webContents }, id) => {
+      const wc = webContents.getAllWebContents().find((w) => /^https:\/\/(chromewebstore|consent)\.google\.com\//.test(w.getURL()) && w.getURL().includes(id) && !w.session.isPersistent())
+      if (!wc) return 'no tab'
+      if (wc.getURL().startsWith('https://chromewebstore.google.com/')) return 'store'
+      return wc.executeJavaScript(`(() => { const b = [...document.querySelectorAll('button')].find((b) => /^Reject all$/i.test(b.innerText.trim())); if (b) b.click(); return b ? 'rejected' : 'waiting' })()`, true).catch((e) => 'error ' + e.message)
+    }, id)
+    console.log('[check] cookies: ' + r)
+    if (r === 'store') return
+    await new Promise((res) => setTimeout(res, 1500))
+  }
+  throw new Error('the store page did not show')
 }
 
 /** Presses the store page's "Add to Chrome" (named after the app) through the page itself, past Google's cookie question. */

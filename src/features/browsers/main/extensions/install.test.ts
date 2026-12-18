@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { extensionIdOfPath } from './crx'
-import type { StoreInstallDetails } from './store'
+import { guardStoreChannel, type StoreInstallDetails } from './store'
 import { testKey } from './test-crx'
 import { FAKE_VAULT, harness, manifestOf, testRoot as root, vault, type Harness } from './test-installer'
 
@@ -119,7 +119,8 @@ describe('the store’s own button', () => {
     await h.installer.setUpStore('work', 'persist:renshi-identity-work')
     expect(h.electron.installChromeWebStore).toHaveBeenCalledTimes(1)
     expect(h.electron.installChromeWebStore.mock.calls[0]).toEqual([
-      expect.objectContaining({ extensionsPath: join(h.folder, 'work'), loadExtensions: false, autoUpdate: false })
+      expect.objectContaining({ extensionsPath: join(h.folder, 'work'), loadExtensions: false, autoUpdate: false }),
+      guardStoreChannel
     ])
   })
 
@@ -175,11 +176,20 @@ describe('the store’s own button', () => {
     expect(h.record(vault.id)).toBeUndefined()
   })
 
-  it('in a Private browser: none, and the window is told (6b)', async () => {
+  it('in a Private browser: no store library; its tab on an extension’s page tells the window (6b)', async () => {
     const h = harness()
-    await h.installer.setUpStore(null, 'renshi-private-1')
-    await expect(beforeInstallOf(h)(details(vault.id))).resolves.toEqual({ action: 'deny' })
-    expect(h.events.privateStore).toEqual([{ browserId: 'b1', url: `https://chromewebstore.google.com/detail/vault/${vault.id}` }])
+    h.installer.watchPrivateStore('renshi-private-1')
+    h.installer.watchPrivateStore('renshi-private-1')
+    expect(h.electron.installChromeWebStore).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(h.electron.watchPages).toHaveBeenCalledTimes(1))
+    const [partition, navigated] = h.electron.watchPages.mock.calls[0]
+    expect(partition).toBe('renshi-private-1')
+    const page = `https://chromewebstore.google.com/detail/vault/${vault.id}`
+    navigated(h.tab as never, 'https://chromewebstore.google.com/')
+    navigated(h.tab as never, `https://chromewebstore.google.com.attacker.example/detail/vault/${vault.id}`)
+    navigated(h.tab as never, page)
+    navigated(h.tab as never, page)
+    expect(h.events.privateStore).toEqual([{ browserId: 'b1', url: page }])
   })
 })
 

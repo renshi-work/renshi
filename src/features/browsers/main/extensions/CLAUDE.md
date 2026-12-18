@@ -1,23 +1,22 @@
 # Chrome extensions (main)
 
-Chrome extensions in identity browsers: added to an identity, loaded into its partition, shown in its browsers'
-toolbars, kept from the browsers a chat controls. Plan and board ids: `docs/architecture/browser-extensions-plan.md`.
+Chrome extensions in identity browsers: added, loaded, shown in the toolbars, kept from browsers a chat controls.
+Plan and board ids: `docs/architecture/browser-extensions-plan.md`.
 Types and the `browserExtensions` contract: `shared/extensions.ts`.
 
 ## Parts
 
-`BrowserExtensions` (`index.ts`, `WindowBrowsers.extensions`, made by the session manager with its `ExtensionsHost`)
-holds three parts reaching each other through `ExtensionParts`; `handlers.ts` routes the contract's calls to them.
+`BrowserExtensions` (`index.ts`, `WindowBrowsers.extensions`, given an `ExtensionsHost`) holds three parts reaching
+each other through `ExtensionParts`; `handlers.ts` routes the contract's calls to them.
 
 - `runtime.ts` (`ExtensionRuntime`): loads an identity's extensions with its first browser of the launch, with
   electron-chrome-extensions (pinned); follows the settings; the toolbar's state (`BrowserState.extensions`).
-- `install.ts` (`ExtensionInstaller`): reads, adds, updates, reloads, removes (files under browser-extensions/‹identity›/
-  of the data folder; records through `extension.save` / `extension.remove`, main's only: `MAIN_ONLY_EXTENSION_ACTIONS`);
-  the store's own "Add to Chrome" (electron-chrome-web-store).
+- `install.ts` (`ExtensionInstaller`): reads, adds, updates, reloads, removes (records through `extension.save` /
+  `extension.remove`, main's only: `MAIN_ONLY_EXTENSION_ACTIONS`); the store's own "Add to Chrome".
 - `walls.ts` (`ExtensionWalls`): the walls in a browser a chat controls.
 
 A browser on an identity reaches them through `TabExtensions` (`forTabs`): its tabs' first page waits for `ready`,
-each tab is told to the library, `setControlled` follows the driver (`WorkspaceBrowser.driverChanged`).
+each tab is told to the library, `controlled` (walls, store) follows the driver (`WorkspaceBrowser.driverChanged`).
 
 ## Run time (`runtime.ts`)
 
@@ -25,37 +24,37 @@ each tab is told to the library, `setControlled` follows the driver (`WorkspaceB
   (awaited), then, only when `installer.loadable` lists some, the library (imported then), the namespace preload
   (`NAMESPACE_PRELOAD_IDS`) and the extensions in order. `ready` is null for an identity with none.
 - Loads go one at a time. `load` is idempotent: loaded or failed from the same folder, nothing (the settings change
-  that saved it may have loaded it first), unless `again` (Reload). Each outcome goes to `ExtensionInstaller.loaded`
+  saving it may have loaded it), unless `again` (Reload). Each outcome goes to `ExtensionInstaller.loaded`
   (Settings' `failed`). A folder holding another id than its record is refused.
 - `settingsChanged` brings what is loaded in line with `loadable`; every change tells the toolbars (`onChange`) and the
-  lists (`changed`). One leaving the session without the runtime (the store page's "Remove from Chrome") is removed
-  from the identity (`installer.remove`).
+  lists (`changed`). One leaving the session without the runtime is removed from the identity (`installer.remove`).
 - Tabs an extension opens go to `pickOwner` (the identity's browser used last that no chat controls), else
   `ExtensionsHost.openTab` (any address, `SessionBrowsers.openPage`), whose tab is caught as it opens.
 - `state`: each loaded one's action for the active tab from `action-state.ts`, the only file reaching the library's
   private parts (`library-shape.test.ts`); one not loaded (off) shows its manifest's icon (`installer.icon`). The page
   menu gets the extensions' items, none of one hidden there.
-- Popups (`popup.ts`): one at a time, through `activateClick` under the icon (CSS px × the app's zoom); closed by the
-  same icon, `closePopup`, its tab or extension going, its page leaving the screen. On macOS one with no preferred size
+- Popups (`popup.ts`): one at a time, through `activateClick` under the icon (CSS px × the app's zoom); closed by its
+  icon, `closePopup`, its tab or extension going, its page off screen. On macOS one with no preferred size
   gets `FIXED_POPUP_SIZE`. A popup is a child window: main finds the app's as the one with no parent (`appContents` in
   `src/main/index.ts`).
 - The namespace workaround: `src/preload/extensions/browser-namespace.ts` (tested as `executeInMainWorld` runs it).
 
 ## Adding, updating, removing (`install.ts`)
 
-- Files: `<data>/browser-extensions/<identity>/<id>/<version>/` (a store one's manifest gets the CRX's `key`, so its
-  id is the store's); an unpacked one stays in the user's folder (id from `key`, else Chrome's id of its real path),
-  never deleted. Downloads go to `.staging/` (dropped on cancel, failure, next launch) until added.
+- Files: `<data>/browser-extensions/<identity>/<id>/<version>/` (a store one's manifest gets the CRX's `key`: the
+  store's id); an unpacked one stays in the user's folder (id from `key`, else Chrome's id of its path), never deleted. Downloads go to `.staging/` (dropped on cancel, failure, next launch) until added.
 - A download is untrusted until loaded (`crx.ts`): a CRX3 whose `crx_id` is the id asked for, signed by the key that id
   hashes from; unzipped entry by entry (no name outside, ≤ 300 MB and 20 000 files, sizes and CRCs checked).
 - `manifest.ts` computes, never stores: name (`__MSG_`), icon, options, `can` (Chrome's warnings in our words), `gaps`
-  and `support` (`known.ts` first: 1Password, Bitwarden, Loom), the refusal (not manifest version 3). Settings keep
+  and `support` (`known.ts` first), the refusal (not manifest version 3). Settings keep
   `granted`. What is added may not ask for more than the consent showed.
 - A store link is downloaded by `prepare` (bytes in `progress`); the store's button by `install`. Failed: `failed` with
   `retry`, and `install` of the same token tries again. Progress carries `identity`, and `browserId` from the store's
   button; `changed` follows every add, remove, reload and update.
-- The store's button (`store.ts`): `beforeInstall` emits `consent` and waits; held until answered (`consents`: a window
-  showing that browser asks it later); `allow` only once added and loaded.
+- The store (`store.ts`): the library on identity partitions only (Private: `watchPrivateStore` sees an extension's
+  page, `privateStore`). Its IPC passes `guardStoreChannel`: exact origin, a session set up here; `chrome.management`
+  is ours (`uninstall`: a native yes, then `remove`); a controlled tab gets constants only. `beforeInstall` emits
+  `consent` (one per browser, none when controlled), held till answered (`consents`); `allow` once added, loaded.
 - Updates (`updates.ts`): at `setUpStore` and every 5 h; nothing new asked → swapped; more → kept beside, the extension
   off with `pendingUpdate` until `review` + `install`. `RENSHI_EXTENSION_STORE` (loopback) points at
   `scripts/fixtures/browser-extensions/fake-store.cjs` for try checks.
