@@ -79,14 +79,18 @@ function whenRemoved(node: Node, gone: () => void): () => void {
 }
 
 /** Connects the page's frame on `port` (`connect` already posted) and starts it: its first render needs nothing else. */
-function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; sessionId?: string; build: Build; history: ViewHistory; embedded: boolean; state: Omit<FrameState, 'hidden'> }) {
+function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSource; ui: AppFrameHostUi; sessionId?: string; build: Build; history: ViewHistory; embedded: boolean; within?: string; state: Omit<FrameState, 'hidden'> }) {
   const host = new AppFrameHost(start.source, port, start.ui, start.sessionId)
   shown.place.host = host
+  // A spare made under the other theme: an iframe whose color-scheme differs from its page's paints an opaque
+  // backdrop, which covers Renshi's window once the frame is lifted over it.
+  shown.frame.element.style.colorScheme = start.state.theme
   const geometry: FrameGeometry = shown.place.sync(true) ?? { page: [0, 0, 0, 0], size: [window.innerWidth, window.innerHeight], clip: null }
   host.start({
     build: { build: start.build.built, uses: start.build.uses, history: start.history.initial() },
     state: { ...start.state, hidden: !shown.place.visible },
     embedded: start.embedded,
+    ...(start.within !== undefined && { within: start.within }),
     geometry,
     pointer: document.documentElement.hasAttribute('data-pointer')
   })
@@ -100,7 +104,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project, result }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, within, webUrl, onMissing, inScroller = false, sessionId, project, result }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
@@ -255,7 +259,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
    */
   const start = (shown: Mounted, port: MessagePort, build: Build) => {
     sent.current = build.built
-    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, state: startState(shown.place.place, build) })
+    startFrame(shown, port, { source: JSON.parse(sourceKey) as AppSource, ui, sessionId: inSession, build, history, embedded, ...(embedded && within !== undefined && { within }), state: startState(shown.place.place, build) })
     setStarted(true)
     if (shown.unwatchLoads) return
     const { element } = shown.frame

@@ -512,6 +512,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     items,
     active: activeItem,
     change,
+    saveNow: (id) => save(id),
     send,
     close,
     discard,

@@ -3,13 +3,14 @@ import { tool } from '@renshi/server'
 import { z } from 'zod'
 import { checkThreads } from '../actions'
 import { CONFIRM_ABOVE, SET_ITEMS, agentAction as agentActionOf, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, underReview, undoAction, undoSendReviewed } from '../agent-sets'
-import { accountPrefs, agentReply, draftOf, draftPictures, pictureOf, prefs, sendDraft, signatureHtml, writeDraft } from '../compose'
+import { agentReply, draftOf, draftPictures, pictureOf, prefs, sendDraft, writeDraft } from '../compose'
 import { accountIds } from '../imap'
 import { foldersView, rowsOf } from '../lists'
 import { accountsView } from '../mailboxes'
 import { matching, threadsOf } from '../query'
 import { threadAccount } from '../store'
 import { body, conversation, conversationText } from '../server'
+import { signatureBlockHtml, splitSignatureBlock, v1SignatureOf } from '../signature'
 import { cidUrl, escapeHtml, htmlText, mailHtml, pictureCids, textHtml } from '../text'
 import { BOXES, BOX_NAMES, mailboxLabel, mailboxTitle, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
 
@@ -65,10 +66,18 @@ export function agentHtml(body: string, format: 'text' | 'html' = 'text', pictur
   return format === 'text' ? textHtml(body.trim()) : mailHtml(body, { pictures })
 }
 
+/** A draft's text as the agent reads and writes it: without its signature block, or v1's signature (Mail keeps either after it). */
+export function draftWords(html: string): string {
+  const { before, after, block } = splitSignatureBlock(html)
+  if (block) return before + after
+  const v1 = v1SignatureOf(html)
+  return v1 ? html.slice(0, html.trimEnd().length - v1.length) : html
+}
+
 /** How the agent keeps a draft's pictures in its new text: each one's tag, to write where it goes in an html body. */
 function picturesLine(d: Draft): string {
   const own = draftPictures(d.id)
-  const shown = pictureCids(d.html).filter((cid) => own.has(cid))
+  const shown = pictureCids(draftWords(d.html)).filter((cid) => own.has(cid))
   if (!shown.length) return ''
   const tags = shown.map((cid) => `<img src="${escapeHtml(cidUrl(cid))}">`).join(' ')
   return `\nIts pictures, shown above as [image: …]: a new text keeps one only with format html and its tag where it goes (${tags}); left out, it is no longer sent.`
@@ -284,7 +293,7 @@ export const draft_replies = tool({
 export const update_draft = tool({
   title: 'Change a draft',
   description:
-    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature; the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft changed since, by the user too, is refused; read it again and make the change on its text now. You cannot add pictures; the user’s stay only where an html body keeps their <img> tags as review_status gives them.',
+    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature (the draft keeps its own after your text); the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft changed since, by the user too, is refused; read it again and make the change on its text now. You cannot add pictures; the user’s stay only where an html body keeps their <img> tags as review_status gives them.',
   input: z.object({
     draft: z.string().min(1).describe('The draft’s id (draft_replies, review_status)'),
     body: z.string().min(1).max(20_000).optional().describe('The new text, whole, without signature'),
@@ -296,9 +305,12 @@ export const update_draft = tool({
     const before = draftOf(draft)
     if (!before) throw new Error('This draft is no longer here: it was sent or discarded.')
     if (body === undefined && subject === undefined) throw new Error('Give the new body or subject.')
-    const { signature } = accountPrefs(before.account)
-    // The user's pictures stay only where the new text keeps their tags (review_status gives them); it adds none.
-    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format, draftPictures(draft))}${signatureHtml(signature)}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
+    // The draft's signature block stays after the new text, as it was (`mailHtml` would drop it), or a draft from before
+    // the blocks its v1 `<p class="signature">`; the user's pictures stay only where the new text keeps their tags
+    // (review_status gives them); it adds none.
+    const { block } = splitSignatureBlock(before.html)
+    const signature = block ? signatureBlockHtml(block.id, block.name, block.inner) : v1SignatureOf(before.html)
+    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format, draftPictures(draft))}${signature}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
   },
   forAgent: (d) => ({ text: `Now ${draftFacts(d)}: the user sees the change in the review.` })
 })
@@ -338,7 +350,7 @@ export const review_status = tool({
     for (const i of set.items) counts.set(stateOf(i), (counts.get(stateOf(i)) ?? 0) + 1)
     const lines = set.items.map((i, n) => {
       const d = i.draft ? draftOf(i.draft) : undefined
-      const text = d ? htmlText(d.html).slice(0, 2000) : ''
+      const text = d ? htmlText(draftWords(d.html)).slice(0, 2000) : ''
       const state = stateOf(i)
       return `## ${n + 1}. ${i.thread}: ${state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}${picturesLine(d)}` : 'No draft.'}`
     })

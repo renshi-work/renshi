@@ -469,6 +469,90 @@
     border-radius: var(--radius-md);
     outline: 2px solid var(--ring);
   }
+  /* A picture not added (a web picture not fetched, editor/media-view.ts): an empty frame of its size. */
+  & .note-media-empty {
+    display: inline-block;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    max-width: 100%;
+    vertical-align: bottom;
+    border: 1px dashed var(--muted-foreground);
+    border-radius: var(--radius-sm);
+  }
+  /* An email's signature (editor/signature-block.ts): drawn as sent, on white, in its own shadow root. Selected, an
+     outline and its name button at the top corner. */
+  & .note-signature-block {
+    position: relative;
+    margin-top: 0.75em;
+    border-radius: var(--radius-md);
+  }
+  & .note-signature-block.ProseMirror-selectednode {
+    background: transparent;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* Never a text selection's tint over it (`BLOCK_CSS` says why). */
+  & .note-signature-block::selection,
+  & .note-signature-block *::selection {
+    background: transparent;
+  }
+  & .note-signature-slot {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    display: none;
+  }
+  & .note-signature-block.ProseMirror-selectednode .note-signature-slot {
+    display: block;
+  }
+  /* A signature being written (mode 'signature'): as a mail reader shows it, on white, its tables as laid out (no
+     grid, no padding of the editor's own: the signature's own attributes and styles say), a cell's edge only dashed
+     while it is edited. */
+  &.note-signature {
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background: #ffffff;
+    color: #222222;
+    caret-color: #222222;
+    color-scheme: light;
+    line-height: 1.4;
+    & > * + * {
+      margin-top: 0;
+    }
+    & p {
+      min-height: 0;
+      margin: 1em 0;
+    }
+    & table {
+      width: revert-layer;
+      border-collapse: separate;
+      font-size: inherit;
+      line-height: inherit;
+    }
+    & th,
+    & td {
+      border: 0;
+      padding: 0;
+      vertical-align: revert-layer;
+      text-align: revert-layer;
+      background: revert-layer;
+    }
+    & th {
+      font-weight: bold;
+    }
+    & th > p,
+    & td > p {
+      min-height: 0;
+      margin: 1em 0;
+    }
+    &[contenteditable="true"] :is(th, td) {
+      outline: 1px dashed color-mix(in oklch, #222222 18%, transparent);
+      outline-offset: -1px;
+    }
+    & ::selection {
+      background: color-mix(in oklch, #1a73e8 28%, transparent);
+    }
+  }
 }
 
 /* The block handle beside the hovered line of the notepad (NoteEditor). */

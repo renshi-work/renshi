@@ -439,9 +439,23 @@ export interface RichTextEditorProps {
   onReady?: (editor: RichTextEditorHandle) => void
   /**
    * SDK 1.6: `mail` keeps what an email holds (no code, code block, table or to-do; text size and colour instead).
-   * `notes` by default.
+   * `signature`: an email signature, as mail's and the tables, inline styles, sized pictures and links a signature
+   * pasted from Gmail, Outlook or a generator carries, each editable in place (a caret in a cell); `onFit` says when
+   * `value` holds more than that. `notes` by default.
    */
-  mode?: 'notes' | 'mail'
+  mode?: 'notes' | 'mail' | 'signature'
+  /**
+   * SDK 1.6, `mode="signature"`: once `value` is read, whether the editor holds it as it is (`false`: what it would
+   * write back changes its layout, a grid for one). The editor still shows; the app shows the HTML instead and starts
+   * the editor again (a new `key`) on another value. Its edits are the user's only, so it never writes `value` back by
+   * itself.
+   */
+  onFit?: (fits: boolean) => void
+  /**
+   * SDK 1.6, `mode="mail"`: the message's signature, one block at the end of the text, chosen from the app's
+   * (`RichTextSignatures`). Read once.
+   */
+  signatures?: RichTextSignatures
   /** SDK 1.6: the agent writes in the editor: Ask agent ✦ on a selection, and the caret's ⌘J. Read once. */
   ask?: RichTextAsk
   /**
@@ -465,6 +479,58 @@ export interface RichTextPictures {
   accept?: string[]
   /** The largest picture, in bytes; a larger one is refused before `add`. 10 MB by default. */
   maxBytes?: number
+  /**
+   * SDK 1.6: the pictures of the web a paste brings are fetched once by Renshi, on that paste (the user's act), checked
+   * as a pasted file (`accept`, `maxBytes`) and handed to `add`, "Adding…" in their place meanwhile. One that could not
+   * be fetched stays at its web address, shown as an empty frame, and `onWebPictures` hears it. Without it a mail or
+   * signature editor leaves them out. Read once.
+   */
+  web?: boolean
+  /** SDK 1.6, `web`: once a paste's web pictures (or `fetchWebPictures`') settled, those not added; `[]` when all were. */
+  onWebPictures?: (failed: RichTextWebPicture[]) => void
+  /**
+   * SDK 1.6: pictures refused (their type or size, or `add`'s rejection), for the app to say where it wants (under the
+   * field, with "Choose another file"). Without it they are toasts.
+   */
+  onRefused?: (refused: { name: string; reason: string }[]) => void
+}
+
+/** SDK 1.6: a picture of the web the editor could not add (`RichTextPictures.web`). */
+export interface RichTextWebPicture {
+  /** Its address, as the text still writes it. */
+  src: string
+  /** Its file's name from the address ("harbourline-logo.png"), else its host. */
+  name: string
+  /** Why, for the user: "harbourline.example did not answer.", "Only PNG, JPEG, GIF and WebP pictures." */
+  error: string
+}
+
+/**
+ * SDK 1.6: a mail editor's signature (`RichTextEditorProps.signatures`): one block at the end of the text, written
+ * `<div data-renshi-signature="<id>" data-renshi-signature-name="<name>">…</div>` in `value` and in what `onChange`
+ * gives, its inside exactly as `block` gave it. It shows as it will be sent (inert: no script or handler, its pictures
+ * through `imageSrc`) and is never edited in place: selected, it shows its name as a small button whose menu lists
+ * `choices()`, No signature and Edit signatures… (`edit`); RichTextToolbar's Signature button holds the same menu, to
+ * put one back. Backspace or Delete on the selected block takes it out. Each change is one step of undo.
+ */
+export interface RichTextSignatures {
+  /** The signatures offered now (the mailbox written from), in order; asked each time the menu opens. */
+  choices: () => RichTextSignatureChoice[]
+  /**
+   * The block's inside for one of them, its pictures already where `imageSrc` finds them (an email's own `cid:`); null
+   * when it is gone. Called on the user's pick, or by `RichTextEditorHandle.setSignature`.
+   */
+  block: (id: string) => Promise<string | null>
+  /** Edit signatures…: the app opens where they are edited. Without it the menu has no such item. */
+  edit?: () => void
+}
+
+/** SDK 1.6: one signature a mail editor offers (`RichTextSignatures.choices`). */
+export interface RichTextSignatureChoice {
+  id: string
+  name: string
+  /** The one a new message starts with: marked "Default" when there are several. */
+  default?: boolean
 }
 
 /** SDK 1.6: how a RichTextEditor asks the agent to write (`RichTextEditorProps.ask`): usually through `write`. */
@@ -510,10 +576,12 @@ export type RichTextFormat =
 export interface RichTextToolbarProps {
   /** The editor it formats (`onReady`'s); the buttons wait while there is none. */
   editor: RichTextEditorHandle | null | undefined
-  /** Below this width (px) the buttons fold behind "Aa". 420 by default. */
+  /** The bar folds into the room it has, step by step (size and colour stay while they fit); below this width (px) every button but Signature folds behind "Aa" at once. 0 by default. */
   foldBelow?: number
   /** SDK 1.6: a picture button (a file picker), when the editor has `pictures`. Shown by default then. */
   picture?: boolean
+  /** SDK 1.6: the Signature button at the row's end, when the editor has `signatures`. Shown by default then. */
+  signature?: boolean
   className?: string
 }
 
@@ -561,6 +629,21 @@ export interface RichTextEditorHandle {
    * app kept are in the text then, `onChange` has given it; those refused were said. Send awaits it before it saves.
    */
   settled(): Promise<void>
+  /**
+   * SDK 1.6, `pictures.web`: fetches again the web pictures still in the text (a paste's that failed), each kept as a
+   * pasted one. Call it on the user's press (Try again): resolves with those still not added.
+   */
+  fetchWebPictures(): Promise<RichTextWebPicture[]>
+  /**
+   * SDK 1.6, `pictures`: opens the file picker; the picture chosen replaces the one whose address is `replace` (as the
+   * text writes it: a web picture not added), else goes at the caret. Call it on the user's press.
+   */
+  choosePicture(options?: { replace?: string }): void
+  /**
+   * SDK 1.6, `signatures`: the block becomes the signature `id` (asked of `block`), added at the text's end when there
+   * is none; null takes it out. One step of undo; resolves once it shows. Another mailbox written from, for one.
+   */
+  setSignature(id: string | null): Promise<void>
 }
 
 /** SDK 1.5: what one of the app's settings Renshi draws holds: a switch's, or a text's or choice's. */

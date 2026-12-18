@@ -13,7 +13,7 @@ id>`). Also from ⌘K ("Marketplace", each installation by name).
 - `AppPage` is the same before and after install: the name (renames in place), the key's state, Update, Edit with the
   agent, Open, ⋯ (Change key, Share…, Make my own copy, Add another, Uninstall…), then the tabs it has: About (its
   README, source, publisher, license, version, what it needs) · Views (their projects changed in place) · Settings (the
-  fields Renshi draws, or the app's `/settings` without Renshi's row; `setup: true` makes an installation open there first) · Tools · Skills
+  fields Renshi draws, or the app's `/settings` without Renshi's row, its pages under `/settings/` followed in place, others full window; `setup: true` makes an installation open there first) · Tools · Skills
   (`../skills/AppSkills.tsx`: each with its switch, opening as a page; `src/features/skills/CLAUDE.md`) · Version history.
 - An app with `accounts` (Mail's mailboxes): the header says how many ("3 mailboxes", "No mailbox yet" + Add; one refused
   or missing a key: "See mailboxes", its Settings tab) (`accounts-line.ts`). The app itself lists, adds and changes them on

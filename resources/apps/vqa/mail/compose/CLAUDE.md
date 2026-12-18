@@ -11,10 +11,15 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
   keeps them.
 - The text is `MailEditor` (`writer.tsx`): Renshi's editor in `mode="mail"`, `RichTextToolbar` in the foot beside Send,
   and `ask` calling `write()` (Ask agent ✦ on a selection, ⌘J at the caret) with `ask.ts`'s context: the subject, the
-  answered message's own words (≤20,000 characters, no quoted history, no signature), the reply so far without the
-  user's signature. The reply review in a chat uses the same `MailEditor`.
+  answered message's own words (≤20,000 characters, no quoted history, no signature), the reply so far without its
+  signature block (`people.ts` `withoutSignatureBlock`, also for "Nothing is attached"). The reply review in a chat uses
+  the same `MailEditor`, without `signatures`.
+- The signature (Mail's writer only): one block at the text's end, the editor's `signatures` (`useDraftSignatures`:
+  the From mailbox's choices, `signatureBlock`, Edit signatures… opening `/settings/m/<account>`) and the formatting
+  row's Signature button.
 - From, with several mailboxes (`from.ts`, pure): a refused one listed, not choosable, "Password refused"; the
-  signature follows the mailbox picked (`swapSignature`, written as `compose.ts`'s `signatureHtml` writes it). Its
+  block becomes the new mailbox's default (`changeFrom`: `saveNow`, then `setSignature`; none when it has none; a
+  failed save keeps the old From and block, "Could not change the mailbox."). Its
   marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`, each named by its name in Mail, else its
   address (the address beside a name).
 

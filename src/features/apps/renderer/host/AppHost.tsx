@@ -47,6 +47,11 @@ export interface AppHostProps {
    * No row of Renshi's, no AppToolbar; a link to another page of the app comes here instead of being followed.
    */
   onLeave?: (path: string) => void
+  /**
+   * Embedded: the page's own subtree (`/settings` for its settings page in Settings): a link to it or a path under it is
+   * followed in place, with Back; only a link elsewhere comes to `onLeave`.
+   */
+  within?: string
   /** The item's address on the web, when known: offered in the browser when the page says the item cannot be opened. */
   webUrl?: string
   /** The page says its item does not exist or is out of reach (it threw a 404 `Response`), or no longer does. */

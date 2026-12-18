@@ -1,10 +1,12 @@
 import { db } from '@renshi/server'
 import { forgetAccountItems } from './agent-sets'
+import { signatureFields, signaturesOf } from './signature'
 import { accountPrefs, defaultAccount, prefs } from './compose'
 import { accountIds, dropImap, incomingServer, mailAccounts, myAddress, outgoingServer, problemOf } from './imap'
 import { folderOf, placeAccounts, placeFolders, pref, setPref } from './store'
 import { forgetAccount, syncFolder, syncFolders } from './sync'
-import { FIRST_ACCOUNT, type Account, type AccountId, type AccountView, type Place, type Problem } from './types'
+import { forgetSignaturePictures } from './signature-store'
+import { FIRST_ACCOUNT, MAILBOX_COLORS, type Account, type AccountId, type AccountView, type Place, type Problem } from './types'
 
 /**
  * The installation's mailboxes (Renshi's accounts, `accounts()`): each synced on its own, a problem each, the colour of
@@ -94,20 +96,27 @@ function colors(): Record<AccountId, number> {
   return kept
 }
 
+/** A mailbox's colour, chosen in its page (two mailboxes may share one). */
+export function setMailboxColor(account: AccountId, color: number) {
+  if (!accountIds().includes(account)) throw new Error('This mailbox is not in Mail.')
+  if (!Number.isInteger(color) || color < 0 || color >= MAILBOX_COLORS) throw new Error(`A mailbox's colour is 0 to ${MAILBOX_COLORS - 1}.`)
+  setPref('colors', { ...colors(), [account]: color })
+}
+
 /** Every mailbox as the pages show it, the first first. */
 export function accountsView(): AccountView[] {
   const all = prefs()
   const chosen = defaultAccount()
   const color = colors()
   return mailAccounts().map((a) => {
-    const { name, signature, mailboxName } = accountPrefs(a.id, all)
+    const { name, mailboxName } = accountPrefs(a.id, all)
     const problem = problems.get(a.id)
     return {
       id: a.id,
       address: a.label || a.values.MAIL_ADDRESS || '',
       ...(mailboxName.trim() && { mailboxName: mailboxName.trim() }),
       name,
-      signature,
+      ...signatureFields(signaturesOf(all, a.id)),
       state: a.state,
       ...(a.line && { line: a.line }),
       ...(a.values.IMAP_SERVER && { imap: a.values.IMAP_SERVER }),
@@ -131,7 +140,7 @@ export async function accountServers(account: AccountId): Promise<Account> {
   return { address, imap: incoming, smtp: outgoing }
 }
 
-/** Renshi removed a mailbox: its connection, copy, drafts, links and prefs go. */
+/** Renshi removed a mailbox: its connection, copy, drafts, links, prefs and signatures' pictures go. */
 export function forgetMailbox(account: AccountId) {
   dropImap(account, true)
   problems.delete(account)
@@ -140,12 +149,13 @@ export function forgetMailbox(account: AccountId) {
   db.run('DELETE FROM draft_files WHERE draft IN (SELECT id FROM drafts WHERE account = ?)', [account])
   db.run('DELETE FROM drafts WHERE account = ?', [account])
   db.run('DELETE FROM thread_sessions WHERE account = ?', [account])
+  forgetSignaturePictures(account)
   forgetAccountItems(account)
   const all = prefs()
   const { [account]: _gone, ...others } = all.accounts ?? {}
   // The first mailbox's prefs are the top-level fields (`accountPrefs`): a mailbox added in its place would take them
-  // over.
-  const first = account === FIRST_ACCOUNT ? { name: '', signature: '', mailboxName: undefined } : {}
+  // over, its signatures too.
+  const first = account === FIRST_ACCOUNT ? { name: '', mailboxName: undefined, signatures: undefined, defaultSignature: undefined } : {}
   setPref('prefs', { ...all, ...first, accounts: others, ...(all.defaultAccount === account && { defaultAccount: undefined }) })
   const kept = pref<Record<AccountId, number>>('colors', {})
   delete kept[account]

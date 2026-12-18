@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import type { RichTextEditorHandle } from '@renshi/app-sdk'
-import type { NoteFormatPicture } from '@/editor'
+import type { NoteFormatPicture, NoteFormatSignature } from '@/editor'
 
 /**
  * Each RichTextEditor's TipTap editor, by the handle the app was given (`onReady`): RichTextToolbar formats the one the
@@ -16,3 +16,9 @@ const pictures = new WeakMap<RichTextEditorHandle, NoteFormatPicture>()
 
 export const setHandlePictures = (handle: RichTextEditorHandle, picture: NoteFormatPicture) => void pictures.set(handle, picture)
 export const handlePictures = (handle: RichTextEditorHandle | null | undefined): NoteFormatPicture | undefined => (handle && pictures.get(handle)) || undefined
+
+/** The editors with `signatures`: what RichTextToolbar's Signature button holds. */
+const signatures = new WeakMap<RichTextEditorHandle, NoteFormatSignature>()
+
+export const setHandleSignatures = (handle: RichTextEditorHandle, signature: NoteFormatSignature) => void signatures.set(handle, signature)
+export const handleSignatures = (handle: RichTextEditorHandle | null | undefined): NoteFormatSignature | undefined => (handle && signatures.get(handle)) || undefined

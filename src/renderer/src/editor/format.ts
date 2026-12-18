@@ -8,9 +8,16 @@ export type NoteFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'link' | '
 export const TEXT_SIZES = [
   { label: 'Small', value: '13px' },
   { label: 'Normal', value: '' },
-  { label: 'Large', value: '18px' },
-  { label: 'Huge', value: '24px' }
+  { label: 'Large', value: '18px' }
 ] as const
+
+/** A size the formatting row no longer offers, still named where text was written in it. */
+export const OLD_TEXT_SIZES = [{ label: 'Huge', value: '24px' }] as const
+
+/** What the formatting row calls a size: one of its own, Huge, else the size as written ("15px"). */
+export function sizeLabel(size: string): string {
+  return [...TEXT_SIZES, ...OLD_TEXT_SIZES].find((s) => s.value === size)?.label ?? size
+}
 
 /**
  * A mail editor's text colours: mid-tones that read on a light and a dark page alike, written into the email itself
@@ -80,4 +87,33 @@ export function applyFormat(editor: Editor, format: NoteFormat, value = ''): boo
 export function textStyleOf(editor: Editor): { size: string; color: string } {
   const attrs = editor.getAttributes('textStyle') as { fontSize?: string | null; color?: string | null }
   return { size: attrs.fontSize ?? '', color: attrs.color ?? '' }
+}
+
+/** The formatting bar's groups (`NoteFormatBar`): B, I, U, Link, picture; lists, quote, clear; size and colour. */
+export type FormatGroupName = 'marks' | 'blocks' | 'style'
+
+/**
+ * How the bar folds as its room shrinks, one step at a time: first the blocks behind ⋯, then the Signature button's
+ * word, then the marks too (⋯ becomes "Aa"), and last the style: then "Aa" holds every button but Signature. Size and
+ * colour stay in the row while there is room for them.
+ */
+export const FOLDS = [
+  { folded: [], word: true },
+  { folded: ['blocks'], word: true },
+  { folded: ['blocks'], word: false },
+  { folded: ['marks', 'blocks'], word: false },
+  { folded: ['marks', 'blocks', 'style'], word: false }
+] as const satisfies { folded: readonly FormatGroupName[]; word: boolean }[]
+export const LAST_FOLD = FOLDS.length - 1
+
+/**
+ * The step that fits `room` (px), from the step on screen (`at`, whose width `needs[at]` was just measured): one up while
+ * it overflows, one down while the one below fits or was never measured (its width changes with the text's size and
+ * what the bar holds). Below `foldBelow`, the last.
+ */
+export function foldStep(at: number, room: number, needs: readonly (number | undefined)[], foldBelow: number): number {
+  if (room < foldBelow) return LAST_FOLD
+  if (at < LAST_FOLD && (needs[at] ?? 0) > room) return at + 1
+  if (at > 0 && (needs[at - 1] === undefined || needs[at - 1]! <= room)) return at - 1
+  return at
 }

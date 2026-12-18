@@ -23,7 +23,8 @@ would.
 ## 3. Draft every reply in one call
 
 - One `draft_replies` for the whole batch, with a short `title`. Each reply: the text only, in the user's voice and the
-  conversation's language; no subject, no greeting line of headers, no signature (Mail adds it), no quote of the email.
+  conversation's language; no subject, no greeting line of headers, no signature (Mail puts the mailbox's own after
+  your text, and keeps it there when you change the draft), no quote of the email.
 - Recipients come from the conversation; you cannot choose them. `replyAll` only when others on the thread need the
   answer.
 - Something you cannot answer without the user (a price, a date, a yes or no): write the draft with a clear placeholder

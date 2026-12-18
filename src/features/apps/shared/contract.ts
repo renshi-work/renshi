@@ -1,5 +1,6 @@
 import type { ChatId } from '../../../shared/core/ids'
 import { defineContract } from '../../../shared/ipc-contract'
+import type { WebPictureResult } from './frame'
 import type {
   AgentConnectors,
   AppBuild,
@@ -95,6 +96,11 @@ export interface AppsCalls {
   fetch(source: AppSource, request: AppFetchRequest): Promise<AppFetchResponse | AppNoKey>
   /** A picture behind the app's keys, as a `data:` URL. */
   fetchDataUrl(source: AppSource, request: AppFetchRequest): Promise<string | AppNoKey>
+  /**
+   * SDK 1.6: the pictures of the web a page's RichTextEditor was pasted (`pictures.web`), fetched once with main's limits
+   * (`webPictures` op, on the user's act): no key, cookie or address of this computer or its network.
+   */
+  webPictures(source: AppSource, urls: string[]): Promise<WebPictureResult[]>
   /** A statement on the app's own SQLite database (its installation's, or its preview's). */
   sql(source: AppSource, request: AppSqlRequest): Promise<AppSqlResult>
   /** A function exported by the app's server.ts (runs in main). */
@@ -234,6 +240,7 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     showInFolder: 'invoke',
     fetch: 'invoke',
     fetchDataUrl: 'invoke',
+    webPictures: 'invoke',
     sql: 'invoke',
     call: 'invoke',
     tool: 'invoke',

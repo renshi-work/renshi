@@ -1,0 +1,1 @@
+ALTER TABLE `signature_files` ADD `unused_at` integer;

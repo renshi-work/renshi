@@ -15,7 +15,9 @@ import { NoteLinks } from './note-links'
 import { MediaPaste, settleMedia, type NoteMedia } from './media-paste'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
-import { noteBlocks, type NoteMode } from './note-schema'
+import { isEmailMode, noteBlocks, type NoteMode } from './note-schema'
+import { NoteSignatureButton } from './NoteSignatureMenu'
+import type { NoteSignatures } from './signature-block'
 import { PlainPaste } from './plain-paste'
 import { answerFragment } from './ask/answer-html'
 import { AskController, type AskDom, type NoteAsk } from './ask/ask-controller'
@@ -95,6 +97,7 @@ export function NoteEditor({
   mode = 'notes',
   ask,
   proposals = !!ask,
+  signatures,
   onReady
 }: {
   content: JSONContent | string | undefined
@@ -133,9 +136,12 @@ export function NoteEditor({
   media?: NoteMedia
   /**
    * `mail`: what an email holds (no code, code block, table or to-do; text size and colour; ⇧⌘V pastes plain text), its
-   * selection's bar under the text. Read once.
+   * selection's bar under the text, its signature one block (`signatures`). `signature`: an email signature, with the
+   * tables and styles one carries (signature-schema.ts). Read once.
    */
   mode?: NoteMode
+  /** `mail`: the signatures the selected signature block's menu offers (signature-block.ts). */
+  signatures?: NoteSignatures
   /** The agent writes in the editor: Ask agent ✦ on a selection, ⌘J at the caret (`askControls(editor).open()`). Read once: given or not. */
   ask?: NoteAsk
   /** Changes can be proposed (`askControls(editor).propose`), shown as a diff to accept or discard. With `ask`, always. */
@@ -143,7 +149,7 @@ export function NoteEditor({
   /** The editor instance, for the owner to set content and decorations on it. */
   onReady?: (editor: Editor) => void
 }) {
-  const mail = mode === 'mail'
+  const mail = isEmailMode(mode)
   // An app's HTML keeps what a note's JSON does (a table's header row, its widths).
   const tableMode = contentType === 'markdown' ? 'markdown' : 'json'
   const [slash, setSlash] = useState<SlashMenuProps | null>(null)
@@ -170,7 +176,7 @@ export function NoteEditor({
     latestAsk.set(ask)
   })
 
-  const editor = useEditor(
+  const made = useEditor(
     {
       extensions: [
         ...noteBlocks(contentType, imageSrc, mode),
@@ -214,7 +220,10 @@ export function NoteEditor({
       editorProps: {
         // A gutter left of the text as wide as the block handle (pulled back so the text stays put): the handle lies
         // over the editor, which hides it once the pointer leaves the editor on its way to it.
-        attributes: { class: cn('note-prose outline-none', blockHandle && '-ml-14 pl-14', compact ? 'note-compact' : 'min-h-full pb-40'), spellcheck: 'true' },
+        attributes: {
+          class: cn('note-prose outline-none', mode === 'signature' && 'note-signature', blockHandle && '-ml-14 pl-14', compact ? 'note-compact' : 'min-h-full pb-40'),
+          spellcheck: 'true'
+        },
         // A double-click on a column's border forgets its width.
         handleDOMEvents: {
           mousedown: (view, event) => collapseCellSelection(view, event),
@@ -243,6 +252,12 @@ export function NoteEditor({
     // Created once: later prop changes reach it through the refs and the effects below.
     []
   )
+  // Hidden by an <Activity>, TipTap destroys its editor and then says it has none (null). Shown again, one render sees
+  // that null before its effect makes the next editor: that render keeps the destroyed one, which every effect and menu
+  // here skips (`isDestroyed`), rather than handing null to what keys on the editor (`askers`, a WeakMap).
+  const [kept, keep] = useState(made)
+  if (made && made !== kept) keep(made)
+  const editor = (made ?? kept)!
 
   // Hidden by an <Activity> (an app's page kept while another shows), the effects stop and TipTap destroys the editor;
   // shown again, they run once more with that one before the next render brings a new one. Every effect on `editor`
@@ -378,8 +393,10 @@ export function NoteEditor({
       {/* The table controls draw over the text, beside TipTap's own element (which it empties when it unmounts). */}
       <div ref={setFrame} className={cn('relative', !compact && 'min-h-full', className)}>
         <EditorContent editor={editor} className={cn(!compact && 'min-h-full')} />
-        {editable && frame && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
+        {/* A signature's tables are its layout, edited in their cells: no grips. */}
+        {editable && frame && mode !== 'signature' && <NoteTableControls editor={editor} container={frame} mode={tableMode} onBusy={onTableBusy} />}
       </div>
+      {mode === 'mail' && editable && <NoteSignatureButton editor={editor} signatures={signatures} />}
       <NoteBubbleMenu
         editor={editor}
         files={!!onOpenFile}

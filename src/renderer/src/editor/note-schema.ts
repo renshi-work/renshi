@@ -11,6 +11,8 @@ import { Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { MarkdownLink } from './markdown-link'
 import type { ResolveSrc } from './media-view'
+import { SignatureBlock } from './signature-block'
+import { signatureBlocks, SignatureParagraph } from './signature-schema'
 
 /**
  * StarterKit's code block, whole in markdown: TipTap dropped one whose fence is indented (in a numbered list), and wrote
@@ -52,13 +54,20 @@ const SoftLineBreaks = Extension.create({
   }
 })
 
-/** What an editor is for: a note or document (`notes`), or an email (`mail`: no code, table or to-do; size and colour). */
-export type NoteMode = 'notes' | 'mail'
+/**
+ * What an editor is for: a note or document (`notes`), an email (`mail`: no code, table or to-do; size and colour; its
+ * signature as one block), or an email signature (`signature`: mail's marks, with the tables, styles and sized pictures
+ * a pasted signature carries: signature-schema.ts).
+ */
+export type NoteMode = 'notes' | 'mail' | 'signature'
+
+/** Whether a mode writes an email's text (mail's marks, no code or to-do; ⇧⌘V pastes plain text). */
+export const isEmailMode = (mode: NoteMode) => mode === 'mail' || mode === 'signature'
 
 /** The blocks and marks of NoteEditor: what a note's JSON, a markdown file and an app's HTML can hold. */
 export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?: ResolveSrc, mode: NoteMode = 'notes'): Extensions {
   const markdown = contentType === 'markdown'
-  const mail = mode === 'mail'
+  const mail = isEmailMode(mode)
   return [
     StarterKit.configure({
       paragraph: false,
@@ -67,10 +76,14 @@ export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?:
       // All of markdown's, though the "/" menu and the shortcuts shown offer three.
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: false,
-      dropcursor: { width: 2, class: 'note-dropcursor' }
+      dropcursor: { width: 2, class: 'note-dropcursor' },
+      // Nothing is written after an email's signature.
+      ...(mode === 'mail' && { trailingNode: { notAfter: ['paragraph', 'signatureBlock'] } })
     }),
     MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
-    MarkdownParagraph,
+    mode === 'signature' ? SignatureParagraph : MarkdownParagraph,
+    ...(mode === 'signature' ? signatureBlocks() : []),
+    ...(mode === 'mail' && contentType === 'html' ? [SignatureBlock.configure({ resolveSrc: imageSrc })] : []),
     ...(mail
       ? // An email's text: its size and colour as inline styles (`<span style>`), which every mail reader shows.
         [TextStyle, Color, FontSize]

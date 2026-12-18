@@ -34,6 +34,7 @@ const apps = vi.hoisted(() => ({
   write: vi.fn((_source: unknown, _request: unknown, _name: string) => new Promise((resolve) => writeDone.set(_name, resolve))),
   writeCancel: vi.fn(),
   tool: vi.fn(async () => ({ ok: true })),
+  webPictures: vi.fn(async (_source: unknown, urls: string[]) => urls.map((url) => ({ url, ok: false, error: 'x.example did not answer.' }))),
   on: vi.fn(hear('apps'))
 }))
 const writeDone = vi.hoisted(() => new Map<string, (outcome: unknown) => void>())
@@ -838,6 +839,67 @@ describe('AppFrameHost: what the page shows, and Ask agent (SDK 1.6)', () => {
     const { raw } = await frame(linear, { onAsk, userActed: () => true })
     await rawAsk(raw, { op: 'ask', id: 3, item: { title: 'Re: Q3', text: 'Hi', source: jira } })
     expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ object: expect.objectContaining({ title: 'Re: Q3', source: linear }), screen: null }))
+  })
+})
+
+describe("SDK 1.6: a paste's web pictures (RichTextPictures.web)", () => {
+  it("are fetched only on the user's act in the frame, as the frame's own app", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const urls = ['https://harbourline.example/logo.png']
+    expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls })).toMatchObject({ ok: false, code: 'needs-press' })
+    expect(apps.webPictures).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls, source: jira })).toMatchObject({ ok: true, value: [{ url: urls[0], ok: false }] })
+    expect(apps.webPictures).toHaveBeenCalledWith(linear, urls)
+  })
+
+  it('fetches once a press: the page cannot fetch again while the same activation lasts', async () => {
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { raw } = await frame(linear, { userActed: () => true })
+      const urls = ['https://harbourline.example/logo.png']
+      expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls })).toMatchObject({ ok: true })
+      now += 1_000
+      expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: ['https://t.example/p.png'] })).toMatchObject({ ok: false, code: 'needs-press' })
+      expect(apps.webPictures).toHaveBeenCalledOnce()
+      // Another press, once the first one's activation lapsed (Try again).
+      now += ACTIVATION_MS
+      expect(await rawAsk(raw, { op: 'webPictures', id: 3, urls })).toMatchObject({ ok: true })
+      expect(apps.webPictures).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('lets Try again fetch at once what just failed, and only that, a few times a press', async () => {
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { raw } = await frame(linear, { userActed: () => true })
+      const logo = 'https://harbourline.example/logo.png'
+      // The paste: the logo did not answer.
+      expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls: [logo] })).toMatchObject({ ok: true, value: [{ url: logo, ok: false }] })
+      now += 800
+      // A new address in the same activation: refused, as before.
+      expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: [logo, 'https://t.example/p.png'] })).toMatchObject({ ok: false, code: 'needs-press' })
+      // Try again on the one that failed: fetched now, three times at most.
+      for (let id = 3; id < 6; id++) expect(await rawAsk(raw, { op: 'webPictures', id, urls: [logo] })).toMatchObject({ ok: true })
+      expect(await rawAsk(raw, { op: 'webPictures', id: 6, urls: [logo] })).toMatchObject({ ok: false, code: 'needs-press' })
+      expect(apps.webPictures).toHaveBeenCalledTimes(4)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('never fetches again without the user in the page', async () => {
+    let acted = true
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const logo = 'https://harbourline.example/logo.png'
+    await rawAsk(raw, { op: 'webPictures', id: 1, urls: [logo] })
+    acted = false
+    expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: [logo] })).toMatchObject({ ok: false, code: 'needs-press' })
   })
 })
 

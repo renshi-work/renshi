@@ -74,6 +74,7 @@ describe('parseFrameOp', () => {
       saveFiles: { files: [{ name: 'a.pdf', data: 'JVBERi0=' }] },
       filePress: {},
       picturePress: { count: 2 },
+      webPictures: { urls: ['https://harbourline.example/logo.png'] },
       openFile: { file: { name: 'a.pdf', data: 'JVBERi0=' } },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },
@@ -156,7 +157,14 @@ describe('parseFrameOp', () => {
     expect(write({ context: [{ label: 'a', text: 'x'.repeat(30_000) }, { label: 'b', text: 'x'.repeat(10_000) }] }).ok).toBe(false)
     expect(write({ format: 'markdown' }).ok).toBe(false)
     expect(parseFrameOp({ op: 'editorKeys', keys: ['italic'] }).ok).toBe(false)
-    for (const op of ['openAccount', 'ask', 'toolCall', 'chatMessage', 'write']) expect(ASKING_OPS.has(op as keyof typeof FRAME_OPS), op).toBe(true)
+    // A paste's web pictures: 1 to 20 addresses, each a string, answered.
+    const urls = (n: number) => Array.from({ length: n }, (_, i) => `https://harbourline.example/${i}.png`)
+    expect(parseFrameOp({ op: 'webPictures', id: 1, urls: urls(20) }).ok).toBe(true)
+    expect(parseFrameOp({ op: 'webPictures', id: 1, urls: urls(21) }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'webPictures', id: 1, urls: [] }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'webPictures', id: 1, urls: [42] }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'webPictures', urls: urls(1) })).toEqual({ ok: false, error: '"webPictures" needs an id.' })
+    for (const op of ['openAccount', 'ask', 'toolCall', 'chatMessage', 'write', 'webPictures']) expect(ASKING_OPS.has(op as keyof typeof FRAME_OPS), op).toBe(true)
   })
 
   it('refuses a file over 50 MB, and files over 200 MB in all', () => {

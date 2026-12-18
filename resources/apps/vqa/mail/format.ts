@@ -1,4 +1,5 @@
 import { format, isSameDay, isSameYear } from 'date-fns'
+import { signatureFields, signaturesOf } from './signature'
 import { FIRST_ACCOUNT, mailboxLabel, personName, UNDO_SEND_SECONDS, type AccountId, type AccountView, type Action, type Box, type MailboxPrefs, type MessageView, type Person, type Place, type Prefs } from './types'
 
 /**
@@ -123,16 +124,16 @@ export interface AccountInfo {
  * The mailboxes as the pages show them, from Renshi's accounts alone: until (or where) server.ts's `accountsView`
  * answers. Each keeps its place's colour; the default is the first.
  */
-export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signature' | 'mailboxName' | 'accounts' | 'defaultAccount'>): AccountView[] {
+export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signatures' | 'defaultSignature' | 'mailboxName' | 'accounts' | 'defaultAccount'>): AccountView[] {
   const fallback = prefs?.defaultAccount && infos.some((a) => a.id === prefs.defaultAccount) ? prefs.defaultAccount : infos[0]?.id
   return infos.map((a, i) => {
-    const own: MailboxPrefs | undefined = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, signature: prefs.signature, mailboxName: prefs.mailboxName } : prefs?.accounts?.[a.id]
+    const own: MailboxPrefs | undefined = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, mailboxName: prefs.mailboxName } : prefs?.accounts?.[a.id]
     return {
       id: a.id,
       address: a.label ?? a.values.MAIL_ADDRESS ?? '',
       ...(own?.mailboxName?.trim() && { mailboxName: own.mailboxName.trim() }),
       name: own?.name ?? '',
-      signature: own?.signature ?? '',
+      ...signatureFields(signaturesOf(prefs ?? {}, a.id)),
       state: a.state,
       ...(a.line !== undefined && { line: a.line }),
       ...(a.values.IMAP_SERVER && { imap: a.values.IMAP_SERVER }),
@@ -143,14 +144,19 @@ export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' 
   })
 }
 
+/** What a mailbox's page changes through `setPrefs`: its names. Its signatures go through their own calls only. */
+export type MailboxNames = Partial<Pick<MailboxPrefs, 'name' | 'mailboxName'>>
+
 /**
- * What `setPrefs` takes to change one mailbox's prefs (the user's name, signature, its name in Mail): the first
- * mailbox's are the top fields (v1's), the others' their entry in `accounts`, the rest of it kept.
+ * What `setPrefs` takes to change one mailbox's names (the user's name, its name in Mail): the first mailbox's are the
+ * top fields (v1's), the others' their entry in `accounts`, the rest of it kept. The entries never carry signatures
+ * (`setPrefs` ignores them: only `saveSignature` and the calls beside it write those).
  */
-export function mailboxPatch(prefs: Pick<Prefs, 'name' | 'signature' | 'accounts'>, account: AccountId, change: Partial<MailboxPrefs>): Partial<Prefs> {
+export function mailboxPatch(prefs: Pick<Prefs, 'accounts'>, account: AccountId, change: MailboxNames): Partial<Prefs> {
   if (account === FIRST_ACCOUNT) return { ...change }
-  const was = prefs.accounts?.[account] ?? { name: '', signature: '' }
-  return { accounts: { ...prefs.accounts, [account]: { ...was, ...change } } }
+  const names = (own: MailboxPrefs | undefined): MailboxPrefs => ({ name: own?.name ?? '', ...(own?.mailboxName !== undefined && { mailboxName: own.mailboxName }) })
+  const accounts = Object.fromEntries(Object.entries(prefs.accounts ?? {}).map(([id, own]) => [id, names(own)]))
+  return { accounts: { ...accounts, [account]: { ...names(prefs.accounts?.[account]), ...change } } }
 }
 
 /**
@@ -208,4 +214,133 @@ export function mailboxState(a: Pick<AccountView, 'state' | 'line' | 'problem' |
   if (a.progress !== undefined) return { text: `Syncing… ${Math.round(a.progress * 100)}%` }
   if (a.state === 'unchecked') return { text: 'Not checked yet' }
   return { text: 'Connected' }
+}
+
+// ---- a mailbox's page: its signatures
+
+/** "Saved 14:46" today, else "Saved 15 Dec, 14:46". */
+export function savedText(at: number, now = Date.now()): string {
+  return `Saved ${copyTime(at, now)}`
+}
+
+/** A new signature's name: "Signature" for a mailbox's first, else "Signature 3", one no other has. */
+export function newSignatureName(names: string[]): string {
+  const taken = new Set(names.map((n) => n.trim().toLowerCase()))
+  if (!names.length) return 'Signature'
+  for (let n = names.length + 1; ; n++) if (!taken.has(`signature ${n}`)) return `Signature ${n}`
+}
+
+/** The line under a mailbox's Signatures, for its `count` of them. */
+export function signaturesHelp(mailbox: string, count: number): string {
+  return count > 1
+    ? `The default is added to what you write from ${mailbox}: a new message, a reply and a forward. In a message you can switch to another, or to none.`
+    : `Added to what you write from ${mailbox}: a new message, a reply and a forward.`
+}
+
+/** The title of the note listing what the cleaner took out of a signature. */
+export function removedTitle(count: number, pasted = true): string {
+  return `Mail removed ${count === 1 ? '1 thing' : `${count} things`} from the ${pasted ? 'pasted ' : ''}signature`
+}
+
+/** The note for a paste's web pictures that were not added (`RichTextPictures.onWebPictures`). */
+export function webPicturesNote(failed: { name: string; error: string }[]): { title: string; description: string } {
+  const one = failed.length === 1
+  const why = failed.map((f) => `${f.error.trim().replace(/[.\s]+$/, '')} for ${f.name}.`).join(' ')
+  return {
+    title: one ? 'The picture was not added' : `${failed.length} pictures were not added`,
+    description: `${why} Messages go without ${one ? 'it until it is' : 'them until they are'} added.`
+  }
+}
+
+/** Tags a signature's HTML is laid out by: each on its own line in the HTML tab, what is inside them indented. */
+const SOURCE_BLOCKS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'colgroup', 'col', 'div', 'p', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'center'])
+const SOURCE_VOID = new Set(['col', 'hr'])
+/** A tag (its attributes' quoted values may hold `>`), a comment, or text. */
+const SOURCE_TOKEN = /<!--[\s\S]*?-->|<\/?([a-zA-Z][^\s/>]*)(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g
+
+/**
+ * A signature's HTML as the HTML tab shows it, when it is all on one line (as the editor and the cleaner write it):
+ * each table, row, cell and block on its own line, indented by depth, a line ending after each `<br>`. Only whitespace
+ * where a line starts or ends is changed, which the HTML does not show. HTML that already has lines comes back as it is.
+ */
+export function sourceOf(html: string): string {
+  if (html.includes('\n')) return html
+  const lines: string[] = []
+  let depth = 0
+  let inline = ''
+  const flush = () => {
+    const text = inline.trim()
+    if (text) lines.push(`${'  '.repeat(depth)}${text}`)
+    inline = ''
+  }
+  for (const m of html.matchAll(SOURCE_TOKEN)) {
+    const token = m[0]
+    const tag = m[1]?.toLowerCase()
+    if (!tag || !SOURCE_BLOCKS.has(tag)) {
+      inline += token
+      if (tag === 'br' && !token.startsWith('</')) flush()
+      continue
+    }
+    flush()
+    if (token.startsWith('</')) {
+      depth = Math.max(0, depth - 1)
+      lines.push(`${'  '.repeat(depth)}${token}`)
+    } else {
+      lines.push(`${'  '.repeat(depth)}${token}`)
+      if (!SOURCE_VOID.has(tag) && !token.endsWith('/>')) depth++
+    }
+  }
+  flush()
+  return lines.join('\n')
+}
+
+const SOURCE_IMG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
+const SOURCE_SRC = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
+
+/** Each `<img>`'s address in an HTML text, in order, with where its value starts and ends (none: an empty one there). */
+function pictureAddresses(html: string): { src: string; start: number; end: number }[] {
+  const found: { src: string; start: number; end: number }[] = []
+  for (const tag of html.matchAll(SOURCE_IMG)) {
+    const src = SOURCE_SRC.exec(tag[0])
+    if (!src) {
+      found.push({ src: '', start: -1, end: -1 })
+      continue
+    }
+    const value = src[1] ?? src[2] ?? src[3] ?? ''
+    const start = tag.index + src.index + src[0].length - value.length - (src[3] === undefined ? 1 : 0)
+    found.push({ src: value, start, end: start + value.length })
+  }
+  return found
+}
+
+/**
+ * The HTML tab's text once a save made its `data:` pictures the mailbox's (`saveSignature`): each `data:` address
+ * replaced by the saved one's `cid:` at the same place, the rest as typed, so the next save sends `cid:` and the caret
+ * stays near. When the saved pictures do not line up with the typed ones (one dropped), the saved HTML (`sourceOf`).
+ * Undefined when the text wrote no `data:` picture.
+ */
+export function withSavedPictures(source: string, saved: string): string | undefined {
+  const typed = pictureAddresses(source)
+  if (!typed.some((p) => /^\s*data:/i.test(p.src))) return undefined
+  const kept = pictureAddresses(saved)
+  if (kept.length !== typed.length) return sourceOf(saved)
+  let text = source
+  for (let i = typed.length - 1; i >= 0; i--) {
+    const { src, start, end } = typed[i]
+    if (!/^\s*data:/i.test(src)) continue
+    if (!/^cid:/i.test(kept[i].src)) return sourceOf(saved)
+    text = `${text.slice(0, start)}${kept[i].src}${text.slice(end)}`
+  }
+  return text
+}
+
+/** Where a caret at `at` in `before` goes once the text is `after`: kept before the change, as far from the end after it. */
+export function movedCaret(before: string, after: string, at: number): number {
+  let head = 0
+  while (head < before.length && head < after.length && before[head] === after[head]) head++
+  let tail = 0
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
+  if (at <= head) return at
+  if (at >= before.length - tail) return after.length - (before.length - at)
+  return after.length - tail
 }

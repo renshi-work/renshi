@@ -62,6 +62,22 @@ describe('ViewHistory', () => {
     history.goTo('/c')
     expect(history.snapshot()).toEqual({ path: '/c', back: false, forward: false })
   })
+
+  it('reopens at a page for the next router, even with the last one still attached, Back going to where it was', () => {
+    const history = new ViewHistory('/')
+    history.visit('default', NavigationType.Pop, '/')
+    history.visit('a', NavigationType.Push, '/settings/m/1')
+    const navigate = vi.fn()
+    history.attach(navigate)
+    history.reopen('/settings/m/2')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(history.snapshot()).toEqual({ path: '/settings/m/2', back: true, forward: false })
+    const { initialEntries, initialIndex } = history.initial()
+    expect(initialEntries.map((e) => (e as { pathname: string }).pathname)).toEqual(['/', '/settings/m/1', '/settings/m/2'])
+    expect(initialIndex).toBe(2)
+    history.reopen('/settings/m/2')
+    expect(history.initial().initialEntries).toHaveLength(3)
+  })
 })
 
 describe('view order and places', () => {

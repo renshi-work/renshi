@@ -9,13 +9,21 @@ import {
   mailboxInitial,
   mailboxPatch,
   messageTime,
+  newSignatureName,
   placeFromParams,
   recipientsLine,
+  removedTitle,
   replyAllUseful,
+  savedText,
   scopeOf,
   heldFor,
   sendingText,
-  sizeText
+  signaturesHelp,
+  sizeText,
+  sourceOf,
+  movedCaret,
+  webPicturesNote,
+  withSavedPictures
 } from '../../../../../resources/apps/vqa/mail/format'
 import { MAIL_SERVER, REST_TOOL, setItem } from '../../../../../resources/apps/vqa/mail/items'
 import * as sel from '../../../../../resources/apps/vqa/mail/selection'
@@ -379,7 +387,13 @@ describe('places of several mailboxes', () => {
         { id: '1', label: 'sam@harbourline.example', values: { MAIL_ADDRESS: 'sam@harbourline.example', IMAP_SERVER: 'imap.h.example:993' }, state: 'connected' },
         { id: 'k3x9q2ab', values: { MAIL_ADDRESS: 'support@harbourline.example' }, state: 'refused', line: 'Wrong password' }
       ],
-      { name: 'Sam', signature: '—Sam', mailboxName: 'Work', accounts: { k3x9q2ab: { name: 'Support', signature: '', mailboxName: ' ' } }, defaultAccount: 'k3x9q2ab' }
+      {
+        name: 'Sam',
+        signatures: [{ id: 's1', name: 'Full', html: '<p>—Sam</p>' }],
+        mailboxName: 'Work',
+        accounts: { k3x9q2ab: { name: 'Support', mailboxName: ' ' } },
+        defaultAccount: 'k3x9q2ab'
+      }
     )
     expect(views.map((v) => [v.id, v.address, v.mailboxName, v.name, v.default, v.color, v.state])).toEqual([
       ['1', 'sam@harbourline.example', 'Work', 'Sam', false, 0, 'connected'],
@@ -387,17 +401,25 @@ describe('places of several mailboxes', () => {
     ])
     expect(views[0].imap).toBe('imap.h.example:993')
     expect(views[1].line).toBe('Wrong password')
+    // Each one's signatures by name, the first the default when none is chosen.
+    expect(views.map((v) => [v.signatures, v.defaultSignature])).toEqual([
+      [[{ id: 's1', name: 'Full' }], 's1'],
+      [[], undefined]
+    ])
     expect(accountViewsOf([])).toEqual([])
   })
 
-  it('saves a mailbox’s names and signature where its mailbox keeps them', () => {
-    const prefs = { name: 'Sam', signature: '', accounts: { a: { name: 'A', signature: 'sig A' } } }
+  it('saves a mailbox’s names where its mailbox keeps them, never its signatures', () => {
+    const signatures = [{ id: 's1', name: 'Full', html: '<p>Sam</p>' }]
+    const prefs = { name: 'Sam', accounts: { a: { name: 'A', signatures, defaultSignature: 's1', signature: 'v1 text' } } }
     expect(mailboxPatch(prefs, '1', { name: 'Sam O.' })).toEqual({ name: 'Sam O.' })
-    expect(mailboxPatch(prefs, 'a', { signature: 'new' })).toEqual({ accounts: { a: { name: 'A', signature: 'new' } } })
-    expect(mailboxPatch(prefs, 'b', { name: 'B' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A' }, b: { name: 'B', signature: '' } } })
-    // Its name in Mail: the first mailbox's at the top too, the others' beside their name and signature.
+    // The others' entries carry their names only: `setPrefs` ignores signatures, so none is sent.
+    expect(mailboxPatch(prefs, 'a', { name: 'Support' })).toEqual({ accounts: { a: { name: 'Support' } } })
+    expect(mailboxPatch(prefs, 'b', { name: 'B' })).toEqual({ accounts: { a: { name: 'A' }, b: { name: 'B' } } })
+    // Its name in Mail: the first mailbox's at the top too, the others' beside their name.
     expect(mailboxPatch(prefs, '1', { mailboxName: 'Work' })).toEqual({ mailboxName: 'Work' })
-    expect(mailboxPatch(prefs, 'a', { mailboxName: 'Support' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A', mailboxName: 'Support' } } })
+    expect(mailboxPatch(prefs, 'a', { mailboxName: 'Support' })).toEqual({ accounts: { a: { name: 'A', mailboxName: 'Support' } } })
+    expect(mailboxPatch({ accounts: { a: { name: 'A', mailboxName: 'Desk' } } }, 'a', { name: 'Sam' })).toEqual({ accounts: { a: { name: 'Sam', mailboxName: 'Desk' } } })
   })
 
   it('says what a run of bulk does', () => {
@@ -500,5 +522,96 @@ describe('the set item', () => {
     expect(item.meta).toBe('23 conversations · Inbox')
     expect(item.set).toMatchObject({ of: 'search', query: 'from:acme invoice', count: 23, rest: { tool: REST_TOOL, input: { query } } })
     expect(item.path).toBe('/inbox?q=from%3Aacme+invoice')
+  })
+})
+
+describe('a mailbox’s signatures page', () => {
+  const now = new Date(2026, 11, 18, 15, 0).getTime()
+
+  it('says when a signature was saved', () => {
+    expect(savedText(new Date(2026, 11, 18, 14, 46).getTime(), now)).toBe('Saved 14:46')
+    expect(savedText(new Date(2026, 11, 15, 9, 5).getTime(), now)).toBe('Saved 15 Dec, 09:05')
+  })
+
+  it('names a new signature', () => {
+    expect(newSignatureName([])).toBe('Signature')
+    expect(newSignatureName(['Full', 'Short'])).toBe('Signature 3')
+    expect(newSignatureName(['Signature'])).toBe('Signature 2')
+    // One no other has.
+    expect(newSignatureName(['Full', 'signature 3'])).toBe('Signature 4')
+  })
+
+  it('says where the signatures go, the default when there are several', () => {
+    expect(signaturesHelp('Support', 1)).toBe('Added to what you write from Support: a new message, a reply and a forward.')
+    expect(signaturesHelp('Support', 0)).toBe('Added to what you write from Support: a new message, a reply and a forward.')
+    expect(signaturesHelp('Harbourline', 2)).toBe(
+      'The default is added to what you write from Harbourline: a new message, a reply and a forward. In a message you can switch to another, or to none.'
+    )
+  })
+
+  it('counts what the cleaner removed', () => {
+    expect(removedTitle(3)).toBe('Mail removed 3 things from the pasted signature')
+    expect(removedTitle(1, false)).toBe('Mail removed 1 thing from the signature')
+  })
+
+  it('says which web pictures were not added, and why', () => {
+    expect(webPicturesNote([{ name: 'harbourline-logo.png', error: 'harbourline.example did not answer.' }])).toEqual({
+      title: 'The picture was not added',
+      description: 'harbourline.example did not answer for harbourline-logo.png. Messages go without it until it is added.'
+    })
+    expect(
+      webPicturesNote([
+        { name: 'logo.png', error: 'harbourline.example answered 404.' },
+        { name: 'badge.svg', error: 'Not a PNG, JPEG, GIF or WebP picture.' }
+      ])
+    ).toEqual({
+      title: '2 pictures were not added',
+      description: 'harbourline.example answered 404 for logo.png. Not a PNG, JPEG, GIF or WebP picture for badge.svg. Messages go without them until they are added.'
+    })
+  })
+
+  it('lays a signature’s HTML out in lines for the HTML tab', () => {
+    const html =
+      '<table cellpadding="0" style="font-family:Arial"><tr><td><img src="cid:a@renshi" alt="Logo &gt; all" width="52"></td><td style="padding-left:14px"><b>Sam Rivera</b><br><span>Berth planning</span> · <a href="https://harbourline.example">site</a></td></tr></table>'
+    expect(sourceOf(html).split('\n')).toEqual([
+      '<table cellpadding="0" style="font-family:Arial">',
+      '  <tr>',
+      '    <td>',
+      '      <img src="cid:a@renshi" alt="Logo &gt; all" width="52">',
+      '    </td>',
+      '    <td style="padding-left:14px">',
+      '      <b>Sam Rivera</b><br>',
+      '      <span>Berth planning</span> · <a href="https://harbourline.example">site</a>',
+      '    </td>',
+      '  </tr>',
+      '</table>'
+    ])
+    // Only whitespace between the lines changed: the same HTML once it is joined again.
+    expect(sourceOf(html).replace(/\n\s*/g, '')).toBe(html)
+    // A `>` inside an attribute's quotes stays in its tag; a rule stands alone.
+    expect(sourceOf('<p title="a > b">Hi</p><hr><p>Bye</p>')).toBe('<p title="a > b">\n  Hi\n</p>\n<hr>\n<p>\n  Bye\n</p>')
+    // Written in lines already (typed in the HTML tab): as it is.
+    expect(sourceOf('<p>\n Hi</p>')).toBe('<p>\n Hi</p>')
+    expect(sourceOf('')).toBe('')
+    expect(sourceOf('Sam')).toBe('Sam')
+  })
+
+  it('shows the HTML tab its data: pictures as the mailbox’s cid: ones once saved, the rest as typed, the caret near', () => {
+    const logo = `data:image/png;base64,${'A'.repeat(5000)}`
+    const typed = `<table>\n  <tr><td><img alt="Logo" src="${logo}" width="52"></td>\n  <td>Sam <img src='cid:old@renshi'> <img src=${logo}></td></tr>\n</table>`
+    const saved = `<table><tr><td><img src="cid:a@renshi" alt="Logo" width="52"></td><td>Sam <img src="cid:old@renshi"> <img src="cid:a@renshi"></td></tr></table>`
+    const shown = withSavedPictures(typed, saved)!
+    expect(shown).toBe(`<table>\n  <tr><td><img alt="Logo" src="cid:a@renshi" width="52"></td>\n  <td>Sam <img src='cid:old@renshi'> <img src=cid:a@renshi></td></tr>\n</table>`)
+    // Saved again, it sends cid: only.
+    expect(shown).not.toContain('data:')
+    // No data: picture typed: nothing to change; the saved pictures not lining up: the saved HTML.
+    expect(withSavedPictures('<p>Sam <img src="cid:a@renshi"></p>', '<p>Sam <img src="cid:a@renshi"></p>')).toBeUndefined()
+    expect(withSavedPictures(`<p><img src="${logo}" alt="x"><img src="cid:other@renshi" alt="Other"></p>`, '<p><img src="cid:a@renshi" alt="x">Other</p>')).toBe(
+      sourceOf('<p><img src="cid:a@renshi" alt="x">Other</p>')
+    )
+    // The caret: where it was before the change, as far from the end after it.
+    const end = typed.indexOf('</table>')
+    expect(movedCaret(typed, shown, 3)).toBe(3)
+    expect(movedCaret(typed, shown, end)).toBe(shown.indexOf('</table>'))
   })
 })

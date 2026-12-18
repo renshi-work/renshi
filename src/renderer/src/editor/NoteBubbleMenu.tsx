@@ -11,7 +11,7 @@ import { SelectionActions } from '@/components/SelectionActions'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { linkAddress } from './link-address'
 import { LinkField } from './LinkField'
-import type { NoteMode } from './note-schema'
+import { isEmailMode, type NoteMode } from './note-schema'
 
 // ⌘B toggles the sidebar (a menu accelerator wins over the editor): bold is **text** or this button. A mail editor in an
 // app's page claims ⌘B while focused (`editorKeys`), so there it is bold's.
@@ -86,7 +86,7 @@ export function NoteBubbleMenu({
   mode?: NoteMode
   slots?: BubbleSlots
 }) {
-  const mail = mode === 'mail'
+  const mail = isEmailMode(mode)
   const marks = mail ? MAIL_MARKS : MARKS
   const actions = !!(onComment || onAddToChat)
   const [linkDraft, setLinkDraft] = useState<string | null>(null)

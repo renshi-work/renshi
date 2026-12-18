@@ -1,18 +1,18 @@
 # The TipTap editor stack
 
-Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`src/features/apps/frame/kit/`) use it.
+Core, entry `@/editor`; for Notes, markdown artifacts and apps' `RichTextEditor` (`src/features/apps/frame/kit/`).
 
 - `NoteEditor` is TipTap v3 (its blocks and marks: `noteBlocks`, note-schema.ts; markdown mode for artifacts): markdown
   shortcuts, `NoteSlashMenu` (the "/" block menu, headings 1 to 3 of 6, the table's actions in a cell; `SlashCommand` in `note-editor.ts`), a
   drag handle (+ adds a block below with the "/" menu open, `blockHandle={false}` drops it; it hides once the pointer
   leaves ProseMirror's element, whose left gutter is as wide as the handle) and `NoteBubbleMenu` (marks + link over a
   selection), appended to `body`: the main area's entrance transform would capture `position: fixed`.
-- `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
-  `REPLACE_META`; `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
-  of every character, also for comments' anchors.
-- `editor/tiptap.css`: all the TipTap editors' styles (`note-prose`, `artifact-prose`, the message box).
+- `find-editor.ts`: find and replace (`FindHighlights` in its base list, `editorFindTarget`,
+  `REPLACE_META`; `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the text with each character's position,
+  also for comments' anchors.
+- `editor/tiptap.css`: the TipTap editors' styles (`note-prose`, `artifact-prose`, the message box).
 - Markdown mode adds `MarkdownImage` (`markdown-image.ts`): an inline node wherever `![alt](src)` sits, an image, a video
-  or a sound by its extension (`src/shared/core/media.ts`); without it TipTap crashes on images. `MarkdownParagraph`
+  or a sound by its extension (`src/shared/core/media.ts`); TipTap crashes on images without it. `MarkdownParagraph`
   replaces StarterKit's paragraph in every mode, to keep an image alone on its line inside its paragraph.
 - HTML mode (an app's text) has `MarkdownImage` too: what is saved is `writtenHtml(editor.getHTML())`, the addresses as
   written (not `imageSrc`'s). `compact` drops the Notes tab's room below the text and gives `note-prose` the page's own
@@ -24,15 +24,15 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   that element, an atom kept with its tag, attributes and text. Both menus are a `CaretMenu`.
 - Tables: every action is a `TableOp` in `note-table.ts` (one transaction, one step of undo; a dry run on a
   throwaway transaction disables what cannot apply), used by the grip menus (`NoteTableMenu`), the "/" list in a cell
-  and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (not
-  in ProseMirror's or `EditorContent`'s DOM, which TipTap empties on unmount; maths: `table-geometry.ts`).
+  and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (TipTap
+  empties ProseMirror's and `EditorContent`'s DOM on unmount; maths: `table-geometry.ts`).
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. No moves
   in merged cells.
-- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each its own schema).
+- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (its own schema).
   prosemirror-history's branches are private: tests hold this to its version.
-- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's but in an email. `mode: 'mail'`, `ask`:
-  `ask/CLAUDE.md`.
+- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's but in an email. Modes `'mail'`,
+  `'signature'` and `ask`: `ask/CLAUDE.md`.
 
 ## Links
 
@@ -51,12 +51,12 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
 ## Media
 
 - `NoteEditor`'s `imageSrc` is the one gate for what a document loads: the address to load, "" to refuse, `LOADING_SRC`
-  while the owner finds it (a placeholder until `showFoundMedia`). `media-view.ts` (the node view) asks it for every
-  file, source and poster; no tag or attribute of the file reaches the page. A refused web address reads as a link with
+  while the owner finds it (a placeholder until `showFoundMedia`), `ADDING_SRC` ("Adding…"), `EMPTY_SRC` (a frame).
+  `media-view.ts` (the node view) asks it for every file, source and poster; no tag or attribute of the file shows. A refused web address reads as a link with
   its kind's icon; anything else refused, and what fails to load, is a placeholder with the path, a box when alone on its
   line (`retryMedia` tries the failed ones again). A copy or a drag never carries a refused address as a `src`. Styles:
   `note-prose`.
-- The players never start by themselves, keep their clicks and keys, and are selected with the block handle.
+- Players never start by themselves, keep their clicks and keys, are selected with the block handle.
 - `media` (`NoteMedia`; documents, an app's `pictures`) takes pasted, dropped and picked (`addMediaAtCaret`) files:
   `media-paste.ts` has the owner copy each, a placeholder holding its place through edits and text from outside (`media-insert.ts`), then inserts them as one step of undo, not
   while read-only (`settleMedia`). `web-media.ts`: the refused web addresses, swapped for the copies `saveWebMedia`
@@ -87,4 +87,4 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
 - Changed beyond the edit: the numbers after an item added or removed; a block no merge fits (its HTML tags are lost,
   its comments put after it); two lists left side by side read as one.
-- In the tests (Node) HTML is text: check HTML changes in the built app (`pnpm try`).
+- Tests run in Node, HTML as text: check HTML changes in the built app (`pnpm try`).

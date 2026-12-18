@@ -4,7 +4,9 @@ import PostalMime from 'postal-mime'
 import { randomUUID } from 'node:crypto'
 import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
-import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
+import { folderOf, messageRecord, people, person, pref, setPref, type MessageRecord } from './store'
+import { defaultSignatureBlock } from './signature-store'
+import { cleanSignature, migrateSignatures, splitSignatureBlock } from './signature'
 import { syncFolder } from './sync'
 import { cidOf, cidUrl, decodeEntities, escapeHtml, forwardSubject, mailHtml, ownDataPictures, pictureCids, pictureText, replySubject, textHtml } from './text'
 import {
@@ -32,13 +34,24 @@ import {
  * it for Undo (`sendDraft`), then it goes over a connection Renshi signs in to that mailbox's server (`mailConnection`).
  */
 
-export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [], undoSend: DEFAULT_UNDO_SEND }
-export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
+export const DEFAULT_PREFS: Prefs = { name: '', images: 'ask', imagesFrom: [], undoSend: DEFAULT_UNDO_SEND }
 
-/** A mailbox's prefs (the user's name, signature, its name in Mail): the first one's are `Prefs`' top fields. */
-export function accountPrefs(account: AccountId, all = prefs()): Required<MailboxPrefs> {
-  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature, mailboxName: all.mailboxName ?? '' }
-  return { name: '', signature: '', mailboxName: '', ...all.accounts?.[account] }
+/** Mail's prefs; v1's plain-text signatures made signatures on the first read (`migrateSignatures`), written back once. */
+export function prefs(): Prefs {
+  const stored: Prefs = { ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) }
+  const next = migrateSignatures(stored)
+  if (next !== stored) setPref('prefs', next)
+  return next
+}
+
+/**
+ * A mailbox's prefs (the user's name, its name in Mail): the first one's are `Prefs`' top fields. Its signatures:
+ * `signature.ts` `signaturesOf`.
+ */
+export function accountPrefs(account: AccountId, all = prefs()): { name: string; mailboxName: string } {
+  if (account === FIRST_ACCOUNT) return { name: all.name, mailboxName: all.mailboxName ?? '' }
+  const own: MailboxPrefs | undefined = all.accounts?.[account]
+  return { name: own?.name ?? '', mailboxName: own?.mailboxName ?? '' }
 }
 
 /** A mailbox as texts name it (`mailboxLabel`: its name in Mail, else its address); undefined when it has neither. */
@@ -121,8 +134,6 @@ export function draftOf(id: string): Draft | undefined {
 
 const me = async (account: AccountId) => (await myAddress(account))?.toLowerCase()
 const notMe = (address: string | undefined) => (p: Person) => !address || p.address.toLowerCase() !== address
-/** A mailbox's signature under a draft's text (`compose/from.ts` writes it alike on the page): nothing when empty. */
-export const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
 
 /** What a draft of each kind holds before anything is written: its recipients, subject and forwarded files. */
 type KindFields = Pick<Draft, 'to' | 'cc' | 'subject' | 'attachments'>
@@ -164,15 +175,19 @@ async function newDraft(kind: DraftKind, about?: number, account?: AccountId, ag
   const message = about != null ? messageRecord(about) : undefined
   if (kind !== 'new' && !message) throw new Error('This message is no longer here.')
   const from = message?.account ?? (account && accountIds().includes(account) ? account : defaultAccount())
-  const { signature } = accountPrefs(from)
+  const id = randomUUID()
+  const fields = await fieldsOf(kind, message, await me(from))
+  // The mailbox's default signature as one block at the text's end (its pictures copied into the draft's files), under
+  // the agent's text, or under an empty line for the user's.
+  const block = defaultSignatureBlock(id, from)
   const draft: Draft = {
-    id: randomUUID(),
+    id,
     account: from,
     kind,
     ...(message && { thread: message.thread, about: message.id }),
-    ...(await fieldsOf(kind, message, await me(from))),
+    ...fields,
     bcc: [],
-    html: `${agent ?? ''}${signatureHtml(signature)}`,
+    html: block ? `${agent ?? '<p></p>'}${block}` : (agent ?? ''),
     quote: kind !== 'new'
   }
   if (agent === undefined) return saveDraft(draft)
@@ -184,7 +199,7 @@ async function newDraft(kind: DraftKind, about?: number, account?: AccountId, ag
 
 /**
  * The agent's reply in a conversation: to its last message the user can answer, the recipients from the thread (never
- * the agent's choice), the agent's text over the signature. Kept in the mailbox's Drafts at once.
+ * the agent's choice), the agent's text over the mailbox's default signature. Kept in the mailbox's Drafts at once.
  */
 export async function agentReply(thread: string, html: string, { all = false } = {}): Promise<Draft> {
   const last = db.query<{ id: number }>(
@@ -722,13 +737,12 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
   // programs: the editor's spacing written on each paragraph, quote and list (the quoted message stays as its sender
   // wrote it). Drafts keep the editor's HTML, read back into it.
   const pictures = db.query<{ id: string; name: string; type: string; cid: string }>('SELECT id, name, type, cid FROM draft_files WHERE draft = ? AND cid IS NOT NULL', [draft.id])
-  const text = mailHtml(draft.html, { pictures: new Set(pictures.map((p) => p.cid)) })
-  let html = forDrafts ? draft.html : emailHtml(text)
+  const { html: body, shown } = forDrafts ? { html: draft.html, shown: new Set(pictureCids(draft.html)) } : sentHtml(draft.html, new Set(pictures.map((p) => p.cid)))
+  let html = body
   if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
   const attachments = []
-  // The pictures the text still shows, by their Content-ID: with the HTML in a multipart/related. One taken out of the
-  // text does not go.
-  const shown = new Set(pictureCids(text))
+  // The pictures the text still shows (the signature's too), by their Content-ID: with the HTML in a
+  // multipart/related. One taken out of the text does not go.
   for (const p of pictures) {
     if (!shown.has(p.cid)) continue
     const row = db.query<{ data: Uint8Array }>('SELECT data FROM draft_files WHERE id = ?', [p.id])[0]
@@ -759,6 +773,23 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
     text: emailText(html),
     attachments,
     ...(about?.messageId && draft.kind !== 'forward' && { inReplyTo: `<${about.messageId}>`, references: refs.map((r) => `<${r}>`).join(' ') })
+  }
+}
+
+/**
+ * A draft's HTML as it goes, and the Content-IDs of the pictures it shows. The text before and after the signature
+ * block as the editor shows it (`mailHtml`, then `emailHtml`); the block's inside beside it, never through `mailHtml`
+ * (which drops tables and styles), cleaned once more for sending (`cleanSignature`, only the draft's own pictures), in
+ * `<div class="signature">`.
+ */
+export function sentHtml(draftHtml: string, pictures: ReadonlySet<string>): { html: string; shown: Set<string> } {
+  const { before, after, block } = splitSignatureBlock(draftHtml)
+  const head = mailHtml(before, { pictures })
+  const tail = mailHtml(after, { pictures })
+  const signature = block ? cleanSignature(block.inner, { for: 'send', pictures }).html : ''
+  return {
+    html: `${emailHtml(head)}${block ? `<div class="signature">${signature}</div>` : ''}${emailHtml(tail)}`,
+    shown: new Set(pictureCids(head + signature + tail))
   }
 }
 
@@ -820,11 +851,14 @@ export function emailHtml(html: string): string {
 
 /**
  * The plain-text part sent beside the HTML: paragraphs and line breaks as lines, a list's items as "- " or "1. ", a
- * link as "words (address)", a quote's lines after "> ", a picture as "[image: its alt]".
+ * link as "words (address)", a quote's lines after "> ", a picture as "[image: its alt]", a table's row as a line
+ * (its cells, and the lines inside a cell, two spaces apart).
  */
 export function emailText(html: string): string {
   const lines: string[] = ['']
   const lists: { ordered: boolean; n: number }[] = []
+  /** The tables open, innermost last: how many cells its row has had, and whether one is open. */
+  const tables: { cells: number; inCell: boolean }[] = []
   let depth = 0
   let link: { href: string; words: string } | undefined
   const prefix = () => '> '.repeat(depth)
@@ -852,6 +886,11 @@ export function emailText(html: string): string {
     if (blank()) lines[lines.length - 1] = prefix()
     else lines.push(prefix())
   }
+  /** Inside a table's cell, a line break or a block is two spaces: its row stays one line. */
+  const inCell = () => !!tables.at(-1)?.inCell
+  const gap = () => {
+    if (!blank(true) && !/ {2}$/.test(last())) lines[lines.length - 1] += '  '
+  }
   const body = html.replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
   for (const part of body.split(/(<[^>]*>)/)) {
     const tag = /^<(\/?)([a-z][a-z0-9]*)\b([^>]*)>$/i.exec(part)
@@ -862,23 +901,49 @@ export function emailText(html: string): string {
     const [, closing, name, attrs] = tag
     switch (name.toLowerCase()) {
       case 'br':
-        lines.push(prefix())
+        if (inCell()) gap()
+        else lines.push(prefix())
         break
       case 'img':
         write(pictureText(attrs))
         break
       case 'p':
       case 'div':
-      case 'tr':
       case 'h1':
       case 'h2':
       case 'h3':
       case 'h4':
       case 'h5':
       case 'h6':
-        if (closing) lines.push(prefix())
+        if (inCell()) gap()
+        else if (closing) lines.push(prefix())
         else if (!blank(true)) newLine()
         break
+      case 'table':
+        if (closing) tables.pop()
+        else tables.push({ cells: 0, inCell: false })
+        if (!blank(true)) newLine()
+        break
+      case 'tr': {
+        const table = tables.at(-1)
+        if (table) {
+          table.cells = 0
+          table.inCell = false
+        }
+        if (!blank(true)) newLine()
+        break
+      }
+      case 'td':
+      case 'th': {
+        const table = tables.at(-1)
+        if (!table) break
+        if (closing) table.inCell = false
+        else {
+          if (table.cells++ > 0) gap()
+          table.inCell = true
+        }
+        break
+      }
       case 'blockquote':
         depth = Math.max(0, depth + (closing ? -1 : 1))
         newLine()

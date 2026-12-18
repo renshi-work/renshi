@@ -4,7 +4,7 @@ import { agentAction as readAgentAction, agentSet as readAgentSet, forgetExpired
 import { attachmentOf, bodyOf, plainOf, sourceOf } from './body'
 import { accountIds, firstAccount, myAddress } from './imap'
 import { conversationView, foldersView, listPage, pageOf, placeName, type ListOptions } from './lists'
-import { accountServers, accountsView as readAccountsView, forgetMailbox, placeProblem, setDefaultAccount as chooseDefault, syncPlace } from './mailboxes'
+import { accountServers, accountsView as readAccountsView, forgetMailbox, placeProblem, setDefaultAccount as chooseDefault, setMailboxColor as chooseColor, syncPlace } from './mailboxes'
 import { bulk as runBulk, matchCount as countMatches, matching } from './query'
 import { folderRecord, marks, messageRecord, outsideHidden, placeFolders, setPref, threadAccount } from './store'
 import { syncOlder } from './sync'
@@ -19,10 +19,23 @@ import {
   type BulkStep,
   type ConversationText,
   type ListQuery,
+  type MailboxSignatures,
   type Place,
   type Prefs,
-  type Problem
+  type Problem,
+  type SavedSignature,
+  type SaveSignatureOptions,
+  type Signature
 } from './types'
+import { signaturesOf } from './signature'
+import {
+  addSignaturePicture as keepSignaturePicture,
+  deleteSignature as dropSignature,
+  saveSignature as storeSignature,
+  setDefaultSignature as chooseSignature,
+  signatureInner,
+  signaturePicture as readSignaturePicture
+} from './signature-store'
 
 export {
   addAttachment,
@@ -42,7 +55,7 @@ export {
   undoSend
 } from './compose'
 export { checkKeys, describeKeys } from './sign-in'
-import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs, sendDue } from './compose'
+import { DEFAULT_PREFS, HELD, draftOf, mailboxLabelOf, prefs as readPrefs, sendDue } from './compose'
 
 /**
  * Mail's server.ts: the pages read the local copy (`folders`, `list`, `conversation`) and ask for the servers' news
@@ -134,16 +147,74 @@ export const bulk = (query: ListQuery, except: string[], action: Action, cursor?
 
 // ---- mailboxes and settings ----
 
-/** Every mailbox, the first first: address, its name in Mail, the user's name, signature, state, default, colour, last problem. */
+/** Every mailbox, the first first: address, its name in Mail, the user's name, signatures' names, state, default, colour, last problem. */
 export const accountsView = (): AccountView[] => readAccountsView()
 
 /** Where a new message goes from outside a mailbox's place. */
 export const setDefaultAccount = (account: AccountId) => chooseDefault(account)
 
 export const prefs = (): Prefs => readPrefs()
+
+/**
+ * Mail's prefs changed as the settings page has them. Signatures are not among them (`signature`, `signatures` and
+ * `defaultSignature` are ignored, a mailbox's in `accounts` too): only the signature calls below write them, so the
+ * cleaner always runs. A mailbox `accounts` leaves out keeps what it had.
+ */
 export function setPrefs(change: Partial<Prefs>) {
-  setPref('prefs', { ...DEFAULT_PREFS, ...readPrefs(), ...change })
+  const { signature: _text, signatures: _list, defaultSignature: _default, accounts, ...rest } = change
+  const all = readPrefs()
+  const next: Prefs = { ...DEFAULT_PREFS, ...all, ...rest }
+  if (accounts) {
+    const merged = { ...all.accounts }
+    for (const [id, own] of Object.entries(accounts)) {
+      const { signature: _t, signatures: _l, defaultSignature: _d, ...fields } = own
+      const kept = all.accounts?.[id]
+      merged[id] = { ...fields, ...(kept?.signatures && { signatures: kept.signatures }), ...(kept?.defaultSignature && { defaultSignature: kept.defaultSignature }) }
+    }
+    next.accounts = merged
+  }
+  setPref('prefs', next)
 }
+
+// ---- signatures (docs/architecture/mail-signatures-plan.md; `signature-store.ts`)
+
+/** A mailbox's signatures, in order, and its default. */
+export const signatures = (account: AccountId): MailboxSignatures => signaturesOf(readPrefs(), account)
+
+/**
+ * Saves one signature of a mailbox (added when its id is new: at `at`, else at the end), cleaned (`cleanSignature`,
+ * `save`): what was kept, what the cleaner removed, the list after it. Its `data:` pictures become the mailbox's.
+ */
+export const saveSignature = (account: AccountId, signature: Signature, options: SaveSignatureOptions = {}): SavedSignature => storeSignature(account, signature, options)
+
+/** Deletes one (the page's Undo saves it again, `at` its place); the default goes to the first one left. */
+export const deleteSignature = (account: AccountId, id: string): MailboxSignatures => dropSignature(account, id)
+
+/** Makes one the default: the one a new message, reply and forward from this mailbox start with. */
+export const setDefaultSignature = (account: AccountId, id: string): MailboxSignatures => chooseSignature(account, id)
+
+/**
+ * Keeps a picture of a signature (pasted, dropped, picked, or fetched from the web on a paste) with the mailbox
+ * (`signature_files`): the `cid:` address its text writes. PNG, JPEG, GIF or WebP up to 10 MB; refused in words.
+ */
+export const addSignaturePicture = (account: AccountId, picture: { name: string; type: string; data: string }): { src: string } => keepSignaturePicture(account, picture)
+
+/** A signature's picture as the Settings editor shows it: its `cid:` read from the mailbox's as a `data:` address, else ''. */
+export const signaturePicture = (account: AccountId, src: string): string => readSignaturePicture(account, src)
+
+/**
+ * The inside of a message's signature block (SDK 1.6 `RichTextSignatures.block`): signature `id` of the draft's
+ * mailbox, cleaned for sending, its pictures copied into the draft's files with their `cid`s; null when it is gone.
+ */
+export function signatureBlock(draftId: string, id: string): string | null {
+  const draft = draftOf(draftId)
+  if (!draft) throw new Error('This draft is no longer here.')
+  if (draft.sendAt != null) throw new Error(HELD)
+  return signatureInner(draftId, draft.account, id)?.inner ?? null
+}
+
+/** A mailbox's colour, 0 to `MAILBOX_COLORS - 1` (its page's Colour). */
+export const setMailboxColor = (account: AccountId, color: number): void => chooseColor(account, color)
 
 /** The settings page's Servers: where a mailbox is (the first without one), as Renshi names the servers it signed in to. */
 export const account = (id?: AccountId): Promise<Account> => accountServers(id ?? firstAccount())

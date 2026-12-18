@@ -36,6 +36,8 @@ import type { EditorKey } from '../../../../shared/core/editor-keys'
 export const GRANT_MS = 2 * 60_000
 /** The most `picturePress` grants a frame keeps: a pick the user cancelled leaves one, the oldest goes first. */
 const PICTURE_GRANTS_KEPT = 8
+/** How many times one press may fetch again what its `webPictures` could not (Try again right after). */
+const WEB_RETRIES = 3
 
 /** An op refused for want of the user's press: its reply says so (`NEEDS_PRESS`), so a kit's own words replace these. */
 class PressNeeded extends Error {
@@ -241,10 +243,11 @@ export class AppFrameHost {
   /** When the page in a chat last sent (or drafted) a message (`chat.send`). */
   private lastMessage = -Infinity
   /**
-   * When a press was last used for a `write` and for a `chat.send`: one press is good for one of each, as a menu key is
-   * (`useKey`). Renshi sees no press in a frame, only its 5 s activation: the next use needs it to have lapsed since.
+   * When a press was last used for a `write`, a `chat.send` and a `webPictures` fetch: one press is good for one of each,
+   * as a menu key is (`useKey`). Renshi sees no press in a frame, only its 5 s activation: the next use needs it to have
+   * lapsed since.
    */
-  private pressUsed = { write: -Infinity, send: -Infinity }
+  private pressUsed = { write: -Infinity, send: -Infinity, web: -Infinity }
 
   constructor(
     private source: AppSource,
@@ -259,7 +262,7 @@ export class AppFrameHost {
   }
 
   /** The page's first render: Renshi's state, the build, where its router starts. */
-  start(init: { build: FrameBuild; state: FrameState; embedded: boolean; geometry: FrameGeometry; pointer: boolean }) {
+  start(init: { build: FrameBuild; state: FrameState; embedded: boolean; within?: string; geometry: FrameGeometry; pointer: boolean }) {
     const peers = frames.get(this.key) ?? new Set()
     frames.set(this.key, peers)
     peers.add(this)
@@ -282,6 +285,7 @@ export class AppFrameHost {
       appKey: this.key,
       state: this.ownState(init.state),
       embedded: init.embedded,
+      ...(init.within !== undefined && { within: init.within }),
       viewState: this.viewStates(),
       queries: this.share.snapshot(),
       geometry: init.geometry,
@@ -502,6 +506,15 @@ export class AppFrameHost {
         return this.grantPress()
       case 'picturePress':
         return this.picturePress(op.count)
+      case 'webPictures': {
+        // SDK 1.6: a fetch beyond the app's hosts, only on the user's paste (or Try again) in this frame, checked now: one
+        // fetch a press, so a page cannot fetch again and again while one click's activation lasts. But Try again on
+        // what just failed: Renshi cannot tell that click from the paste, and it reaches no new address (`webRetry`).
+        if (!this.webRetry(op.urls) && !this.usePress('web')) throw new PressNeeded('webPictures() works once per paste or press of the user in the page.')
+        const results = await calls.webPictures(op.urls)
+        this.webFailed = { urls: new Set(results.filter((r) => !r.ok).map((r) => r.url)), retries: this.webFailed.retries }
+        return results
+      }
       case 'saveFile':
         this.pressed('saveFile', op.grant)
         return calls.saveFile(op.file)
@@ -696,11 +709,27 @@ export class AppFrameHost {
   }
 
   /** The user's press in this page, for one op of `kind`: true once per press (`pressUsed`). */
-  private usePress(kind: 'write' | 'send'): boolean {
+  private usePress(kind: 'write' | 'send' | 'web'): boolean {
     if (!this.ui.userActed?.()) return false
     const now = performance.now()
     if (now - this.pressUsed[kind] < ACTIVATION_MS) return false
     this.pressUsed[kind] = now
+    if (kind === 'web') this.webFailed.retries = 0
+    return true
+  }
+
+  /** The addresses the last `webPictures` could not fetch, and how many fetches again its press made. */
+  private webFailed: { urls: Set<string>; retries: number } = { urls: new Set(), retries: 0 }
+
+  /**
+   * Try again right after a fetch failed, on the user's click while the press that fetched is still active: allowed
+   * when it asks only for what failed, `WEB_RETRIES` times a press. It reaches no address the press did not.
+   */
+  private webRetry(urls: string[]): boolean {
+    if (!urls.length || !urls.every((url) => this.webFailed.urls.has(url))) return false
+    if (this.webFailed.retries >= WEB_RETRIES || !this.ui.userActed?.()) return false
+    if (performance.now() - this.pressUsed.web >= ACTIVATION_MS) return false
+    this.webFailed.retries++
     return true
   }
 

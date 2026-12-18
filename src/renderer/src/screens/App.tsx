@@ -682,6 +682,7 @@ export function App() {
             installation={screen.installation}
             path={screen.path}
             from={screen.from}
+            opened={screen}
             onBack={(to) =>
               to === 'notification-center'
                 ? showNotifications()

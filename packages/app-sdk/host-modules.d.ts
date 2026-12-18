@@ -87,7 +87,10 @@ declare module '@renshi/ui' {
     RichTextMentions,
     RichTextRange,
     RichTextSelection,
-    RichTextToolbarProps
+    RichTextSignatureChoice,
+    RichTextSignatures,
+    RichTextToolbarProps,
+    RichTextWebPicture
   } from '@renshi/app-sdk'
   export const StatusDot: UiComponent
   export const ViewLayout: UiComponent

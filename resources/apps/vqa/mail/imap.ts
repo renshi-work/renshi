@@ -10,10 +10,12 @@ import { FIRST_ACCOUNT, type AccountId, type Problem } from './types'
 export const IMAP = { protocol: 'imap', server: '{{IMAP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' } as const
 export const SMTP = { protocol: 'smtp', server: '{{SMTP_SERVER}}', user: '{{MAIL_ADDRESS}}', password: '{{MAIL_PASSWORD}}' } as const
 
-/** The installation's mailboxes as Renshi tells them (the first first); a host before SDK 1.6 has the first alone. */
+/**
+ * The installation's mailboxes as Renshi tells them (the first first): none once the user removed the last, or before
+ * the first is added. A host before SDK 1.6 has no `accounts()`: there the installation's keys are its one mailbox.
+ */
 export function mailAccounts(): { id: AccountId; label?: string; values: Record<string, string>; state: 'connected' | 'refused' | 'missing' | 'unchecked'; line?: string; createdAt: number }[] {
-  const listed = typeof renshiAccounts === 'function' ? renshiAccounts() : []
-  return listed.length ? listed : [{ id: FIRST_ACCOUNT, values: {}, state: 'unchecked', createdAt: 0 }]
+  return typeof renshiAccounts === 'function' ? renshiAccounts() : [{ id: FIRST_ACCOUNT, values: {}, state: 'unchecked', createdAt: 0 }]
 }
 
 /** The ids of the mailboxes, the first first. */

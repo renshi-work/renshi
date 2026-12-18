@@ -27,7 +27,7 @@
   the page: `onStep`), Reload (remount +
   `runtime.refresh()`), Home (to the bar's `home`; off when there), the address as a read-only button that copies
   (dropped below 420 px), actions, ⋯. No background.
-  `AppHostBar.hidden`: no row (an app's settings page inside Settings).
+  `AppHostBar.hidden`: no row (an app's settings page in Settings, `within` in place).
 - App menus are `w-56`.
 - `AppHostProps.result` (SDK 1.6, `AppResult`): a page in a chat, drawing the agent's words. `FrameResult` gives
   `useToolCall` its call (pushed on change), `chatWorking`, `chat.send` (one message a press in an
@@ -54,10 +54,11 @@
   its own background meanwhile (`FrameState.opaque`): Renshi's, behind it, is in the other theme.
 - `user-acts.ts` (`UserActs`, fed by `FramePlace`): whether the user, not the page, acted in a frame. Renshi sees only
   traces: the frame took the focus (from the user, or asked by the page: `grantFocus`), the window's activation (5 s,
-  a press on Renshi gives it too; Renshi's own presses and keys are timed). It gates a page's drag out, its keys to Renshi
-  (the frame on screen the user focused), one `write` a press (`usePress`), its files (SDK 1.4; one still downloading: a `filePress` grant taken on the press), `startSession`'s `send`
-  (`AppFrameHost`: an installed app's only; the words wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
-  opened its overlays, else never modal and beyond its box only a toast column's area.
+  a press on Renshi's too, so its presses and keys are timed). It gates a page's drag out, its keys to Renshi (the
+  frame on screen the user focused), one `write` and one `webPictures` a press (`usePress`), its files (SDK 1.4; one
+  downloading: a `filePress` grant), `startSession`'s `send` (`AppFrameHost`: an installed app's only; else the words
+  wait in the composer) and its lift: as the page says when the user's press (or a Renshi key relayed to it) opened
+  its overlays, else never modal and beyond its box only a toast column's area.
 - `drag-relay.ts`: a page's drag (`PageDragOut`) starts only on the user's press in that frame (`user-acts.ts`), lifts
   the frame (modal) for its length and fires its events on Renshi's element at each point, or relays it into another
   app's page; its item is the `AppObject` `AppFrameHost` made, set as the composer's `draggedAppObject`. Renshi's own
