@@ -24,7 +24,7 @@ import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
 import { accountsOf, appFields, holderById, runningServers } from '../../shared'
-import { AppAccounts, accountsLine, accountState } from './AppAccounts'
+import { accountsHeading, accountsLine, accountState } from './accounts-line'
 import { accountNoun, openAccountDialog } from '../install/AccountDialog'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
@@ -109,7 +109,7 @@ export function AppPage({
   const { refused, refusedLine, missing, connected } = appKeyState(keys, installation ?? {})
   // A key saved by vQA that Renshi cannot read (features/vqa-import): entered again, or brought over on macOS.
   const again = !!installation && enterAgain.app(installation.id)
-  // SDK 1.6: an app with several accounts says how many, each one's state in its section below.
+  // SDK 1.6: an app with several accounts says how many here; it lists them on its own settings page (Mail's mailboxes).
   const withAccounts = installation && app?.manifest.accounts ? app.manifest : undefined
   const accounts = withAccounts && installation ? accountsOf(installation) : []
   const keyLine = again
@@ -122,7 +122,7 @@ export function AppPage({
           ? 'No key yet'
           : connected && keyConnectedLine(connected)
   const badKey = again || (withAccounts ? !accounts.length || accounts.some((a) => accountState(withAccounts, a).bad) : refused || missing)
-  /** The header's button beside a bad key: an app with accounts adds its first (a refused one shows in its section). */
+  /** The header's button beside a bad key: an app with accounts adds its first. */
   const fixKey = () => (withAccounts && installation ? void openAccountDialog({ installationId: installation.id }) : setChanging(true))
   const tabs: AppTab[] = [
     ...(app ? (['about'] as const) : []),
@@ -169,6 +169,12 @@ export function AppPage({
                   {again ? 'Enter again' : withAccounts ? `Add ${accountNoun(withAccounts)}` : 'Change key'}
                 </Button>
               )}
+              {/* One of its accounts refused or missing a key: the app's settings say which, with its Change. */}
+              {badKey && withAccounts && !again && accounts.length > 0 && tabs.includes('settings') && shown !== 'settings' && (
+                <Button variant="outline" size="xs" className="ml-1" onClick={() => pickTab('settings')}>
+                  See {accountsHeading(withAccounts).toLowerCase()}
+                </Button>
+              )}
               {again && <BringOverFromVqa size="xs" />}
             </p>
           ) : (
@@ -212,8 +218,6 @@ export function AppPage({
           </AlertAction>
         </Alert>
       )}
-
-      {withAccounts && installation && <AppAccounts installation={installation} manifest={withAccounts} />}
 
       <Tabs value={shown} onValueChange={(value) => pickTab(value as AppTab)} className="gap-4">
         {tabs.length > 1 && (
