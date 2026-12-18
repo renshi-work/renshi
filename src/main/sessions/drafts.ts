@@ -3,6 +3,7 @@ import { cpSync, existsSync, readdirSync, rmSync, statSync, writeFileSync } from
 import { cp } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FileRef } from '../../features/project-files/shared'
+import { detectTests } from '../../features/tests/main'
 import type { Attachable } from '../../shared/attachables'
 import { findEnvironment } from '../../shared/core/environments'
 import type { ChatId } from '../../shared/core/ids'
@@ -283,6 +284,9 @@ export class SessionDrafts {
         ensureFilesDir(target)
         await cp(staging, target, { recursive: true, filter: (path) => path !== messageFile(id) })
       }
+      // Its folder's Playwright configs, before the first message: its briefing names the config, and the test tabs a
+      // draft showed from the project folder stay open.
+      draft.seedTests(await detectTests(cwd))
       if (this.closed) throw new Error('The window was closed.')
       // From here on nothing waits: what is attached next already finds the session in its folder.
       this.settle(draft, place, { target, staged, legacyFiles, copy })

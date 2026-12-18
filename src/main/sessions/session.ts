@@ -32,7 +32,7 @@ import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
 import { SessionQuotes } from '../../features/quotes/main'
-import { sessionDefaults } from '../../features/agents/shared'
+import { resolvedDefaults } from '../../features/agents/shared'
 import { resolveProfile } from '../../shared/profiles'
 import { SessionAgentArtifacts } from '../../features/agent-artifacts/main'
 import { ensureFilesDir } from './files'
@@ -53,10 +53,10 @@ import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
 import { SessionUploads, electronImages } from '../../features/uploads/main'
-import { nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import { detectTests, nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import type { ProjectTests } from '../../features/tests/shared'
 import { SessionFindings } from '../../features/findings/main'
 import { NotesSlice, notesFiles } from '../../features/notes/main'
-import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns, sessionVariableList } from '../settings'
 import { findEnvironment } from '../../shared/core/environments'
 import { reportError, track } from '../telemetry'
@@ -69,15 +69,19 @@ import { chatHost } from './chat-host'
 import type { SessionSlice } from './slice'
 import type { SessionManager } from './manager'
 import { errorMessage } from '../../shared/core/errors'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 
 /** The words of a new chat's first message. */
 const firstWords = (opts: ChatOptions) => opts.prompt?.trim() || undefined
 
-/** A new chat's first message, once its folder exists. */
-export async function sendFirstMessage(chat: Chat, opts: ChatOptions) {
+/** A new chat's first message, once its folder exists. `origin`: who sent it and with what (`message_sent`, counted by the chat). */
+export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions, origin: MessageOrigin) {
   const prompt = firstWords(opts)
-  if (prompt) await chat.send([{ text: prompt }])
+  if (prompt) await chat.send([{ text: prompt }], origin)
 }
+
+/** The sessions' Playwright config walks, one after the other (`Session.syncTests`): at launch every session asks. */
+let detecting: Promise<void> = Promise.resolve()
 
 /** "Login checks 2" for a branch of "Login checks" (the next number no chat of the session has). */
 export function branchName(name: string, taken: string[]): string {
@@ -93,7 +97,8 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const provider = opts.provider ?? settings.defaultProvider
   const chatId = randomUUID() as ChatId
   const now = Date.now()
-  const defaults = sessionDefaults(settings, provider)
+  // Never picked: the CLI's default once read, else empty until the first message (`Chat.resolveModel`).
+  const defaults = resolvedDefaults(settings, provider, agentCatalogs())
   const model = opts.model?.trim() || defaults.model
   // Fitted to the model its connection runs for it (a cloud's alias).
   const runs = chatModel(settings, { provider, model })
@@ -285,7 +290,7 @@ export class Session {
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
       cwd: () => this.meta.cwd,
-      config: () => pickConfig(getProject(this.meta.project)?.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
+      config: () => pickConfig(this.meta.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
       environment: () => this.meta.environment?.name,
       reporterDir: join(app.getPath('userData'), 'playwright'),
       runner: nodePlaywright(this.jobs)
@@ -552,6 +557,7 @@ export class Session {
     this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
+    this.checkTests()
   }
 
   /** The pull request read running (one at a time), and whether another was asked for meanwhile. */
@@ -611,7 +617,8 @@ export class Session {
     if (openChats(this.meta).length >= MAX_OPEN_CHATS) throw new Error('Close a chat to open another.')
     const chat = this.addChat(newChatMeta(this.meta.id, nextSlot(this.meta.chats), opts), { items: [], attached: [] })
     // Errors end up in the transcript as a notice.
-    void sendFirstMessage(chat, opts).catch((err: unknown) => chat.notice('error', errorMessage(err)))
+    // A chat made in main has no first message today (the tabs' + gives none); one would be a person's.
+    void sendFirstMessage(chat, opts, { by: 'user' }).catch((err: unknown) => chat.notice('error', errorMessage(err)))
     return chat
   }
 
@@ -823,7 +830,13 @@ export class Session {
   syncCheckedOut() {
     if (this.renaming) return
     const head = checkedOut(this.meta.cwd)
-    if (head !== this.head) this.briefingsChanged()
+    const moved = head !== this.head
+    if (moved) this.briefingsChanged()
+    // Another branch may have another Playwright config (or none), in a separate copy as in the project folder. The
+    // first read is no move, but a session not looked at yet this launch looks now (before its first message).
+    if (moved && this.headRead) this.checkTests()
+    else this.lookForTestsOnce()
+    this.headRead = true
     this.head = head
     const worktree = this.meta.worktree
     if (!worktree || !head) return
@@ -833,6 +846,63 @@ export class Session {
     else delete worktree.checkedOut
     this.changed()
   }
+
+  // ---- tests ---------------------------------------------------------------
+
+  /**
+   * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): the first time it is shown
+   * or sent to this launch (`SessionManager.activate`, `syncCheckedOut`), at each turn's end, when the branch checked
+   * out moves. Saved and shown only when they changed, without bumping the
+   * session; open chats then hear of it with the next message (their "# Automated tests" names the config). One
+   * folder walk at a time across sessions; a session asking again before its walk started shares it.
+   */
+  syncTests(): Promise<void> {
+    if (this.meta.draft) return Promise.resolve()
+    this.testsLooked = true
+    if (this.testsQueued) return this.testsQueued
+    const run = async () => {
+      this.testsQueued = undefined
+      if (this.disposed) return
+      const tests = await detectTests(this.meta.cwd)
+      if (this.disposed || JSON.stringify(tests) === JSON.stringify(this.meta.tests)) return
+      if (tests) this.meta.tests = tests
+      else delete this.meta.tests
+      this.changed()
+      this.briefingsChanged()
+    }
+    const done = detecting.then(run)
+    this.testsQueued = done
+    detecting = done.catch(() => {})
+    return done
+  }
+
+  /** `checkTests` unless it ran (or was seeded) since launch. */
+  lookForTestsOnce() {
+    if (!this.testsLooked) this.checkTests()
+  }
+
+  /** `syncTests` in the background: a failure is reported, never an unhandled rejection. */
+  checkTests() {
+    this.syncTests().catch(reportError)
+  }
+
+  /**
+   * The configs a new session's folder had when it was made (a draft placed, `SessionManager.create`), looked for
+   * before its first message so its briefing and tabs have them at once: set without telling, the caller saves and
+   * shows the session.
+   */
+  seedTests(tests: ProjectTests | undefined) {
+    this.testsLooked = true
+    if (tests) this.meta.tests = tests
+    else delete this.meta.tests
+  }
+
+  /** `syncTests` ran (or was seeded) since launch. */
+  private testsLooked = false
+  /** This session's walk waiting in the queue, not started yet. */
+  private testsQueued?: Promise<void>
+  /** HEAD was read once already: a different one next is a checkout. */
+  private headRead = false
 
   /** What the folder had checked out when last looked at. */
   private head?: string

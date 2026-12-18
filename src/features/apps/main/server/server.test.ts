@@ -32,7 +32,7 @@ vi.mock('../build/packages', async (original) => ({
 }))
 
 const { bundleServerHost } = await import('./host-bundle')
-const { callServer, forgetRefusals, loadServer, loadedServer, pageFetchScope, previewRefusals, setServerAllowed, pushServerLists, setServerLists, setServerNotifications, setServerSettings, unloadServer, withFreshServer } =
+const { callServer, forgetRefusals, loadServer, loadedServer, pageFetchScope, previewRefusals, setServerAllowed, pushServerLists, serverSessions, setServerLists, setServerNotifications, setServerSettings, unloadServer, withFreshServer } =
   await import('./server')
 const { closeAppDb, dataChanged } = await import('../data/data')
 
@@ -58,6 +58,15 @@ exports.keep = (text) => { require('node:fs').writeFileSync(require('node:path')
 exports.local = async () => { try { return (await renshi.fetch('http://127.0.0.1:8069/web')).status } catch (e) { return e.code } }
 exports.env = () => Object.keys(process.env).filter((k) => k === 'HOME' || k === 'PATH' || k === 'SECRET_TOKEN').sort().join(',')
 `
+
+describe('the sessions a server.ts reads', () => {
+  it('names the folder each works in only to an app that works in sessions', () => {
+    setServerLists(() => [{ id: 's1', title: 'Checkout', project: '/shop', folder: '/copies/checkout' }], () => [])
+    expect(serverSessions(false)).toEqual([{ id: 's1', title: 'Checkout', project: '/shop' }])
+    expect(serverSessions(true)).toEqual([{ id: 's1', title: 'Checkout', project: '/shop', folder: '/copies/checkout' }])
+    setServerLists(() => [], () => [])
+  })
+})
 
 describe.skipIf(!NODE)("an app's server.ts runs in its holder's server host", { timeout: 30_000 }, () => {
   let root: string

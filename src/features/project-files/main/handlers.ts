@@ -7,6 +7,7 @@ import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
 import type { SessionProjectFiles } from './slice'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface ProjectFilesHandlersDeps {
@@ -26,8 +27,7 @@ export interface ProjectFilesHandlersDeps {
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   /** Moves a file or folder to the system's trash (Electron's `shell.trashItem`). */
   trash(path: string): Promise<void>
-  track(event: 'file_comment_added', properties: { target: 'on_screen' | 'other' | 'new' }): void
-  track(event: 'project_file_created' | 'project_file_renamed' | 'project_file_trashed', properties: { folder: boolean }): void
+  track: Track
 }
 
 /** Main's side of `window.api.projectFiles`. */

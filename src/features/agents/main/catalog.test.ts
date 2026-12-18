@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_CONNECTIONS, FALLBACK_CATALOGS, type AgentCatalogs, type AgentSettings, type CatalogModel, type ProviderStatus } from '../shared'
+import { DEFAULT_CONNECTIONS, type AgentCatalog, type AgentCatalogs, type AgentSettings, type CatalogModel, type ProviderStatus } from '../shared'
 import type { InstalledAgent } from './catalog'
 import type { AgentList } from './catalog/lists'
 import { configureAgents, type AgentsHost } from './host'
@@ -15,9 +15,11 @@ const providerStatuses = vi.fn(async () => {
   listener(statuses)
   return statuses
 })
+// `node:timers/promises` is out of the fake timers' reach: the same wait on the global timer, which they drive.
+vi.mock('node:timers/promises', () => ({ setTimeout: (ms: number, value?: unknown) => new Promise((done) => setTimeout(() => done(value), ms)) }))
 vi.mock('./status', () => ({ providerStatuses, onProviderStatuses: (l: typeof listener) => (listener = l) }))
 
-const { agentCatalogs, completeList, noteAgentModels, noteConnection, refreshCatalog, startAgentCatalogs } = await import('./catalog')
+const { agentCatalogs, awaitCatalog, completeList, noCatalogs, noteAgentModels, noteConnection, refreshCatalog, startAgentCatalogs } = await import('./catalog')
 
 const root = mkdtempSync(join(tmpdir(), 'renshi-catalog-test-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -26,6 +28,7 @@ const model = (id: string): CatalogModel => ({ id, label: id, efforts: ['low'], 
 const answer = (...ids: string[]): AgentList => ({ models: ids.map(model), complete: true })
 const status = (has: Partial<ProviderStatus> = {}): ProviderStatus => ({ id: 'codex', installed: true, loggedIn: true, path: '/bin/codex', version: '1', detail: '', connection: 'account', secrets: [], ...has })
 const tick = () => new Promise((done) => setTimeout(done, 0))
+const LOADING: AgentCatalog = { state: 'loading', models: [], complete: false, remembered: [] }
 
 let modelsFile: string
 let secrets: Record<string, string>
@@ -81,66 +84,82 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers())
 
 describe('the agents’ model lists', () => {
-  it('are the shipped ones until the agent answered, and say each step once', async () => {
-    expect(agentCatalogs()).toEqual(FALLBACK_CATALOGS)
-    await readOnce(answer('a'))
-    expect(codex()).toMatchObject({ source: 'live', complete: true, models: [model('a')] })
+  it('are loading until the agent answered, and say each step once', async () => {
+    expect(agentCatalogs()).toEqual(noCatalogs())
+    await readOnce({ ...answer('a'), defaultModel: 'a' })
+    expect(codex()).toMatchObject({ state: 'live', complete: true, models: [model('a')], defaultModel: 'a', remembered: [] })
     look()
-    expect(changes.map((c) => [c.codex.source, !!c.codex.refreshing])).toEqual([['fallback', true], ['live', false]])
+    expect(changes.map((c) => c.codex.state)).toEqual(['live'])
     expect(reads).toHaveLength(1)
   })
 
-  it('come from the last launch first, then are read again', async () => {
+  it('never offer the last launch’s list: it only names the models in use while the agent is read again', async () => {
     await readOnce(answer('a'))
     launch()
-    expect(codex()).toMatchObject({ source: 'saved', complete: true, models: [model('a')] })
+    expect(codex()).toEqual({ ...LOADING, remembered: [model('a')] })
     look()
-    expect(codex()).toMatchObject({ source: 'saved', refreshing: true })
+    expect(codex()).toEqual({ ...LOADING, remembered: [model('a')] })
     reads[1].done(answer('a', 'b'))
     await tick()
-    expect(codex()).toMatchObject({ source: 'live' })
+    expect(codex()).toMatchObject({ state: 'live', remembered: [] })
     expect(codex().models.map((m) => [m.id, m.newSince !== undefined])).toEqual([['a', false], ['b', true]])
+  })
+
+  it('keep a live list on screen while it is read again', async () => {
+    await readOnce(answer('a'))
+    void refreshCatalog('codex', true)
+    await tick()
+    expect(codex()).toMatchObject({ state: 'live', refreshing: true, models: [model('a')] })
   })
 
   it('only ask an agent that can run', () => {
     look({ installed: false })
     look({ loggedIn: false })
     look({ outdated: 'agent' })
+    expect(codex()).toEqual(LOADING)
     asks = false
     look()
     expect(reads).toHaveLength(0)
-    // On another service: Renshi's list, without OpenAI's Fast.
-    expect(codex().source).toBe('fallback')
-    expect(codex().models.some((m) => m.fast)).toBe(false)
+    // On another service: the connection's own list is all there is.
+    expect(codex()).toEqual({ ...LOADING, state: 'live' })
   })
 
-  it('keep the last good one when a read fails or finds nothing', async () => {
+  it('fail in the agent’s words, kept out of the logs, and replace a list on screen', async () => {
     look()
     reads[0].fail(new Error('secret sk-123'))
     await tick()
-    expect(codex()).toEqual({ ...FALLBACK_CATALOGS.codex, failed: true })
+    expect(codex()).toEqual({ ...LOADING, state: 'failed', error: 'secret sk-123' })
     expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).not.toContain('sk-123')
     for (const nothing of [undefined, { models: [], complete: true }]) {
       void refreshCatalog('codex', true)
       await tick()
+      // Read again after a failure: loading.
+      expect(codex().state).toBe('loading')
       reads[reads.length - 1].done(answer('a'))
       await tick()
-      expect(codex()).toMatchObject({ source: 'live', models: [model('a')] })
-      expect(codex().failed).toBeUndefined()
+      expect(codex()).toMatchObject({ state: 'live', models: [model('a')] })
+      expect(codex().error).toBeUndefined()
       void refreshCatalog('codex', true)
       await tick()
       reads[reads.length - 1].done(nothing)
       await tick()
-      expect(codex()).toMatchObject({ source: 'saved', failed: true, models: [model('a')] })
-      expect(codex().refreshing).toBeUndefined()
+      // Said nothing: no words; the list it had only names the models in use.
+      expect(codex()).toEqual({ ...LOADING, state: 'failed', remembered: [model('a')] })
     }
   })
 
-  it('give up on a read that never ends', async () => {
+  it('keep at most 300 characters of what the agent said', async () => {
+    look()
+    reads[0].fail(new Error('x'.repeat(1000)))
+    await tick()
+    expect(codex().error).toHaveLength(300)
+  })
+
+  it('give up on a read that never ends, with nothing the agent said', async () => {
     vi.useFakeTimers()
     look()
     await vi.advanceTimersByTimeAsync(31_500)
-    expect(codex()).toEqual({ ...FALLBACK_CATALOGS.codex, failed: true })
+    expect(codex()).toEqual({ ...LOADING, state: 'failed' })
   })
 
   it('are read again when the version, the executable or the account changes, or after a sign-in', async () => {
@@ -196,7 +215,7 @@ describe('a connection that changes', () => {
   it('shows each connection its own list, and tells another key from the last one', async () => {
     await readOnce(answer('a'))
     useKey('k1')
-    expect(codex()).toBe(FALLBACK_CATALOGS.codex)
+    expect(codex()).toEqual(LOADING)
     look({ connection: 'api-key' })
     reads[1].done(answer('b'))
     await tick()
@@ -206,6 +225,7 @@ describe('a connection that changes', () => {
     expect(reads).toHaveLength(3)
     settings.connections.codex = structuredClone(DEFAULT_CONNECTIONS.codex)
     settingsChanged()
+    // Read in this run: shown again.
     expect(ids()).toEqual(['a'])
   })
 
@@ -276,6 +296,61 @@ describe('refreshCatalog', () => {
   })
 })
 
+describe('awaitCatalog', () => {
+  /** Whether `promise` has settled by now. */
+  const settled = async (promise: Promise<unknown>) => {
+    let done = false
+    void promise.then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(0)
+    return done
+  }
+
+  it('waits for the first look at the agents 3 s at most, then for nothing', async () => {
+    vi.useFakeTimers()
+    providerStatuses.mockImplementationOnce(() => new Promise(() => {}))
+    const waiting = awaitCatalog('codex')
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(await settled(waiting)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await settled(waiting)).toBe(true)
+    expect(reads).toHaveLength(0)
+    expect(codex().state).toBe('loading')
+  })
+
+  it('waits for the read a first look in time starts, to its end', async () => {
+    vi.useFakeTimers()
+    providerStatuses.mockImplementationOnce(
+      () =>
+        new Promise((done) =>
+          setTimeout(() => {
+            look()
+            done(statuses)
+          }, 1_000)
+        )
+    )
+    const waiting = awaitCatalog('codex')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(reads).toHaveLength(1)
+    expect(await settled(waiting)).toBe(false)
+    reads[0].done(answer('a'))
+    expect(await settled(waiting)).toBe(true)
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('joins a read already under way, with no new look or read', async () => {
+    vi.useFakeTimers()
+    look()
+    expect(reads).toHaveLength(1)
+    const waiting = awaitCatalog('codex')
+    expect(await settled(waiting)).toBe(false)
+    expect(providerStatuses).not.toHaveBeenCalled()
+    reads[0].done(answer('a'))
+    expect(await settled(waiting)).toBe(true)
+    expect(reads).toHaveLength(1)
+    expect(ids()).toEqual(['a'])
+  })
+})
+
 describe('completeList', () => {
   it('asks again before saying the agent lacks a model', async () => {
     await readOnce({ ...answer('a'), hidden: ['h'] })
@@ -301,15 +376,16 @@ describe('noteAgentModels', () => {
   const options = [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] as SessionConfigOption[]
 
   it('keeps what a chat’s agent offered, on the connection it started on', () => {
+    expect(agentCatalogs().deepseek).toEqual(LOADING)
     noteAgentModels('deepseek', options, (v) => v, 'another connection')
-    expect(agentCatalogs().deepseek).toBe(FALLBACK_CATALOGS.deepseek)
+    expect(agentCatalogs().deepseek).toEqual(LOADING)
     noteAgentModels('deepseek', options, (v) => v, noteConnection('deepseek'))
-    expect(agentCatalogs().deepseek).toMatchObject({ source: 'live', complete: true, models: [{ id: 'a' }, { id: 'b' }] })
+    expect(agentCatalogs().deepseek).toMatchObject({ state: 'live', complete: true, models: [{ id: 'a' }, { id: 'b' }], defaultModel: 'a' })
     expect(existsSync(modelsFile)).toBe(true)
   })
 
   it('leaves an agent that is asked alone', () => {
     noteAgentModels('codex', options, (v) => v, noteConnection('codex'))
-    expect(codex()).toBe(FALLBACK_CATALOGS.codex)
+    expect(codex()).toEqual(LOADING)
   })
 })

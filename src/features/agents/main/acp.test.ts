@@ -109,6 +109,7 @@ function host(chat: Partial<RunnerHost['chat']> = {}): Stub {
     },
     notice: (level, text) => void stub.notices.push({ level, text }),
     setProviderSessionId: (id) => void ((stub.chat as { providerSessionId?: string }).providerSessionId = id),
+    adoptModel: (model) => void ((stub.chat as { model?: string }).model = model),
     conversationAt: () => {},
     setContextUsage: vi.fn(),
     addUsage: vi.fn(),
@@ -181,6 +182,16 @@ describe('AcpRunner', () => {
     expect(created.params.mcpServers).toEqual([{ type: 'http', name: 'qa', url: 'http://127.0.0.1:1/qa', headers: [] }])
     expect(texts(stub)[0]).toContain('model:m2|effort:low')
     expect(stub.notices.some((n) => n.text.includes('does not take the "medium" reasoning effort'))).toBe(true)
+  })
+
+  it('a chat on the CLI’s default keeps the model and effort the agent started on, and records the model', async () => {
+    const stub = host({ model: '', effort: '' })
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'echo one')
+    runner.dispose()
+    expect(stub.chat.model).toBe('m1')
+    expect(received().filter((r) => r.method === 'session/set_config_option')).toEqual([])
+    expect(texts(stub)[0]).toContain('model:m1|effort:high')
   })
 
   it("cannot tell the agent's MCP servers while its process runs, and has none after", async () => {

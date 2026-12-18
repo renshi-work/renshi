@@ -11,6 +11,7 @@ import type { FolderFacts } from '../sessions/briefing'
 import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
 import type { ChatHost, StoredChat } from './host'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 
 // A chat reads the agents' own files (its MCP servers): never the computer's in a test.
 for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) process.env[variable] = '/nowhere'
@@ -116,6 +117,8 @@ export interface FakeChatHostOptions {
   beforeSend?: (ids: string[]) => void
   /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
   sliceNotes?: () => string
+  /** `ChatSessionHost.othersStarted`: another chat of the session had a message. */
+  othersStarted?: boolean
   /** The session's saved pages and results (`ChatSessionHost.results`); a test that shows none gets a store that throws. */
   results?: ResultStore
 }
@@ -226,6 +229,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         options.beforeSend?.(list.map((a) => a.id))
       },
       sliceNotes: () => options.sliceNotes?.() ?? '',
+      othersStarted: () => !!options.othersStarted,
       turnEnded: () => call('session.turnEnded'),
       activity: (what) => call('session.activity', what),
       briefingsChanged: (scope) => call('session.briefingsChanged', scope),
@@ -289,3 +293,6 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
     }
   }
 }
+
+/** A person's message sent with the message box: what most tests send. */
+export const BOX: MessageOrigin = { by: 'user', via: 'message_box' }

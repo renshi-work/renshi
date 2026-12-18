@@ -1,4 +1,5 @@
 import type { UpdateState } from '../shared'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** Checked this long after launch, then every few hours. */
 export const FIRST_CHECK_MS = 10_000
@@ -50,7 +51,7 @@ export interface UpdaterHost {
   source(): UpdateSource
   /** Every change of state, for the renderer (the `updates` contract's `changed`). */
   changed(update: UpdateState): void
-  track(event: string, properties?: Record<string, string | undefined>): void
+  track: Track
   /** Whether the app may quit now, once the user was asked about unsaved files. Asked before anything starts to install: an installer already running would not wait. */
   mayQuit(): Promise<boolean>
   /** Sends telemetry still queued, before the app quits to install. */

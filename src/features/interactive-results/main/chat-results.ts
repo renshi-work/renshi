@@ -1,6 +1,7 @@
 import type { ToolPage } from '../../../shared/core/agents'
 import { callableByPage, LIMITS, type CallRow, type ConnectorSource, type DeclaredSites, type ResultContent, type ResultFailure, type ResultResource, type ResultSource, type ResultTool, type SavedCall } from '../shared'
 import type { ResultStore, SavedPage, StoredCall } from './store'
+import type { ChatEventProperties } from '../../../shared/core/telemetry-events'
 
 /** What a chat's results need of it (core's `Chat`). */
 export interface ChatResultsHost {
@@ -12,7 +13,8 @@ export interface ChatResultsHost {
   store(): ResultStore
   /** Puts the call's page on its row, or takes it off (the page could not be read: the row shows as any other). */
   mark(callId: string, page: ToolPage | undefined): void
-  track(event: string, properties: Record<string, string | number | boolean | undefined>): void
+  /** Its chat adds its ids. */
+  track<E extends 'tool_page_read' | 'tool_page_call' | 'tool_page_failed'>(event: E, properties: ChatEventProperties<E>): void
 }
 
 /**

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,7 +30,8 @@ vi.mock('electron', () => ({
     show() {}
   }
 }))
-vi.mock('../telemetry', () => ({ track: () => {}, reportError: (err: unknown) => { throw err }, appLog: { error: () => {}, line: () => {} } }))
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('../telemetry', () => ({ track, reportError: (err: unknown) => { throw err }, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings', () => ({ getSettings: () => DEFAULT_SETTINGS, agentEnv: () => ({}), sessionVariableList: () => [], sessionSignIns: () => [], onSettingsChange: (changed: (settings: Settings) => void) => { onSettings.changed = changed; return () => {} }, applySettingsAction: () => {} }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
@@ -69,6 +70,7 @@ vi.mock('./store', async (importOriginal) => ({
 
 const { SessionManager } = await import('./manager')
 const { Session } = await import('./session')
+const { Chat } = await import('../chats/chat')
 const { configureApps } = await import('../../features/apps/main')
 configureApps({ settings: () => DEFAULT_SETTINGS, folderArtifacts: () => [] } as unknown as Parameters<typeof configureApps>[0])
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -91,6 +93,30 @@ it('a reloaded window has no session, browser or find target on screen; its sess
   expect(updateMenu).toHaveBeenLastCalledWith(expect.objectContaining({ find: false, page: false, fullScreen: false }))
   expect(manager.find('s1')).toBeDefined()
   manager.shutdown()
+})
+
+describe("a session's Playwright configs", () => {
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const config = join(root, 'e2e', 'playwright.config.ts')
+  beforeEach(() => {
+    mkdirSync(join(root, 'e2e'), { recursive: true })
+    writeFileSync(config, '')
+  })
+  afterEach(() => rmSync(join(root, 'e2e'), { recursive: true, force: true }))
+
+  it('are not looked for in every saved session at launch, but in the one shown, first', async () => {
+    const manager = new SessionManager(win, hooks())
+    const session = manager.find('s1')!
+    const sync = vi.spyOn(session, 'syncTests')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sync).not.toHaveBeenCalled()
+    expect(session.meta.tests).toBeUndefined()
+    manager.activate('s1')
+    expect(sync).toHaveBeenCalledOnce()
+    await session.syncTests()
+    expect(session.meta.tests).toEqual({ framework: 'playwright', configs: [join('e2e', 'playwright.config.ts')] })
+    manager.shutdown()
+  })
 })
 
 describe('the settings changed', () => {
@@ -237,6 +263,17 @@ describe('a run of a routine', () => {
     const meta = await manager.create({ project: NO_PROJECT, title: 'Other' }, run)
     return { manager, session: manager.find(meta.id)! }
   }
+
+  it("is counted as a session the routine made, and its first message as the routine's", async () => {
+    const send = vi.spyOn(Chat.prototype, 'send').mockResolvedValue()
+    track.mockClear()
+    const manager = new SessionManager(win, hooks({ sessionChanged: () => {}, notify: () => true, note: () => undefined, allowance: () => 'possible' }))
+    const meta = await manager.create({ project: NO_PROJECT, prompt: 'Summarize new tickets' }, run)
+    expect(track).toHaveBeenCalledExactlyOnceWith('session_created', expect.objectContaining({ by: 'routine', session_id: meta.id, chat_id: meta.chats[0].id }))
+    expect(send).toHaveBeenCalledExactlyOnceWith([{ text: 'Summarize new tickets' }], { by: 'routine', via: 'none' })
+    send.mockRestore()
+    manager.shutdown()
+  })
 
   it('is a session named after the routine, that says which run it is, from its first event on', async () => {
     const sessionChanged = vi.fn<(meta: SessionMeta) => void>()

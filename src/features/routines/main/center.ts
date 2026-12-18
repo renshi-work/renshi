@@ -402,7 +402,7 @@ export function createRoutineCenter(host: RoutineCenterHost): RoutineCenter {
     const again = !runActive(run)
     for (const key of ['waits', 'result', 'error', 'quiet'] as const) delete run[key]
     Object.assign(run, { state: outcome, endedAt: host.now() }, more)
-    if (!again) host.track('routine_run', { by: run.by, outcome, late: !!run.late, quiet: !!run.quiet })
+    if (!again) host.track('routine_run', { by: run.by, outcome, late: !!run.late, quiet: !!run.quiet, session_id: run.sessionId })
   }
 
   function banner(run: RoutineRun, body: string) {
