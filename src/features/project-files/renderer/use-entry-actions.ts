@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { entryNameError, newEntryPathError, projectFileHidden, type EntrySibling } from '../../files/shared'
 import { askToSave } from '../../files/renderer'
 import { showError } from '@/lib/report'
-import { baseName, nameSelection, type NameEditing } from '@/workspace/list-tab'
+import { baseName, nameSelection, wentElsewhere, type NameEditing } from '@/workspace/list-tab'
 import type { DirEntry } from '../shared'
 import { projectFilesClient as client } from './client'
 import { foldersOf, parentOf, renamedSelection, underPath, type Draft } from './file-rows'
@@ -86,7 +86,7 @@ export function useEntryActions({
     if (parent) open([...foldersOf(parent), parent])
     const cancel = () => {
       setDraft(null)
-      if (parent) goTo(parent)
+      if (parent && !wentElsewhere(document.activeElement, document.body)) goTo(parent)
     }
     setDraft({
       parent,
@@ -123,7 +123,7 @@ export function useEntryActions({
     const parent = parentOf(path)
     const close = () => {
       setEditing(null)
-      goTo(path)
+      if (!wentElsewhere(document.activeElement, document.body)) goTo(path)
     }
     setEditing({
       path,
@@ -146,7 +146,8 @@ export function useEntryActions({
           const follows = renamedSelection(picked.current, path, to)
           if (follows !== undefined) onSelect(follows)
           setEditing(null)
-          goTo(to)
+          // Ended by a click on another row: the keyboard stays where the user went.
+          if (!wentElsewhere(document.activeElement, document.body)) goTo(to)
         },
         onCancel: close
       }

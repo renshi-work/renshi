@@ -106,6 +106,7 @@ export function NameField({
     <span className={cn('flex min-w-0 flex-1 flex-col gap-1', className)}>
       <input
         ref={input}
+        data-name-field
         value={value}
         aria-label={label}
         aria-invalid={!!message}

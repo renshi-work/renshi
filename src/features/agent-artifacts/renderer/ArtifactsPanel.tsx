@@ -14,7 +14,7 @@ import { artifactFileId, artifactFiles, renameArtifactFiles } from './artifact-f
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, wentElsewhere, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
@@ -272,7 +272,8 @@ export function ArtifactsPanel({
   /** Closes the name field; the keyboard goes back to the row (under its new key once renamed), where the tree shows. */
   const doneEditing = (row: string) => {
     setEditing(null)
-    focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
+    // Ended by a click on another row: the keyboard stays where the user went.
+    if (!wentElsewhere(document.activeElement, document.body)) focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
   }
   /** The artifact's display title; the file keeps its name. Cleared, it goes back to the document's own. */
   const renameArtifact = (a: AgentArtifact, fromMenu = true) => {
