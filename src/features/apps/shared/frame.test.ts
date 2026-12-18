@@ -73,6 +73,7 @@ describe('parseFrameOp', () => {
       saveFile: { file: { name: 'a.pdf', type: 'application/pdf', data: 'JVBERi0=' } },
       saveFiles: { files: [{ name: 'a.pdf', data: 'JVBERi0=' }] },
       filePress: {},
+      picturePress: { count: 2 },
       openFile: { file: { name: 'a.pdf', data: 'JVBERi0=' } },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },

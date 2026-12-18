@@ -92,7 +92,12 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
 
   useEffect(() => {
     w.setPicker(id, () => fileInput.current?.click())
-    return () => w.setPicker(id, undefined)
+    // Send waits for the pictures the editor is adding (`settled`), whichever editor shows now.
+    w.setSettled(id, async () => editor.current?.settled())
+    return () => {
+      w.setPicker(id, undefined)
+      w.setSettled(id, undefined)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 

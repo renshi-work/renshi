@@ -165,6 +165,8 @@ function MoreButton({ editor, size, color }: { editor: Editor | null; size: stri
 export interface NoteFormatPicture {
   /** MIME types offered by the file picker. */
   accept: readonly string[]
+  /** The button was pressed, before the picker opens: the user's act, while it is fresh (an app's page in a chat). */
+  pressed?: () => void
   add: (files: File[]) => void
 }
 
@@ -241,7 +243,12 @@ export function NoteFormatBar({ editor, foldBelow = 420, picture, className }: {
   const input = useRef<HTMLInputElement>(null)
   const width = usePlaceWidth(element)
   const folded = width !== undefined && width < foldBelow
-  const choose = picture && (() => input.current?.click())
+  const choose =
+    picture &&
+    (() => {
+      picture.pressed?.()
+      input.current?.click()
+    })
   const picker = picture && <PictureInput picture={picture} input={input} />
   if (!folded) {
     return (

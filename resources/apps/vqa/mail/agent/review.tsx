@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { format } from 'date-fns'
 import { chat, useChatWorking, useData, useToolCall } from '@renshi/app'
-import { Alert, AlertDescription, Button, cn, Input, Separator, Spinner, toast } from '@renshi/ui'
+import { Alert, AlertDescription, Button, cn, Input, Separator, Spinner, toast, type RichTextEditorHandle } from '@renshi/ui'
 import { ArchiveIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, SendIcon, SparklesIcon } from 'lucide-react'
 import { mail } from '../calls'
 import { said } from '../compose/context'
@@ -208,6 +208,8 @@ function ReviewItem({
   const dirty = useRef(false)
   const latest = useRef({ draft, html })
   latest.current = { draft, html }
+  /** The editor shown: Send waits for the pictures it is adding (`settled`). */
+  const editor = useRef<RichTextEditorHandle | null>(null)
 
   // The agent's new version (Change…, `update_draft`) starts the editor again from it.
   if (draft?.by === 'agent' && (draft.revision ?? 0) !== agentRevision) {
@@ -241,7 +243,14 @@ function ReviewItem({
     const { draft: d, html: h } = latest.current
     if (!d || (!dirty.current && !options?.server)) return
     dirty.current = false
-    const saved = await mail.saveDraft({ ...d, html: h ?? d.html, by: h != null && h !== d.html ? 'user' : d.by, previous: undefined }, options)
+    let saved: Draft
+    try {
+      saved = await mail.saveDraft({ ...d, html: h ?? d.html, by: h != null && h !== d.html ? 'user' : d.by, previous: undefined }, options)
+    } catch (err) {
+      // Refused (in a chat, 5 s after the last key): still to save, at Send's press.
+      dirty.current = true
+      throw err
+    }
     ownSave.current = { id: saved.id, revision: saved.revision ?? 1 }
   }
   // A last try as the page goes (in a chat, refused once 5 s passed since a key): the save after typing keeps it.
@@ -275,6 +284,8 @@ function ReviewItem({
   const send = () =>
     void run('send', async () => {
       if (!draft) return
+      // A picture still being added goes in first: once held, the draft takes none.
+      await editor.current?.settled()
       await save()
       // What the review shows: the draft as loaded, or the user's own text saved since.
       const own = ownSave.current?.id === draft.id ? ownSave.current.revision : 0
@@ -373,7 +384,10 @@ function ReviewItem({
             <MailEditor
               key={`${draft.id}:${agentRevision ?? 0}`}
               draft={draft}
+              onReady={(ready) => (editor.current = ready)}
               onChange={(next) => {
+                // Read by a save before the next render (Send, once the pictures are in).
+                latest.current = { ...latest.current, html: next }
                 setHtml(next)
                 dirty.current = true
                 onEdited(draft.id)

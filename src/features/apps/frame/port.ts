@@ -54,7 +54,8 @@ export class FramePort {
       if (!waiting) return
       this.waiting.delete(message.id)
       if (message.ok) waiting.resolve(message.value)
-      else waiting.reject(new Error(message.error))
+      // A refusal for want of the user's press keeps its `code` (`NEEDS_PRESS`): the kit says it in its own words.
+      else waiting.reject(Object.assign(new Error(message.error), message.code && { code: message.code }))
       return
     }
     for (const listener of this.listeners.get(message.type) ?? []) (listener as (message: FrameDown) => void)(message)

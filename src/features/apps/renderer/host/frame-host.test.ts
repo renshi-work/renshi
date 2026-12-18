@@ -934,6 +934,65 @@ describe("SDK 1.6: an app's own tool's page in a chat", () => {
     expect(apps.call).toHaveBeenCalledTimes(2)
   })
 
+  it("takes the user's paste, drop or pick of pictures as the press for the calls that keep them, once each, for a while", async () => {
+    let acted = false
+    const result = inChat({ writes: (_server: string, name: string) => name === 'keep_picture' })
+    const { raw } = await frame(linear, { userActed: () => acted, result: () => result })
+    // No act of the user's seen (a drop from the computer gives the frame none): no grant, said as wanting a press.
+    expect(await rawAsk(raw, { op: 'picturePress', count: 1, id: 1 })).toMatchObject({ ok: false, code: 'needs-press' })
+    acted = true
+    const granted = (await rawAsk(raw, { op: 'picturePress', count: 2, id: 2 })) as { ok: true; value: string }
+    expect(granted.value).toEqual(expect.any(String))
+    // The act has lapsed (a large picture read, the file picker open for long): the grant stands for it, twice.
+    acted = false
+    expect(await rawAsk(raw, { op: 'call', name: 'addPicture', args: ['d1'], grant: granted.value, id: 3 })).toMatchObject({ ok: true })
+    // A grant serves the one call that used it first: not another call, nor a tool.
+    expect(await rawAsk(raw, { op: 'call', name: 'sendDraft', args: [], grant: granted.value, id: 41 })).toMatchObject({ ok: false, code: 'needs-press' })
+    expect(await rawAsk(raw, { op: 'tool', server: 'default', name: 'keep_picture', input: {}, grant: granted.value, id: 42 })).toMatchObject({ ok: false, code: 'needs-press' })
+    expect(await rawAsk(raw, { op: 'call', name: 'addPicture', args: ['d1'], grant: granted.value, id: 4 })).toMatchObject({ ok: true })
+    const spent = await rawAsk(raw, { op: 'call', name: 'addPicture', args: ['d1'], grant: granted.value, id: 5 })
+    expect(spent).toMatchObject({ ok: false, code: 'needs-press', error: expect.stringMatching(/runs only on the user's press/) })
+    expect(await rawAsk(raw, { op: 'call', name: 'sendDraft', args: [], grant: 'made-up', id: 6 })).toMatchObject({ ok: false, code: 'needs-press' })
+    expect(apps.call).toHaveBeenCalledTimes(2)
+    expect(apps.tool).not.toHaveBeenCalled()
+    // Kept a while only.
+    acted = true
+    const later = (await rawAsk(raw, { op: 'picturePress', count: 1, id: 7 })) as { ok: true; value: string }
+    acted = false
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + GRANT_MS + 1)
+      expect(await rawAsk(raw, { op: 'call', name: 'addPicture', args: [], grant: later.value, id: 8 })).toMatchObject({ ok: false })
+    } finally {
+      vi.useRealTimers()
+    }
+    // Outside a chat nothing needs a press: no grant.
+    const { raw: view } = await frame(linear, { userActed: () => false })
+    expect(await rawAsk(view, { op: 'picturePress', count: 1, id: 9 })).toMatchObject({ ok: true, value: null })
+  })
+
+  it('keeps a few grants: a pick the user cancelled leaves one, the oldest goes first', async () => {
+    let acted = true
+    const result = inChat()
+    const { raw } = await frame(linear, { userActed: () => acted, result: () => result })
+    const grants: string[] = []
+    for (let id = 1; id <= 9; id++) grants.push(((await rawAsk(raw, { op: 'picturePress', count: 1, id })) as { value: string }).value)
+    acted = false
+    expect(await rawAsk(raw, { op: 'call', name: 'addPicture', args: [], grant: grants[0], id: 20 })).toMatchObject({ ok: false })
+    expect(await rawAsk(raw, { op: 'call', name: 'addPicture', args: [], grant: grants[8], id: 21 })).toMatchObject({ ok: true })
+  })
+
+  it('sends the grant with the calls the kit makes while it hands the app a picture, and the refusal its code', async () => {
+    let acted = true
+    const result = inChat()
+    const { port, link } = await frame(linear, { userActed: () => acted, result: () => result })
+    const { withPressGrant } = await import('../../frame/press-grant')
+    const grant = (await port.ask('picturePress', { count: 1 })) as string
+    acted = false
+    await expect(link.call('addPicture', [])).rejects.toMatchObject({ code: 'needs-press' })
+    await expect(withPressGrant(grant, () => link.call('addPicture', []))).resolves.toBe('called')
+  })
+
   it("keeps what the page tells the agent, never a preview's nor outside a chat", async () => {
     const result = inChat()
     const { raw } = await frame(linear, { result: () => result })

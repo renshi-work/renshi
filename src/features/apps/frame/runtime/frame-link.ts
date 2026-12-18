@@ -12,6 +12,7 @@ import type { PageLink, ViewDraft } from './page-link'
 import { SharedQueryCache } from './shared-queries'
 import { setWriteOutcomes, type WriteUse } from './writes'
 import { chatPageLink } from './tool-call'
+import { pressGrant } from '../press-grant'
 
 const ignore = () => undefined
 const NO_ACCOUNTS: AppAccountInfo[] = []
@@ -138,8 +139,9 @@ export function frameLink(
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
     fetchDataUrl: (request: AppFetchRequest) => port.ask('fetchDataUrl', { url: request.url, headers: request.headers }) as Promise<string>,
     sql: (request: AppSqlRequest) => port.ask('sql', { request }),
-    call: (name: string, args: unknown[]) => port.ask('call', { name, args }),
-    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input }),
+    // A picture's grant, while the kit hands the app one (`../press-grant.ts`).
+    call: (name: string, args: unknown[]) => port.ask('call', { name, args, ...pressGrant() }),
+    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input, ...pressGrant() }),
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,

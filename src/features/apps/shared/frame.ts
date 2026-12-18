@@ -58,6 +58,12 @@ export const WRITE_INSTRUCTION_MAX = 2_000
 export const WRITE_TEXT_MAX = 20_000
 export const WRITE_CONTEXT_MAX = 40_000
 
+/** An op refused because it needs the user's press (`FrameReply.code`, the frame's Error `code`). */
+export const NEEDS_PRESS = 'needs-press'
+
+/** The most pictures one paste, drop or pick may keep on one `picturePress`. */
+export const PICTURE_GRANT_USES = 20
+
 /** An item's set (SDK 1.6, `AppItemSet`): a selection or a search, its first rows, its ids, the tool that lists the rest. */
 const itemSet = z.object({
   of: z.enum(['selection', 'search']),
@@ -199,9 +205,10 @@ export const FRAME_OPS = {
   fetch: z.object({ request }),
   fetchDataUrl: z.object({ url: text(64_000), headers: z.record(z.string(), z.string()).optional() }),
   sql: z.object({ request: sqlRequest }),
-  call: z.object({ name: text(200), args: z.array(json) }),
+  /** `grant`: a `picturePress` the call uses (in a chat, for a press that has lapsed). */
+  call: z.object({ name: text(200), args: z.array(json), grant: text(64).optional() }),
   /** A tool of one of the app's own servers (`mcp.<server>.<tool>(input)`): the app's servers only, never a vendor's. */
-  tool: z.object({ server: text(20), name: text(200), input: json }),
+  tool: z.object({ server: text(20), name: text(200), input: json, grant: text(64).optional() }),
   /** One of `@renshi/app`'s deprecated `api` reads (legacy-api.ts decides which answer). */
   legacyApi: z.object({ name: text(100), args: z.array(json) }),
   /** The page listens to `api.onEvent` (`on`), or no longer does: Renshi sends its events (`legacyEvent`) meanwhile. */
@@ -241,6 +248,12 @@ export const FRAME_OPS = {
   /** The user's press taken now, for a file whose bytes come later: a grant the next file op names (`filePress`). */
   filePress: z.object({}),
   saveFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
+  /**
+   * SDK 1.6: the user's paste, drop or pick of `count` pictures in a RichTextEditor (`frame/kit/rich-text-pictures.ts`),
+   * taken while their act is fresh: in a chat, a grant `count` calls or tools that keep them name; null elsewhere (none
+   * needed). Refused (`NEEDS_PRESS`) in a chat without the user's act.
+   */
+  picturePress: z.object({ count: z.number().int().min(1).max(PICTURE_GRANT_USES) }),
   saveFiles: z.object({ files: appFilesSchema, grant: text(64).optional() }),
   openFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
   setCount: z.object({ count: z.number().optional() }),
@@ -372,6 +385,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'composeSkill',
   'attach',
   'filePress',
+  'picturePress',
   'saveFile',
   'saveFiles',
   'openFile',
@@ -389,8 +403,8 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'write'
 ])
 
-/** The parent's answer to an asking op. */
-export type FrameReply = { id: number; ok: true; value?: unknown } | { id: number; ok: false; error: string }
+/** The parent's answer to an asking op. `code` `NEEDS_PRESS`: refused for want of the user's press (not the app's words). */
+export type FrameReply = { id: number; ok: true; value?: unknown } | { id: number; ok: false; error: string; code?: typeof NEEDS_PRESS }
 
 /** The parent's first message, on `window.postMessage` with the port: the only one the frame takes from outside it. */
 export interface FrameConnect {

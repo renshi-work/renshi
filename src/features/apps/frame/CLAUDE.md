@@ -33,9 +33,12 @@ notifications).
   the editor shows, any later address once it appears (`LOADING_SRC` meanwhile). SDK 1.6 `pictures`
   (`kit/rich-text-pictures.ts`): picture files pasted, dropped or picked (RichTextToolbar's button, `setHandlePictures`)
   are checked (`pictureRefusal`), handed to the app in base64 and shown before they go in; refusals and the app's
-  rejections are toasts. A drop holding any other file is left to the page (its attachments). In `mail` mode, web
-  pictures a paste brings are left out, said once (`withoutWebPictures`). `<input type="file">` and file drops need
-  no sandbox flag or CSP source beyond today's (Mail's attachments use both).
+  rejections are toasts. A drop is taken only when all its files are of `accept`, else left to the page (its
+  attachments). In `mail` mode, web pictures a paste brings are left out (`withoutWebPictures`). `<input type="file">`
+  and file drops need no sandbox flag or CSP source beyond today's.
+- In a chat's page the paste, drop or pick is the press for the calls that keep the pictures: `picturePress`, asked at
+  once, gives a grant they name (`press-grant.ts`). A drop from the computer gives the page no act: refused in plain
+  words, as any want of a press (`NEEDS_PRESS`). The handle's `settled()`: no picture being added (`addingMedia`).
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the

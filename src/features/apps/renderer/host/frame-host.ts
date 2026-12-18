@@ -1,6 +1,7 @@
 import { appKey, type AppObject, type AppSource, type WriteOutcome } from '../../shared'
 import {
   ASKING_OPS,
+  NEEDS_PRESS,
   parseFrameOp,
   type FrameToolCall,
   type DragData,
@@ -33,6 +34,13 @@ import type { EditorKey } from '../../../../shared/core/editor-keys'
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
 export const GRANT_MS = 2 * 60_000
+/** The most `picturePress` grants a frame keeps: a pick the user cancelled leaves one, the oldest goes first. */
+const PICTURE_GRANTS_KEPT = 8
+
+/** An op refused for want of the user's press: its reply says so (`NEEDS_PRESS`), so a kit's own words replace these. */
+class PressNeeded extends Error {
+  readonly code = NEEDS_PRESS
+}
 /** How long Renshi waits for a page to make its screen context's item. */
 export const SCREEN_ITEM_MS = 15_000
 /** ⌘J sent down to a page (`editorKey` `ask`) counts as the user's key for an `ask` that comes back this soon. */
@@ -409,7 +417,7 @@ export class AppFrameHost {
       const value = await this.run(op)
       if (op.id !== undefined && ASKING_OPS.has(op.op)) this.post({ type: 'reply', id: op.id, ok: true, value })
     } catch (err) {
-      if (op.id !== undefined) this.post({ type: 'reply', id: op.id, ok: false, error: errorMessage(err) })
+      if (op.id !== undefined) this.post({ type: 'reply', id: op.id, ok: false, error: errorMessage(err), ...(err instanceof PressNeeded && { code: NEEDS_PRESS }) })
     }
   }
 
@@ -428,13 +436,13 @@ export class AppFrameHost {
       case 'call':
         // In a chat a server.ts function may send or delete (nothing says it only reads): the user's press only. The
         // page reads with the app's `readOnly` tools (`mcp`), its database (`db`, `useSql`, `useStored`) and fetch's GET.
-        if (ui.result?.()) this.chatPress(`server.${op.name}()`)
+        if (ui.result?.()) this.chatPress(`server.${op.name}()`, op.grant)
         this.called = true
         return calls.call(op.name, op.args)
       case 'tool':
         this.called = true
         // In a chat, a tool that writes runs on the user's press only: the agent's words may be what the page shows.
-        if (ui.result?.()?.writes(op.server, op.name)) this.chatPress(`The tool ${op.name}`)
+        if (ui.result?.()?.writes(op.server, op.name)) this.chatPress(`The tool ${op.name}`, op.grant)
         return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
@@ -492,6 +500,8 @@ export class AppFrameHost {
         return calls.showInFolder(op.path)
       case 'filePress':
         return this.grantPress()
+      case 'picturePress':
+        return this.picturePress(op.count)
       case 'saveFile':
         this.pressed('saveFile', op.grant)
         return calls.saveFile(op.file)
@@ -696,15 +706,49 @@ export class AppFrameHost {
 
   /**
    * A page in a chat draws what the agent wrote (its call's input): what may act beyond the app's own database (a
-   * server.ts function, a tool that writes, a fetch that is no GET) runs on the user's press in it only.
+   * server.ts function, a tool that writes, a fetch that is no GET) runs on the user's press in it only, or on a
+   * `picturePress` grant taken on that press (`grant`).
    */
-  private chatPress(what: string) {
-    if (!this.ui.userActed?.()) throw new Error(`${what}, from a page in a chat, runs only on the user's press: call it in a button's onClick.`)
+  private chatPress(what: string, grant?: string) {
+    if (grant !== undefined && this.usePictureGrant(grant, what)) return
+    if (!this.ui.userActed?.()) throw new PressNeeded(`${what}, from a page in a chat, runs only on the user's press: call it in a button's onClick.`)
+  }
+
+  /**
+   * The grants of pictures pasted, dropped or picked in a chat's page (`picturePress`): each good `uses` times, for
+   * `GRANT_MS`, and for one call only, the first that uses it (`what`).
+   */
+  private pictureGrants = new Map<string, { until: number; uses: number; what?: string }>()
+
+  /**
+   * SDK 1.6: the user pasted, dropped or picked `count` pictures in a RichTextEditor. Outside a chat nothing needs a press
+   * (null). In a chat their act is the press for the calls that keep them, taken now while it is fresh: the file picker
+   * or the bytes' reading may outlast the activation's 5 s. A page cannot make one without the user's act in it.
+   */
+  private picturePress(count: number): string | null {
+    if (!this.ui.result?.()) return null
+    if (!this.ui.userActed?.()) throw new PressNeeded('Pictures, in a page in a chat, are added on the user’s paste or pick only.')
+    const now = Date.now()
+    for (const [id, { until }] of this.pictureGrants) if (until < now) this.pictureGrants.delete(id)
+    if (this.pictureGrants.size >= PICTURE_GRANTS_KEPT) this.pictureGrants.delete(this.pictureGrants.keys().next().value!)
+    const id = crypto.randomUUID()
+    this.pictureGrants.set(id, { until: now + GRANT_MS, uses: count })
+    return id
+  }
+
+  private usePictureGrant(grant: string, what: string): boolean {
+    const kept = this.pictureGrants.get(grant)
+    if (!kept || (kept.what !== undefined && kept.what !== what)) return false
+    kept.what = what
+    if (kept.until < Date.now() || kept.uses <= 1) this.pictureGrants.delete(grant)
+    if (kept.until < Date.now()) return false
+    kept.uses--
+    return true
   }
 
   /** What moves the user elsewhere happens on their press in this page, never on the page's own. */
   private needPress(name: string) {
-    if (!this.ui.userActed?.()) throw new Error(`${name}() works only when the user presses something in the page.`)
+    if (!this.ui.userActed?.()) throw new PressNeeded(`${name}() works only when the user presses something in the page.`)
   }
 
   /**
@@ -713,7 +757,7 @@ export class AppFrameHost {
    */
   private pressed(what: string, grant?: string) {
     if (grant !== undefined && this.useGrant(grant)) return
-    if (!this.ui.userActed?.()) throw new Error(`${what} needs the user's press in the page: call it from a click, with the file at hand.`)
+    if (!this.ui.userActed?.()) throw new PressNeeded(`${what} needs the user's press in the page: call it from a click, with the file at hand.`)
   }
 
   /** Presses taken for a file still on its way (`filePress`): each good once, for `GRANT_MS`. */

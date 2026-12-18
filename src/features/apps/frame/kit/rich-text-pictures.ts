@@ -1,11 +1,22 @@
 import type { RichTextPictures } from '@renshi/app-sdk'
 import type { GivenMedia, NoteMedia } from '@/editor'
+import { NEEDS_PRESS, PICTURE_GRANT_USES } from '../../shared/frame'
+import { withPressGrant } from '../press-grant'
 
 /*
  * RichTextEditor's `pictures` (SDK 1.6): the picture files pasted, dropped or picked (RichTextToolbar), checked, then
  * handed to the app in base64; the text writes the address the app gives back. Renshi's NoteEditor takes them as any
  * owner's media (`NoteMedia`, editor/media-paste.ts: "Adding…" in their place, refusals reported).
+ *
+ * In a chat's page a server.ts call or a tool that writes runs on the user's press only (renderer/host/frame-host.ts
+ * `chatPress`): the paste, drop or pick is that press, taken by the parent while it is fresh (`picturePress`) and named
+ * by the calls `add` makes (`withPressGrant`). A refusal for want of it is said plainly, never in a developer's words.
  */
+
+/** What the user reads when a picture could not be added for a reason that is not the app's to say. */
+export const PICTURE_NOT_ADDED = 'This picture could not be added.'
+/** A drop in a chat's page the parent did not take as the user's act (a drop from the computer gives the page none). */
+export const DROP_NOT_TAKEN = 'Pictures cannot be dropped here: paste them or use the picture button.'
 
 /** What `pictures.accept` is when the app does not say. */
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -52,12 +63,17 @@ const TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g
 
 /**
  * The picture files a paste or a drop brings, or null when it is not one of pictures (left to the editor, or to the
- * app's own drop zone: a drop holding any other file is the app's). Copied rich text whose markup carries words (an
- * office app adds a picture of the selection) is the text; a browser's "Copy image" (one `<img>`, no words) is the picture.
+ * app's own drop zone). A drop is taken only when every file is of `accept` (one too large is still taken, to be refused
+ * in words): any other file, a picture of another type too, leaves the whole drop to the app (its attachments), since
+ * a drop's files cannot be split. A paste of pictures is taken whatever their type, those not of `accept` refused in
+ * words: nothing else would take them. Copied rich text whose markup carries words (an office app adds a picture of the
+ * selection) is the text; a browser's "Copy image" (one `<img>`, no words) is the picture.
  */
-export function givenPictures(data: GivenData): File[] | null {
+export function givenPictures(data: GivenData, way: 'paste' | 'drop', accept: readonly string[] = PICTURE_TYPES): File[] | null {
   const files = Array.from(data.files)
-  if (!files.length || !files.every((file) => file.type.toLowerCase().startsWith('image/'))) return null
+  const types = accept.map((t) => t.toLowerCase())
+  const takes = (file: File) => (way === 'drop' ? types.includes(file.type.toLowerCase()) : file.type.toLowerCase().startsWith('image/'))
+  if (!files.length || !files.every(takes)) return null
   const html = data.getData('text/html')
   // A piece of a document (this one's, cut and pasted): its pictures say themselves what they are.
   if (/\sdata-pm-slice\s*=/i.test(html)) return null
@@ -80,17 +96,59 @@ export interface PictureMediaHost {
   shown: (src: string) => Promise<unknown>
   /** Tells the user, in words (a refusal, a picture left out). */
   tell: (words: string, tone: 'refused' | 'note') => void
+  /**
+   * The user's act for `count` pictures, asked of the parent now while it is fresh (`picturePress`): the grant the calls
+   * keeping them name, null when none is needed (outside a chat); rejects when the parent saw no act of the user's.
+   */
+  press: (count: number) => Promise<string | null>
 }
 
-/** The editor's `NoteMedia` for an app's `pictures`, and the way its picture button adds the files picked. */
-export function pictureMedia(pictures: RichTextPictures, host: PictureMediaHost): { media: NoteMedia; given: (files: File[]) => Promise<GivenMedia[]> } {
+/** Whether an error, or one it wraps (`server.<name>: …`), is a refusal for want of the user's press. */
+const needsPress = (err: unknown): boolean => {
+  for (let e = err; e instanceof Error; e = e.cause) if ((e as { code?: unknown }).code === NEEDS_PRESS) return true
+  return false
+}
+
+/** The app's words for a rejection: without the `server.<name>: ` or `mcp.<server>.<tool>: ` its call put in front. */
+function appWords(err: unknown): string {
+  let e = err
+  while (e instanceof Error && e.cause instanceof Error && /^(?:server|mcp)\.[\w.]+: /.test(e.message) && e.message.endsWith(e.cause.message)) e = e.cause
+  return (e instanceof Error ? e.message : String(e)) || PICTURE_NOT_ADDED
+}
+
+/**
+ * The editor's `NoteMedia` for an app's `pictures`, and the picture button's: `pressed` on its press (before the file
+ * picker opens), `picked` with the files chosen.
+ */
+export function pictureMedia(
+  pictures: RichTextPictures,
+  host: PictureMediaHost
+): { media: NoteMedia; given: (files: File[], way: 'paste' | 'drop' | 'pick', granted?: Promise<string | null>) => Promise<GivenMedia[]>; pressed: () => void; picked: (files: File[]) => Promise<GivenMedia[]> } {
   const accept = pictures.accept?.length ? pictures.accept : PICTURE_TYPES
   const maxBytes = pictures.maxBytes ?? PICTURE_MAX_BYTES
   /** Each picture's MIME type, by what the editor hands back to `add`. */
   const types = new WeakMap<object, string>()
+  /** Each picture's grant (`host.press`), by the same. */
+  const grants = new WeakMap<object, string>()
+  /** The picture button's press, taken before its file picker opened. */
+  let pick: Promise<string | null> | undefined
 
-  /** The pictures taken, read; those refused told at once, before any is added. */
-  const given = async (files: File[]): Promise<GivenMedia[]> => {
+  /** The user's act asked for now: a promise whose refusal is handled where it is awaited. */
+  const press = (count: number) => {
+    const granted = host.press(Math.min(count, PICTURE_GRANT_USES))
+    granted.catch(() => undefined)
+    return granted
+  }
+
+  /** The pictures taken, read; those refused told at once, before any is added. None when the user's act was not seen. */
+  const given = async (files: File[], way: 'paste' | 'drop' | 'pick', granted = press(files.length)): Promise<GivenMedia[]> => {
+    let grant: string | null
+    try {
+      grant = await granted
+    } catch {
+      host.tell(way === 'drop' ? DROP_NOT_TAKEN : files.length === 1 ? PICTURE_NOT_ADDED : 'These pictures could not be added.', 'refused')
+      return []
+    }
     const refused: string[] = []
     const taken: GivenMedia[] = []
     for (const file of files) {
@@ -102,6 +160,7 @@ export function pictureMedia(pictures: RichTextPictures, host: PictureMediaHost)
       const name = file.name || 'picture'
       const media = { name, data: new Uint8Array(await file.arrayBuffer()) }
       types.set(media, file.type)
+      if (grant) grants.set(media, grant)
       taken.push({ media, name, alt: altOf(file.name) })
     }
     if (refused.length) host.tell(refusedWords(refused), 'refused')
@@ -109,15 +168,22 @@ export function pictureMedia(pictures: RichTextPictures, host: PictureMediaHost)
   }
 
   const media: NoteMedia = {
-    read: (data) => {
-      const files = givenPictures(data)
-      return files && given(files)
+    read: (data, way) => {
+      const files = givenPictures(data, way, accept)
+      return files && given(files, way)
     },
     add: async (picture) => {
       if (!('data' in picture)) throw new Error('Only pictures from this computer can be added.')
       const name = picture.name ?? 'picture'
-      const { src } = await pictures.add({ name, type: types.get(picture) ?? '', data: toBase64(picture.data) })
-      if (typeof src !== 'string' || !src) throw new Error('The picture could not be added.')
+      const data = toBase64(picture.data)
+      let src: unknown
+      try {
+        // The call keeping it is made in this task: it names the user's act (`withPressGrant`).
+        ;({ src } = await withPressGrant(grants.get(picture), () => pictures.add({ name, type: types.get(picture) ?? '', data })))
+      } catch (err) {
+        throw new Error(needsPress(err) ? PICTURE_NOT_ADDED : appWords(err), { cause: err })
+      }
+      if (typeof src !== 'string' || !src) throw new Error(PICTURE_NOT_ADDED)
       await host.shown(src)
       return { src }
     },
@@ -128,7 +194,16 @@ export function pictureMedia(pictures: RichTextPictures, host: PictureMediaHost)
     // Only a link's card offers to save a picture of the web, and an app's editor has none.
     onSave: () => {}
   }
-  return { media, given }
+  return {
+    media,
+    given,
+    pressed: () => void (pick = press(PICTURE_GRANT_USES)),
+    picked: (files) => {
+      const granted = pick
+      pick = undefined
+      return given(files, 'pick', granted)
+    }
+  }
 }
 
 const IMG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi

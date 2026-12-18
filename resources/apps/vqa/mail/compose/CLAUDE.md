@@ -23,7 +23,9 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
 - The editor's `pictures` (`MailEditor`, so the reply review's too; the formatting row's picture button): `addPicture`
   keeps one in `draft_files` with a `cid` (`<uuid>@renshi`, written `cid:…` in the text, RFC 2392), PNG, JPEG, GIF or
   WebP up to 10 MB, refused while held (`HELD`). `imageSrc` reads only the draft's own (`pictureOf`, `page_picture` in a
-  chat) as `data:`; a remote picture never loads. They are no attachment: `saveDraft` lists files without `cid`.
+  chat) as `data:`; a remote picture never loads. They are no attachment: `saveDraft` lists files without `cid`. A drop holding
+  any other file (a HEIC or SVG picture too) is the writer's: all of it attached. In the review (a chat) the paste or pick is the
+  user's press for `addPicture` (`src/features/apps/frame/CLAUDE.md`); a drop there is refused in words.
 - Size: attachments and pictures go up to 25 MB in all (`draftBytes`): a picture counts while the saved text shows it,
   or for 5 minutes after it was added (the text is saved after it). One taken out of the text stays (the editor's Undo
   brings it back), is not sent, and goes with the draft when it is sent or discarded: nothing is pruned on save.
@@ -56,3 +58,6 @@ A failure brings it back unlocked with `send_error`, kept in Drafts, notified (`
 its own. The pages: the toast "Sending in 8 s" with Undo, then Sent, or the writer again saying Not sent
 (`compose.tsx`); `SendingLine` (`held.tsx`) in the conversation and the review; "Sending…" for its copy in Drafts
 (`sending` of `lists.ts`' rows and messages).
+
+Send first waits, showing Sending…, for the pictures being added (the editor's `settled()`, `setSettled`; the review's
+Send too): held, the draft takes none.
