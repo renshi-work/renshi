@@ -19,7 +19,7 @@ const TURN: TurnBegin = {
   secrets: ['sk-variable-secret']
 }
 
-function setup(tracing: Partial<TracingSettings> = {}, projects: TracingSettingsPart['projects'] = {}) {
+function setup(tracing: Partial<TracingSettings> = {}, projects: TracingSettingsPart['projects'] = {}, hang = false) {
   let settings: TracingSettingsPart = { tracing: { ...DEFAULT_TRACING, enabled: true, tool: 'langsmith', ...tracing }, projects }
   const listeners: Array<(s: TracingSettingsPart) => void> = []
   const keys: Record<string, string> = { 'langsmith:apiKey': 'lsv2-key', 'phoenix:apiKey': 'px-key' }
@@ -43,12 +43,13 @@ function setup(tracing: Partial<TracingSettings> = {}, projects: TracingSettings
       exporters.push(destination.url)
       const exporter: SpanExporter = {
         export: (spans, done) => {
+          if (hang) return
           exported.push({ url: destination.url, spans })
           record({ ok: true })
           done({ code: 0 })
         },
         shutdown: async () => {},
-        forceFlush: async () => {}
+        forceFlush: () => (hang ? new Promise<void>(() => {}) : Promise.resolve())
       }
       return exporter
     }
@@ -84,6 +85,16 @@ describe('the tracing service', () => {
     expect(text).not.toContain('lsv2-key')
     const root = spans().find((s) => !s.parentSpanContext)!
     expect(root.resource.attributes).toMatchObject({ 'service.name': 'renshi', 'service.version': '9.9.9' })
+  })
+
+  it('masks the keys saved for the other tracing tools too', async () => {
+    const { service, spans } = setup()
+    const turn = service.begin({ ...TURN, words: 'The old Phoenix key was px-key' })!
+    turn.item({ id: 't1', kind: 'tool', name: 'Bash', input: { command: 'echo px-key' }, output: 'px-key', status: 'done', ts: 1 })
+    turn.end('done')
+    await service.flush(1000)
+    expect(spans().length).toBeGreaterThan(0)
+    expect(JSON.stringify(spans().map((s) => s.attributes))).not.toContain('px-key')
   })
 
   it('does not trace a turn that started before tracing was turned on', async () => {
@@ -129,6 +140,14 @@ describe('the tracing service', () => {
     await service.flush(1000)
     expect(spans()).toHaveLength(1)
     expect(spans()[0].attributes['renshi.stopped']).toBe(true)
+  })
+
+  it('returns within its time when the export never ends', async () => {
+    const { service } = setup({}, {}, true)
+    service.begin(TURN)!.end('done')
+    const started = Date.now()
+    await service.flush(50)
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('never becomes the global tracer provider (Sentry has its own)', async () => {

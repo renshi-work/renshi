@@ -200,7 +200,7 @@ export function createTracing(host: TracingHost): Tracing {
       if (!isTraced(settings, turn.project, state().configured)) return undefined
       const p = pipeFor(settings)
       if (!p) return undefined
-      const secrets = [...turn.secrets, ...tracingKeys(settings.tracing, (id) => host.secrets.get(id), host.secrets.ids()), ...(host.heldKeys?.() ?? [])]
+      const secrets = [...turn.secrets, ...tracingKeys((id) => host.secrets.get(id), host.secrets.ids()), ...(host.heldKeys?.() ?? [])]
       const { project: _project, ...context } = turn
       let rootTrace = ''
       const sink: typeof p.sink = {

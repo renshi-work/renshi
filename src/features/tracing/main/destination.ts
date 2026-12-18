@@ -41,7 +41,7 @@ export function tracingDestinationOf(tracing: TracingSettings, secret: (id: stri
   return { url, headers }
 }
 
-/** Every key the tool picked sends (masked in the spans it sends). */
-export function tracingKeys(tracing: TracingSettings, secret: (id: string) => string | undefined, ids: string[]): string[] {
-  return ids.filter((id) => id.startsWith(`${tracing.tool}:`)).flatMap((id) => secret(id) ?? [])
+/** Every tracing key saved, the other tools' too (masked in every span: a tool's output may quote any of them). */
+export function tracingKeys(secret: (id: string) => string | undefined, ids: string[]): string[] {
+  return ids.flatMap((id) => secret(id) ?? [])
 }

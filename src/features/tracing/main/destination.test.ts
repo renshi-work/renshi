@@ -43,8 +43,8 @@ describe('tracingDestinationOf', () => {
     expect(d.headers()['x-api-key']).toBe('new')
   })
 
-  it("lists the tool picked's keys to mask", () => {
+  it('lists every saved key to mask, the other tools\' too', () => {
     const saved = { 'langsmith:apiKey': 'ls', 'langfuse:secretKey': 'lf' }
-    expect(tracingKeys(tracing({ tool: 'langsmith' }), keys(saved), Object.keys(saved))).toEqual(['ls'])
+    expect(tracingKeys(keys(saved), Object.keys(saved))).toEqual(['ls', 'lf'])
   })
 })
