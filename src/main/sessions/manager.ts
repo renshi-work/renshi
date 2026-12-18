@@ -38,6 +38,10 @@ import { insideNoProjectDir, makeNoProjectFolder, newSessionMeta, resolvePlace }
 import { sendFirstMessage, Session } from './session'
 import { errorMessage } from '../../shared/core/errors'
 import { FolderWritesByFolder } from '../chats/folder-writes'
+import type { TurnTracer } from '../../features/tracing/main'
+
+/** No tracing: no turn is traced. */
+const NO_TRACER: TurnTracer = { begin: () => undefined }
 
 /** How often the automatic settle rule runs, after the one at launch. */
 const SETTLE_CHECK_MS = 60 * 60 * 1000
@@ -46,6 +50,8 @@ const SETTLE_CHECK_MS = 60 * 60 * 1000
 export interface SessionManagerHooks {
   /** Closes a deleted session's terminals; resolves once their shells exited (2 s at most), before its folder goes. */
   closeTerminals(sessionId: string): Promise<void>
+  /** The user's own traces (features/tracing); none in tests. */
+  tracer?: TurnTracer
 }
 
 export class SessionManager {
@@ -91,6 +97,10 @@ export class SessionManager {
   /** Every open chat of every session. */
   private chatsById = new Map<ChatId, Chat>()
   private activeId: string | null = null
+  /** What each chat's turns are traced through (`ChatHost.app.tracer`). */
+  get tracer(): TurnTracer {
+    return this.hooks.tracer ?? NO_TRACER
+  }
 
   constructor(
     private win: BrowserWindow,

@@ -299,7 +299,7 @@ async function createWindow() {
   setTimeout(() => void checkInstalledKeys().catch((err) => console.warn('App keys check:', err)), 5_000)
   // The apps' connectors listed again: tools their vendor added, a connector that went down.
   setTimeout(() => void refreshConnectors().catch((err) => console.warn('App connectors:', err)), 6_000)
-  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id) })
+  manager = new SessionManager(win, { closeTerminals: (id) => terminals.closeSession(id), tracer: tracing })
   await manager.start()
   win.on('closed', () => {
     manager?.shutdown()
@@ -434,6 +434,25 @@ const vqaImport = createVqaImport(
   })
 )
 
+/** The user's own traces (features/tracing): off until they turn it on in Settings → Tracing. */
+const tracing = createTracing({
+  settings: getSettings,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  secrets: tracingSecrets,
+  appVersion: app.getVersion(),
+  changed: (state) => events.tracing.changed({ state }),
+  // The agents' keys never reach a trace, even when a tool's output quotes one.
+  heldKeys: () => agentSecrets.ids().flatMap((id) => agentSecrets.get(id) ?? [])
+})
+// What is ready leaves before Renshi quits, 2 s at most (once: the second quit goes through).
+let tracesFlushed = false
+app.on('before-quit', (event) => {
+  if (tracesFlushed || !tracing.active()) return
+  tracesFlushed = true
+  event.preventDefault()
+  void tracing.flush(2000).finally(() => app.quit())
+})
+
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
   packaged: app.isPackaged,
@@ -448,18 +467,9 @@ const updater = createUpdater({
   changed: (update) => events.updates.changed({ update }),
   track,
   mayQuit,
-  flush: () => flushTelemetry(),
+  flush: () => Promise.all([flushTelemetry(), tracing.flush(2000)]),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   setInterval: (fn, ms) => setInterval(fn, ms)
-})
-
-/** The user's own traces (features/tracing): off until they turn it on in Settings → Tracing. */
-const tracing = createTracing({
-  settings: getSettings,
-  onSettingsChange: (listener) => onSettingsChange(listener),
-  secrets: tracingSecrets,
-  appVersion: app.getVersion(),
-  changed: (state) => events.tracing.changed({ state })
 })
 
 /** What the installed apps report (features/notifications): started once the window is up. */

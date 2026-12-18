@@ -10,6 +10,7 @@ import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
 import type { ChatApp, ChatConnector } from '../../features/apps/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
+import type { TurnTracer } from '../../features/tracing/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
 import type { Briefing, SectionId } from '../sessions/briefing-changes'
@@ -102,6 +103,8 @@ export interface ChatAppHost {
   onScreen(): boolean
   /** An agent started or stopped working: the keep-awake follows, and the other sessions in its folder are told of it. */
   activityChanged(): void
+  /** The user's own traces (features/tracing): `begin` gives a turn to feed, or undefined when it is not traced. */
+  readonly tracer: TurnTracer
 }
 
 /** How a chat's agent runs and reaches the app's tools. */
