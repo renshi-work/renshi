@@ -26,6 +26,7 @@ import { projectFilesContract } from '../../features/project-files/shared'
 import { updateMenu } from '../shell/menu'
 import { ToolServer } from '../tools/mcp'
 import { adoptLegacyFolders, forgetProject, getProject, listProjects } from '../projects/projects'
+import { detectTests } from '../../features/tests/main'
 import { applySettingsAction, getSettings, onSettingsChange } from '../settings'
 import type { RoutineCenter } from '../../features/routines/main'
 import { playSound } from '../shell/sound'
@@ -389,6 +390,8 @@ export class SessionManager {
       const session = this.sessionOrDraft(this.activeId)
       // Its agent artifacts are watched from the first time it is shown (or a message goes out), not from launch.
       if (!session.meta.draft) session.agentArtifacts.start()
+      // Its Playwright configs are looked for the first time it is shown this launch, not for every session at launch.
+      if (!session.meta.draft) session.lookForTestsOnce()
       this.showChat(session.active)
     }
     this.browsers.views.layout()
@@ -428,7 +431,10 @@ export class SessionManager {
       meta.cwd = cwd
       meta.worktree = worktree
     }
+    const tests = await detectTests(meta.cwd)
     const session = new Session({ meta, findings: [], artifacts: [], agentArtifacts: [], comments: [], fileComments: [], chats: { [chatId]: { items: [], attached: [] } } }, this)
+    // Before the first message: its briefing names the config, its tabs show at once.
+    session.seedTests(tests)
     this.add(session)
     session.save()
     session.active.save()

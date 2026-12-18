@@ -1,5 +1,6 @@
 import type { SettingChoice, ToolContext } from '@renshi/app-sdk/server'
-import { findConfigs } from './catalog'
+import { sessions } from '@renshi/server'
+import { configsOf } from './catalog'
 import { frameworkOf } from './frameworks'
 import { testing } from './instance'
 import { installedPlaywright, showTraceCommand } from './playwright'
@@ -78,9 +79,14 @@ export const history = (test: string, context?: ToolContext): History => testing
 /** Deletes a batch that ended, with what it kept. */
 export const removeBatch = (number: number, context?: ToolContext): void => testing().runs.remove(sessionOf(context), number)
 
-/** Renshi: the choices of the setting `config`, the Playwright configs of the project, the nearest to its root first. */
+/**
+ * Renshi: the choices of the setting `config`, the Playwright configs of the project's folder and of the folders its
+ * sessions work in (a session's branch may have one the project folder lacks), the nearest to a root first.
+ */
 export function settingChoices(id: string, project?: string): SettingChoice[] {
-  return id === 'config' && project ? findConfigs(project).map((value) => ({ value })) : []
+  if (id !== 'config' || !project) return []
+  const folders = sessions().flatMap((s) => (s.project === project && s.folder ? [s.folder] : []))
+  return configsOf([project, ...folders]).map((value) => ({ value }))
 }
 
 /** Renshi: these commands were lost with a process that died; their batches end as stopped. */

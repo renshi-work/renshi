@@ -54,6 +54,15 @@ describe('the list of tests', () => {
     expect((await reads.cases(session)).stale).toBe(true)
   })
 
+  it("runs with the config of the session's own folder, five folders down", async () => {
+    const deep = 'envs/dev_aws/mygenie/tests/e2e'
+    const { 'playwright.config.ts': config, ...rest } = FAKE_PLAYWRIGHT
+    const session = fakeSession({ ...rest, [`${deep}/playwright.config.ts`]: config, [`${deep}/pay.spec.ts`]: SPEC })
+    sessions.push(session)
+    const { reads } = createTesting(fakeHost(session))
+    expect(await reads.cases(session)).toMatchObject({ state: 'unlisted', config: `${deep}/playwright.config.ts` })
+  })
+
   it('leaves out a file that cannot be read, and runs the others', async () => {
     const p = await project({ tests: [pays, refunds, finds].slice(0, 2), broken: ['tests/search/find.spec.ts'] })
     await p.lists.list(p.session)

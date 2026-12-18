@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -91,6 +91,30 @@ it('a reloaded window has no session, browser or find target on screen; its sess
   expect(updateMenu).toHaveBeenLastCalledWith(expect.objectContaining({ find: false, page: false, fullScreen: false }))
   expect(manager.find('s1')).toBeDefined()
   manager.shutdown()
+})
+
+describe("a session's Playwright configs", () => {
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const config = join(root, 'e2e', 'playwright.config.ts')
+  beforeEach(() => {
+    mkdirSync(join(root, 'e2e'), { recursive: true })
+    writeFileSync(config, '')
+  })
+  afterEach(() => rmSync(join(root, 'e2e'), { recursive: true, force: true }))
+
+  it('are not looked for in every saved session at launch, but in the one shown, first', async () => {
+    const manager = new SessionManager(win, hooks())
+    const session = manager.find('s1')!
+    const sync = vi.spyOn(session, 'syncTests')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sync).not.toHaveBeenCalled()
+    expect(session.meta.tests).toBeUndefined()
+    manager.activate('s1')
+    expect(sync).toHaveBeenCalledOnce()
+    await session.syncTests()
+    expect(session.meta.tests).toEqual({ framework: 'playwright', configs: [join('e2e', 'playwright.config.ts')] })
+    manager.shutdown()
+  })
 })
 
 describe('the settings changed', () => {
