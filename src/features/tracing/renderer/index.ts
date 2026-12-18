@@ -2,3 +2,4 @@
 export { tracingSettingRows, tracingSettingsPage } from './settings'
 export { useTracingState } from './use-tracing-state'
 export { ProjectTracingTab } from './ProjectTracingTab'
+export { TracedMark } from './TracedMark'

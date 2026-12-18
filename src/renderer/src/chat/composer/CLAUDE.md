@@ -7,13 +7,13 @@ questions and background work is `Chat` in `src/main/chats/`.
 ## Above the message box
 
 One fixed order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the
-composer card. Nothing there takes the keyboard from a message being typed.
+composer card. Nothing there takes the keyboard from a message typed.
 
 ## Under the message box
 
 `PlaceLine`: the project's avatar; before the first message, pickers: project (if many),
 branch (`FolderModeMenu`), environment (`EnvironmentMenu`), a pick holding Send (`placePending`); then `project › branch ·
-environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
+environment`, then `TracedMark` when traced. Right: `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Queue
 

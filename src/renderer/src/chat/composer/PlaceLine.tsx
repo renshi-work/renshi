@@ -11,6 +11,7 @@ import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } fr
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
 import { focusPicker, StartSessionPicker } from '../../../../features/apps/renderer'
+import { TracedMark } from '../../../../features/tracing/renderer'
 import { hasUnsent } from '@/sessions/unsent'
 import { ignore } from '@/lib/report'
 
@@ -51,7 +52,7 @@ export interface PlacePicking {
  * branch stands (`status`, `BranchStatus`). While nothing was sent (`place`, `sessionMovable`) the branch and the
  * environment are pickers; after it, `project › branch · environment` as text. The project's avatar always shows; in a
  * narrow composer its name goes first, then branch and environment are cut; the status keeps its room. In No project:
- * "No project" alone.
+ * "No project" alone. A traced session adds "Traced" (`TracedMark`) after it, never cut.
  */
 export function PlaceLine({
   meta,
@@ -60,7 +61,8 @@ export function PlaceLine({
   environment,
   place,
   picking,
-  status
+  status,
+  onTracing
 }: {
   meta: SessionMeta
   /** The project's name. */
@@ -73,6 +75,8 @@ export function PlaceLine({
   picking: PlacePicking
   /** The branch's state and its action; nothing outside git or while loading. */
   status: ReactNode
+  /** The session's chats are traced (features/tracing `isTraced`): "Traced", which opens its tracing settings. */
+  onTracing?: () => void
 }) {
   const noProject = isNoProject(meta.project)
   return (
@@ -100,6 +104,14 @@ export function PlaceLine({
             {branch && <span className="min-w-0 truncate">{branch}</span>}
             {branch && environment && <span className="shrink-0">&nbsp;·&nbsp;</span>}
             {environment && <span className="min-w-0 truncate">{environment}</span>}
+          </>
+        )}
+        {onTracing && (
+          <>
+            <span aria-hidden className="shrink-0 pl-1">
+              ·
+            </span>
+            <TracedMark onOpen={onTracing} />
           </>
         )}
       </div>
