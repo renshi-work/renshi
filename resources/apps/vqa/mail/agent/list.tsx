@@ -6,13 +6,14 @@ import { mail } from '../calls'
 import { said } from '../compose/context'
 import { mailboxLabel, type Action, type AgentSet, type AgentSetItem } from '../types'
 import { conversationsText, listContext, savedSet, setIdOf } from './data'
-import { AgentPage, CallState, NotInChat, OpenInMailButton, RowActions, RowsLoading, SetRow, useMailboxes, useModelContext, useOpenInMail } from './parts'
+import { AgentPage, CallState, NotInChat, RowActions, RowsLoading, SetRow, useMailboxes, useModelContext, useOpenInMail } from './parts'
 import { pageReads, undoOf } from './tools'
 
 /**
  * `/agent/list`, the page of `search_mail` in the chat ("Conversations"): the conversations the agent found, compact,
- * an action on each row (Archive, Mark as read, Open), Draft the replies, and Open in Mail for the whole set. Drawn from
- * the call's saved data and the set as Mail keeps it now (`agentSet`): the tool never runs again.
+ * an action on each row (Archive, Mark as read, Open) and Draft the replies; Open in Mail, for the whole set, is the tool
+ * answer's button in Renshi's header. Drawn from the call's saved data and the set as Mail keeps it now (`agentSet`):
+ * the tool never runs again.
  */
 export function AgentListPage() {
   const call = useToolCall()
@@ -103,6 +104,8 @@ function ConversationsCard({ id, saved }: { id: string; saved?: AgentSet }) {
   const single = accounts.size === 1 ? mailboxes.get([...accounts][0]) : undefined
   const more = set.count - items.length
   const toAnswer = items.filter((i) => !i.gone && i.state === 'open').length
+  const note = expired ? 'This list is no longer kept in Mail.' : more > 0 ? `${more.toLocaleString('en-GB')} more in Mail` : ''
+  const draftable = set.kind === 'list' && toAnswer > 0 && !expired
 
   return (
     <AgentPage label="Conversations">
@@ -136,22 +139,21 @@ function ConversationsCard({ id, saved }: { id: string; saved?: AgentSet }) {
       ) : (
         <p className="px-3 py-4 text-muted-foreground">Nothing matched.</p>
       )}
-      <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t px-3 py-1.5">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {expired ? 'This list is no longer kept in Mail.' : more > 0 ? `${more.toLocaleString('en-GB')} more in Mail` : ''}
-        </span>
-        {set.kind === 'list' && toAnswer > 0 && !expired && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void chat.send(`Draft the replies to ${toAnswer === 1 ? 'this conversation' : `these ${toAnswer} conversations`}.`).catch((err: unknown) => toast.error(said(err)))}
-          >
-            <PenLineIcon data-icon="inline-start" />
-            Draft the replies
-          </Button>
-        )}
-        {!expired && <OpenInMailButton onClick={() => open.set(id)} />}
-      </footer>
+      {(note || draftable) && (
+        <footer className="flex min-h-11 flex-wrap items-center gap-2 border-t px-3 py-1.5">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{note}</span>
+          {draftable && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void chat.send(`Draft the replies to ${toAnswer === 1 ? 'this conversation' : `these ${toAnswer} conversations`}.`).catch((err: unknown) => toast.error(said(err)))}
+            >
+              <PenLineIcon data-icon="inline-start" />
+              Draft the replies
+            </Button>
+          )}
+        </footer>
+      )}
     </AgentPage>
   )
 }
