@@ -872,6 +872,35 @@ describe("SDK 1.6: a paste's web pictures (RichTextPictures.web)", () => {
       clock.mockRestore()
     }
   })
+
+  it('lets Try again fetch at once what just failed, and only that, a few times a press', async () => {
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { raw } = await frame(linear, { userActed: () => true })
+      const logo = 'https://harbourline.example/logo.png'
+      // The paste: the logo did not answer.
+      expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls: [logo] })).toMatchObject({ ok: true, value: [{ url: logo, ok: false }] })
+      now += 800
+      // A new address in the same activation: refused, as before.
+      expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: [logo, 'https://t.example/p.png'] })).toMatchObject({ ok: false, code: 'needs-press' })
+      // Try again on the one that failed: fetched now, three times at most.
+      for (let id = 3; id < 6; id++) expect(await rawAsk(raw, { op: 'webPictures', id, urls: [logo] })).toMatchObject({ ok: true })
+      expect(await rawAsk(raw, { op: 'webPictures', id: 6, urls: [logo] })).toMatchObject({ ok: false, code: 'needs-press' })
+      expect(apps.webPictures).toHaveBeenCalledTimes(4)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('never fetches again without the user in the page', async () => {
+    let acted = true
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const logo = 'https://harbourline.example/logo.png'
+    await rawAsk(raw, { op: 'webPictures', id: 1, urls: [logo] })
+    acted = false
+    expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: [logo] })).toMatchObject({ ok: false, code: 'needs-press' })
+  })
 })
 
 describe("SDK 1.6: an app's own tool's page in a chat", () => {
