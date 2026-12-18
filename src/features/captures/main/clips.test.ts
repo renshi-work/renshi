@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Track } from '../../../shared/core/telemetry-events'
 import type { Capture, Clip, ClipBrowser } from '../shared'
-import type { PictureResponse } from './clip-read'
+import type { PictureBytes } from './clip-read'
 import { SessionCaptures, type CaptureChat, type CapturesHost, type CaptureSource } from './session-captures'
 import type { TabCaptures } from './tab-captures'
 import type { PngCodec } from './write'
@@ -24,11 +24,8 @@ function png(width: number, height: number): Buffer {
   return b
 }
 
-const ok = (body: Buffer, type = 'image/png'): PictureResponse => ({
-  ok: true,
-  headers: { get: (name) => (name === 'content-type' ? type : null) },
-  arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) as ArrayBuffer
-})
+/** A picture the page loaded. */
+const ok = (bytes: Buffer, type = 'image/png'): PictureBytes => ({ bytes, type })
 
 /** SVG pictures "decode" as 8 × 8 and convert to a PNG; nothing else decodes. */
 const images: PngCodec = {
@@ -45,7 +42,8 @@ let root: string
 let list: Capture[]
 let chats: Map<ChatId, CaptureChat>
 let browsers: Map<BrowserId, FakeBrowser>
-let pages: Record<string, PictureResponse | Error>
+/** What the page loaded, by address. */
+let pages: Record<string, PictureBytes>
 let host: CapturesHost
 let track: ReturnType<typeof vi.fn>
 let giveBrowser: ReturnType<typeof vi.fn<(id: BrowserId, chatId: ChatId) => void>>
@@ -53,13 +51,10 @@ let giveBrowser: ReturnType<typeof vi.fn<(id: BrowserId, chatId: ChatId) => void
 function tab(selection: unknown = null): Partial<TabCaptures> {
   return {
     clipPage: () => ({ title: 'Berth 2: dredging', url: 'https://wiki.test/berth-2' }),
+    hasKeyboard: () => true,
     readSelection: vi.fn(async () => selection as never),
     pictures: () => ({
-      fetch: async (url) => {
-        const page = pages[url]
-        if (!page || page instanceof Error) throw page ?? new Error('404')
-        return page
-      },
+      loaded: async (url) => pages[url] ?? null,
       blob: async () => null
     })
   }
@@ -145,6 +140,27 @@ describe('making a clip', () => {
     // The page had the keyboard: the window takes it, for the caret in the message box.
     expect(host.focusWindow).toHaveBeenCalled()
     expect(track).toHaveBeenCalledWith('capture_added', { kind: 'clip', clip: 'image', pictures: 1, cut: false, target: 'on_screen' })
+  })
+
+  it('goes to the chat on screen when it was asked for, cuts a long address, and leaves the keyboard where the user went', async () => {
+    let onScreen = C2
+    host.chatOnScreen = () => onScreen
+    const long = `https://wiki.test/${'a'.repeat(3000)}`
+    browsers.get(B1)!.tab = {
+      ...tab(),
+      clipPage: () => ({ title: 'Berth 2', url: long }),
+      hasKeyboard: () => false,
+      readSelection: vi.fn(async () => {
+        // The user switches chats while the page is read.
+        onScreen = C1
+        return { text: 'Fenders', images: [], cut: false }
+      })
+    }
+    const captures = new SessionCaptures(host)
+    const clip = await captures.addClip(B1, { clip: 'selection' })
+    expect(clip!.capturedIn).toBe(C2)
+    expect(clip!.page.url).toBe(`${long.slice(0, 2000)}…`)
+    expect(host.focusWindow).not.toHaveBeenCalled()
   })
 
   it('makes no clip when the image cannot be read, and says so', async () => {

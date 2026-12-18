@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { untrusted, WEB_PAGE } from '../../../shared/core/untrusted'
+import { BROWSER_NAME, untrusted, WEB_PAGE } from '../../../shared/core/untrusted'
 import type { Annotation, Clip, Recording, Screenshot, ScreenshotMarks } from '../shared'
 
 /** A Markdown code fence longer than any run of backticks in `code`, so the code cannot close it. */
@@ -10,7 +10,7 @@ export function recordingPrompt(r: Recording): string {
   const time = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`
   const lines = [
     `# Browser recording (${time(r.durationMs)})`,
-    `The user recorded what they did in the embedded browser, starting on ${r.startUrl || 'a blank page'}.`,
+    `The user recorded what they did in the embedded browser, starting on ${r.startUrl ? untrusted(WEB_PAGE, r.startUrl) : 'a blank page'}.`,
     `Files are in ${r.dir}:`,
     ...(r.video ? [`- ${r.video}: screen recording of the browser. Attach this file when you file a ticket in a tracker that accepts uploads.`] : []),
     '- frames/: a screenshot taken just after each step (named in the list below). Look at them to see what the user saw.',
@@ -86,7 +86,7 @@ export function screenshotPrompt(s: Screenshot): string {
         `The user took a screenshot in the embedded browser${markedUp}. Open the image to see it.`,
         '',
         `- Image: ${join(s.dir, s.image)} (${s.size.width}×${s.size.height} px)`,
-        `- Page: ${page.url}${page.title ? `, titled ${untrusted(WEB_PAGE, page.title)}` : ''}`,
+        `- Page: ${untrusted(WEB_PAGE, page.title ? `${page.url}, titled ${page.title}` : page.url)}`,
         `- Shows: ${screenshotShows(s)}`,
         `- Viewport: ${page.viewport.width}×${page.viewport.height} CSS px${page.viewport.preset === 'fit' ? '' : ` (${page.viewport.preset} preset)`}, device pixel ratio ${page.viewport.dpr}, scrolled to ${page.scroll.x},${page.scroll.y}`
       ]
@@ -114,10 +114,13 @@ function screenshotShows(s: Screenshot): string {
   return `part of what the browser showed: x ${r.x}, y ${r.y}, ${r.width}×${r.height} CSS px from the top-left corner of the view`
 }
 
-/** The browser a clip came from, in words: "Customer (identity Work)", "Private 2 (Private, no identity)". */
+/**
+ * The browser a clip came from, in words: "‹Customer› (identity Work)", "‹Private 2› (Private, no identity)". Its name
+ * fenced: a view's is its page's title.
+ */
 function clipBrowserWords(c: Clip): string {
   const { name, identity, identityName } = c.browser
-  return `${name} (${identityName ? `identity ${identityName}` : identity ? 'an identity' : 'Private, no identity'})`
+  return `${untrusted(BROWSER_NAME, name)} (${identityName ? `identity ${identityName}` : identity ? 'an identity' : 'Private, no identity'})`
 }
 
 /**
@@ -150,7 +153,7 @@ export function clipPrompt(c: Clip, inlineImages = true): string {
   const title = c.page.title.trim()
   lines.push(
     '',
-    `From the browser ${clipBrowserWords(c)}, page ${title ? `${untrusted(WEB_PAGE, title)} ` : ''}${c.page.url}.`,
+    `From the browser ${clipBrowserWords(c)}, page ${untrusted(WEB_PAGE, title ? `${title} ${c.page.url}` : c.page.url || 'a blank page')}.`,
     `Machine-readable copy: ${join(c.dir, 'clip.json')}`
   )
   return lines.join('\n')

@@ -24,7 +24,8 @@ The generator is kept in `~/renshi/design-sources/web-sites-clips/`.
 - A view is a saved shortcut: an identity, a URL and a name. It is listed with the apps' views in the workspace's
   + menu, in the launcher (list and rail) and in the palette. It shows its favicon and name, not its identity.
 - Every click on a view opens a **new**, regular session browser on that identity at that URL. Clicking three times
-  gives "Tidemail", "Tidemail 2" and "Tidemail 3", by the session's unique-name rule. Nothing limits where the user
+  gives "Tidemail", "Tidemail 2" and "Tidemail 3", by the session's unique-name rule (counting what each tab
+  shows: an unnamed browser's page title too, so no two tabs read the same). Nothing limits where the user
   browses from there.
 - A view's row has a right-click menu: Rename, Copy address, Remove view.
 - The agent and a browser opened from a view: the existing identity rule applies, unchanged.
@@ -92,8 +93,10 @@ The generator is kept in `~/renshi/design-sources/web-sites-clips/`.
   (`chat/composer/arrivals.ts`).
 - Reading a selection: a script in an isolated world of the frame walks `getSelection()`. It returns the text and,
   in order, the pictures' absolute URLs (`img` `currentSrc`, CSS background images left out), at most 10 pictures.
-- Reading a picture: through the browser's own session (Electron 45 `session.fetch`), so pictures behind the user's
-  sign-in load. `data:` URLs are decoded; `blob:` URLs are read in the page's isolated world. Each is capped at 10 MB
+- Reading a picture: from what the page itself loaded (CDP `Page.getResourceContent` through the tab's debugger
+  lease), never a request of Renshi's: the page names the addresses, and a request with the identity's cookies to any
+  of them (an intranet host) would be the page's to aim. A picture the page did not load is not read. `data:` URLs are
+  decoded; `blob:` URLs are read in the page. Each is capped at 10 MB
   and must be an image type. When a picture cannot be read, the row under the toolbar offers a screenshot instead,
   which is the existing ⇧⌘S path.
 - The shortcut: `SHORTCUTS.addSelectionToChat` becomes a menu accelerator. Its command reaches the browser on screen,

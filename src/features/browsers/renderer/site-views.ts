@@ -47,6 +47,8 @@ export interface SiteViewNotice {
   project: string
   /** The page the browser was on: the row goes when the browser goes to another page. */
   url: string
+  /** A removed view's place in the project's list: Undo puts it back there. */
+  index?: number
 }
 
 /**

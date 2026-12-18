@@ -11,6 +11,9 @@ export const UNTRUSTED_RULE =
 /** The source of what a web page wrote: its title, its elements' names and HTML, its console, a download's name. */
 export const WEB_PAGE = 'web page'
 
+/** The source of a browser's name: the user's, the agent's, or a site view's page title. */
+export const BROWSER_NAME = 'browser name'
+
 const OPENING = '<untrusted source="'
 
 /**

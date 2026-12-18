@@ -9,8 +9,10 @@ import {
   readPicture,
   shapeSelection,
   sniffPicture,
-  type PictureResponse,
-  type PictureSource
+  loadedPicture,
+  resourceBytes,
+  type PictureSource,
+  type ResourceTree
 } from './clip-read'
 
 /** A PNG header for a `width` × `height` picture (enough for its type and size). */
@@ -48,25 +50,8 @@ const webp = (width: number, height: number) => {
   return b
 }
 
-function response(body: Buffer, headers: Record<string, string> = {}, ok = true): PictureResponse {
-  return {
-    ok,
-    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
-    body: new ReadableStream<Uint8Array>({
-      start(controller) {
-        // In two pieces, as a network gives it.
-        const half = Math.floor(body.length / 2)
-        controller.enqueue(new Uint8Array(body.subarray(0, half)))
-        controller.enqueue(new Uint8Array(body.subarray(half)))
-        controller.close()
-      }
-    }),
-    arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) as ArrayBuffer
-  }
-}
-
 const source = (over: Partial<PictureSource> = {}): PictureSource => ({
-  fetch: vi.fn(async () => response(png(4, 3), { 'content-type': 'image/png' })),
+  loaded: vi.fn(async () => ({ bytes: png(4, 3), type: 'image/png' })),
   blob: vi.fn(async () => null),
   ...over
 })
@@ -138,38 +123,36 @@ describe('the pictures kept as they are', () => {
 })
 
 describe('readPicture', () => {
-  it('fetches http(s) pictures through the browser, its type from its bytes', async () => {
-    const s = source({ fetch: vi.fn(async () => response(png(4, 3), { 'content-type': 'application/octet-stream' })) })
+  it('takes http(s) pictures from what the page loaded, its type from its bytes', async () => {
+    const s = source({ loaded: vi.fn(async () => ({ bytes: png(4, 3), type: 'application/octet-stream' })) })
     await expect(readPicture('https://a.test/p', s)).resolves.toEqual({ bytes: png(4, 3), type: 'image/png' })
-    expect(s.fetch).toHaveBeenCalledWith('https://a.test/p')
+    expect(s.loaded).toHaveBeenCalledWith('https://a.test/p')
   })
 
   it('keeps another image type for the writer to convert, and refuses what is not an image', async () => {
     const svg = Buffer.from('<svg/>')
-    await expect(readPicture('https://a.test/s', source({ fetch: async () => response(svg, { 'content-type': 'image/svg+xml; charset=utf-8' }) }))).resolves.toEqual({
+    await expect(readPicture('https://a.test/s', source({ loaded: async () => ({ bytes: svg, type: 'image/svg+xml; charset=utf-8' }) }))).resolves.toEqual({
       bytes: svg,
       type: 'image/svg+xml'
     })
-    await expect(readPicture('https://a.test/h', source({ fetch: async () => response(Buffer.from('<html>'), { 'content-type': 'text/html' }) }))).resolves.toBeNull()
+    await expect(readPicture('https://a.test/h', source({ loaded: async () => ({ bytes: Buffer.from('<html>'), type: 'text/html' }) }))).resolves.toBeNull()
   })
 
-  it('gives up on a failed answer, a network error or an address it does not read', async () => {
-    await expect(readPicture('https://a.test/403', source({ fetch: async () => response(png(1, 1), {}, false) }))).resolves.toBeNull()
-    await expect(readPicture('https://a.test/x', source({ fetch: async () => Promise.reject(new Error('offline')) }))).resolves.toBeNull()
+  it('gives up on a picture the page did not load, an error or an address it does not read', async () => {
+    await expect(readPicture('https://a.test/never', source({ loaded: async () => null }))).resolves.toBeNull()
+    await expect(readPicture('https://a.test/x', source({ loaded: async () => Promise.reject(new Error('gone')) }))).resolves.toBeNull()
     const s = source()
     await expect(readPicture('file:///etc/hosts', s)).resolves.toBeNull()
-    expect(s.fetch).not.toHaveBeenCalled()
+    expect(s.loaded).not.toHaveBeenCalled()
   })
 
-  it('refuses a picture over 10 MB, by its length or while reading it', async () => {
+  it('refuses a picture over 10 MB', async () => {
     const big = Buffer.alloc(MAX_PICTURE_BYTES + 1)
     png(1, 1).copy(big)
-    const said = source({ fetch: async () => response(png(1, 1), { 'content-length': String(MAX_PICTURE_BYTES + 1) }) })
-    await expect(readPicture('https://a.test/said', said)).resolves.toBeNull()
-    await expect(readPicture('https://a.test/big', source({ fetch: async () => response(big) }))).resolves.toBeNull()
+    await expect(readPicture('https://a.test/big', source({ loaded: async () => ({ bytes: big, type: 'image/png' }) }))).resolves.toBeNull()
     const exact = Buffer.alloc(MAX_PICTURE_BYTES)
     png(1, 1).copy(exact)
-    await expect(readPicture('https://a.test/exact', source({ fetch: async () => response(exact) }))).resolves.toMatchObject({ type: 'image/png' })
+    await expect(readPicture('https://a.test/exact', source({ loaded: async () => ({ bytes: exact, type: 'image/png' }) }))).resolves.toMatchObject({ type: 'image/png' })
   })
 
   it('decodes data: addresses itself, and reads blob: ones in the page', async () => {
@@ -178,8 +161,36 @@ describe('readPicture', () => {
     await expect(readPicture(`data:image/gif;base64,${bytes.toString('base64')}`, s)).resolves.toEqual({ bytes, type: 'image/gif' })
     await expect(readPicture('blob:https://a.test/1', s)).resolves.toEqual({ bytes, type: 'image/gif' })
     expect(s.blob).toHaveBeenCalledWith('blob:https://a.test/1')
-    expect(s.fetch).not.toHaveBeenCalled()
+    expect(s.loaded).not.toHaveBeenCalled()
     await expect(readPicture('blob:https://a.test/2', source({ blob: async () => 'data:text/html,<p>' }))).resolves.toBeNull()
     await expect(readPicture('blob:https://a.test/3', source())).resolves.toBeNull()
+  })
+})
+
+describe('the pictures the page loaded', () => {
+  const tree: ResourceTree = {
+    frame: { id: 'top' },
+    resources: [
+      { url: 'https://a.test/', type: 'Document', mimeType: 'text/html' },
+      { url: 'https://a.test/failed.png', type: 'Image', mimeType: 'image/png', failed: true },
+      { url: 'https://a.test/huge.png', type: 'Image', mimeType: 'image/png', contentSize: MAX_PICTURE_BYTES + 1 }
+    ],
+    childFrames: [{ frame: { id: 'child' }, resources: [{ url: 'https://a.test/plan.png', type: 'Image', mimeType: 'image/png', contentSize: 33 }] }]
+  }
+
+  it('finds a picture in the frame that loaded it', () => {
+    expect(loadedPicture(tree, 'https://a.test/plan.png')).toEqual({ frameId: 'child', mimeType: 'image/png' })
+  })
+
+  it('finds none the page did not load, failed to, or over 10 MB', () => {
+    expect(loadedPicture(tree, 'http://localhost:8080/admin')).toBeNull()
+    expect(loadedPicture(tree, 'https://a.test/failed.png')).toBeNull()
+    expect(loadedPicture(tree, 'https://a.test/huge.png')).toBeNull()
+  })
+
+  it('reads the content as bytes, none over 10 MB', () => {
+    expect(resourceBytes({ content: png(2, 2).toString('base64'), base64Encoded: true })).toEqual(png(2, 2))
+    expect(resourceBytes({ content: '<svg/>', base64Encoded: false })).toEqual(Buffer.from('<svg/>'))
+    expect(resourceBytes({ content: '', base64Encoded: true })).toBeNull()
   })
 })

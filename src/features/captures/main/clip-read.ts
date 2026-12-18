@@ -1,7 +1,7 @@
 /**
  * Reading a clip from a page (plain Node, tested): the script that reads a selection, the shaping of what it returns,
- * and reading a picture by its address (`http(s)` through the browser's own session, `data:` decoded, `blob:` read in
- * the page), with their limits.
+ * and reading a picture by its address (`http(s)` from what the page itself loaded, never a new request; `data:`
+ * decoded; `blob:` read in the page), with their limits.
  */
 
 /** A selection's text is cut past this many characters (`Clip.text.cut`). */
@@ -17,7 +17,8 @@ const MAX_URL_LENGTH = Math.ceil((MAX_PICTURE_BYTES * 4) / 3) + 1024
  * Runs in an isolated world of the frame (a script of its own, never the page's): walks `getSelection()` and returns
  * `{ text, images, cut }` or null when nothing is selected. The text keeps paragraph breaks and list items ("- ", "1. ")
  * and headings ("## "); `images` are the absolute addresses (`currentSrc`) of the `img` elements in the selection, in
- * order, at most MAX_CLIP_PICTURES. A selection inside a field gives the field's selected text.
+ * order, at most MAX_CLIP_PICTURES. Nothing in a form field (a password, a card number): the page menu offers no
+ * clip there either. Text the page hides (`checkVisibility`: no box, `visibility: hidden`) is left out.
  */
 export const SELECTION_SCRIPT = `(() => {
   const MAX_TEXT = ${MAX_CLIP_TEXT}, MAX_IMAGES = ${MAX_CLIP_PICTURES}
@@ -25,12 +26,7 @@ export const SELECTION_SCRIPT = `(() => {
   const PARAGRAPH = new Set(['BLOCKQUOTE','H1','H2','H3','H4','H5','H6','OL','P','PRE','TABLE','UL'])
   const SKIP = new Set(['SCRIPT','STYLE','NOSCRIPT','TEMPLATE','IFRAME','OBJECT','EMBED','CANVAS','SELECT','INPUT','TEXTAREA','BUTTON'])
   const field = document.activeElement
-  if (field && (field.tagName === 'TEXTAREA' || field.tagName === 'INPUT')) {
-    try {
-      const value = String(field.value || '').slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-      if (value.trim()) return { text: value.slice(0, MAX_TEXT), images: [], cut: value.length > MAX_TEXT }
-    } catch {}
-  }
+  if (field && (field.tagName === 'TEXTAREA' || field.tagName === 'INPUT' || field.tagName === 'SELECT')) return null
   const sel = getSelection()
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null
   let out = '', cut = false
@@ -50,7 +46,13 @@ export const SELECTION_SCRIPT = `(() => {
     push(s)
   }
   const hidden = (el) => {
-    try { return getComputedStyle(el).display === 'none' } catch { return false }
+    try {
+      const display = getComputedStyle(el).display
+      // display: contents has no box of its own: its parent says.
+      if (display === 'contents') return el.parentElement ? hidden(el.parentElement) : false
+      if (el.checkVisibility) return !el.checkVisibility({ visibilityProperty: true })
+      return display === 'none'
+    } catch { return false }
   }
   const listDepth = (el) => {
     let depth = 0
@@ -95,9 +97,13 @@ export const SELECTION_SCRIPT = `(() => {
   for (let i = 0; i < sel.rangeCount && !cut; i++) {
     const range = sel.getRangeAt(i)
     lineBreak(2)
-    walk(range, range.commonAncestorContainer, false)
+    // A selection the page placed inside hidden text gives nothing (checkVisibility looks at the ancestors too).
+    const top = range.commonAncestorContainer
+    const topElement = top.nodeType === 1 ? top : top.parentElement
+    if (!topElement || !hidden(topElement)) walk(range, top, false)
   }
   let text = out.split('\\n').map((l) => l.replace(/\\s+$/, '')).join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim()
+  // Chromium's own serialization (it skips hidden text) for what the walk could not read.
   if (!text && !images.length) text = String(sel.toString()).slice(0, MAX_TEXT)
   return { text, images, cut }
 })()`
@@ -165,19 +171,46 @@ export interface PictureBytes {
   type: string
 }
 
-/** The response of a fetch, as far as reading a picture needs it. */
-export interface PictureResponse {
-  ok: boolean
-  headers: { get(name: string): string | null }
-  body?: ReadableStream<Uint8Array> | null
-  arrayBuffer(): Promise<ArrayBuffer>
-}
-
-/** How a tab reads a picture's address: `fetch` through the browser's own session, `blob` in the page's frame. */
+/**
+ * How a tab reads a picture's address, never making a request of its own (a page must not get Renshi to send its
+ * cookies to an address it names): `loaded` takes an http(s) picture from what the page itself already loaded, `blob`
+ * reads a `blob:` address in the page's frame.
+ */
 export interface PictureSource {
-  fetch(url: string): Promise<PictureResponse>
+  /** The bytes the page loaded at that address, with the type it got them as; null when it loaded none there. */
+  loaded(url: string): Promise<PictureBytes | null>
   /** A `blob:` address read in the page, as a data URL; null when it cannot be. */
   blob(url: string): Promise<string | null>
+}
+
+/** A frame of `Page.getResourceTree` (CDP), as far as finding a loaded picture needs it. */
+export interface ResourceTree {
+  frame: { id: string }
+  childFrames?: ResourceTree[]
+  resources: { url: string; type?: string; mimeType?: string; contentSize?: number; failed?: boolean; canceled?: boolean }[]
+}
+
+/**
+ * The frame and type of a picture the page loaded at `url` (an image it received, not failed or cancelled, at most
+ * MAX_PICTURE_BYTES when its size is known), for `Page.getResourceContent`; null when it loaded none there.
+ */
+export function loadedPicture(tree: ResourceTree, url: string): { frameId: string; mimeType: string } | null {
+  for (const r of tree.resources ?? []) {
+    if (r.url !== url || r.failed || r.canceled) continue
+    if (r.contentSize !== undefined && r.contentSize > MAX_PICTURE_BYTES) return null
+    return { frameId: tree.frame.id, mimeType: r.mimeType ?? '' }
+  }
+  for (const child of tree.childFrames ?? []) {
+    const found = loadedPicture(child, url)
+    if (found) return found
+  }
+  return null
+}
+
+/** `Page.getResourceContent`'s answer as bytes; null over MAX_PICTURE_BYTES. */
+export function resourceBytes(content: { content: string; base64Encoded: boolean }): Buffer | null {
+  const bytes = content.base64Encoded ? Buffer.from(content.content, 'base64') : Buffer.from(content.content, 'utf8')
+  return bytes.length && bytes.length <= MAX_PICTURE_BYTES ? bytes : null
 }
 
 /** A picture's type from its first bytes, for the types kept as they are; undefined for any other. */
@@ -203,32 +236,10 @@ export function decodeDataUrl(url: string): PictureBytes | null {
   return { bytes, type: match[1].toLowerCase() }
 }
 
-/** Reads a body, giving up past `max` bytes: null then. */
-async function readCapped(response: PictureResponse, max: number): Promise<Buffer | null> {
-  if (!response.body) {
-    const all = Buffer.from(await response.arrayBuffer())
-    return all.length > max ? null : all
-  }
-  const reader = response.body.getReader()
-  const chunks: Buffer[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > max) {
-      await reader.cancel().catch(() => {})
-      return null
-    }
-    chunks.push(Buffer.from(value))
-  }
-  return Buffer.concat(chunks)
-}
-
 /**
- * Reads the picture at `url`: http(s) through the browser's session (`source.fetch`, the user's cookies), `data:`
- * decoded, `blob:` in the page (`source.blob`). Null when it cannot be read, is over MAX_PICTURE_BYTES, or is not an
- * image (by its first bytes, else the type the server or the address gives).
+ * Reads the picture at `url`: http(s) from what the page loaded (`source.loaded`, no new request), `data:` decoded,
+ * `blob:` in the page (`source.blob`). Null when it cannot be read (the page never loaded it), is over
+ * MAX_PICTURE_BYTES, or is not an image (by its first bytes, else the type the server or the address gives).
  */
 export async function readPicture(url: string, source: PictureSource): Promise<PictureBytes | null> {
   if (!pictureAddress(url)) return null
@@ -239,13 +250,11 @@ export async function readPicture(url: string, source: PictureSource): Promise<P
       const data = await source.blob(url)
       read = data && pictureAddress(data) && /^data:/i.test(data) ? decodeDataUrl(data) : null
     } else {
-      const response = await source.fetch(url)
-      if (!response.ok) return null
-      const length = Number(response.headers.get('content-length'))
-      if (Number.isFinite(length) && length > MAX_PICTURE_BYTES) return null
-      const bytes = await readCapped(response, MAX_PICTURE_BYTES)
-      const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-      read = bytes && bytes.length ? { bytes, type } : null
+      const loaded = await source.loaded(url)
+      read =
+        loaded && loaded.bytes.length && loaded.bytes.length <= MAX_PICTURE_BYTES
+          ? { bytes: loaded.bytes, type: loaded.type.split(';')[0].trim().toLowerCase() }
+          : null
     }
   } catch {
     return null

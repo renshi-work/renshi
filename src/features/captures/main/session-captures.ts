@@ -102,6 +102,14 @@ interface BrowserCapture {
   recordingFor?: ChatId
 }
 
+/** A clip's page address is cut past this many characters (a page can write anything into its own address). */
+export const MAX_CLIP_URL = 2000
+
+/** The page a clip comes from, its address cut at MAX_CLIP_URL and then marked "…". */
+export function clipPage(page: { title: string; url: string }): { title: string; url: string } {
+  return page.url.length > MAX_CLIP_URL ? { title: page.title, url: `${page.url.slice(0, MAX_CLIP_URL)}…` } : page
+}
+
 const asDataUrl = (type: string, data: Buffer) => `data:${type};base64,${data.toString('base64')}`
 
 /**
@@ -328,7 +336,9 @@ export class SessionCaptures {
     const browser = this.host.browser(id)
     if (!browser) return null
     const tab = browser.current()
-    const page = tab.clipPage()
+    // The chat on screen now, not after the reads: the user may switch chats meanwhile.
+    const chat = this.host.chatOnScreen()
+    const page = clipPage(tab.clipPage())
     const source = tab.pictures(request.frame)
     let text: Clip['text']
     let pictures: (PictureBytes | null)[]
@@ -356,10 +366,10 @@ export class SessionCaptures {
       this.host.clipFailed({ browserId: id, reason: 'picture' })
       return null
     }
-    const chat = this.host.chatOnScreen()
     this.keep(clip, chat)
-    // The page had the keyboard (its menu, ⌃⇧Q): the renderer puts the caret after the new pill.
-    this.host.focusWindow()
+    // The page had the keyboard (its menu, ⌃⇧Q): the window takes it for the caret in the message box, unless the
+    // user went elsewhere while the clip was read.
+    if (tab.hasKeyboard()) this.host.focusWindow()
     this.host.clipAdded({ browserId: id, chatId: chat, clipId: clip.id, unread: clip.unread ?? 0 })
     this.host.track('capture_added', { kind: 'clip', clip: clip.clip, pictures: clip.pictures.length, cut: !!clip.text?.cut, target: 'on_screen' })
     return clip

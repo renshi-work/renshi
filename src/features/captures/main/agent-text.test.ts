@@ -59,7 +59,7 @@ describe('what the agent reads about a clip', () => {
         '- /tmp/clip/picture-1.png (1040×400 px)',
         '- /tmp/clip/picture-2.jpg (20×10 px)',
         '',
-        'From the browser Berth 2 (identity Work), page <untrusted source="web page">Berth 2: dredging</untrusted> https://wiki.test/berth-2.',
+        'From the browser <untrusted source="browser name">Berth 2</untrusted> (identity Work), page <untrusted source="web page">Berth 2: dredging https://wiki.test/berth-2</untrusted>.',
         'Machine-readable copy: /tmp/clip/clip.json'
       ].join('\n')
     )
@@ -73,7 +73,7 @@ describe('what the agent reads about a clip', () => {
     expect(text).toContain('# Image from a page\nThe user added this image from a page of the embedded browser.')
     expect(text).toContain('Its alternative text: <untrusted source="web page">Plan of the quay</untrusted>')
     expect(text).toContain('The image:\n- /tmp/clip/picture-1.png (4×3 px)')
-    expect(text).toContain('From the browser Private 2 (Private, no identity), page')
+    expect(text).toContain('From the browser <untrusted source="browser name">Private 2</untrusted> (Private, no identity), page')
   })
 
   it('says when the text was cut and pictures could not be read', () => {

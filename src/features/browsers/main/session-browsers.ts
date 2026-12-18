@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { isWebUrl } from '../../../shared/core/links'
-import { cleanBrowserName, nextOrdinal, sameKind, type BrowserKind, type LinkBrowser, type SessionBrowser } from '../shared'
+import { browserLabel, cleanBrowserName, nextOrdinal, sameKind, type BrowserKind, type LinkBrowser, type SessionBrowser } from '../shared'
 import type { ChatBrowsers } from './chat-browsers'
 import type { BrowserSettings } from './identities/types'
 import type { WorkspaceBrowser } from './workspace-browser'
@@ -148,10 +148,14 @@ export class SessionBrowsers {
     return clean
   }
 
-  /** `name`, else the first of "name 2", "name 3"… no browser of the session has (each cut to a name's 40 characters). */
+  /**
+   * `name`, else the first of "name 2", "name 3"… no browser of the session has (each cut to a name's 40 characters).
+   * Taken: every browser's name and what its tab shows (an unnamed one's page title), so no two tabs read the same.
+   */
   private numberedName(name: string): string {
     const base = name.replace(/\s+/g, ' ').trim().slice(0, 40).trim()
-    const taken = new Set(this.list().map((b) => b.name.toLowerCase()))
+    const settings = this.host.settings()
+    const taken = new Set(this.list().flatMap((b) => [b.name, browserLabel(b.meta, b.state(), settings)].map((n) => n.toLowerCase())))
     if (!taken.has(base.toLowerCase())) return base
     for (let n = 2; ; n++) {
       const suffix = ` ${n}`

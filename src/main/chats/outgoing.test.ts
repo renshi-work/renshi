@@ -117,7 +117,7 @@ describe.skipIf(process.platform === 'win32')('outgoingMessage', () => {
     const notes = [
       'Set since your last message: API_KEY',
       '',
-      'The user gave you the browser "Admin": your browser tools now act on it.',
+      'The user gave you the browser <untrusted source="browser name">Admin</untrusted>: your browser tools now act on it.',
       'Since your last message: the folder is now on "develop".'
     ]
     expect(message({ parts: [{ text: 'Carry on.' }], attachables: [], notes })).toMatchSnapshot()

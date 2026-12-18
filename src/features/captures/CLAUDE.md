@@ -21,8 +21,8 @@ chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
 - The step listener runs in an isolated world of every frame (cross-origin iframes through `Target.setAutoAttach`) and
   records presses (clicks, double/right-clicks, drags), typed text, Tab/arrows/shortcuts (repeats merged as "×n"), and
   flushes the focused field's text on stop; each step carries a `StepTarget` shown in the step's fold.
-- A recording goes to the chat on screen when it started (its badge on the Stop button), unless another is picked at
-  Stop; if that chat closed, the one on screen takes it.
+- A recording goes to the chat on screen when it started (its badge on Stop), unless another is picked at Stop; if
+  that chat closed, the one on screen takes it.
 - After Stop, `RecordingSavedRow` under the toolbar (where it went, `recordingFacts`, View in Captures) while the
   recording waits in a message box; its chip ringed 2 s (core's `chat/composer/arrivals.ts`), the Captures pill added
   unshown. Dismiss, View, or a recording, pick or screenshot there ends it; none when sending stops it.
@@ -37,10 +37,11 @@ chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
   reopen it (Edit); saved over itself under new file names, or, once sent, as a new screenshot. `importScreenshot`
   (no page) stays, unused.
 - Clips: the page menu's "Add Image to Chat" / "Add Selection to Chat" (⌃⇧Q `SHORTCUTS.addSelectionToChat`) make one
-  in main (`SessionCaptures.addClip`) for the chat on screen (`clipAdded`, window focused). `main/clip-read.ts`:
-  `SELECTION_SCRIPT` (an isolated world; an iframe's own) reads the text (≤20,000) and ≤10 `img`
-  addresses; pictures come through the tab's session (its cookies), `data:` / `blob:` too, ≤10 MB, other types as
-  PNG. An unreadable image makes none (`clipFailed`); a selection skips it (`unread`). Both show `ClipFailedRow`.
+  in main (`SessionCaptures.addClip`) for the chat on screen then (`clipAdded`; focusing the window if the page kept the
+  keyboard). `SELECTION_SCRIPT` (`main/clip-read.ts`; isolated world, an iframe's own) reads shown text
+  (≤20,000, no form field) and ≤10 `img` addresses. Pictures: only what the page loaded (its CDP resources, never
+  a request of ours), `data:`, `blob:`; ≤10 MB, others as PNG. Unreadable: no image clip (`clipFailed`), a
+  selection skips it (`unread`); both show `ClipFailedRow`. The page's address is cut at 2,000.
 - Sending gives a clip's browser to the chat (`beforeSend`, `clipBrowserFate`) and marks the clip `given`.
 - Screenshots work while an agent drives the browser (nothing is clicked); commenting and recording are refused
   while the driving chat's agent works, and refuse each other.
@@ -57,7 +58,7 @@ chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
   `clipFailed`.
 - A recording's video streams to disk: each fragment (about 2 s; `recordingChunk`, in order) is appended to
   `video.part`, renamed by `stopRecording(browserId, { ext } | null)`; an app's `recordStop` may pass `{ data, ext }`.
-- Browsers are not this feature's: it asks them two host interfaces.
+- Browsers are not this feature's; it asks them:
   - `CaptureTabHost` (per tab, given by `BrowserController` to its `tab.captures` = `TabCaptures`): the tab's
     `WebContents`, a CDP command, a `lease()` of its debugger, its viewport preset, `withoutOverlay` (the agent's
     cursor left out), a bug-report `screenshot`, `closed()`, `changed()` (its state goes out again). `TabCaptures`
@@ -74,14 +75,13 @@ chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
   `capturesHandlers` (and the `capture_added` telemetry).
 - `renderer/`: the `capturesTab` entry, the four renderer kinds, `AnnotationDialog`, `ScreenshotEditor`,
   `startRecording` / `stopRecording`, `formatDuration`, `capturesClient`, `ClipFailedRow` and its hooks.
-- A clip's pill (`clipRendererKind`): an image's picture and page, a selection's quoted words, "· 2 images"; its card
-  (`ClipAttachmentDetails`) ends with what sending does (or did) with the browser
-  (`clipBrowserLine`). `clipAdded` rings the pill.
+- A clip's pill (`clipRendererKind`): its picture or quoted words, "· 2 images"; its card (`ClipAttachmentDetails`)
+  ends with what sending does (did) with the browser (`clipBrowserLine`). `clipAdded` rings it.
 - The recorder takes only the sessions it auto-attached (never a `page`): the agent's browser attaches the page on the
   same debugger; stopping must not detach it.
-- Tests (Node): the MP4 fragments, mark geometry and sanitizing, the recorder on a fake lease, the arrow, the slice
-  on a fake host in a temp folder (screenshots saved over, targets, refusals; clips made, failed, and the five fates on
-  send), picture limits, the prompts, the clip card and row, and the handlers.
+- Tests (Node): MP4 fragments, mark geometry, sanitizing, the recorder on a fake lease, the arrow, the slice on a
+  fake host in a temp folder (screenshots, targets, refusals; clips and the five fates on send), picture reading, the
+  prompts, the clip card and row, the handlers.
 
 ## Still outside this folder
 

@@ -225,7 +225,7 @@ export type SettingsAction =
    * "Add as a view": the page on an identity becomes a view of the project, last (the user's alone). Its address is
    * checked like a bookmark's; a view of that page already there stays as it is. `id`: Undo of Remove view puts it back.
    */
-  | { type: 'siteView.add'; project: string; view: Omit<SiteView, 'id'> & { id?: string } }
+  | { type: 'siteView.add'; project: string; view: Omit<SiteView, 'id'> & { id?: string }; index?: number }
   | { type: 'siteView.rename'; project: string; id: string; name: string }
   | { type: 'siteView.remove'; project: string; id: string }
 

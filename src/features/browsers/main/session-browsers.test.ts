@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import { browserName, browserPartition, type BrowserIdentity, type SessionBrowser } from '../shared'
+import { browserName, browserPartition, type BrowserIdentity, type BrowserState, type SessionBrowser } from '../shared'
 import { ChatBrowsers } from './chat-browsers'
 import type { BrowserSettings } from './identities/types'
 import { SessionBrowsers } from './session-browsers'
@@ -34,6 +34,11 @@ function fakeBrowser(meta: SessionBrowser, settings: () => BrowserSettings) {
     setAgent: vi.fn((on: boolean) => (agent = on)),
     tabs: { open: (url: string) => opened.push(url) },
     tabsIfOpen: null,
+    /** What its page shows (a title), for the label its tab reads. */
+    page: null as { title: string; url: string } | null,
+    state(): BrowserState | null {
+      return this.page ? ({ url: this.page.url, title: this.page.title, tabs: [{ id: 't1', url: this.page.url, title: this.page.title }], activeTab: 't1' } as unknown as BrowserState) : null
+    },
     opened,
     dispose: vi.fn(),
     syncSignIns: vi.fn(),
@@ -149,6 +154,13 @@ describe('SessionBrowsers', () => {
     expect(names).toEqual(['Tidemail', 'Tidemail 2', 'tidemail 3'])
     expect(session.open({ kind: 'private', name: 'x'.repeat(40), numbered: true }).name).toBe('x'.repeat(40))
     expect(session.open({ kind: 'private', name: 'x'.repeat(40), numbered: true }).name).toBe(`${'x'.repeat(38)} 2`)
+  })
+
+  it('numbers past the page title an unnamed browser shows, so no two tabs read the same', () => {
+    const { session, created } = setup()
+    session.open({ kind: 'identity', identity: 'admin' })
+    created[0].page = { title: 'Berth 2 dredging', url: 'https://wiki.test/berth-2' }
+    expect(session.open({ kind: 'identity', identity: 'admin', name: 'Berth 2 dredging', numbered: true }).name).toBe('Berth 2 dredging 2')
   })
 
   it('never lets two chats drive one browser, and refuses while the driver’s agent acts in it', () => {
@@ -322,12 +334,12 @@ describe('ChatBrowsers', () => {
     const { session, chat } = setup()
     const browser = session.open({ kind: 'private' })
     session.setDriver(browser.id, C1)
-    expect(chat(C1).note()).toBe('The user gave you the browser "Private": your browser tools now act on it.')
+    expect(chat(C1).note()).toBe('The user gave you the browser <untrusted source="browser name">Private</untrusted>: your browser tools now act on it.')
     session.setDriver(browser.id, null)
     expect(() => chat(C1).forAgent()).toThrow('The user took back the browser "Private": that call did not run.')
     // Only once: the next call opens a private browser of its own.
     expect(chat(C1).forAgent().meta.openedBy).toBe(C1)
-    expect(chat(C1).note()).toBe('The user took back the browser "Private": you no longer drive it.')
+    expect(chat(C1).note()).toBe('The user took back the browser <untrusted source="browser name">Private</untrusted>: you no longer drive it.')
     expect(chat(C1).note()).toBe('')
   })
 

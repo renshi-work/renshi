@@ -40,7 +40,9 @@ describe('site views', () => {
   })
 
   it('keeps one view of a page on an identity (its address up to the hash), and refuses a gone identity', () => {
-    expect(addSiteView(settings([inbox]), A, { identity: 'admin', url: 'https://mail.test/inbox#unread', name: 'Again' })).toEqual({})
+    expect(() => addSiteView(settings([inbox]), A, { identity: 'admin', url: 'https://mail.test/inbox#unread', name: 'Again' })).toThrow(
+      'This page is already a view of the project.'
+    )
     expect(views(addSiteView(settings([inbox]), A, { identity: 'customer', url: inbox.url, name: 'Theirs' }))).toHaveLength(2)
     expect(() => addSiteView(settings(), A, { identity: 'gone', url: 'mail.test', name: 'Mail' })).toThrow('That identity no longer exists.')
   })
@@ -50,6 +52,13 @@ describe('site views', () => {
     expect(views(removed)).toBeUndefined()
     expect(views(addSiteView(removed, A, inbox))).toEqual([inbox])
     expect(() => addSiteView(settings([inbox]), A, { ...orders, id: 'v1' })).toThrow('That view is already in the project.')
+  })
+
+  it('puts it back at its place', () => {
+    const third: SiteView = { id: 'v3', identity: 'admin', url: 'https://mail.test/sent', name: 'Sent' }
+    const removed = { ...settings([inbox, orders, third]), ...removeSiteView(settings([inbox, orders, third]), A, 'v2') }
+    expect(views(addSiteView(removed, A, orders, 1))).toEqual([inbox, orders, third])
+    expect(views(addSiteView(removed, A, orders, 99))).toEqual([inbox, third, orders])
   })
 
   it('renames and removes a view of the project, refusing one it does not have', () => {

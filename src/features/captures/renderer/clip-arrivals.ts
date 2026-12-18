@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { markArrived } from '@/chat/composer/arrivals'
 import { createStore, useStore } from '@/lib/store'
-import { capturesClient } from './client'
+import { browsersClient, capturesClient } from './client'
 import { clipNoticeCleared, clipNoticesAfter, type ClipNotice, type ClipNotices } from './clip-notice'
 
 /*
@@ -11,6 +11,10 @@ import { clipNoticeCleared, clipNoticesAfter, type ClipNotice, type ClipNotices 
  * Listened from the first browser panel on, for the launch.
  */
 const notices = createStore<ClipNotices>({}, (store) => {
+  // A closed browser (its state gone) takes its row with it.
+  browsersClient.on('state', ({ browserId, state }) => {
+    if (!state) store.set((s) => clipNoticeCleared(s, browserId))
+  })
   capturesClient.on('clipFailed', ({ browserId }) => store.set((s) => clipNoticesAfter(s, { type: 'failed', browserId })))
   capturesClient.on('clipAdded', ({ browserId, clipId, unread }) => {
     markArrived(clipId)

@@ -5,7 +5,7 @@ import { ElementPicker } from './picker'
 import { BrowserRecorder, type CdpLease } from './recorder'
 import type { PickResult } from './write'
 import { withTimeout } from '../../../shared/core/async'
-import { blobScript, SELECTION_SCRIPT, shapeSelection, type PictureSource, type SelectionRead } from './clip-read'
+import { blobScript, loadedPicture, resourceBytes, SELECTION_SCRIPT, shapeSelection, type PictureBytes, type PictureSource, type ResourceTree, type SelectionRead } from './clip-read'
 
 /**
  * What captures need of one tab of a session browser (the browser provides it; today `BrowserController`): its page and
@@ -221,15 +221,22 @@ export class TabCaptures {
 
   // ---- clips -----------------------------------------------------------------
 
+  /** The page has the keyboard (a clip made from it gives the window the keyboard only then). */
+  hasKeyboard(): boolean {
+    return !this.wc.isDestroyed() && this.wc.isFocused()
+  }
+
   /** The page a clip comes from: its title and address. */
   clipPage(): { title: string; url: string } {
     return { title: this.wc.getTitle(), url: this.wc.getURL() }
   }
 
   /**
-   * Runs a clip's script in `frame` (else the focused frame). The top frame runs it in an isolated world; Electron has
-   * none for an iframe (`WebFrameMain` only runs in the page's own world), so there it runs beside the page's scripts:
-   * what it returns is the page's either way, and checked by main.
+   * Runs a clip's script in `frame` (else the focused frame). The top frame runs it in an isolated world. An iframe runs
+   * it in the page's own world, beside the page's scripts: `WebFrameMain` has no isolated world, and the recorder's way
+   * (CDP `Page.createIsolatedWorld`) needs the frame's CDP id, which Electron does not map from a `WebFrameMain`, and a
+   * session of its own for a cross-origin iframe. So an iframe's page can change what the script returns: it is the
+   * page's either way, checked by main (`shapeSelection`), and its pictures are only ones that page loaded.
    */
   private inFrame(code: string, frame: ClipFrame): Promise<unknown> {
     const target = frame && !frame.isDestroyed() ? frame : (this.wc.focusedFrame ?? this.wc.mainFrame)
@@ -242,15 +249,37 @@ export class TabCaptures {
     return shapeSelection(await this.inFrame(SELECTION_SCRIPT, frame).catch(() => null))
   }
 
-  /** How a clip reads its pictures here: through the tab's own session (its cookies), `blob:` addresses in `frame`. */
+  /**
+   * How a clip reads its pictures here: http(s) ones from the page's own resources over CDP (what it loaded, never a new
+   * request: the page names the addresses), `blob:` addresses in `frame`.
+   */
   pictures(frame?: ClipFrame): PictureSource {
     return {
-      // The body too: a picture that takes longer is not read.
-      fetch: (url) => this.wc.session.fetch(url, { credentials: 'include', signal: AbortSignal.timeout(30_000) }),
+      loaded: (url) => withTimeout(this.loadedPicture(url), 10_000, 'Reading a picture').catch(() => null),
       blob: async (url) => {
         const data = await this.inFrame(blobScript(url), frame).catch(() => null)
         return typeof data === 'string' ? data : null
       }
+    }
+  }
+
+  /**
+   * The picture the page loaded at `url` (its top frame or a same-process iframe: a cross-origin one's resources are
+   * another target's, so its pictures are not read), through a lease of the tab's debugger.
+   */
+  private async loadedPicture(url: string): Promise<PictureBytes | null> {
+    const lease = this.host.lease()
+    try {
+      // The resource agent answers only once enabled; the lease's last release detaches the debugger, which ends it.
+      await lease.send('Page.enable')
+      const { frameTree } = await lease.send<{ frameTree: ResourceTree }>('Page.getResourceTree')
+      const found = loadedPicture(frameTree, url)
+      if (!found) return null
+      const content = await lease.send<{ content: string; base64Encoded: boolean }>('Page.getResourceContent', { frameId: found.frameId, url })
+      const bytes = resourceBytes(content)
+      return bytes && { bytes, type: found.mimeType }
+    } finally {
+      lease.release()
     }
   }
 
