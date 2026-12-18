@@ -480,15 +480,29 @@ function layoutBlock(element: HtmlElement): LayoutBlock {
   return { tag: element.tag, says: says(element), children }
 }
 
-/** A signature's layout, as compared by `sameLayout`. */
+/** Whitespace, or an empty line: an attribute-less `<div>` or `<p>` holding at most a `<br>` (`<div><br></div>`, `<p></p>`). */
+function emptyLine(node: HtmlNode): boolean {
+  if (typeof node === 'string') return /^[ \t\r\n\f]*$/.test(node)
+  if ((node.tag !== 'div' && node.tag !== 'p') || node.attrs.size) return false
+  const inside = node.children.filter((c) => typeof c !== 'string' || !/^[ \t\r\n\f]*$/.test(c))
+  return inside.length === 0 || (inside.length === 1 && typeof inside[0] !== 'string' && inside[0].tag === 'br' && !inside[0].children.length)
+}
+
+/**
+ * A signature's layout, as compared by `sameLayout`: its empty lines at the end left out, as the editor writes none
+ * there (`signatureOutput`).
+ */
 export function layoutOf(html: string): LayoutPart[] {
-  return layoutParts(htmlTree(html).children)
+  const nodes = [...htmlTree(html).children]
+  while (nodes.length && emptyLine(nodes[nodes.length - 1])) nodes.pop()
+  return layoutParts(nodes)
 }
 
 /**
  * Whether two HTML texts lay out alike: the same blocks with the same layout attributes and style declarations (those a
  * signature keeps), the same text in the same styles (bold as `<b>`, `<strong>` or a weight alike), whitespace as a
- * browser collapses it. What the editor writes back from `value` is compared with it (`onFit`).
+ * browser collapses it, empty lines at the end aside. What the editor writes back from `value` is compared with it
+ * (`onFit`).
  */
 export function sameLayout(a: string, b: string): boolean {
   return JSON.stringify(layoutOf(a)) === JSON.stringify(layoutOf(b))

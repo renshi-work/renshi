@@ -91,4 +91,14 @@ describe('sameLayout', () => {
   it('ignores what never shows', () => {
     expect(sameLayout('<style>p{}</style><div>A</div><!-- x -->', '<div>A</div>')).toBe(true)
   })
+
+  it('reads a signature ending with empty lines as the editor writes it back, without them (onFit)', () => {
+    // As the editor holds them (`signatureInput`) and writes them back (`signatureOutput`, none at the end).
+    for (const value of ['<p>Sam</p><div><br></div>', '<div>Sam</div><div><br></div>', '<p>Sam</p><p></p>', '<p>Sam</p><p><br></p>\n<div><br/></div>\n']) {
+      expect(sameLayout(value, signatureOutput(signatureInput(value))), value).toBe(true)
+    }
+    // An empty line between lines still counts, and one with a style of its own too.
+    expect(sameLayout('<p>A</p><div><br></div><p>B</p>', '<p>A</p><p>B</p>')).toBe(false)
+    expect(sameLayout('<p>A</p><div style="height: 20px"><br></div>', '<p>A</p>')).toBe(false)
+  })
 })
