@@ -853,6 +853,25 @@ describe("SDK 1.6: a paste's web pictures (RichTextPictures.web)", () => {
     expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls, source: jira })).toMatchObject({ ok: true, value: [{ url: urls[0], ok: false }] })
     expect(apps.webPictures).toHaveBeenCalledWith(linear, urls)
   })
+
+  it('fetches once a press: the page cannot fetch again while the same activation lasts', async () => {
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { raw } = await frame(linear, { userActed: () => true })
+      const urls = ['https://harbourline.example/logo.png']
+      expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls })).toMatchObject({ ok: true })
+      now += 1_000
+      expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls: ['https://t.example/p.png'] })).toMatchObject({ ok: false, code: 'needs-press' })
+      expect(apps.webPictures).toHaveBeenCalledOnce()
+      // Another press, once the first one's activation lapsed (Try again).
+      now += ACTIVATION_MS
+      expect(await rawAsk(raw, { op: 'webPictures', id: 3, urls })).toMatchObject({ ok: true })
+      expect(apps.webPictures).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
 })
 
 describe("SDK 1.6: an app's own tool's page in a chat", () => {

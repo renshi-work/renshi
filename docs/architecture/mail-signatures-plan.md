@@ -117,8 +117,8 @@ agent's new text (`mailHtml` would drop it); `review_status` and `ask.ts` read t
 
 Frame op **`webPictures { urls: string[] }`** (1–20, asking; `shared/frame.ts`, landed), answered
 `WebPictureResult[]` in order (`{ url, ok: true, name, type, data }` or `{ url, ok: false, error }`).
-`AppFrameHost` runs it only on the user's act in the frame (`needPress`, checked when the op arrives: the kit sends it
-in the paste's task, beside `picturePress` for the `add` calls in a chat). Contract `apps.webPictures(source, urls)`
+`AppFrameHost` runs it only on the user's act in the frame, once a press (`usePress('web')`, checked when the op
+arrives: the kit sends it in the paste's task, beside `picturePress` for the `add` calls in a chat). Contract `apps.webPictures(source, urls)`
 (landed; main's handler is a stub). Main (`main/server/web-pictures.ts`, new): http and https only, no credentials or
 `{{` in the address, no key, cookie or Referer, `Accept` the four types; DNS checked at connect (no address of this
 computer or its network: `isLocalAddress`, `isPrivateAddress`, IP literals too, every redirect, ≤5, never https→http);

@@ -241,10 +241,11 @@ export class AppFrameHost {
   /** When the page in a chat last sent (or drafted) a message (`chat.send`). */
   private lastMessage = -Infinity
   /**
-   * When a press was last used for a `write` and for a `chat.send`: one press is good for one of each, as a menu key is
-   * (`useKey`). Renshi sees no press in a frame, only its 5 s activation: the next use needs it to have lapsed since.
+   * When a press was last used for a `write`, a `chat.send` and a `webPictures` fetch: one press is good for one of each,
+   * as a menu key is (`useKey`). Renshi sees no press in a frame, only its 5 s activation: the next use needs it to have
+   * lapsed since.
    */
-  private pressUsed = { write: -Infinity, send: -Infinity }
+  private pressUsed = { write: -Infinity, send: -Infinity, web: -Infinity }
 
   constructor(
     private source: AppSource,
@@ -503,8 +504,9 @@ export class AppFrameHost {
       case 'picturePress':
         return this.picturePress(op.count)
       case 'webPictures':
-        // SDK 1.6: a fetch beyond the app's hosts, only on the user's paste (or Try again) in this frame, checked now.
-        this.needPress('webPictures')
+        // SDK 1.6: a fetch beyond the app's hosts, only on the user's paste (or Try again) in this frame, checked now: one
+        // fetch a press, so a page cannot fetch again and again while one click's activation lasts.
+        if (!this.usePress('web')) throw new PressNeeded('webPictures() works once per paste or press of the user in the page.')
         return calls.webPictures(op.urls)
       case 'saveFile':
         this.pressed('saveFile', op.grant)
@@ -700,7 +702,7 @@ export class AppFrameHost {
   }
 
   /** The user's press in this page, for one op of `kind`: true once per press (`pressUsed`). */
-  private usePress(kind: 'write' | 'send'): boolean {
+  private usePress(kind: 'write' | 'send' | 'web'): boolean {
     if (!this.ui.userActed?.()) return false
     const now = performance.now()
     if (now - this.pressUsed[kind] < ACTIVATION_MS) return false
