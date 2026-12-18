@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keepsSelectOpen } from './select-open'
+import { closesOnMove, keepsSelectOpen } from './select-open'
 
 describe('keepsSelectOpen', () => {
   it('drops a close made on the window resize', () => {
@@ -15,5 +15,26 @@ describe('keepsSelectOpen', () => {
   it('always lets it open', () => {
     expect(keepsSelectOpen(true, 'resize')).toBe(false)
     expect(keepsSelectOpen(true, 'pointerdown')).toBe(false)
+  })
+})
+
+describe('closesOnMove', () => {
+  const at = { x: 24, y: 24, width: 160, height: 28 }
+
+  it('keeps an item-aligned list open while its trigger stays put (the frame lifted, a sub-pixel jitter)', () => {
+    expect(closesOnMove(true, at, { ...at })).toBe(false)
+    expect(closesOnMove(true, at, { ...at, x: 24.2, y: 23.7 })).toBe(false)
+  })
+
+  it('closes an item-aligned list once its trigger moves, resizes or is gone', () => {
+    expect(closesOnMove(true, at, { ...at, x: 280 })).toBe(true)
+    expect(closesOnMove(true, at, { ...at, y: 64 })).toBe(true)
+    expect(closesOnMove(true, at, { ...at, width: 120 })).toBe(true)
+    expect(closesOnMove(true, at, null)).toBe(true)
+  })
+
+  it('never closes a popper list: it follows its trigger', () => {
+    expect(closesOnMove(false, at, { ...at, x: 280 })).toBe(false)
+    expect(closesOnMove(false, at, null)).toBe(false)
   })
 })
