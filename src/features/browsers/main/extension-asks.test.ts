@@ -88,7 +88,7 @@ describe('request_browser_extension', () => {
     expect(cards[0].question).toMatchObject({ question: 'Add React DevTools to Work?', freeform: false })
     expect(cards[0].question.options.map((o) => o.label)).toEqual(['Don’t add', 'Add for me only', 'Add and let agents use it'])
     expect(deps.install).toHaveBeenCalledWith('t1', { agents: true })
-    expect(said).toMatch(/^Added React DevTools to Work, and you can use it/)
+    expect(said).toMatch(/^Added <untrusted source="extension name">React DevTools<\/untrusted> to Work, and you can use it/)
   })
 
   it('adds it for the user only, or nothing on no, a skip or an abort', async () => {
@@ -114,7 +114,7 @@ describe('request_browser_extension', () => {
 
     const refused = setup({ consent: { refused: 'It is a manifest v2 extension, which Chrome no longer runs.' } })
     expect(await requestBrowserExtension(refused.host, { identity: 'Work', extension: RD }, signal)).toBe(
-      'React DevTools can\'t be added: It is a manifest v2 extension, which Chrome no longer runs.'
+      '<untrusted source="extension name">React DevTools</untrusted> can\'t be added: It is a manifest v2 extension, which Chrome no longer runs.'
     )
     expect(refused.cards).toEqual([])
     expect(refused.deps.cancel).toHaveBeenCalledWith('t1')
@@ -127,7 +127,7 @@ describe('request_browser_extension', () => {
 
   it('asks to use one already there with the warning of 5g, and only a yes turns the switch on', async () => {
     const yes = setup({ extensions: [record(OP, '1Password')], answer: EXTENSION_ASK_ANSWERS.agents.yes })
-    expect(await requestBrowserExtension(yes.host, { identity: 'Work', extension: OP }, signal)).toMatch(/^The user let agents use 1Password on Work/)
+    expect(await requestBrowserExtension(yes.host, { identity: 'Work', extension: OP }, signal)).toMatch(/^The user let agents use <untrusted source="extension name">1Password<\/untrusted> on Work/)
     expect(yes.deps.prepare).not.toHaveBeenCalled()
     expect(yes.cards[0].input).toMatchObject({
       kind: 'agents',
@@ -140,7 +140,7 @@ describe('request_browser_extension', () => {
     expect(yes.deps.track).toHaveBeenCalledWith('extension_agents_changed', { on: true, asked: true })
 
     const other = setup({ extensions: [record(RD, 'React DevTools')], answer: EXTENSION_ASK_ANSWERS.agents.no })
-    expect(await requestBrowserExtension(other.host, { identity: 'Work', extension: RD }, signal)).toMatch(/keeps React DevTools hidden from agents/)
+    expect(await requestBrowserExtension(other.host, { identity: 'Work', extension: RD }, signal)).toMatch(/keeps <untrusted source="extension name">React DevTools<\/untrusted> hidden from agents/)
     expect(other.cards[0].input.warning).toBeUndefined()
     expect(other.cards[0].input.can[0]).toMatch(/^React DevTools stays in the browsers a chat controls/)
     expect(other.applied).toEqual([])
