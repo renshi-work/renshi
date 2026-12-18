@@ -5,7 +5,7 @@ import { showError } from '@/lib/report'
 import { baseName, nameSelection, type NameEditing } from '@/workspace/list-tab'
 import type { DirEntry } from '../shared'
 import { projectFilesClient as client } from './client'
-import { foldersOf, parentOf, underPath, type Draft } from './file-rows'
+import { foldersOf, parentOf, renamedSelection, underPath, type Draft } from './file-rows'
 import { filesKey, sessionFiles } from './session-files'
 import { listFoldersAgain } from './use-folders'
 
@@ -65,6 +65,15 @@ export function useEntryActions({
   // The names beside the one typed are read as it is typed: the list may be read again meanwhile.
   const folders = useRef(listed)
   useEffect(() => void (folders.current = listed), [listed])
+  // What is selected once main answers, not when the name was asked: the user may have clicked another file meanwhile.
+  const picked = useRef(selected)
+  useEffect(() => void (picked.current = selected), [selected])
+  // The file just made takes the caret once: another file picked, it no longer does when it shows again.
+  const [shown, setShown] = useState(selected)
+  if (shown !== selected) {
+    setShown(selected)
+    if (fresh !== null && fresh !== selected) setFresh(null)
+  }
   const files = sessionFiles(sessionId)
   const goTo = (path: string, nearest?: boolean) => setFocus({ path, n: ++requests, nearest })
 
@@ -134,7 +143,8 @@ export function useEntryActions({
             listFoldersAgain()
           }
           files.renamePrefix(path, to)
-          if (selected && underPath([selected], path).length) onSelect(to + selected.slice(path.length))
+          const follows = renamedSelection(picked.current, path, to)
+          if (follows !== undefined) onSelect(follows)
           setEditing(null)
           goTo(to)
         },
@@ -157,7 +167,7 @@ export function useEntryActions({
     }
     listFoldersAgain()
     files.discard(underPath([...files.store.get().keys()], path))
-    if (selected && underPath([selected], path).length) onSelect(null)
+    if (picked.current && underPath([picked.current], path).length) onSelect(null)
     goTo(path, true)
   }
 

@@ -6,6 +6,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@renshi/design/componen
 import { useChatTargets } from '@/chat/chat-targets'
 import { attachablesClient } from '@/lib/clients'
 import { errorMessage } from '@/lib/errors'
+import { useStore } from '@/lib/store'
 import { projectFileUrl } from '@/lib/artifacts'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { baseName, pathInFolder, type NameEditing } from '@/workspace/list-tab'
@@ -78,6 +79,8 @@ export function ProjectFilePage({
   const folder = path.split('/').slice(0, -1).join('/')
   const media = !isTextView(fileView(path))
   const version = useMediaVersion(sessionId, media ? path : null)
+  // Gone from the disk: nothing left to rename or delete, only Close.
+  const deleted = useStore(sessionFiles(sessionId).store, (all) => !!all.get(path)?.deleted) || (media && version === null)
   const canOpenIn = useCanOpenIn()
   const chatTargets = useChatTargets()
   const onAddToChat = useAddToChat(sessionId, path)
@@ -115,7 +118,7 @@ export function ProjectFilePage({
         attached: !!attachedRef,
         onAttach: () => run(attachedRef ? attachablesClient.attach(chatId, attachedRef, false) : client.attach(chatId, absolute)),
         menu: [
-          [{ icon: PencilIcon, label: 'Rename', keys: 'f2', onSelect: onRename }],
+          ...(deleted ? [] : [[{ icon: PencilIcon, label: 'Rename', keys: 'f2', onSelect: onRename }]]),
           [
             { icon: CopyIcon, label: 'Copy path', onSelect: () => copy(absolute) },
             { icon: CopyIcon, label: 'Copy relative path', onSelect: () => copy(IS_WINDOWS ? path.replaceAll('/', '\\') : path) }
@@ -140,7 +143,7 @@ export function ProjectFilePage({
             }] : []),
             { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: reveal }
           ],
-          [{ icon: Trash2Icon, label: 'Delete', keys: 'delete', destructive: true, onSelect: onDelete }]
+          ...(deleted ? [] : [[{ icon: Trash2Icon, label: 'Delete', keys: 'delete', destructive: true, onSelect: onDelete }]])
         ]
       }}
       // Deleted: no address, so it says so.

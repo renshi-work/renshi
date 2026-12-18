@@ -105,3 +105,19 @@ export function withDraft(rows: FileRow[], draft: Draft | null): FileRow[] {
   }
   return [...rows.slice(0, index), row, ...rows.slice(index)]
 }
+
+/**
+ * Where the list's + makes a new entry: in the folder of the row with the keyboard, beside a file, else beside the open
+ * file, else at the top; never in a struck folder (git's deleted one, made again by it), but in the nearest one on disk.
+ */
+export function createFolder(rows: readonly FileRow[], focusKey: string | null, selected: string | null): string {
+  const row = rows.find((r) => r.key === focusKey && !r.draft)
+  let folder = row ? (row.entry.dir && !row.deleted ? row.key : parentOf(row.key)) : selected ? parentOf(selected) : ''
+  while (folder && rows.find((r) => r.key === folder)?.deleted) folder = parentOf(folder)
+  return folder
+}
+
+/** The selection once `from` became `to`: the same file under its new path, or unchanged (undefined) when not under it. */
+export function renamedSelection(selected: string | null, from: string, to: string): string | undefined {
+  return selected && underPath([selected], from).length ? to + selected.slice(from.length) : undefined
+}

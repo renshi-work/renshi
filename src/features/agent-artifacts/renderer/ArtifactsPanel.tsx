@@ -167,6 +167,9 @@ export function ArtifactsPanel({
   // A file or folder open inside the current folder; null for the artifact itself.
   const target = (current && openOf(current.id)) || null
   const targetEntry = current && entryAt(listingOf(current.id).entries, target)
+  // What each folder shows once a rename typed in place ends: the user may have opened another file meanwhile (its blur submits).
+  const shownNow = useRef({ openPaths, current: current?.id, target })
+  useEffect(() => void (shownNow.current = { openPaths, current: current?.id, target }), [openPaths, current?.id, target])
   /** The open file: inside the folder, "" for a document or file at the top; null: a folder shows. */
   const file = !current ? null : current.type !== 'folder' ? '' : target && targetEntry?.type !== 'dir' && (targetEntry || files.get(artifactFileId(current.id, target))) ? target : null
   const fileKey = current && file !== null ? artifactFileId(current.id, file) : null
@@ -315,7 +318,8 @@ export function ArtifactsPanel({
           const { file: to } = await client.renameEntry(sessionId, a.id, path, value)
           renameArtifactFiles(sessionId, a.id, path, to)
           // What the folder shows, picked or not, stays open under its new name.
-          const was = openPaths[a.id] ?? (a.id === current.id ? (target ?? undefined) : undefined)
+          const now = shownNow.current
+          const was = now.openPaths[a.id] ?? (a.id === now.current ? (now.target ?? undefined) : undefined)
           const open = was === undefined ? undefined : renamedPath(was, path, to)
           if (open !== undefined) {
             setOpenPaths((paths) => ({ ...paths, [a.id]: open }))

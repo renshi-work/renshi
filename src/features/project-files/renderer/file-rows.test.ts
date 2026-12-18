@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitFileStatus } from '../../changes/shared'
 import type { DirEntry } from '../shared'
-import { fileRows, foldersOf, parentOf, underPath, withDraft, DRAFT_KEY } from './file-rows'
+import { createFolder, fileRows, foldersOf, parentOf, renamedSelection, underPath, withDraft, DRAFT_KEY, type FileRow } from './file-rows'
 
 const file = (path: string): DirEntry => ({ name: path.split('/').at(-1)!, path, dir: false })
 const dir = (path: string): DirEntry => ({ ...file(path), dir: true })
@@ -59,6 +59,13 @@ describe('what a rename or a deletion takes along', () => {
     expect(parentOf('a/b/c.md')).toBe('a/b')
     expect(parentOf('README.md')).toBe('')
   })
+
+  it('moves the selection along when it is the path or inside it, else leaves it', () => {
+    expect(renamedSelection('a/b.md', 'a', 'z')).toBe('z/b.md')
+    expect(renamedSelection('a', 'a', 'z')).toBe('z')
+    expect(renamedSelection('ab.md', 'a', 'z')).toBeUndefined()
+    expect(renamedSelection(null, 'a', 'z')).toBeUndefined()
+  })
 })
 
 describe('the row of a file or folder being made', () => {
@@ -84,5 +91,23 @@ describe('the row of a file or folder being made', () => {
     expect(draftAt('', 'file', [])).toEqual({ before: null, after: null, level: 1 })
     // A closed folder's rows are not there: the caller opens it first; meanwhile nothing is drawn.
     expect(withDraft(tree(), { parent: 'docs/inner', kind: 'file' }).some((r) => r.draft)).toBe(false)
+  })
+})
+
+describe('where the list\'s + makes a new entry', () => {
+  const row = (entry: DirEntry, deleted?: boolean): FileRow => ({ key: entry.path, entry, name: entry.name, level: entry.path.split('/').length, parent: null, deleted })
+  const rows = [row(dir('src')), row(file('src/cart.ts')), row(dir('src/old'), true), row(file('src/old/a.ts'), true), row(file('README.md'))]
+
+  it('goes in the folder with the keyboard, beside a file, else beside the open file, else at the top', () => {
+    expect(createFolder(rows, 'src', null)).toBe('src')
+    expect(createFolder(rows, 'src/cart.ts', null)).toBe('src')
+    expect(createFolder(rows, null, 'src/cart.ts')).toBe('src')
+    expect(createFolder(rows, null, null)).toBe('')
+  })
+
+  it('never in a folder git shows as deleted, which it would make again', () => {
+    expect(createFolder(rows, 'src/old', null)).toBe('src')
+    expect(createFolder(rows, 'src/old/a.ts', null)).toBe('src')
+    expect(createFolder(rows, null, 'src/old/a.ts')).toBe('src')
   })
 })

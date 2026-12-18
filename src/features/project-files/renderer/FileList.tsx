@@ -12,7 +12,7 @@ import { baseName, FoundName, ListLayoutMenu, TreeMenu, type NameEditing } from 
 import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
-import { fileRows, parentOf, withDraft, type FileRow } from './file-rows'
+import { createFolder, fileRows, withDraft, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
 import type { useFolders } from './use-folders'
 import type { DraftEditing, FocusRequest } from './use-entry-actions'
@@ -92,10 +92,7 @@ export function FileList({
   // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const { onCreate } = menu
-  const createHere = (kind: 'file' | 'folder') => {
-    const row = rows.find((r) => r.key === focusKey && !r.draft)
-    onCreate(row ? (row.entry.dir ? row.key : parentOf(row.key)) : selected ? parentOf(selected) : '', kind)
-  }
+  const createHere = (kind: 'file' | 'folder') => onCreate(createFolder(rows, focusKey, selected), kind)
   const blankMenu = searching ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
 
   return (
