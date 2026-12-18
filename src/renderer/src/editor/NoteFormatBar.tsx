@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
   BoldIcon,
+  ImageIcon,
   ItalicIcon,
   LinkIcon,
   ListIcon,
@@ -160,8 +161,15 @@ function MoreButton({ editor, size, color }: { editor: Editor | null; size: stri
   )
 }
 
-/** The buttons themselves, in a line. */
-function FormatButtons({ editor }: { editor: Editor | null }) {
+/** What the bar's picture button adds: the files picked, of these types. */
+export interface NoteFormatPicture {
+  /** MIME types offered by the file picker. */
+  accept: readonly string[]
+  add: (files: File[]) => void
+}
+
+/** The buttons themselves, in a line. `choose`: opens the file picker of the picture button (none without one). */
+function FormatButtons({ editor, choose }: { editor: Editor | null; choose?: () => void }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -184,6 +192,13 @@ function FormatButtons({ editor }: { editor: Editor | null }) {
     <>
       {BUTTONS.filter((b) => b.group === 0).map(button)}
       <LinkButton editor={editor} href={state?.href ?? null} />
+      {choose && (
+        <Named name="Add picture">
+          <Toggle size="icon-sm" pressed={false} disabled={!editor} aria-label="Add picture" onMouseDown={keep} onPressedChange={choose}>
+            <ImageIcon />
+          </Toggle>
+        </Named>
+      )}
       <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
       {BUTTONS.filter((b) => b.group === 1).map(button)}
       <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
@@ -197,24 +212,48 @@ function FormatButtons({ editor }: { editor: Editor | null }) {
   )
 }
 
+/** The picture button's file picker, outside the buttons: folded, they unmount when the picker takes the focus. */
+function PictureInput({ picture, input }: { picture: NoteFormatPicture; input: RefObject<HTMLInputElement | null> }) {
+  return (
+    <input
+      ref={input}
+      type="file"
+      accept={picture.accept.join(',')}
+      multiple
+      hidden
+      onChange={(e) => {
+        const files = [...(e.target.files ?? [])]
+        e.target.value = ''
+        if (files.length) picture.add(files)
+      }}
+    />
+  )
+}
+
 /**
- * A mail editor's formatting buttons, for its footer beside Send: B, I, U, Link, bulleted, numbered, quote, clear, and ⋯
- * (text size, colour, paste as plain text). Where its place is narrower than `foldBelow` they fold behind "Aa", which
- * opens them as a line above. Without an editor (not shown yet) they wait, disabled.
+ * A mail editor's formatting buttons, for its footer beside Send: B, I, U, Link, (with `picture`) Add picture,
+ * bulleted, numbered, quote, clear, and ⋯ (text size, colour, paste as plain text). Where its place is narrower than
+ * `foldBelow` they fold behind "Aa", which opens them as a line above. Without an editor (not shown yet) they wait,
+ * disabled.
  */
-export function NoteFormatBar({ editor, foldBelow = 420, className }: { editor: Editor | null; foldBelow?: number; className?: string }) {
+export function NoteFormatBar({ editor, foldBelow = 420, picture, className }: { editor: Editor | null; foldBelow?: number; picture?: NoteFormatPicture; className?: string }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
+  const input = useRef<HTMLInputElement>(null)
   const width = usePlaceWidth(element)
   const folded = width !== undefined && width < foldBelow
+  const choose = picture && (() => input.current?.click())
+  const picker = picture && <PictureInput picture={picture} input={input} />
   if (!folded) {
     return (
       <span ref={setElement} role="toolbar" aria-label="Formatting" className={cn('flex items-center gap-px', className)}>
-        <FormatButtons editor={editor} />
+        <FormatButtons editor={editor} choose={choose} />
+        {picker}
       </span>
     )
   }
   return (
     <span ref={setElement} className={cn('flex items-center', className)}>
+      {picker}
       <Popover>
         <PopoverTrigger asChild>
           <Toggle size="sm" aria-label="Formatting" disabled={!editor} onMouseDown={keep}>
@@ -223,7 +262,7 @@ export function NoteFormatBar({ editor, foldBelow = 420, className }: { editor: 
         </PopoverTrigger>
         <PopoverContent side="top" align="start" padding="sm" className="w-auto" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
           <span role="toolbar" aria-label="Formatting" className="flex items-center gap-px">
-            <FormatButtons editor={editor} />
+            <FormatButtons editor={editor} choose={choose} />
           </span>
         </PopoverContent>
       </Popover>

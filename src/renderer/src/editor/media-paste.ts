@@ -89,6 +89,13 @@ async function addGiven(view: EditorView, owner: NoteMedia, reading: Promise<Giv
   else act(view, { end: id })
 }
 
+/** Files given another way than a paste (an owner's file picker): added at the caret, over the selection, as pasted. */
+export function addMediaAtCaret(view: EditorView, owner: NoteMedia, given: Promise<GivenMedia[]>) {
+  const over = selectedOver(view.state)
+  const { from } = view.state.selection
+  void addGiven(view, owner, given, { ...spotAt(view.state.doc, from), over }, true)
+}
+
 function insert(view: EditorView, id: number, added: { src: string; alt: string }[], scroll: boolean) {
   const adding = addingKey.getState(view.state)?.find((a) => a.id === id)
   if (!adding) return
@@ -235,9 +242,7 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
             if (!owner || !event.clipboardData) return false
             const given = asText ? null : owner.read(event.clipboardData, 'paste')
             if (given) {
-              const over = selectedOver(view.state)
-              const { from } = view.state.selection
-              void addGiven(view, owner, given, { ...spotAt(view.state.doc, from), over }, true)
+              addMediaAtCaret(view, owner, given)
               return true
             }
             const inCode = view.state.selection.$from.parent.type.spec.code

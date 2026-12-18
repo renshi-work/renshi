@@ -173,7 +173,7 @@ export function NoteEditor({
   const editor = useEditor(
     {
       extensions: [
-        ...noteBlocks(contentType, imageSrc),
+        ...noteBlocks(contentType, imageSrc, mode),
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode, noteMode: mode }),
         FindHighlights,

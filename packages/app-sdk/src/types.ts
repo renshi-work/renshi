@@ -423,7 +423,8 @@ export interface RichTextEditorProps {
   autoFocus?: boolean
   /**
    * Where a picture of the text loads from, by its address as written (the text keeps that address): for pictures behind
-   * the app's keys (`fetchDataUrl`). Those of `value` are asked before the editor shows.
+   * the app's keys (`fetchDataUrl`). Those of `value` are asked before the editor shows; SDK 1.6: one that appears later
+   * (a picture added, a text inserted) is asked then, a placeholder in its place meanwhile.
    */
   imageSrc?: (src: string) => string | Promise<string>
   /** Attributes of a link kept as written (a mention's id, `data-…`); others are dropped. */

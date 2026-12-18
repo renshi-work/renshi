@@ -6,7 +6,7 @@ import { history, undo, undoDepth } from '@tiptap/pm/history'
 import { Node } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
 import { addingKey } from './media-insert'
-import { addingDecorations, lostPictures, MediaPaste, saveWebMedia, settleMedia, withoutLost, type GivenMedia, type NoteMedia } from './media-paste'
+import { addingDecorations, addMediaAtCaret, lostPictures, MediaPaste, saveWebMedia, settleMedia, withoutLost, type GivenMedia, type NoteMedia } from './media-paste'
 import { noteBlocks } from './note-schema'
 
 const extensions = noteBlocks('markdown')
@@ -74,6 +74,19 @@ beforeEach(() => {
     onBrought: brought,
     onSave: vi.fn()
   }
+})
+
+describe('files picked (an owner\'s file picker)', () => {
+  it('are added at the caret, as pasted', async () => {
+    const page = open('One')
+    addMediaAtCaret(page.view, owner!, Promise.resolve([file('b.png')]))
+    await settled()
+    expect(page.placeholders()).toEqual(['Adding b.png…'])
+    answers[0].give('media/b.png')
+    await settled()
+    expect(page.images()).toEqual(['media/b.png'])
+    expect(page.at.state.doc.textContent).toBe('One')
+  })
 })
 
 describe('a file pasted', () => {

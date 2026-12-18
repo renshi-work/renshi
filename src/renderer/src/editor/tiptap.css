@@ -322,112 +322,9 @@
     border-radius: var(--radius-sm);
     user-select: none;
   }
-}
-
-/* The block handle beside the hovered line of the notepad (NoteEditor). */
-@utility note-drag-handle {
-  transition: opacity 120ms;
-  &[data-dragging="true"] {
-    opacity: 0;
-  }
-}
-
-@utility note-dropcursor {
-  background: var(--primary);
-  border-radius: 1px;
-}
-
-/*
- * The message box (MessageEditor, TipTap): plain lines with attachment pills inline. The
- * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts), out of the
- * flow on one line: cut with an ellipsis in a narrow box, it never adds height.
- */
-@utility message-field {
-  font-size: var(--text-sm);
-  line-height: 1.5rem;
-  color: var(--foreground);
-  caret-color: var(--foreground);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  & p {
-    margin: 0;
-  }
-  & .is-empty {
-    position: relative;
-  }
-  & .is-empty::before {
-    content: attr(data-placeholder);
-    position: absolute;
-    inset-inline: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    pointer-events: none;
-    color: var(--muted-foreground);
-  }
-  & .ProseMirror-selectednode {
-    outline: none;
-  }
-  & ::selection {
-    background: color-mix(in oklch, var(--primary) 28%, transparent);
-  }
-  /* A web link (MessageLinks): the link colour, the site's icon (or a globe) in front. */
-  & .message-link {
-    color: var(--info);
-  }
-  & .message-link-icon {
-    display: inline-block;
-    width: 1rem;
-    height: 1rem;
-    margin-right: 0.25rem;
-    vertical-align: -0.1875rem;
-    color: var(--muted-foreground);
-    user-select: none;
-  }
-  & .message-link-icon img,
-  & .message-link-icon svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border-radius: 3px;
-    object-fit: contain;
-  }
-  /* A pill inside a text selection: tinted like the selected words around it. */
-  & .in-selection [data-slot="attachment-pill"] {
-    border-color: color-mix(in oklch, var(--primary) 45%, transparent);
-    background: color-mix(in oklch, var(--primary) 28%, transparent);
-  }
-}
-
-/* A commented passage: in the document, and in the card of a sent message's comments (SentComments). */
-@utility comment-highlight {
-  border-radius: 2px;
-  background: color-mix(in oklch, var(--warning) 22%, transparent);
-  box-shadow: 0 1px 0 color-mix(in oklch, var(--warning) 60%, transparent);
-  box-decoration-break: clone;
-}
-
-/*
- * Artifact documents (ArtifactDocument, the same editor as the notepad): the commented passages,
- * as ProseMirror inline decorations set from lib/artifact-editor.ts, never marks, so nothing of
- * this is in the markdown. Warning hue = a comment anchor, like Notion's yellow.
- */
-@utility artifact-prose {
-  & .renshi-comment {
-    @apply comment-highlight;
-    cursor: pointer;
-  }
-  & .renshi-comment-draft,
-  & .renshi-comment-active {
-    background: color-mix(in oklch, var(--warning) 42%, transparent);
-    box-shadow: 0 1px 0 var(--warning);
-  }
-  & .renshi-comment-resolved {
-    background: transparent;
-    box-shadow: 0 1px 0 color-mix(in oklch, var(--success) 40%, transparent);
-  }
-  /* Markdown images (inline nodes, editor/markdown-image.ts): a screenshot fits the page's width. Not ProseMirror's own
-     separator images, which it puts beside an inline node at the end of a line, nor a link's icon. */
+  /* Media, in every editor that has it (artifacts, an app's RichTextEditor). Markdown images (inline nodes,
+     editor/markdown-image.ts): a screenshot fits the page's width. Not ProseMirror's own separator images, which it
+     puts beside an inline node at the end of a line, nor a link's icon. */
   & img:not(.ProseMirror-separator, .note-link-icon img) {
     display: inline-block;
     max-width: 100%;
@@ -571,5 +468,109 @@
   & .note-media.ProseMirror-selectednode > * {
     border-radius: var(--radius-md);
     outline: 2px solid var(--ring);
+  }
+}
+
+/* The block handle beside the hovered line of the notepad (NoteEditor). */
+@utility note-drag-handle {
+  transition: opacity 120ms;
+  &[data-dragging="true"] {
+    opacity: 0;
+  }
+}
+
+@utility note-dropcursor {
+  background: var(--primary);
+  border-radius: 1px;
+}
+
+/*
+ * The message box (MessageEditor, TipTap): plain lines with attachment pills inline. The
+ * placeholder is the empty box's `data-placeholder` (chat/composer/message-editor.ts), out of the
+ * flow on one line: cut with an ellipsis in a narrow box, it never adds height.
+ */
+@utility message-field {
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  color: var(--foreground);
+  caret-color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  & p {
+    margin: 0;
+  }
+  & .is-empty {
+    position: relative;
+  }
+  & .is-empty::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    color: var(--muted-foreground);
+  }
+  & .ProseMirror-selectednode {
+    outline: none;
+  }
+  & ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+  /* A web link (MessageLinks): the link colour, the site's icon (or a globe) in front. */
+  & .message-link {
+    color: var(--info);
+  }
+  & .message-link-icon {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.25rem;
+    vertical-align: -0.1875rem;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  & .message-link-icon img,
+  & .message-link-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    object-fit: contain;
+  }
+  /* A pill inside a text selection: tinted like the selected words around it. */
+  & .in-selection [data-slot="attachment-pill"] {
+    border-color: color-mix(in oklch, var(--primary) 45%, transparent);
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+}
+
+/* A commented passage: in the document, and in the card of a sent message's comments (SentComments). */
+@utility comment-highlight {
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--warning) 22%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--warning) 60%, transparent);
+  box-decoration-break: clone;
+}
+
+/*
+ * Artifact documents (ArtifactDocument, the same editor as the notepad): the commented passages,
+ * as ProseMirror inline decorations set from lib/artifact-editor.ts, never marks, so nothing of
+ * this is in the markdown. Warning hue = a comment anchor, like Notion's yellow.
+ */
+@utility artifact-prose {
+  & .renshi-comment {
+    @apply comment-highlight;
+    cursor: pointer;
+  }
+  & .renshi-comment-draft,
+  & .renshi-comment-active {
+    background: color-mix(in oklch, var(--warning) 42%, transparent);
+    box-shadow: 0 1px 0 var(--warning);
+  }
+  & .renshi-comment-resolved {
+    background: transparent;
+    box-shadow: 0 1px 0 color-mix(in oklch, var(--success) 40%, transparent);
   }
 }

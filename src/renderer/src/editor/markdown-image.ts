@@ -4,7 +4,7 @@ import { Paragraph } from '@tiptap/extension-paragraph'
 import { Plugin } from '@tiptap/pm/state'
 import { keepSpaces, markdownAddress, markdownTitle, oneLine } from './markdown-link'
 import { attributes, BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
-import { mediaView, type ResolveSrc } from './media-view'
+import { LOADING_SRC, mediaView, type ResolveSrc } from './media-view'
 
 /*
  * Images in markdown: `![alt](src)` is an inline node wherever it sits (alone on its line, in a sentence, in a
@@ -124,7 +124,8 @@ export const MarkdownImage = Image.extend<MarkdownImageOptions>({
     const src = attrs.src ?? ''
     const image = !attrs.kind || attrs.kind === 'image'
     // Never an address the gate refused: this is what a copy or a drag carries. null leaves the attribute out.
-    const shown = (image && (this.options.resolveSrc ? this.options.resolveSrc(src) : src)) || null
+    const resolved = image && (this.options.resolveSrc ? this.options.resolveSrc(src) : src)
+    const shown = (resolved !== LOADING_SRC && resolved) || null
     // What an <img> says by itself needs nothing more; a pasted `data:` image is only taken when it is one of ours.
     const plain = shown === src && !/^\s*data:/i.test(src) && !attrs.raw?.startsWith('<')
     const source = plain ? {} : { [SOURCE]: attrs.raw?.startsWith('<') ? attrs.raw : mediaToHtml(attrs) }

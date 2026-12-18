@@ -9,8 +9,9 @@ and 7; plan: `docs/architecture/mail-next-plan.md`, part D.
 - `noteBlocks(…, 'mail')` (`../note-schema.ts`): no code, code block, table or to-do (nor in "/": `NOT_IN_MAIL`), and
   `TextStyle`, `Color`, `FontSize` of `@tiptap/extension-text-style` (MIT). `../format.ts` (`applyFormat`): the bar's
   formats, sizes and colours from `TEXT_SIZES` / `TEXT_COLOURS`, nothing else reaches a style.
-- `NoteFormatBar`: B I U, link, lists, quote, Clear formatting, ⋯ (size, colour, Paste as plain text); under `foldBelow`
-  (420 px) the parent's width folds it behind "Aa". The kit's `RichTextToolbar` draws it for an app.
+- `NoteFormatBar`: B I U, link, (with `picture`) Add picture, lists, quote, Clear formatting, ⋯ (size, colour, Paste as
+  plain text); under `foldBelow` (420 px) the parent's width folds it behind "Aa". Add picture's file input sits outside
+  the buttons (folded, they unmount while the picker is open). The kit's `RichTextToolbar` draws it for an app.
 - `../plain-paste.ts`: ⇧⌘V pastes the clipboard's text (blank lines are paragraphs, a newline a line break).
 - `NoteBubbleMenu` sits under the selection in mail (`bottom-start`) and takes `slots`: Ask agent `after` the marks, the
   panel `below`, the proposal or the caret's line as a `takeover`, `pinned` while it shows.
