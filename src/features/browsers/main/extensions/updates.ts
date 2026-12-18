@@ -12,10 +12,11 @@ const UPDATE_URL = 'https://update.googleapis.com/service/update2/json'
 
 /**
  * `RENSHI_EXTENSION_STORE`: a loopback server standing in for Google's update service (`pnpm try` checks of updates:
- * scripts/fixtures/browser-extensions/fake-store.cjs). Anything else is ignored: downloads are checked all the same.
+ * scripts/fixtures/browser-extensions/fake-store.cjs), in a build that is not packaged (`app.isPackaged`). Anything
+ * else is ignored: downloads are checked all the same.
  */
-export function storeOverride(value: string | undefined): string | undefined {
-  return value && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) ? value : undefined
+export function storeOverride(value: string | undefined, packaged: boolean): string | undefined {
+  return !packaged && value && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(value) ? value : undefined
 }
 
 /** -1, 0 or 1: Chrome versions are up to four dot-separated numbers. */

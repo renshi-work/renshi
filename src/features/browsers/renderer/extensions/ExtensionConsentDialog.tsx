@@ -98,6 +98,13 @@ export function ExtensionConsentDialog({
             ))}
           </ExtensionCallout>
         )}
+        {words?.notices.map((notice) => (
+          <ExtensionCallout key={notice.title} tone={notice.tone} title={notice.title}>
+            {notice.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </ExtensionCallout>
+        ))}
         {words?.scope && <p className="text-xs text-muted-foreground">{words.scope}</p>}
         {error && (
           <p role="alert" className="text-sm text-destructive">

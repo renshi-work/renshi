@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { extensionIdOfPath } from './crx'
 import { guardStoreChannel, type StoreInstallDetails } from './store'
@@ -259,6 +259,156 @@ describe('the list, removing, reloading', () => {
     const h = harness()
     await withVault(h)
     h.installer.identitiesGone(['work'])
+    await vi.waitFor(() => expect(existsSync(join(h.folder, 'work'))).toBe(false))
+  })
+})
+
+/** A copy of Fake Vault the test may change; its manifest's `more` merged in. */
+let copies = 0
+function vaultCopy(more: Record<string, unknown> = {}, at = join(root, `unpacked-${copies++}`)) {
+  cpSync(FAKE_VAULT, at, { recursive: true })
+  if (Object.keys(more).length) rewrite(at, more)
+  return realpathSync(at)
+}
+function rewrite(folder: string, more: Record<string, unknown>) {
+  const manifest = JSON.parse(readFileSync(join(FAKE_VAULT, 'manifest.json'), 'utf8')) as Record<string, unknown>
+  writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ ...manifest, ...more }))
+}
+const narrow = { host_permissions: ['https://github.com/*'], content_scripts: [], permissions: ['storage'] }
+
+async function addUnpacked(h: Harness, folder: string) {
+  const prepared = await h.installer.prepare('work', { kind: 'unpacked', path: folder })
+  await h.installer.install(prepared!.token)
+  return prepared!.consent.extension.id
+}
+
+describe('an unpacked folder that changes', () => {
+  it('names its folder in the consent, and says it is no store one', async () => {
+    const h = harness()
+    const folder = vaultCopy()
+    const prepared = await h.installer.prepare('work', { kind: 'unpacked', path: folder })
+    expect(prepared?.consent.extension).toMatchObject({ source: 'unpacked', folder })
+    expect(prepared?.consent.workFolder).toBeUndefined()
+  })
+
+  it('warns when its folder is in a project, or a session’s', async () => {
+    const h = harness()
+    const project = join(root, `project-${copies++}`)
+    mkdirSync(project)
+    h.settings().projects[project] = {}
+    const prepared = await h.installer.prepare('work', { kind: 'unpacked', path: vaultCopy({}, join(project, 'ext')) })
+    expect(prepared?.consent.workFolder).toBe(basename(project))
+    const session = join(root, `s-${copies++}`, '.renshi')
+    mkdirSync(session, { recursive: true })
+    const inSession = await h.installer.prepare('work', { kind: 'unpacked', path: vaultCopy({}, join(session, 'ext')) })
+    expect(inSession?.consent.workFolder).toBe('a session’s folder')
+  })
+
+  it('Reload asking for more holds it off for a review; the review takes it', async () => {
+    const h = harness()
+    const folder = vaultCopy(narrow)
+    const id = await addUnpacked(h, folder)
+    expect(h.record(id)?.granted).toEqual(['https://github.com/*', 'storage'])
+    rewrite(folder, { ...narrow, version: '1.1.0', host_permissions: ['<all_urls>'], permissions: ['storage', 'bookmarks'] })
+    h.runtime.load.mockClear()
+    await h.installer.reload('work', id)
+    expect(h.runtime.unload).toHaveBeenCalledWith('work', id)
+    expect(h.runtime.load).not.toHaveBeenCalled()
+    expect(h.record(id)).toMatchObject({
+      version: '1.0.0',
+      granted: ['https://github.com/*', 'storage'],
+      off: true,
+      pendingUpdate: { version: '1.1.0', asks: ['reading and changing your data on every site', 'reading and changing your bookmarks'] }
+    })
+    expect(h.installer.loadable('work')).toEqual([])
+
+    const review = await h.installer.review('work', id)
+    expect(review.consent).toMatchObject({ update: true, extension: { source: 'unpacked', folder, version: '1.1.0' } })
+    expect(review.consent.can).toEqual(['Read and change your data on every site you open in Work', 'Read and change your bookmarks'])
+    await h.installer.install(review.token)
+    expect(h.record(id)).toMatchObject({ version: '1.1.0', granted: ['<all_urls>', 'bookmarks', 'storage'] })
+    expect(h.record(id)).not.toHaveProperty('pendingUpdate')
+    expect(h.record(id)).not.toHaveProperty('off')
+    expect(h.runtime.load).toHaveBeenCalledWith('work', id, { again: true })
+    expect(existsSync(join(folder, 'manifest.json'))).toBe(true)
+  })
+
+  it('Reload asking for nothing new reloads it at once', async () => {
+    const h = harness()
+    const folder = vaultCopy(narrow)
+    const id = await addUnpacked(h, folder)
+    rewrite(folder, { ...narrow, version: '1.0.1', host_permissions: ['https://github.com/renshi/*'] })
+    await h.installer.reload('work', id)
+    expect(h.record(id)).toMatchObject({ version: '1.0.1', granted: ['https://github.com/renshi/*', 'storage'] })
+    expect(h.record(id)).not.toHaveProperty('pendingUpdate')
+    expect(h.runtime.load).toHaveBeenLastCalledWith('work', id, { again: true })
+  })
+
+  it('changed while Renshi was closed: not loaded at launch, held off for a review', async () => {
+    const h = harness()
+    const folder = vaultCopy(narrow)
+    const id = await addUnpacked(h, folder)
+    expect(h.installer.loadable('work')).toEqual([{ id, path: folder }])
+    rewrite(folder, { ...narrow, host_permissions: ['https://github.com/*', 'file:///*'] })
+    expect(h.installer.loadable('work')).toEqual([])
+    await vi.waitFor(() => expect(h.record(id)).toMatchObject({ off: true, pendingUpdate: { version: '1.0.0', asks: ['reading the files on this computer you open'] } }))
+    expect(h.events.changed.at(-1)).toEqual({ identity: 'work' })
+    // An unreadable manifest is left out too (Electron might read what JSON.parse refuses).
+    const other = vaultCopy(narrow)
+    const second = await addUnpacked(h, other)
+    writeFileSync(join(other, 'manifest.json'), '{ "name": "x", // a comment\n }')
+    expect(h.installer.loadable('work').map((e) => e.id)).not.toContain(second)
+  })
+})
+
+describe('removing, carefully', () => {
+  it('waits for the unload before clearing its data', async () => {
+    const h = harness()
+    h.store.publish(vault, '1.0.0')
+    await h.installer.install((await h.installer.prepare('work', { kind: 'store', link: vault.id }))!.token)
+    const order: string[] = []
+    h.runtime.unload.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      order.push('unloaded')
+    })
+    h.electron.clearExtensionData.mockImplementationOnce(async () => void order.push('cleared'))
+    await h.installer.remove('work', vault.id)
+    expect(order).toEqual(['unloaded', 'cleared'])
+  })
+
+  it('keeps it, off, when its data is held, and says to try again', async () => {
+    const h = harness()
+    h.store.publish(vault, '1.0.0')
+    await h.installer.install((await h.installer.prepare('work', { kind: 'store', link: vault.id }))!.token)
+    h.electron.clearExtensionData.mockRejectedValueOnce(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+    await expect(h.installer.remove('work', vault.id)).rejects.toThrow('Some of what Vault keeps on this computer is in use')
+    expect(h.record(vault.id)).toMatchObject({ off: true })
+    await h.installer.remove('work', vault.id)
+    expect(h.record(vault.id)).toBeUndefined()
+  })
+
+  it('an update running when its identity is deleted puts no folder back', async () => {
+    const h = harness()
+    h.store.publish(vault, '1.0.0')
+    await h.installer.install((await h.installer.prepare('work', { kind: 'store', link: vault.id }))!.token)
+    h.store.publish(vault, '1.1.0')
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const real = h.store.calls.getMockImplementation()!
+    h.store.calls.mockImplementation(async (input, init) => {
+      if (!String(input).includes('update2/json')) await held
+      return real(input, init)
+    })
+    const checking = h.installer.checkUpdates('work')
+    await vi.waitFor(() => expect(h.store.calls.mock.calls.length).toBeGreaterThanOrEqual(2))
+    h.host.apply({ type: 'extension.remove', identity: 'work', id: vault.id })
+    h.settings().browserIdentities.splice(0)
+    h.installer.identitiesGone(['work'])
+    // Its folder goes once the update running there has stopped.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(existsSync(join(h.folder, 'work'))).toBe(true)
+    release()
+    expect((await checking).get(vault.id)).toBeInstanceOf(Error)
     await vi.waitFor(() => expect(existsSync(join(h.folder, 'work'))).toBe(false))
   })
 })

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { ExtensionGap, ExtensionSupport } from '../../shared'
-import { knownExtension } from './known'
+import { knownExtension, type KnownExtension } from './known'
 
 /**
  * What an extension's `manifest.json` says, in the user's words: its (localized) name, icon, popup and options, what
@@ -35,6 +36,16 @@ export async function readManifest(folder: string, shown = folder): Promise<Mani
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new ManifestError(`The manifest.json in ${shown} is not an extension’s.`)
   return parsed as Manifest
+}
+
+/** `folder/manifest.json` read at once (the runtime's `loadable`), or null when it is missing or not an extension's. */
+export function readManifestNow(folder: string): Manifest | null {
+  try {
+    const parsed = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Manifest) : null
+  } catch {
+    return null
+  }
 }
 
 /** A path the manifest names, inside the extension's folder; null when it would leave it. */
@@ -149,21 +160,63 @@ const PERMISSION_WORDS: Record<string, (identity: string) => Access> = {
   'identity.email': () => ({ line: 'Know your email address', ask: 'knowing your email address' })
 }
 
-/** A host pattern's site ("github.com"), `*` for every site, or null for one that is no web site (file://, extension pages). */
-function siteOf(pattern: string): string | null {
-  if (pattern === '<all_urls>') return '*'
-  const match = /^(\*|https?|wss?|ftp|file):\/\/([^/]*)/.exec(pattern)
-  if (!match || match[1] === 'file') return null
-  const host = match[2].replace(/:.*$/, '')
-  if (host === '*') return '*'
-  return host.replace(/^\*\./, '').replace(/^\.+/, '') || null
+/**
+ * A host permission or content script match, as Chrome reads it (its match patterns): `<all_urls>`, or
+ * `scheme://host/path` with `*` for http and https, `*.` for a host's subdomains, any port when none is given.
+ * Null: not one Chrome takes (it grants nothing for it).
+ */
+type MatchPattern = { all: true } | { all: false; schemes: string[]; host: string; sub: boolean; port: string | null; path: string }
+
+const SCHEMES = new Set(['http', 'https', 'ws', 'wss', 'ftp', 'file'])
+
+function parsePattern(entry: string): MatchPattern | null {
+  if (entry === '<all_urls>') return { all: true }
+  const match = /^([^:/]+):\/\/([^/]*)(\/.*)?$/.exec(entry)
+  if (!match) return null
+  const scheme = match[1].toLowerCase()
+  if (scheme !== '*' && !SCHEMES.has(scheme)) return null
+  const path = match[3] ?? '/*'
+  if (scheme === 'file') return { all: false, schemes: ['file'], host: '', sub: false, port: null, path }
+  const hostPort = /^(\[[^\]]*\]|[^:]*)(?::(\d+|\*))?$/.exec(match[2].toLowerCase())
+  if (!hostPort || !hostPort[1]) return null
+  const sub = hostPort[1].startsWith('*.')
+  const host = sub ? hostPort[1].slice(2) : hostPort[1]
+  if (!host || (host.includes('*') && host !== '*')) return null
+  return { all: false, schemes: scheme === '*' ? ['http', 'https'] : [scheme], host, sub, port: hostPort[2] && hostPort[2] !== '*' ? hostPort[2] : null, path }
+}
+
+/** A path pattern every path of `inner` matches: the same, or `outer` a prefix ending in its only `*`. */
+function pathCovers(outer: string, inner: string): boolean {
+  if (outer === inner || outer === '/*') return true
+  const star = outer.indexOf('*')
+  return star === outer.length - 1 && inner.startsWith(outer.slice(0, -1))
+}
+
+/** Every address `inner` matches, `outer` matches too (what was granted covers what is asked). */
+export function patternCovers(outer: string, inner: string): boolean {
+  const a = parsePattern(outer)
+  const b = parsePattern(inner)
+  if (!a || !b) return !b
+  if (a.all) return true
+  if (b.all) return false
+  if (!b.schemes.every((s) => a.schemes.includes(s))) return false
+  if (a.host !== '*') {
+    if (b.host === '*') return false
+    if (a.sub ? b.host !== a.host && !b.host.endsWith(`.${a.host}`) : b.sub || b.host !== a.host) return false
+  }
+  if (a.port !== null && b.port !== a.port) return false
+  return pathCovers(a.path, b.path)
 }
 
 const isHostPattern = (entry: string) => entry === '<all_urls>' || entry.includes('://')
 
-function sitesOf(granted: string[]): { all: boolean; sites: string[] } {
-  const sites = [...new Set(granted.filter(isHostPattern).flatMap((p) => siteOf(p) ?? []))]
-  return { all: sites.includes('*'), sites: sites.filter((s) => s !== '*').sort() }
+/** The sites named ("github.com"), `all` for every site, `files` for files on this computer (a `file://` pattern). */
+function sitesOf(granted: string[]): { all: boolean; sites: string[]; files: boolean } {
+  const patterns = granted.filter(isHostPattern).flatMap((p) => parsePattern(p) ?? [])
+  const all = patterns.some((p) => p.all || (p.host === '*' && !p.schemes.includes('file')))
+  const files = patterns.some((p) => !p.all && p.schemes.includes('file'))
+  const sites = [...new Set(patterns.flatMap((p) => (p.all || p.host === '*' || p.schemes.includes('file') ? [] : [p.host.replace(/^\.+/, '')])))]
+  return { all, sites: sites.filter(Boolean).sort(), files }
 }
 
 function siteAccess(all: boolean, sites: string[], identity: string): Access | null {
@@ -173,6 +226,11 @@ function siteAccess(all: boolean, sites: string[], identity: string): Access | n
   const which = more === 0 ? sites[0] : more === 1 ? `${sites[0]} and ${sites[1]}` : `${sites[0]} and ${more} other sites`
   return { line: `Read and change your data on ${which}`, ask: `reading and changing your data on ${which}` }
 }
+
+const fileAccess = (identity: string): Access => ({
+  line: `Read the files on this computer you open in ${identity}`,
+  ask: 'reading the files on this computer you open'
+})
 
 /** The non-site lines, deduplicated; with every site, what that already covers (tabs, webNavigation) is not said again. */
 function permissionAccess(granted: string[], identity: string, allSites: boolean): Access[] {
@@ -193,22 +251,29 @@ function permissionAccess(granted: string[], identity: string, allSites: boolean
   return out
 }
 
-/** What `granted` lets it do, in the consent's order: sites first. */
-export function accessOf(granted: string[], identity: string): Access[] {
-  const { all, sites } = sitesOf(granted)
+/** The site and file lines of some host patterns. */
+function hostAccess(patterns: string[], identity: string): Access[] {
+  const { all, sites, files } = sitesOf(patterns)
   const site = siteAccess(all, sites, identity)
-  return [...(site ? [site] : []), ...permissionAccess(granted, identity, all)]
+  return [...(site ? [site] : []), ...(files ? [fileAccess(identity)] : [])]
 }
 
-/** What `next` lets it do that `before` did not (an update's: empty = nothing new to ask, it updates silently). */
+/** What `granted` lets it do, in the consent's order: sites first. */
+export function accessOf(granted: string[], identity: string): Access[] {
+  return [...hostAccess(granted, identity), ...permissionAccess(granted, identity, sitesOf(granted).all)]
+}
+
+/**
+ * What `next` lets it do that `before` did not (an update's, a folder read again: empty = nothing new to ask). A site
+ * is new unless a pattern of `before` matches every address its pattern does (scheme, host, port, path).
+ */
 export function newAccess(before: string[], next: string[], identity: string): Access[] {
-  const old = sitesOf(before)
-  const now = sitesOf(next)
-  const covered = (site: string) => old.sites.some((o) => o === site || site.endsWith(`.${o}`))
-  const site = old.all ? null : siteAccess(now.all, now.sites.filter((s) => !covered(s)), identity)
-  const oldLines = new Set(permissionAccess(before, identity, old.all).map((a) => a.line))
+  const old = before.filter(isHostPattern)
+  const uncovered = next.filter((entry) => isHostPattern(entry) && !old.some((o) => patternCovers(o, entry)))
+  const oldAll = sitesOf(before).all
+  const oldLines = new Set(permissionAccess(before, identity, oldAll).map((a) => a.line))
   // Tabs and webNavigation said nothing new while every site was granted; they still say nothing once every site is.
-  return [...(site ? [site] : []), ...permissionAccess(next, identity, now.all || old.all).filter((a) => !oldLines.has(a.line))]
+  return [...hostAccess(uncovered, identity), ...permissionAccess(next, identity, sitesOf(next).all || oldAll).filter((a) => !oldLines.has(a.line))]
 }
 
 interface GapRule {
@@ -241,6 +306,9 @@ const GAP_RULES: GapRule[] = [
   { needs: ['pageCapture'], gap: { what: 'Saving whole pages.', why: 'Renshi’s browser does not offer it to extensions.' } }
 ]
 
+/** A version Chrome reads: one to four numbers between dots (also what its files' folder is named after). */
+export const CHROME_VERSION = /^\d{1,9}(\.\d{1,9}){0,3}$/
+
 /** Why it cannot load at all (the consent has no "Add anyway"), else undefined. */
 export function refusalOf(manifest: Manifest): string | undefined {
   const version = manifest.manifest_version
@@ -248,13 +316,16 @@ export function refusalOf(manifest: Manifest): string | undefined {
   if (version !== 3) return 'Its manifest.json says no manifest version Renshi can run.'
   if (!str(manifest.name)) return 'Its manifest.json has no name.'
   if (!str(manifest.version)) return 'Its manifest.json has no version.'
+  if (!CHROME_VERSION.test(manifest.version as string)) return 'Its manifest.json’s version is not one Chrome reads (one to four numbers between dots).'
   return undefined
 }
 
-/** What does not work in Renshi and how much of it works (`known.ts` first, then the rules). */
-export function gapsOf(id: string, manifest: Manifest): { gaps: ExtensionGap[]; support: ExtensionSupport } {
+/**
+ * What does not work in Renshi and how much of it works (`known.ts` first, then the rules). `known` null: an unpacked
+ * folder, whose `key` may give it any store id: its own manifest alone is read.
+ */
+export function gapsOf(id: string, manifest: Manifest, known: KnownExtension | null | undefined = knownExtension(id)): { gaps: ExtensionGap[]; support: ExtensionSupport } {
   if (refusalOf(manifest)) return { gaps: [], support: 'none' }
-  const known = knownExtension(id)
   const asked = new Set([...strings(manifest.permissions), ...Object.keys(manifest).map((k) => `key:${k}`)])
   const rules = GAP_RULES.filter((rule) => rule.needs.some((n) => asked.has(n)))
   // A side panel is the whole of an extension with no popup and no content script.
@@ -283,15 +354,22 @@ export interface ExtensionFacts {
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
+/** How an extension's files came: `unpacked`, a folder of the user's, gets no `known.ts` words (its id is its `key`'s). */
+export interface FactsOptions {
+  unpacked?: boolean
+}
+
 /** What a manifest says once its texts are localized and its icon read (the store's page gives both for its button). */
 export function describeManifest(
   id: string,
   manifest: Manifest,
-  read: { name?: string; description?: string; icon?: string }
+  read: { name?: string; description?: string; icon?: string },
+  how: FactsOptions = {}
 ): ExtensionFacts {
-  const { gaps, support } = gapsOf(id, manifest)
+  const known = how.unpacked ? null : knownExtension(id)
+  const { gaps, support } = gapsOf(id, manifest, known)
   const note =
-    knownExtension(id)?.note ?? (gaps.length ? `Not in Renshi: ${gaps.map((g) => lowerFirst(g.what).replace(/\.$/, '')).join('; ')}.` : undefined)
+    known?.note ?? (gaps.length ? `Not in Renshi: ${gaps.map((g) => lowerFirst(g.what).replace(/\.$/, '')).join('; ')}.` : undefined)
   const options = optionsPage(manifest)
   const refused = refusalOf(manifest)
   const description = read.description?.trim().slice(0, 300)
@@ -311,7 +389,7 @@ export function describeManifest(
 }
 
 /** Reads an extension's folder (`manifest` already read from it): its texts localized, its icon. */
-export async function factsOf(id: string, folder: string, manifest: Manifest): Promise<ExtensionFacts> {
+export async function factsOf(id: string, folder: string, manifest: Manifest, options: FactsOptions = {}): Promise<ExtensionFacts> {
   const [name, description] = await localize(manifest, folder, [str(manifest.name), str(manifest.description)])
-  return describeManifest(id, manifest, { name, description, icon: await iconOf(manifest, folder) })
+  return describeManifest(id, manifest, { name, description, icon: await iconOf(manifest, folder) }, options)
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { BITWARDEN, LOOM, ONE_PASSWORD } from './known'
-import { accessOf, factsOf, gapsOf, grantedOf, iconOf, newAccess, readManifest, type Manifest } from './manifest'
+import { accessOf, factsOf, gapsOf, grantedOf, iconOf, newAccess, patternCovers, readManifest, refusalOf, type Manifest } from './manifest'
 
 const FAKE_VAULT = resolve(__dirname, '../../../../../scripts/fixtures/browser-extensions/fakevault')
 const dir = mkdtempSync(join(tmpdir(), 'renshi-manifest-'))
@@ -118,7 +118,8 @@ describe('what it can do, in the user’s words', () => {
     expect(lines(['https://github.com/*', 'https://*.gitlab.com/*'])).toEqual(['Read and change your data on github.com and gitlab.com'])
     expect(lines(['https://github.com/*', 'https://a.com/*', 'https://b.com/*'])).toEqual(['Read and change your data on a.com and 2 other sites'])
     expect(lines(['clipboardRead', 'clipboardWrite', 'tabs'])).toEqual(['Read and change what you copy and paste', 'See the address of every page you open in Work'])
-    expect(lines(['storage', 'file:///*'])).toEqual([])
+    expect(lines(['storage', 'file:///*'])).toEqual(['Read the files on this computer you open in Work'])
+    expect(lines(['<all_urls>'])).toEqual(['Read and change your data on every site you open in Work'])
   })
 
   it('takes access from permissions, sites and content scripts, not optional ones', () => {
@@ -136,5 +137,47 @@ describe('what it can do, in the user’s words', () => {
     expect(asks(['https://*.github.com/*'], ['https://api.github.com/*', 'https://gitlab.com/*'])).toEqual(['reading and changing your data on gitlab.com'])
     expect(asks(['https://github.com/*'], ['<all_urls>'])).toEqual(['reading and changing your data on every site'])
     expect(asks(['clipboardWrite'], ['clipboardWrite', 'clipboardRead'])).toEqual(['reading and changing what you copy and paste'])
+  })
+
+  it('takes a site as granted only when a granted pattern matches all of it', () => {
+    const asks = (before: string[], next: string[]) => newAccess(before, next, 'Work').map((a) => a.ask)
+    // A host does not cover its subdomains, nor one scheme the other.
+    expect(asks(['https://google.com/*'], ['*://*.google.com/*'])).toEqual(['reading and changing your data on google.com'])
+    expect(asks(['https://a.com/*'], ['http://a.com/*'])).toEqual(['reading and changing your data on a.com'])
+    expect(asks(['*://*.google.com/*'], ['https://mail.google.com/*', 'http://google.com/x'])).toEqual([])
+    // Files on this computer are new access, but under <all_urls>.
+    expect(asks(['https://*/*'], ['file:///*'])).toEqual(['reading the files on this computer you open'])
+    expect(asks(['<all_urls>'], ['file:///home/*', '*://*/*'])).toEqual([])
+    expect(asks(['https://*/*'], ['<all_urls>'])).toEqual(['reading and changing your data on every site'])
+  })
+
+  it('compares match patterns as Chrome reads them', () => {
+    expect(patternCovers('*://*/*', 'https://x.com/a/*')).toBe(true)
+    expect(patternCovers('*://*/*', 'ws://x.com/*')).toBe(false)
+    expect(patternCovers('https://a.com/x/*', 'https://a.com/x/y/*')).toBe(true)
+    expect(patternCovers('https://a.com/x/*', 'https://a.com/*')).toBe(false)
+    expect(patternCovers('https://a.com/*', 'https://a.com:8080/*')).toBe(true)
+    expect(patternCovers('https://a.com:8080/*', 'https://a.com/*')).toBe(false)
+    expect(patternCovers('https://*.a.com/*', 'https://*.b.a.com/*')).toBe(true)
+    expect(patternCovers('https://*.b.a.com/*', 'https://*.a.com/*')).toBe(false)
+    expect(patternCovers('https://a.com/*', 'https://evila.com/*')).toBe(false)
+    expect(patternCovers('https://*.a.com/*', 'https://evila.com/*')).toBe(false)
+    // One Chrome refuses grants nothing: nothing to ask.
+    expect(patternCovers('https://a.com/*', 'chrome://settings/*')).toBe(true)
+  })
+
+  it('refuses a version Chrome does not read', () => {
+    const base = { manifest_version: 3, name: 'A' }
+    expect(refusalOf({ ...base, version: '1.2.3.4' })).toBeUndefined()
+    expect(refusalOf({ ...base, version: '1..2' })).toContain('not one Chrome reads')
+    expect(refusalOf({ ...base, version: '..' })).toContain('not one Chrome reads')
+    expect(refusalOf({ ...base, version: '1.2.3.4.5' })).toContain('not one Chrome reads')
+  })
+
+  it('gives an unpacked folder no known words, whatever id its key claims', async () => {
+    const facts = await factsOf(ONE_PASSWORD, folder({}), onePassword, { unpacked: true })
+    expect(facts.note).not.toContain('1Password app')
+    expect(facts.gaps.map((g) => g.what)).toEqual(['Working with its app on this computer.', 'Managing your downloads.'])
+    expect(facts.support).toBe('partial')
   })
 })

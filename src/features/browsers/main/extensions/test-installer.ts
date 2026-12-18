@@ -96,7 +96,7 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
     openTab: () => 'b1' as BrowserId,
     browserOf: () => 'b1' as BrowserId
   }
-  const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn() }
+  const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn(async () => {}) }
   const parts = { runtime } as unknown as ExtensionParts
   // One session per partition, and the store's tab on it (`contentsOf`), as Electron gives them.
   const sessions = new Map<string, Session>()
@@ -106,6 +106,7 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
   }
   const tab = { id: 7, session: sessionOf('persist:renshi-identity-work'), isDestroyed: () => false, send: vi.fn() }
   const electron = {
+    packaged: false,
     installChromeWebStore: vi.fn(async (_options: Parameters<InstallChromeWebStore>[0], _guard: Parameters<InstallChromeWebStore>[1]) => {}),
     session: sessionOf,
     contentsOf: () => tab as unknown as WebContents,

@@ -224,8 +224,13 @@ Boards: 2a, 2b and 2f (what the consent says), 2c–2e (progress events), 4b–4
 - `updates.ts`: the update service's `updatecheck` for each store extension at prepare and every 5 h; a newer version
   downloaded and checked; asks for nothing new → unload, swap, load, save; asks for more → `pendingUpdate`, off,
   `extension_update`; `review` = the consent of what is new, `install(token)` takes it.
-- `remove`: unload, its data in the partition, its folder, `extension.remove`. `reload` (unpacked): read again,
-  reload. `list`: the records with what their files say, `status` (`missing`, `failed` with the runtime's error).
+- `remove`: unload (awaited), its data in the partition, its folder, `extension.remove`; a file still held (Windows)
+  keeps the record, off, and says to try again. `reload` (unpacked): read again, reload; asking for more than
+  `granted`, held off as an update that asks for more (off, `pendingUpdate`, `review`). `loadable` reads an unpacked
+  folder's manifest each time, so one changed while Renshi was closed is held off the same way, never loaded wider.
+- "More" is by match pattern (`patternCovers`: scheme, `*` = http and https, host and `*.` subdomains, port, path;
+  `<all_urls>`; a `file://` pattern is its own access). An unpacked folder gets no `known.ts` words (its `key` may
+  claim any store id); its consent names the folder and warns when it is inside a project or a session's folder. `list`: the records with what their files say, `status` (`missing`, `failed` with the runtime's error).
 
 Tests: `crx.test.ts` (CRX3 built in the test with node:crypto: good, wrong id, bad signature, an entry outside the
 folder, too large), `manifest.test.ts` (Fake Vault, a 1Password-like and a Loom-like manifest, MV2, `__MSG_`),

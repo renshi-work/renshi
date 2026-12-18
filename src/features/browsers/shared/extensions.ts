@@ -58,15 +58,20 @@ export interface ExtensionConsent {
   identity: { id: string; name: string }
   /** The projects the identity is given to, by name: "It runs in every Work browser, in harbour-ops and harbourline-website." */
   projects: string[]
-  extension: { id: ExtensionId; name: string; version: string; source: ExtensionSource['kind']; icon?: string }
+  /** `folder`: an unpacked one's, as the user knows it ("~/code/harbour-ext"). */
+  extension: { id: ExtensionId; name: string; version: string; source: ExtensionSource['kind']; icon?: string; folder?: string }
   /** What it can do there, one line each: "Read and change your data on every site you open in Work". */
   can: string[]
   gaps: ExtensionGap[]
   support: ExtensionSupport
   /** It cannot load at all: why. The dialog has no "Add anyway". */
   refused?: string
-  /** The review of an update that asks for more (4k): `can` lists only what is new. */
+  /** The review of an update that asks for more (4k; an unpacked folder read again): `can` lists only what is new. */
   update?: true
+  /** The review of one agents can use (`IdentityExtension.agents`): the consent says so, with 4f/4g's warning. */
+  agents?: true
+  /** An unpacked folder inside a place agents work (a project's name, or "a session’s folder"): they could change it. */
+  workFolder?: string
 }
 
 /** An extension read and waiting for the user's answer: `install(token)` adds it, `cancel(token)` drops it. */

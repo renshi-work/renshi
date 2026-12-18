@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, isAbsolute, join, relative } from 'node:path'
 import { IS_MAC, IS_WINDOWS } from '../../../../shared/core/platform'
 import type { WebContents } from 'electron'
 import type { BrowserId } from '../../../../shared/core/ids'
@@ -19,7 +19,21 @@ import {
 } from '../../shared'
 import { removeWords } from '../../shared/extension-copy'
 import { CrxError, download, DownloadError, extensionIdOfKey, extensionIdOfPath, readCrx3, storeCrxUrl, unzipInto } from './crx'
-import { accessOf, describeManifest, factsOf, ManifestError, newAccess, readManifest, refusalOf, type ExtensionFacts, type Manifest } from './manifest'
+import {
+  accessOf,
+  CHROME_VERSION,
+  describeManifest,
+  factsOf,
+  grantedOf,
+  ManifestError,
+  newAccess,
+  readManifest,
+  readManifestNow,
+  refusalOf,
+  type Access,
+  type ExtensionFacts,
+  type Manifest
+} from './manifest'
 import type { ExtensionParts } from './parts'
 import {
   isStoreUrl,
@@ -38,6 +52,8 @@ import { compareVersions, findUpdates, storeOverride, UpdateSchedule } from './u
 
 /** The installer's calls on Electron (`install-electron.ts`; fakes in the tests). */
 export interface InstallerElectron extends StoreElectron {
+  /** `app.isPackaged`: a packaged build never takes `RENSHI_EXTENSION_STORE`. */
+  readonly packaged: boolean
   /** Drops what an extension kept in a partition: its origin's storage and its `chrome.storage`. */
   clearExtensionData(partition: string, id: ExtensionId): Promise<void>
 }
@@ -82,6 +98,8 @@ class Canceled extends Error {
 }
 
 const IDENTITY_FOLDER = /^[\w-]+$/
+/** Removing files another process may hold a moment (Windows): Node retries EBUSY, EPERM, ENOTEMPTY. */
+const RM_RETRY = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 } as const
 const STAGING = '.staging'
 const cleaned = new Set<string>()
 
@@ -122,7 +140,10 @@ export class ExtensionInstaller {
   private pending = new Map<string, Pending>()
   /** Why an extension failed to load (the runtime's error), by `identity/id`. */
   private failures = new Map<string, string>()
-  private updating = new Set<string>()
+  /** Updates running, by `identity/id`: a removal waits for its own, a deleted identity's folder for all of its. */
+  private updating = new Map<string, Promise<unknown>>()
+  /** Unpacked ones being held off (`holdOff`), by `identity/id`. */
+  private holding = new Set<string>()
   private store: WebStore
   /** The tabs in a browser a chat controls (webContents ids): the store refuses them. */
   private controlledTabs = new Set<number>()
@@ -136,7 +157,8 @@ export class ExtensionInstaller {
   private fetch: typeof fetch
   private chromeVersion: string
   private now: () => number
-  private storeOrigin: string | undefined
+  /** Undefined: decided once Electron is there (`origin`); a packaged build never takes the variable. */
+  private storeOrigin: string | null | undefined
 
   constructor(
     private host: ExtensionsHost,
@@ -146,7 +168,7 @@ export class ExtensionInstaller {
     this.fetch = options.fetch ?? ((...args) => fetch(...args))
     this.chromeVersion = options.chromeVersion ?? process.versions.chrome ?? '156.0.0.0'
     this.now = options.now ?? Date.now
-    this.storeOrigin = options.storeOrigin ?? storeOverride(process.env.RENSHI_EXTENSION_STORE)
+    this.storeOrigin = options.storeOrigin
     const electron = options.electron
     if (electron && typeof electron === 'object') this.electronLoaded = electron
     else {
@@ -165,6 +187,15 @@ export class ExtensionInstaller {
 
   private loadElectron: () => Promise<InstallerElectron> = () => Promise.reject(new Error('No Electron here.'))
 
+  /** Google's update service (undefined), or the try checks' loopback store, never in a packaged build. */
+  private async origin(): Promise<string | undefined> {
+    if (this.storeOrigin === undefined) {
+      const electron = await this.electronApi().catch(() => null)
+      this.storeOrigin = storeOverride(process.env.RENSHI_EXTENSION_STORE, electron?.packaged ?? true) ?? null
+    }
+    return this.storeOrigin ?? undefined
+  }
+
   private electronApi(): Promise<InstallerElectron> {
     if (this.electronLoaded) return Promise.resolve(this.electronLoaded)
     this.electronReady ??= this.loadElectron().then((loaded) => (this.electronLoaded = loaded))
@@ -179,6 +210,10 @@ export class ExtensionInstaller {
     return found
   }
 
+  private hasIdentity(identity: string): boolean {
+    return this.host.settings().browserIdentities.some((i) => i.id === identity)
+  }
+
   private recordOf(identity: string, id: ExtensionId): IdentityExtension | undefined {
     return this.host.settings().browserIdentities.find((i) => i.id === identity)?.extensions?.find((e) => e.id === id)
   }
@@ -190,13 +225,39 @@ export class ExtensionInstaller {
   }
 
   private versionFolder(identity: string, id: ExtensionId, version: string): string {
-    if (!/^[a-p]{32}$/.test(id) || !/^[\d.]+$/.test(version)) throw new Error('That extension’s version cannot be stored.')
+    if (!/^[a-p]{32}$/.test(id) || !CHROME_VERSION.test(version)) throw new Error('That extension’s version cannot be stored.')
     return join(this.identityFolder(identity), id, version)
   }
 
   /** Where an added extension's files are: its version folder, or the user's own (unpacked). */
   private folderOf(identity: string, extension: IdentityExtension): string {
     return extension.source.kind === 'unpacked' ? extension.source.path : this.versionFolder(identity, extension.id, extension.version)
+  }
+
+  /** What its files say; an unpacked folder's without `known.ts`' words (its `key` may claim any store id). */
+  private async factsAt(id: ExtensionId, folder: string, source: 'store' | 'unpacked', named = shown(folder)): Promise<ExtensionFacts> {
+    return factsOf(id, folder, await readManifest(folder, named), { unpacked: source === 'unpacked' })
+  }
+
+  /** The project (by name) or session whose folder holds `folder`: agents working there could change the extension. */
+  private workFolderOf(folder: string): string | undefined {
+    const inside = (root: string) => {
+      const rel = relative(root, folder)
+      return !rel.startsWith('..') && !isAbsolute(rel)
+    }
+    // `folder` is a real path: a project's may go through a link (macOS's /var, /tmp).
+    const within = (root: string) => {
+      if (inside(root)) return true
+      try {
+        return inside(realpathSync(root))
+      } catch {
+        return false
+      }
+    }
+    const project = Object.keys(this.host.settings().projects).find((path) => isAbsolute(path) && within(path))
+    if (project) return basename(project)
+    if (folder.split(/[\\/]/).includes('.renshi') || within(join(homedir(), 'renshi'))) return 'a session’s folder'
+    return undefined
   }
 
   /** The identity's extensions for Settings: the records, with what their files say. */
@@ -210,7 +271,7 @@ export class ExtensionInstaller {
         let facts: ExtensionFacts
         try {
           const folder = this.folderOf(identity, record)
-          facts = await factsOf(record.id, folder, await readManifest(folder, shown(folder)))
+          facts = await this.factsAt(record.id, folder, record.source.kind)
         } catch {
           const error =
             record.source.kind === 'unpacked'
@@ -238,8 +299,7 @@ export class ExtensionInstaller {
   async icon(identity: string, id: ExtensionId): Promise<string | undefined> {
     const record = this.recordOf(identity, id)
     if (!record) return undefined
-    const folder = this.folderOf(identity, record)
-    return (await factsOf(id, folder, await readManifest(folder, shown(folder)))).icon
+    return (await this.factsAt(id, this.folderOf(identity, record), record.source.kind)).icon
   }
 
   /** Its options page's address from its manifest (before it is loaded this launch), or null when it has none. */
@@ -247,22 +307,56 @@ export class ExtensionInstaller {
     const record = this.recordOf(identity, id)
     if (!record) throw new Error('That extension is no longer on this identity.')
     if (record.off || record.pendingUpdate) throw new Error(`${record.name} is turned off.`)
-    const folder = this.folderOf(identity, record)
-    const facts = await factsOf(id, folder, await readManifest(folder, shown(folder)))
+    const facts = await this.factsAt(id, this.folderOf(identity, record), record.source.kind)
     return facts.options ? `chrome-extension://${id}/${facts.options.replace(/^\//, '')}` : null
   }
 
-  /** The folders the runtime loads for the identity: its extensions neither off nor waiting for a review, whose files are there. */
+  /**
+   * The folders the runtime loads for the identity (at launch, on every settings change, Reload): its extensions neither
+   * off nor waiting for a review, whose files are there. An unpacked folder is read each time: asking for more than
+   * `granted` (its files changed), it is left out and held off for a review (`holdOff`); unreadable, left out.
+   */
   loadable(identity: string): { id: ExtensionId; path: string }[] {
-    const extensions = this.host.settings().browserIdentities.find((i) => i.id === identity)?.extensions ?? []
-    return extensions.flatMap((e) => {
+    const found = this.host.settings().browserIdentities.find((i) => i.id === identity)
+    return (found?.extensions ?? []).flatMap((e) => {
       if (e.off || e.pendingUpdate) return []
       try {
         const path = this.folderOf(identity, e)
-        return existsSync(join(path, 'manifest.json')) ? [{ id: e.id, path }] : []
+        if (!existsSync(join(path, 'manifest.json'))) return []
+        if (e.source.kind === 'unpacked') {
+          const manifest = readManifestNow(path)
+          if (!manifest) return []
+          const asks = newAccess(e.granted, grantedOf(manifest), found!.name)
+          if (asks.length) {
+            this.holdOff(identity, e.id, typeof manifest.version === 'string' ? manifest.version : e.version, asks)
+            return []
+          }
+        }
+        return [{ id: e.id, path }]
       } catch {
         return []
       }
+    })
+  }
+
+  /**
+   * An unpacked folder that now asks for more than `granted`: off with `pendingUpdate`, as a store update that asks for
+   * more, until `review` + `install`. Saved a turn later (`loadable` is read inside the runtime's own settings change).
+   */
+  private holdOff(identity: string, id: ExtensionId, version: string, asks: Access[]) {
+    const key = `${identity}/${id}`
+    if (this.holding.has(key)) return
+    this.holding.add(key)
+    queueMicrotask(() => {
+      this.holding.delete(key)
+      const record = this.recordOf(identity, id)
+      if (!record || record.pendingUpdate || record.source.kind !== 'unpacked') return
+      try {
+        this.host.apply({ type: 'extension.save', identity, extension: { ...record, off: true, pendingUpdate: { version, asks: asks.map((a) => a.ask) } } })
+      } catch {
+        return
+      }
+      this.host.emit.changed({ identity })
     })
   }
 
@@ -286,13 +380,22 @@ export class ExtensionInstaller {
     }
   }
 
-  private consentOf(identity: string, id: ExtensionId, source: 'store' | 'unpacked', facts: ExtensionFacts, can?: string[]): ExtensionConsent {
+  /** `folder`: an unpacked one's (the consent names it, and warns when agents work there). */
+  private consentOf(
+    identity: string,
+    id: ExtensionId,
+    source: 'store' | 'unpacked',
+    facts: ExtensionFacts,
+    more: { can?: string[]; folder?: string } = {}
+  ): ExtensionConsent {
     const found = this.identityOf(identity)
+    const workFolder = more.folder && this.workFolderOf(more.folder)
     return {
       identity: { id: found.id, name: found.name },
       projects: this.host.projectNames(identity),
-      extension: { id, name: facts.name, version: facts.version, source, ...(facts.icon && { icon: facts.icon }) },
-      can: can ?? accessOf(facts.granted, found.name).map((a) => a.line),
+      extension: { id, name: facts.name, version: facts.version, source, ...(facts.icon && { icon: facts.icon }), ...(more.folder && { folder: shown(more.folder) }) },
+      ...(workFolder && { workFolder }),
+      can: more.can ?? accessOf(facts.granted, found.name).map((a) => a.line),
       gaps: facts.gaps,
       support: facts.support,
       ...(facts.refused && { refused: facts.refused })
@@ -356,8 +459,8 @@ export class ExtensionInstaller {
     const manifest = await readManifest(folder, shown(folder))
     const id = this.unpackedId(folder, manifest)
     already(id)
-    const facts = await factsOf(id, folder, manifest)
-    const consent = this.consentOf(identity, id, 'unpacked', facts)
+    const facts = await factsOf(id, folder, manifest, { unpacked: true })
+    const consent = this.consentOf(identity, id, 'unpacked', facts, { folder })
     if (facts.refused) this.track('unpacked', null, true)
     this.pending.set(token, { token, identity, id, from: 'unpacked', consent, granted: facts.granted, folder })
     return { token, consent }
@@ -383,7 +486,7 @@ export class ExtensionInstaller {
     pending.abort = abort
     try {
       this.progress(pending, name, { phase: 'adding' })
-      const data = await download(this.fetch, storeCrxUrl(pending.id, this.chromeVersion, this.storeOrigin), {
+      const data = await download(this.fetch, storeCrxUrl(pending.id, this.chromeVersion, await this.origin()), {
         signal: abort.signal,
         progress: (received, total) => this.progress(pending, name, { phase: 'adding', received, ...(total && { total }) })
       })
@@ -481,7 +584,7 @@ export class ExtensionInstaller {
     let folder: string
     if (pending.from === 'unpacked') {
       folder = pending.folder!
-      facts = await factsOf(id, folder, await readManifest(folder, shown(folder)))
+      facts = await this.factsAt(id, folder, 'unpacked')
     } else {
       if (!pending.folder) await this.fetchInto(pending, pending.consent.extension.name)
       const staged = pending.folder!
@@ -491,6 +594,8 @@ export class ExtensionInstaller {
     if (facts.refused) throw new ManifestError(facts.refused)
     if (newAccess(pending.granted, facts.granted, identityName).length)
       throw new ManifestError(`${facts.name} now asks for more than it showed. Nothing was added: add it again to see what.`)
+    // The identity may have been deleted during the download: nothing goes back into its folder.
+    this.identityOf(identity)
     if (pending.from !== 'unpacked') {
       await rm(folder, { recursive: true, force: true })
       await mkdir(join(folder, '..'), { recursive: true })
@@ -517,7 +622,8 @@ export class ExtensionInstaller {
       } catch {
         // the identity is gone: nothing to undo in settings
       }
-      if (pending.from !== 'unpacked') await rm(join(this.identityFolder(identity), id), { recursive: true, force: true }).catch(() => {})
+      if (pending.from !== 'unpacked')
+        await rm(this.hasIdentity(identity) ? join(this.identityFolder(identity), id) : this.identityFolder(identity), RM_RETRY).catch(() => {})
       this.failures.delete(`${identity}/${id}`)
       throw err
     }
@@ -689,14 +795,27 @@ export class ExtensionInstaller {
 
   // ---- removing, reloading ------------------------------------------------------------------------------------------
 
-  /** Removes it from the identity with what it keeps on this computer: unloaded, its data in the partition, its files (a store one's). */
+  /**
+   * Removes it from the identity with what it keeps on this computer: unloaded (awaited: its files are let go), its
+   * data in the partition, its files (a store one's). A file still held (Windows): the record stays, turned off so the
+   * next launch does not open it again, and the error says to try again.
+   */
   async remove(identity: string, id: ExtensionId): Promise<void> {
     const record = this.recordOf(identity, id)
     if (!record) return
-    this.parts.runtime.unload(identity, id)
+    const key = `${identity}/${id}`
+    await this.updating.get(key)?.catch(() => {})
+    await this.parts.runtime.unload(identity, id)
     const electron = await this.electronApi().catch(() => null)
-    await electron?.clearExtensionData(identityPartition(identity), id)
-    if (record.source.kind === 'store') await rm(join(this.identityFolder(identity), id), { recursive: true, force: true })
+    try {
+      await electron?.clearExtensionData(identityPartition(identity), id)
+      if (record.source.kind === 'store') await rm(join(this.identityFolder(identity), id), RM_RETRY)
+    } catch {
+      const now = this.recordOf(identity, id)
+      if (now && !now.off) this.host.apply({ type: 'extension.set', identity, id, change: { off: true } })
+      this.host.emit.changed({ identity })
+      throw new Error(`Some of what ${record.name} keeps on this computer is in use, so it was not removed. It is turned off: remove it again, after restarting Renshi if this comes back.`)
+    }
     this.host.apply({ type: 'extension.remove', identity, id })
     this.failures.delete(`${identity}/${id}`)
     for (const [token, pending] of this.pending) if (pending.identity === identity && pending.id === id && pending.from === 'update') this.pending.delete(token)
@@ -704,14 +823,29 @@ export class ExtensionInstaller {
     this.host.emit.changed({ identity })
   }
 
-  /** An unpacked extension's folder read again (name, version, access) and the extension reloaded. */
+  /**
+   * An unpacked extension's folder read again (name, version, access) and the extension reloaded. Asking for more than
+   * the user granted, it is held off as an update that asks for more: unloaded, off, `pendingUpdate`, until reviewed.
+   */
   async reload(identity: string, id: ExtensionId): Promise<void> {
     const record = this.recordOf(identity, id)
     if (!record) throw new Error('That extension is no longer on this identity.')
     if (record.source.kind !== 'unpacked') throw new Error('Only an unpacked extension is reloaded from its folder.')
     const folder = record.source.path
-    const facts = await factsOf(id, folder, await readManifest(folder, shown(folder)))
+    const facts = await this.factsAt(id, folder, 'unpacked')
     if (facts.refused) throw new ManifestError(facts.refused)
+    const asks = newAccess(record.granted, facts.granted, this.identityOf(identity).name)
+    if (asks.length) {
+      await this.parts.runtime.unload(identity, id)
+      const now = this.recordOf(identity, id) ?? record
+      this.host.apply({
+        type: 'extension.save',
+        identity,
+        extension: { ...now, off: true, pendingUpdate: { version: facts.version, asks: asks.map((a) => a.ask) } }
+      })
+      this.host.emit.changed({ identity })
+      return
+    }
     this.host.apply({ type: 'extension.save', identity, extension: { ...record, name: facts.name, version: facts.version, granted: facts.granted } })
     if (!record.off) await this.load(identity, id, { again: true })
     this.host.emit.changed({ identity })
@@ -735,10 +869,11 @@ export class ExtensionInstaller {
         chromeVersion: this.chromeVersion,
         platform: IS_MAC ? 'mac' : IS_WINDOWS ? 'win' : 'linux',
         arch: process.arch === 'ia32' ? 'x86' : process.arch,
-        origin: this.storeOrigin
+        origin: await this.origin()
       }
     )
     for (const [id] of found) {
+      if (!this.hasIdentity(identity)) break
       try {
         out.set(id, await this.update(identity, id))
       } catch (err) {
@@ -749,14 +884,19 @@ export class ExtensionInstaller {
   }
 
   /** Downloads and takes one update (`checkUpdates` found it). */
-  private async update(identity: string, id: ExtensionId): Promise<'updated' | 'waits'> {
+  private update(identity: string, id: ExtensionId): Promise<'updated' | 'waits'> {
     const key = `${identity}/${id}`
-    if (this.updating.has(key)) throw new Error('It is being updated already.')
-    this.updating.add(key)
+    if (this.updating.has(key)) return Promise.reject(new Error('It is being updated already.'))
+    const running = this.updateNow(identity, id).finally(() => this.updating.delete(key))
+    this.updating.set(key, running)
+    return running
+  }
+
+  private async updateNow(identity: string, id: ExtensionId): Promise<'updated' | 'waits'> {
     const pending: Pending = { token: randomUUID(), identity, id, from: 'update', consent: undefined as unknown as ExtensionConsent, granted: [] }
     const staging = join(this.host.folder, STAGING, pending.token)
     try {
-      const crx = readCrx3(await download(this.fetch, storeCrxUrl(id, this.chromeVersion, this.storeOrigin)), id)
+      const crx = readCrx3(await download(this.fetch, storeCrxUrl(id, this.chromeVersion, await this.origin())), id)
       await unzipInto(crx.zip, staging)
       const manifest = await readManifest(staging, 'the download')
       manifest.key = crx.publicKey.toString('base64')
@@ -767,6 +907,8 @@ export class ExtensionInstaller {
       if (!before || compareVersions(before.pendingUpdate?.version ?? before.version, facts.version) >= 0) throw new Error('Nothing newer to take.')
       const target = this.versionFolder(identity, id, facts.version)
       await rm(target, { recursive: true, force: true })
+      // Removed, or its identity deleted, during the download: its folder is not made again.
+      if (!this.recordOf(identity, id)) throw new Error('It was removed meanwhile.')
       await rename(staging, target)
       // Settings may have moved during the download: the record as it is now.
       const record = this.recordOf(identity, id)
@@ -798,7 +940,6 @@ export class ExtensionInstaller {
       this.host.emit.changed({ identity })
       return asks.length ? 'waits' : 'updated'
     } finally {
-      this.updating.delete(key)
       await rm(staging, { recursive: true, force: true }).catch(() => {})
     }
   }
@@ -820,16 +961,26 @@ export class ExtensionInstaller {
   async review(identity: string, id: ExtensionId): Promise<PreparedExtension> {
     const record = this.recordOf(identity, id)
     if (!record?.pendingUpdate) throw new Error('No update of that extension is waiting.')
-    const folder = this.versionFolder(identity, id, record.pendingUpdate.version)
+    const unpacked = record.source.kind === 'unpacked' ? record.source.path : undefined
+    const folder = unpacked ?? this.versionFolder(identity, id, record.pendingUpdate.version)
     let facts: ExtensionFacts
     try {
-      facts = await factsOf(id, folder, await readManifest(folder, 'the update'))
+      facts = await this.factsAt(id, folder, record.source.kind, unpacked ? shown(folder) : 'the update')
     } catch {
-      throw new Error(`${record.name} ${record.pendingUpdate.version} is no longer on this computer: Check for an update again.`)
+      throw new Error(
+        unpacked
+          ? `Its folder ${shown(unpacked)} is gone or has no manifest.json.`
+          : `${record.name} ${record.pendingUpdate.version} is no longer on this computer: Check for an update again.`
+      )
     }
+    if (facts.refused) throw new ManifestError(facts.refused)
     const name = this.identityOf(identity).name
     const can = newAccess(record.granted, facts.granted, name).map((a) => a.line)
-    const consent: ExtensionConsent = { ...this.consentOf(identity, id, 'store', facts, can), update: true }
+    const consent: ExtensionConsent = {
+      ...this.consentOf(identity, id, record.source.kind, facts, { can, folder: unpacked }),
+      update: true,
+      ...(record.agents && { agents: true as const })
+    }
     const token = randomUUID()
     this.pending.set(token, { token, identity, id, from: 'update', consent, granted: facts.granted, folder })
     return { token, consent }
@@ -846,17 +997,19 @@ export class ExtensionInstaller {
     pending.installing = true
     try {
       const folder = pending.folder!
-      const facts = await factsOf(id, folder, await readManifest(folder, 'the update'))
+      const unpacked = record.source.kind === 'unpacked'
+      const facts = await this.factsAt(id, folder, record.source.kind, unpacked ? shown(folder) : 'the update')
+      if (facts.refused) throw new ManifestError(facts.refused)
       if (newAccess(pending.granted, facts.granted, this.identityOf(identity).name).length)
         throw new ManifestError(`${facts.name} now asks for more than it showed.`)
       const { pendingUpdate: _taken, off: _off, ...rest } = record
       this.host.apply({ type: 'extension.save', identity, extension: { ...rest, name: facts.name, version: facts.version, granted: facts.granted } })
       this.pending.delete(pending.token)
-      if (record.version !== facts.version)
+      if (!unpacked && record.version !== facts.version)
         await rm(this.versionFolder(identity, id, record.version), { recursive: true, force: true }).catch(() => {})
       this.host.track('extension_update', { step: 'accepted' })
       this.host.emit.changed({ identity })
-      await this.load(identity, id)
+      await this.load(identity, id, unpacked ? { again: true } : {})
     } finally {
       pending.installing = false
     }
@@ -874,7 +1027,10 @@ export class ExtensionInstaller {
           void this.drop(pending)
         }
       for (const key of this.failures.keys()) if (key.startsWith(`${identity}/`)) this.failures.delete(key)
-      if (IDENTITY_FOLDER.test(identity)) void rm(join(this.host.folder, identity), { recursive: true, force: true }).catch(() => {})
+      if (!IDENTITY_FOLDER.test(identity)) continue
+      // After its updates still running (each stops before writing into it): none puts a folder back.
+      const running = [...this.updating].filter(([key]) => key.startsWith(`${identity}/`)).map(([, update]) => update.catch(() => {}))
+      void Promise.all(running).then(() => rm(join(this.host.folder, identity), RM_RETRY)).catch(() => {})
     }
   }
 }

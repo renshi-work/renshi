@@ -80,6 +80,18 @@ describe('an update', () => {
     expect(h.tracked).toContainEqual(['extension_update', { step: 'accepted' }])
   })
 
+  it('of one agents can use: the review says so, and taking it keeps it so', async () => {
+    const h = harness()
+    await added(h)
+    h.host.apply({ type: 'extension.set', identity: 'work', id: vault.id, change: { agents: true } })
+    h.store.publish(vault, '1.1.0', { permissions: ['storage', 'bookmarks'] })
+    await h.installer.checkUpdates('work')
+    const review = await h.installer.review('work', vault.id)
+    expect(review.consent.agents).toBe(true)
+    await h.installer.install(review.token)
+    expect(h.record(vault.id)).toMatchObject({ version: '1.1.0', agents: true })
+  })
+
   it('of an extension turned off keeps it off', async () => {
     const h = harness()
     await added(h)
@@ -141,11 +153,13 @@ describe('UpdateSchedule', () => {
 })
 
 describe('the loopback store of the try checks (fake-store.cjs)', () => {
-  it('is taken only on 127.0.0.1', () => {
-    expect(storeOverride('http://127.0.0.1:4100')).toBe('http://127.0.0.1:4100')
-    expect(storeOverride('https://evil.example')).toBeUndefined()
-    expect(storeOverride('http://127.0.0.1:4100/x')).toBeUndefined()
-    expect(storeOverride(undefined)).toBeUndefined()
+  it('is taken only on 127.0.0.1, and never in a packaged build', () => {
+    expect(storeOverride('http://127.0.0.1:4100', false)).toBe('http://127.0.0.1:4100')
+    expect(storeOverride('https://evil.example', false)).toBeUndefined()
+    expect(storeOverride('http://127.0.0.1:4100/x', false)).toBeUndefined()
+    expect(storeOverride(undefined, false)).toBeUndefined()
+    // Never in a packaged build.
+    expect(storeOverride('http://127.0.0.1:4100', true)).toBeUndefined()
   })
 
   it('serves Fake Vault as the store would: added, then an update asking for more waits', async () => {
