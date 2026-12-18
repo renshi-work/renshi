@@ -840,7 +840,7 @@ function Summary({
               </span>
               <span className="hidden flex-none text-xs text-muted-foreground tabular-nums @md:inline">{listTime(item.at)}</span>
               {!expired && (
-                <span className="flex min-w-13 flex-none justify-end">
+                <span className="flex min-w-17 flex-none justify-end">
                   {item.sendAt != null ? (
                     <Button size="xs" variant="outline" onClick={() => onUndoSend(item)}>
                       <Undo2Icon data-icon="inline-start" />
