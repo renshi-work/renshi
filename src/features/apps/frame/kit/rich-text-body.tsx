@@ -3,10 +3,11 @@ import { Extension, getHTMLFromFragment, type Editor } from '@tiptap/react'
 import { Plugin } from '@tiptap/pm/state'
 import { toast } from 'sonner'
 import type { RichTextEditorHandle, RichTextEditorProps } from '@renshi/app-sdk'
-import { addMediaAtCaret, applyFormat, askControls, LOADING_SRC, NoteEditor, showFoundMedia, writtenHtml, type NoteAsk } from '@/editor'
+import { addingMedia, addMediaAtCaret, applyFormat, askControls, LOADING_SRC, NoteEditor, showFoundMedia, writtenHtml, type NoteAsk } from '@/editor'
 import type { EditorKey } from '../../../../shared/core/editor-keys'
 import { frameEditorKeys } from './editor-keys'
 import type { PictureSources } from './picture-sources'
+import { kitPort } from './kit-port'
 import { setHandleEditor, setHandlePictures } from './rich-text-editors'
 import { PICTURE_TYPES, pictureMedia, WEB_PICTURES_LEFT_OUT, withoutWebPictures } from './rich-text-pictures'
 
@@ -29,6 +30,9 @@ const keptLinkAttributes = (names: string[]) =>
 
 /** Words for the user about the pictures, as the page's toasts (`toast` of `@renshi/ui`). */
 const tell = (words: string, tone: 'refused' | 'note') => void (tone === 'refused' ? toast.error(words) : toast(words))
+
+/** The user's paste, drop or pick of pictures, taken by the parent now (`picturePress`): a grant in a chat, else null. */
+const press = async (count: number) => (await (await kitPort()).ask('picturePress', { count })) as string | null
 
 /**
  * A mail editor with `pictures`: the pictures of the web a paste or a drop brings are left out (`withoutWebPictures`),
@@ -72,7 +76,19 @@ function handleOf(editor: Editor): RichTextEditorHandle {
     },
     propose: (range, html) => askControls(editor)?.propose(range, html) ?? Promise.reject(new Error('This editor cannot show a proposed change.')),
     openAsk: (instruction) => void askControls(editor)?.open(instruction),
-    format: (mark, value) => void applyFormat(editor, mark, value)
+    format: (mark, value) => void applyFormat(editor, mark, value),
+    settled: () =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (!editor.isDestroyed && addingMedia(editor.state)) return
+          editor.off('transaction', check)
+          editor.off('destroy', check)
+          resolve()
+        }
+        editor.on('transaction', check)
+        editor.on('destroy', check)
+        check()
+      })
   }
 }
 
@@ -128,7 +144,7 @@ export default function RichTextBody({
   const extensions = useMemo(() => [...(linkAttributes?.length ? [keptLinkAttributes(linkAttributes)] : []), ...(pictures && mode === 'mail' ? [LeaveOutWebPictures] : [])], [])
   // Read once, as `pictures` is.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const taken = useMemo(() => pictures && pictureMedia(pictures, { shown: sources.ask, tell }), [])
+  const taken = useMemo(() => pictures && pictureMedia(pictures, { shown: sources.ask, tell, press }), [])
   // An address the app has yet to answer for: asked now, a placeholder until then (`showFoundMedia`).
   const imageSrc = useMemo(() => (src: string) => sources.known(src) ?? (void sources.ask(src), LOADING_SRC), [sources])
   const blur = useRef(onBlur)
@@ -163,10 +179,10 @@ export default function RichTextBody({
         if (taken) {
           const add = (files: File[]) => {
             if (editor.isDestroyed || !editor.isEditable) return
-            addMediaAtCaret(editor.view, taken.media, taken.given(files))
+            addMediaAtCaret(editor.view, taken.media, taken.picked(files))
             editor.commands.focus()
           }
-          setHandlePictures(handle, { accept: pictures?.accept?.length ? pictures.accept : PICTURE_TYPES, add })
+          setHandlePictures(handle, { accept: pictures?.accept?.length ? pictures.accept : PICTURE_TYPES, pressed: taken.pressed, add })
         }
         onReady?.(handle)
       }}

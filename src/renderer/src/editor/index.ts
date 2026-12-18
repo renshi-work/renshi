@@ -6,7 +6,7 @@
 export { NoteEditor } from './NoteEditor'
 export { FindHighlights, REPLACE_META, editorFindTarget } from './find-editor'
 export { LOADING_SRC, retryMedia, showFoundMedia } from './media-view'
-export { addMediaAtCaret, lostPictures, saveWebMedia, type GivenMedia, type NoteMedia } from './media-paste'
+export { addingMedia, addMediaAtCaret, lostPictures, saveWebMedia, type GivenMedia, type NoteMedia } from './media-paste'
 export { nameWithoutExtension, webMedia, type WebMedia } from './web-media'
 export { mediaFromHtml } from './markdown-media'
 export { writtenHtml } from './markdown-image'

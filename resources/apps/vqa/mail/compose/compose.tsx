@@ -79,6 +79,8 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const ref = useRef<Writing[]>([])
   const [activeId, setActiveId] = useState<string>()
   const savers = useRef(new Map<string, Saver>())
+  /** Each writer's editor's `settled()` (`setSettled`). */
+  const settles = useRef(new Map<string, () => Promise<void>>())
   /** Sent or discarded: never shown back from a stale list. */
   const gone = useRef(new Set<string>())
   /** Closed while their conversation is open: back only when it is opened again. */
@@ -389,6 +391,8 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
       patch(id, (x) => ({ ...x, status: 'sending', error: undefined, problems: undefined }))
       const what = whatOf(w.draft)
       try {
+        // A picture still being added goes in first (Send shows Sending meanwhile): once held, the draft takes none.
+        await settles.current.get(id)?.()
         saverOf(id).dirty = true
         await save(id)
         const held = await mail.sendDraft(id)
@@ -536,7 +540,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
       if (pick) pickers.current.set(id, pick)
       else pickers.current.delete(id)
     },
-    pick: (id) => pickers.current.get(id)?.()
+    pick: (id) => pickers.current.get(id)?.(),
+    setSettled: (id, settled) => {
+      if (settled) settles.current.set(id, settled)
+      else settles.current.delete(id)
+    }
   }
 
   const compose: Compose = {

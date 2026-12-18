@@ -556,6 +556,11 @@ export interface RichTextEditorHandle {
   openAsk(instruction?: string): void
   /** SDK 1.6: formats the selection: `size` takes a CSS size ("13px", '' for normal), `color` a colour ('' for the default). */
   format(mark: RichTextFormat, value?: string): void
+  /**
+   * SDK 1.6: resolves once no picture is being added ("Adding…" in the text: `pictures`), at once when none is. Those the
+   * app kept are in the text then, `onChange` has given it; those refused were said. Send awaits it before it saves.
+   */
+  settled(): Promise<void>
 }
 
 /** SDK 1.5: what one of the app's settings Renshi draws holds: a switch's, or a text's or choice's. */

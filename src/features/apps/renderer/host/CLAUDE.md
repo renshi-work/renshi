@@ -28,13 +28,13 @@
   `runtime.refresh()`), Home (to the bar's `home`; off when there), the address as a read-only button that copies
   (dropped below 420 px), actions, ⋯. No background.
   `AppHostBar.hidden`: no row (an app's settings page inside Settings).
-- Every app menu is `w-56` (shadcn's would take its trigger's width).
+- Every app menu is `w-56`.
 - `AppHostProps.result` (SDK 1.6, `AppResult`): a page in a chat, drawing the agent's words. `FrameResult` gives
   `useToolCall` its call (pushed on change), `chatWorking`, `chat.send` (one message a press in an
   installation's frame, else a draft; one every 3 s) and `chat.setContext`. No commands, none of Renshi's keys
   (`FramePlace.keysOff`); Escape focuses the section. What may act beyond the app's database needs the user's
-  press (`chatPress`): server.ts (`call`), a tool not `readOnly`, a fetch but GET/HEAD. Reads run at once:
-  `readOnly` tools, `db`, GET.
+  press (`chatPress`), or a picture's grant (`picturePress`): server.ts (`call`), a tool not `readOnly`, a fetch but
+  GET/HEAD. Reads run at once: `readOnly` tools, `db`, GET.
 - The bar has two forms. Opened from Settings or the Marketplace (`from`): an "Add as view" button, and ⋯ holds App
   settings only. Elsewhere: a view's gear when its app has settings, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
   this page…, Rename / Remove from ‹place› (in a view), App settings (no Edit with agent).

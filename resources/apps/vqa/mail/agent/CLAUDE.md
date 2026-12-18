@@ -23,7 +23,7 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
 - The pages' reads are `readOnly` page tools (`page_set`, `page_action`, `page_draft`, `page_conversation`, `page_body`,
   `page_mailboxes`, `page_prefs`): in a chat a server.ts `call` waits for a press. `agent/tools.ts` `useReads` picks
   them in a chat, server.ts in Mail. The review saves 1 s after a key (`REVIEW_SAVE_MS`): a page's own write is refused
-  5 s after the last one.
+  5 s after the last one (still to save then, at Send's press).
 - A mailbox is named to the agent as on the pages (`mailboxLabel`); `list_mailboxes` gives its name in Mail with the
   address, and `mailbox` takes an id, an address or a name only one mailbox has. Mail's prefs (names, signatures,
   images) are the user's, set in its Settings: no tool of the agent changes them.

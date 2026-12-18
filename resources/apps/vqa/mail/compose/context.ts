@@ -59,6 +59,8 @@ export interface Writer {
   /** The writer's file picker, for "Attach files…" in ⌘K. */
   setPicker(id: string, open: (() => void) | undefined): void
   pick(id: string): void
+  /** The writer's editor's `settled()`: Send waits for the pictures being added before it saves. */
+  setSettled(id: string, settled: (() => Promise<void>) | undefined): void
 }
 
 export const WriterContext = createContext<Writer | null>(null)

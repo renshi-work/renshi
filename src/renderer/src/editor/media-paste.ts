@@ -89,6 +89,9 @@ async function addGiven(view: EditorView, owner: NoteMedia, reading: Promise<Giv
   else act(view, { end: id })
 }
 
+/** Whether files are being added (read, copied by the owner, or waiting for the page to be editable to go in). */
+export const addingMedia = (state: EditorState) => !!addingKey.getState(state)?.length
+
 /** Files given another way than a paste (an owner's file picker): added at the caret, over the selection, as pasted. */
 export function addMediaAtCaret(view: EditorView, owner: NoteMedia, given: Promise<GivenMedia[]>) {
   const over = selectedOver(view.state)
