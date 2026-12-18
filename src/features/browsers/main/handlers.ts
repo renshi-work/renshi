@@ -46,7 +46,11 @@ export function browsersHandlers(deps: BrowsersHandlersDeps): Handlers<BrowsersC
     }
   }
   return {
-    open: (sessionId, { kind, identity, url }) => deps.sessionBrowsers(sessionId).open({ kind, identity, url }).id,
+    open: (sessionId, { kind, identity, url, name, view }) => {
+      const { id } = deps.sessionBrowsers(sessionId).open({ kind, identity, url, ...(name && { name }) })
+      if (view) deps.track('site_view_opened', {})
+      return id
+    },
     openLink: (sessionId, url, on, prefer) => deps.sessionBrowsers(sessionId).openLink(url, on, prefer).id,
     close(id) {
       deps.find(id)?.session.close(id)

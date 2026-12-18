@@ -179,6 +179,7 @@ export function installMenu(
         item(SHORTCUTS.commentElement, 'Comment on an Element', BROWSER_ITEM.comment),
         item(SHORTCUTS.takeScreenshot, 'Take Screenshot', BROWSER_ITEM.screenshot),
         item(SHORTCUTS.toggleRecording, 'Start or Stop Recording', BROWSER_ITEM.record),
+        item(SHORTCUTS.addSelectionToChat, 'Add Selection to Chat', PAGE_ITEM.addSelection),
         item(SHORTCUTS.toggleDevtools, 'Toggle DevTools', BROWSER_ITEM.devtools),
         { ...item(SHORTCUTS.browserFullScreen, 'Full Screen', PAGE_ITEM.fullScreen), type: 'checkbox', checked: false },
         item(SHORTCUTS.showBrowser, 'Open Browser', BROWSER_ITEM.show)
@@ -264,7 +265,8 @@ const PAGE_ITEM = {
   location: 'focus-address',
   history: 'browser-history',
   bookmark: 'bookmark-page',
-  fullScreen: 'browser-full-screen'
+  fullScreen: 'browser-full-screen',
+  addSelection: 'add-selection-to-chat'
 } as const
 const PAGE_ITEMS: string[] = Object.values(PAGE_ITEM)
 /** Find: enabled while a browser, a document or Settings is on screen; elsewhere ⌘F, ⌘G… are the focused field's. */

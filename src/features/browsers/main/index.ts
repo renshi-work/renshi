@@ -25,4 +25,5 @@ export {
   useIdentity
 } from './identities/settings'
 export { checkBookmarkUrl, moveBookmark, removeBookmark, setBookmark } from './identities/bookmarks'
+export { addSiteView, removeSiteView, renameSiteView } from './identities/site-views'
 export type { BrowserProjectSettings, BrowserSettings } from './identities/types'

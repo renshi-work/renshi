@@ -1,4 +1,4 @@
-import type { Bookmark, BookmarkOwner, BrowserKind, BrowserState, SessionBrowser } from './types'
+import type { Bookmark, BookmarkOwner, BrowserKind, BrowserState, SessionBrowser, SiteView } from './types'
 
 /** The owner of every Private browser's bookmarks (an identity's are its id). */
 export const PRIVATE_BOOKMARKS = 'private'
@@ -10,6 +10,13 @@ export function bookmarksOf(settings: BookmarkSettings, owner: BookmarkOwner): B
   if (owner === PRIVATE_BOOKMARKS) return settings.privateBookmarks ?? []
   return settings.browserIdentities?.find((i) => i.id === owner)?.bookmarks ?? []
 }
+
+/** An address without its hash: a site view matches a page up to it. */
+const withoutHash = (url: string) => url.replace(/#.*$/, '')
+
+/** The project's site view of this page on this identity (same identity, same address up to its hash); none: undefined. */
+export const siteViewOf = (views: readonly SiteView[] | undefined, identity: string | undefined, url: string): SiteView | undefined =>
+  identity ? views?.find((v) => v.identity === identity && withoutHash(v.url) === withoutHash(url)) : undefined
 
 /** The settings browser names read: the app's identities. */
 type IdentityNames = { browserIdentities?: { id: string; name: string }[] }

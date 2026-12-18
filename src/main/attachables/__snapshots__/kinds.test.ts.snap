@@ -4,6 +4,8 @@ exports[`main Attachable kinds > main files 1`] = `
 {
   "batch": "/nowhere/test-batches/batch",
   "cases": "/nowhere/test-cases/cases",
+  "clip-image": "/nowhere/clips/clip-image",
+  "clip-text": "/nowhere/clips/clip-text",
   "dl": "/nowhere/downloads/dl",
   "dl-broken": "/nowhere/downloads/dl-broken",
   "issue": "/nowhere/app-items/issue",
@@ -53,6 +55,16 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Attachment 2 · Image from a page
+Files are in /nowhere/clips/clip-image.
+- /nowhere/clips/clip-image/picture-1.jpg",
+  "clip-text": "# Attachment 2 · Selection from a page
+Files are in /nowhere/clips/clip-text.
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+- /nowhere/clips/clip-text/picture-1.png",
   "dl": "# Attachment 2 · Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -223,6 +235,16 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Image from a page
+Files are in /nowhere/clips/clip-image.
+- /nowhere/clips/clip-image/picture-1.jpg",
+  "clip-text": "# Selection from a page
+Files are in /nowhere/clips/clip-text.
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+- /nowhere/clips/clip-text/picture-1.png",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -393,6 +415,16 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Image from a page
+Files are in /nowhere/clips/clip-image.
+- /nowhere/clips/clip-image/picture-1.jpg",
+  "clip-text": "# Selection from a page
+Files are in /nowhere/clips/clip-text.
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+- /nowhere/clips/clip-text/picture-1.png",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>

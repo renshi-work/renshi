@@ -40,6 +40,13 @@ describe('browsersHandlers', () => {
     expect(session.setDriver).toHaveBeenCalledWith(B1, null)
   })
 
+  it('opens a site view as a named identity browser, and counts it', async () => {
+    const { handlers, session, deps } = setup()
+    await handlers.open('s1', { kind: 'identity', identity: 'admin', url: 'https://mail.test/', name: 'Tidemail', view: 'v1' })
+    expect(session.open).toHaveBeenCalledWith({ kind: 'identity', identity: 'admin', url: 'https://mail.test/', name: 'Tidemail' })
+    expect(deps.track).toHaveBeenCalledWith('site_view_opened', {})
+  })
+
   it('refuses a closed browser, except closing it, and only logs a failed page action', async () => {
     const { handlers, tab } = setup()
     const gone = 'b9' as BrowserId

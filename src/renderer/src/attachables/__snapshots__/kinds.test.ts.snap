@@ -4,6 +4,8 @@ exports[`renderer Attachable kinds > labels 1`] = `
 {
   "batch": "Test batch",
   "cases": "Test cases",
+  "clip-image": "Clip",
+  "clip-text": "Clip",
   "dl": "Download",
   "dl-broken": "Download",
   "issue": "App item",
@@ -28,6 +30,8 @@ exports[`renderer Attachable kinds > mention groups 1`] = `
 {
   "batch": "Tests",
   "cases": null,
+  "clip-image": "Captures",
+  "clip-text": "Captures",
   "dl": "Downloads",
   "dl-broken": null,
   "issue": null,
@@ -52,6 +56,8 @@ exports[`renderer Attachable kinds > summaries 1`] = `
 {
   "batch": "1 failed",
   "cases": "checkout › pays with a card (failed)",
+  "clip-image": "https://shop.test/products/42",
+  "clip-text": "Shipping",
   "dl": "2.0 KB · shop.test/orders",
   "dl-broken": "Network failed",
   "issue": "Issue · In Review · High",
@@ -76,6 +82,8 @@ exports[`renderer Attachable kinds > tab labels 1`] = `
 {
   "batch": "Testing",
   "cases": "Testing",
+  "clip-image": "Captures",
+  "clip-text": "Captures",
   "dl": "Downloads",
   "dl-broken": "Downloads",
   "issue": "Linear · Acme",
@@ -100,6 +108,8 @@ exports[`renderer Attachable kinds > thumbnails 1`] = `
 {
   "batch": "output/test-failed-1.png",
   "cases": null,
+  "clip-image": "picture-1.jpg",
+  "clip-text": "picture-1.png",
   "dl": "invoice.png",
   "dl-broken": null,
   "issue": null,
@@ -124,6 +134,8 @@ exports[`renderer kind questions (K1) > inline text 1`] = `
 {
   "batch": false,
   "cases": false,
+  "clip-image": false,
+  "clip-text": false,
   "dl": false,
   "dl-broken": false,
   "issue": false,
@@ -154,6 +166,14 @@ exports[`renderer kind questions (K1) > open 1`] = `
   "cases": {
     "sent": "thunk",
     "unsent": "thunk",
+  },
+  "clip-image": {
+    "sent": "reveal",
+    "unsent": "reveal",
+  },
+  "clip-text": {
+    "sent": "reveal",
+    "unsent": "reveal",
   },
   "dl": {
     "sent": "reveal",
@@ -240,6 +260,14 @@ exports[`renderer kind questions (K1) > paperclip 1`] = `
     "attached": "Captures",
     "detached": null,
   },
+  "clip-image": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
+  "clip-text": {
+    "attached": "Captures",
+    "detached": "Captures",
+  },
   "dl": {
     "attached": "Captures",
     "detached": "Captures",
@@ -318,6 +346,8 @@ exports[`renderer kind questions (K1) > paperclip 1`] = `
 exports[`renderer kind questions (K1) > paperclip groups 1`] = `
 {
   "Captures": [
+    "clip-image",
+    "clip-text",
     "src-dir",
     "src-commented",
     "src",
@@ -341,6 +371,8 @@ exports[`renderer kind questions (K1) > refers to 1`] = `
 {
   "batch": null,
   "cases": null,
+  "clip-image": null,
+  "clip-text": null,
   "dl": null,
   "dl-broken": null,
   "issue": null,

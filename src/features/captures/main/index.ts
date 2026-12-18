@@ -2,6 +2,6 @@
 export { SessionCaptures, type CaptureChat, type CaptureSource, type CapturesHost, type CapturesLedger } from './session-captures'
 export { TabCaptures, type CaptureTabHost } from './tab-captures'
 export { capturesHandlers, type CaptureTarget, type CapturesHandlersDeps } from './handlers'
-export { annotationKind, recordingKind, screenshotKind } from './kind'
+export { annotationKind, clipKind, recordingKind, screenshotKind } from './kind'
 export { electronPngs } from './electron'
 export type { PickResult, PngCodec, PngPicture } from './write'

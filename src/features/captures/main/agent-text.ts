@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { untrusted, WEB_PAGE } from '../../../shared/core/untrusted'
-import type { Annotation, Recording, Screenshot, ScreenshotMarks } from '../shared'
+import type { Annotation, Clip, Recording, Screenshot, ScreenshotMarks } from '../shared'
 
 /** A Markdown code fence longer than any run of backticks in `code`, so the code cannot close it. */
 const codeFence = (code: string) => '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((m) => m[0].length + 1)))
@@ -112,4 +112,15 @@ function screenshotShows(s: Screenshot): string {
   if (s.scope === 'visible') return 'everything the browser showed'
   if (s.edit?.of === 'full') return `part of the whole page: x ${r.x}, y ${r.y}, ${r.width}×${r.height} CSS px from the top-left corner of the page`
   return `part of what the browser showed: x ${r.x}, y ${r.y}, ${r.width}×${r.height} CSS px from the top-left corner of the view`
+}
+
+/**
+ * A clip as the agent sees it: the page's words fenced, its pictures, the browser and page it came from.
+ * // wave 1: clips-main writes the real one (the plan's "From the browser ‹name› (‹identity›), page ‹title› ‹url›.").
+ */
+export function clipPrompt(c: Clip): string {
+  const lines = [`# ${c.clip === 'image' ? 'Image' : 'Selection'} from a page`, `Files are in ${c.dir}.`]
+  if (c.text) lines.push(untrusted(WEB_PAGE, c.text.value))
+  for (const p of c.pictures) lines.push(`- ${join(c.dir, p.file)}`)
+  return lines.join('\n')
 }

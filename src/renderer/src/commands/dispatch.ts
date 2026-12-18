@@ -268,6 +268,9 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'open-artifact':
       return p.post({ kind: 'open-artifact', id: command.id })
     // The palette's, run by the workspace like the menu's (it lists the page ones with a browser on screen only).
+    // Main reads the focused page's selection itself (src/main/index.ts): the command never comes here.
+    case 'add-selection-to-chat':
+      return
     case 'show-browser':
     case 'new-browser-tab':
     case 'toggle-devtools':

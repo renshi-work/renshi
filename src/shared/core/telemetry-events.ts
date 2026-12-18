@@ -98,10 +98,21 @@ interface MainEvents {
   browser_full_screen: Record<string, never>
   history_opened: { scope: 'project' | 'all' }
   bookmark_added: { by: 'user' | 'agent' }
+  /** "Add as a view" (`undo`: Undo of Remove view put one back). */
+  site_view_added: { undo: boolean }
+  /** A browser opened from a site view. */
+  site_view_opened: Record<string, never>
   capture_added:
     | { kind: 'comment'; target: CaptureTarget }
     | { kind: 'screenshot'; scope: 'area' | 'visible' | 'full' | 'image'; marks: number; target: CaptureTarget }
     | { kind: 'recording'; video: boolean; target: CaptureTarget }
+    /** From the page's menu or ⌃⇧Q: an image or a selection, how many pictures it holds, its text cut. */
+    | { kind: 'clip'; clip: 'image' | 'selection'; pictures: number; cut: boolean; target: CaptureTarget }
+  /**
+   * A message went out with a clip whose browser it carries (once per clip): `given` to the chat with it, or why not:
+   * the chat drives it `already`, `other_chat` drives it, it was `closed`, the chat has `no_tools` ("No profile").
+   */
+  clip_sent: { browser: 'given' | 'already' | 'other_chat' | 'closed' | 'no_tools' }
   artifact_created: { kind: 'document' | 'file' | 'folder' }
   artifact_comment_added: { target: CaptureTarget }
   artifact_entry_renamed: { folder: boolean }

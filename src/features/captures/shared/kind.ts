@@ -1,5 +1,5 @@
 import type { SharedKind } from '../../../shared/attachables/kind'
-import type { Annotation, Capture, Recording, Screenshot } from './types'
+import type { Annotation, Capture, Clip, Recording, Screenshot } from './types'
 
 /** "example.com/checkout": a page's address without its scheme. */
 function pageHost(url: string): string {
@@ -40,8 +40,27 @@ export const screenshotSharedKind: SharedKind<Screenshot> = {
   movesWithSession: false
 }
 
+/** The first words of a clip's text, else its page's title or address. */
+function clipTitle(a: Clip): string {
+  const words = a.text?.value.replace(/\s+/g, ' ').trim()
+  if (words) return words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words
+  return a.page.title.trim() || pageHost(a.page.url) || (a.clip === 'image' ? 'Image' : 'Selection')
+}
+
+export const clipSharedKind: SharedKind<Clip> = {
+  title: clipTitle,
+  pageUrl: (a) => a.page.url,
+  singleUse: false,
+  chatBound: false,
+  recordsChat: true,
+  movesWithSession: false
+}
+
 /** Captured by the user in the browser: what the Captures tab lists (test batches, downloads and uploads have their own tabs). */
-export const isCapture = (a: { kind: string }): a is Capture => a.kind === 'recording' || a.kind === 'annotation' || a.kind === 'screenshot'
+export const isCapture = (a: { kind: string }): a is Capture => a.kind === 'recording' || a.kind === 'annotation' || a.kind === 'screenshot' || a.kind === 'clip'
+
+/** Something of a page added to the chat from its right-click menu. */
+export const isClip = (a: { kind: string }): a is Clip => a.kind === 'clip'
 
 /** A browser recording (the kind that adds the Captures pill when saved). */
 export const isRecording = (a: { kind: string }): a is Recording => a.kind === 'recording'
@@ -50,5 +69,6 @@ export const isRecording = (a: { kind: string }): a is Recording => a.kind === '
 export function captureTitle(c: Capture): string {
   if (c.kind === 'recording') return recordingSharedKind.title(c)
   if (c.kind === 'annotation') return annotationSharedKind.title(c)
+  if (c.kind === 'clip') return clipSharedKind.title(c)
   return screenshotSharedKind.title(c)
 }

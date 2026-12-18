@@ -4,7 +4,7 @@
  */
 import { artifactRefSharedKind, type ArtifactRef } from '../../features/agent-artifacts/shared'
 import { appItemSharedKind, type AppItem } from '../../features/apps/shared'
-import { annotationSharedKind, recordingSharedKind, screenshotSharedKind, type Annotation, type Recording, type Screenshot } from '../../features/captures/shared'
+import { annotationSharedKind, clipSharedKind, recordingSharedKind, screenshotSharedKind, type Annotation, type Clip, type Recording, type Screenshot } from '../../features/captures/shared'
 import { downloadSharedKind, type Download } from '../../features/downloads/shared'
 import { fileRefSharedKind, type FileRef } from '../../features/project-files/shared'
 import { quoteSharedKind, type TranscriptQuote } from '../../features/quotes/shared'
@@ -18,7 +18,7 @@ import type { SharedKind } from './kind'
  * Anything a session keeps that can go into a message to the agent (GLOSSARY.md): captures (Captures tab), test
  * batches (Test Results), downloads (Downloads), uploads (Uploads), and the references that live for one message.
  */
-export type Attachable = Recording | Annotation | Screenshot | TestBatch | TestCaseSelection | Download | ArtifactRef | Upload | UploadRef | FileRef | AppItem | TranscriptQuote
+export type Attachable = Recording | Annotation | Screenshot | Clip | TestBatch | TestCaseSelection | Download | ArtifactRef | Upload | UploadRef | FileRef | AppItem | TranscriptQuote
 
 export type AttachableKind = Attachable['kind']
 
@@ -27,6 +27,7 @@ export const SHARED_KINDS = {
   recording: recordingSharedKind,
   annotation: annotationSharedKind,
   screenshot: screenshotSharedKind,
+  clip: clipSharedKind,
   'test-batch': testBatchSharedKind,
   'test-cases': testCasesSharedKind,
   download: downloadSharedKind,
