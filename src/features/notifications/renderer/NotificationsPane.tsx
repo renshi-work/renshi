@@ -157,6 +157,11 @@ export function NotificationsPane({
   const leaving = useRef<{ ids: string[]; next: string | null }>(undefined)
   const leave = (gone: AppNotification[]) => {
     const ids = gone.map((n) => n.id)
+    // Only the open one moves: a batch without it (Archive all read) leaves the selection, and no record behind.
+    if (!selected || !ids.includes(selected)) {
+      leaving.current = undefined
+      return
+    }
     const last = shown.findLastIndex((n) => ids.includes(n.id))
     const next = shown[last + 1] ?? shown.findLast((n) => !ids.includes(n.id))
     leaving.current = { ids, next: next?.id ?? null }
