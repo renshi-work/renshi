@@ -12,7 +12,7 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 - Every row of the copy (`schema.ts`) is one mailbox's (`account`; `1`, the first, holds v1's rows; folders' key is
   `(account, path)`). A place without `account` (`/inbox`) covers every mailbox; v1's `/folder/<path>` the first that
   has it (`store.ts` `placeAccounts`, `placeFolders`). Trash and Spam are hidden by role.
-- `imap.ts`: `mailAccounts()` (Renshi's `accounts()`, else the first alone), one ImapFlow per mailbox on a stream Renshi
+- `imap.ts`: `mailAccounts()` (Renshi's `accounts()`, empty when none; a host without it: the first alone), one ImapFlow per mailbox on a stream Renshi
   signed in (`imap(account)`), a folder's lock per use (`withFolder(account, path, …)`).
 - `mailboxes.ts`: each mailbox synced on its own (`syncPlace`), a problem each (naming its `account`), `accountsView`
   (state, default, colour, problem, first sync's `progress`), `forgetMailbox` (server.ts `onAccountRemoved`: its copy,

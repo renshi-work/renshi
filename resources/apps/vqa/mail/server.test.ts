@@ -1206,6 +1206,16 @@ describe('a removed first mailbox', () => {
     expect(server.signatures('1')).toEqual({ signatures: [] })
     expect(host.client.prepare('SELECT COUNT(*) AS n FROM signature_files').get()).toEqual({ n: 0 })
   })
+
+  it('leaves no mailbox once the last is removed: the pages show their empty state, not a mailbox with no address', async () => {
+    await server.sync()
+    host.accounts.splice(0, 2)
+    await server.onAccountRemoved('b2c3d4e5')
+    await server.onAccountRemoved('1')
+    expect(server.accountsView()).toEqual([])
+    // Nothing to sync, and nothing wrong.
+    expect(await server.sync()).toBeNull()
+  })
 })
 
 describe('a mailbox’s state in Settings', () => {
