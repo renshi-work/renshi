@@ -306,6 +306,22 @@
   & .renshi-find-range {
     background: color-mix(in oklab, var(--find) 10%, transparent);
   }
+  /* Ask agent's proposal (editor/ask/proposal.ts): the words it writes, and those it takes out, struck through. */
+  & .note-ask-ins {
+    background: color-mix(in oklch, var(--success) 22%, transparent);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+  & .note-ask-stream {
+    white-space: pre-wrap;
+  }
+  & .note-ask-del {
+    background: color-mix(in oklch, var(--destructive) 12%, transparent);
+    color: var(--destructive);
+    text-decoration: line-through;
+    border-radius: var(--radius-sm);
+    user-select: none;
+  }
 }
 
 /* The block handle beside the hovered line of the notepad (NoteEditor). */

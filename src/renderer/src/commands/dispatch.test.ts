@@ -29,6 +29,8 @@ interface State {
   findTakes?: boolean
   /** The focus is in an app's page: Undo / Redo go there. */
   appTakes?: boolean
+  /** An app page claims ⌘B / ⌘J (`appEditorKey`). */
+  appKeys?: boolean
 }
 
 const C1 = 'c1' as ChatId
@@ -83,6 +85,11 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     appHistory: (action) => {
       record('appHistory')(action)
       return state.appTakes ?? false
+    },
+    appEditorKey: (command) => {
+      if (!state.appKeys) return false
+      record('appEditorKey')(command.type)
+      return true
     },
     keepsArrow: () => state.fieldWithText ?? false,
     focusedEditor: () =>
@@ -143,6 +150,13 @@ const ROWS: Row[] = [
     state: { sidebarOpen: false },
     menu: [['setSidebar', true]],
     palette: [['setSidebar', true]]
+  },
+  {
+    name: 'toggle-sidebar, claimed by an app page',
+    command: { type: 'toggle-sidebar' },
+    state: { appKeys: true },
+    menu: [['appEditorKey', 'toggle-sidebar']],
+    palette: [['setSidebar', false]]
   },
   { name: 'search-sessions', command: { type: 'search-sessions' }, menu: [['searchSessions']], palette: [['searchSessions']] },
   { name: 'settings', command: { type: 'settings' }, menu: [['showSettings']], palette: [['showSettings']] },

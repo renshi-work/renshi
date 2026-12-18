@@ -73,6 +73,8 @@ export interface CommandPorts {
   focusedEditor(): HistoryEditor | undefined
   /** Edit › Undo / Redo to the app's page holding the focus: false when none does. */
   appHistory(action: 'undo' | 'redo'): boolean
+  /** ⌘B / ⌘J to the app page that claims them (a mail editor's bold, Ask agent): false when none does. */
+  appEditorKey(command: AppCommand): boolean
   /** ⌘← / ⌘→ are not the chats' now: the focused field holds text, and its caret moved; or a dialog is open. */
   keepsArrow(offset: 1 | -1): boolean
 
@@ -132,6 +134,8 @@ const BROWSER_TOOLS = { 'take-screenshot': 'screenshot', 'comment-element': 'com
  */
 export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: CommandPorts): void {
   const menu = origin === 'menu'
+  // A key the focused app page claims (features/apps `editorKeys`): its menu item is hidden, should it still fire.
+  if (menu && p.appEditorKey(command as AppCommand)) return
   // ⌘← / ⌘→ (macOS) stay the caret's in a text field that holds text.
   if (command.type === 'cycle-chat' && command.arrow) {
     if (!p.keepsArrow(command.offset)) p.post({ kind: 'chat', command: { type: 'cycle-chat', offset: command.offset } })

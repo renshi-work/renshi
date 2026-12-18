@@ -27,6 +27,7 @@ import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-
 import { QueryShare } from './query-share'
 import { ACTIVATION_MS } from './user-acts'
 import { trackUi } from '@/lib/telemetry'
+import { releaseEditorKeys, windowEditorKeys } from './editor-keys'
 
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
@@ -327,6 +328,7 @@ export class AppFrameHost {
     for (const running of this.writes.values()) appsClient.writeCancel(running)
     this.writes.clear()
     for (const { reject } of [...this.screenAsks.values()]) reject(new Error('Renshi closed the page.'))
+    releaseEditorKeys(this)
     appsClient.frameFiles(this.files, null)
     if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
@@ -605,8 +607,8 @@ export class AppFrameHost {
         if (this.written.delete(op.write)) trackUi({ event: 'app_write_outcome', outcome: op.outcome })
         return
       case 'editorKeys':
-        // wave 1: D2 editor (`system.setEditorKeys` while the frame has the focus; `editorKey` down)
-        return
+        // While the focus is in this frame (`editor-keys.ts`); the keys come down as `editorKey` if the menu still took them.
+        return windowEditorKeys().claim(this, op.keys)
       default:
         return op satisfies never
     }

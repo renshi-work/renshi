@@ -29,9 +29,10 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. No moves
   in tables with merged cells.
-- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each has its own schema).
-  prosemirror-history's branches are private: tests hold this to the installed version.
-- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's: bold is `**text**` or the toolbar.
+- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each its own schema).
+  prosemirror-history's branches are private: tests hold this to its version.
+- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's but in an email. `mode: 'mail'`, `ask`:
+  `ask/CLAUDE.md`.
 
 ## Links
 

@@ -22,6 +22,9 @@ notifications).
 - `commands.ts` (`PageCommands`): `useCommands`' declarations with their runs, sent up as `commands` (`frame-link.ts` runs
   the one Renshi pushes); `keys.ts` gives it each key the page left (pressed there or relayed down, in no field, no menu
   or dialog of the page open: `holdsKeys`), and a key it takes is prevented, never relayed up (`renderer/commands/CLAUDE.md`).
+- `kit/editor-keys.ts` (`FrameEditorKeys`): Renshi's menu keys the frame claims while it has the focus (op `editorKeys`;
+  `src/main/shell/CLAUDE.md`): the focused `RichTextEditor`'s (⌘B in mail mode, ⌘J with `ask`), else the page's
+  (`onAskKey`, for ⌘J without an editor's caret). The key comes down as `editorKey`, or is pressed in the page.
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the
