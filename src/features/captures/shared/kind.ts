@@ -40,9 +40,9 @@ export const screenshotSharedKind: SharedKind<Screenshot> = {
   movesWithSession: false
 }
 
-/** The first words of a clip's text, else its page's title or address. */
+/** The first words of a clip's text (an image's alternative text), else its page's title or address. */
 function clipTitle(a: Clip): string {
-  const words = a.text?.value.replace(/\s+/g, ' ').trim()
+  const words = (a.text?.value ?? a.alt)?.replace(/\s+/g, ' ').trim()
   if (words) return words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words
   return a.page.title.trim() || pageHost(a.page.url) || (a.clip === 'image' ? 'Image' : 'Selection')
 }

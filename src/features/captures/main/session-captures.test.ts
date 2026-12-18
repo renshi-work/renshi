@@ -15,7 +15,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
 const page: PageContext = { url: 'https://shop.test/cart', title: 'Cart', viewport: { width: 800, height: 600, dpr: 2, preset: 'fit' }, scroll: { x: 0, y: 0 } }
 
 /** Pictures 40 × 30, whatever the bytes past the PNG header. */
-const images: PngCodec = { decode: () => ({ width: 40, height: 30, thumbnail: () => Buffer.from('jpeg') }) }
+const images: PngCodec = { decode: () => ({ width: 40, height: 30, thumbnail: () => Buffer.from('jpeg'), png: () => Buffer.from('png') }) }
 
 const shot = (marks: ScreenshotSave['edit']['marks'] = []): ScreenshotSave => ({
   png: PNG,
@@ -36,13 +36,14 @@ beforeEach(() => {
   list = []
   sent = new Set()
   chats = new Map([
-    [C1, { slot: 1, running: false }],
-    [C2, { slot: 2, running: false }]
+    [C1, { slot: 1, running: false, hasBrowser: true }],
+    [C2, { slot: 2, running: false, hasBrowser: true }]
   ])
   browser = { capture: { name: 'Private', kind: 'private' }, tab: {} }
   const source = (): CaptureSource | undefined =>
     browser && {
       capture: browser.capture,
+      clip: { id: B1, name: browser.capture.name },
       driver: browser.driver,
       current: () => browser!.tab as TabCaptures,
       openTabs: () => [browser!.tab as TabCaptures]
@@ -70,7 +71,11 @@ beforeEach(() => {
     chatOnScreen: () => C1,
     images,
     frame: vi.fn(),
-    pointer: vi.fn()
+    pointer: vi.fn(),
+    giveBrowser: vi.fn(),
+    clipAdded: vi.fn(),
+    clipFailed: vi.fn(),
+    track: vi.fn()
   }
 })
 
@@ -163,7 +168,7 @@ describe('SessionCaptures', () => {
 
   it('refuses to comment or record while the driving agent works, but takes screenshots', async () => {
     browser!.driver = C2
-    chats.set(C2, { slot: 2, running: true })
+    chats.set(C2, { slot: 2, running: true, hasBrowser: true })
     browser!.tab.captureView = async () => ({ png: Buffer.from(PNG), page })
     const captures = new SessionCaptures(host)
     await expect(captures.pickElement(B1)).rejects.toThrow("Stop chat 2's agent before commenting on the page in Private.")

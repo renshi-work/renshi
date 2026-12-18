@@ -19,7 +19,8 @@ export const electronPngs: PngCodec = {
         const s = small.getSize()
         const top = s.height > maxHeight ? small.crop({ x: 0, y: 0, width: s.width, height: maxHeight }) : small
         return top.toJPEG(80)
-      }
+      },
+      png: () => picture.toPNG()
     }
   }
 }

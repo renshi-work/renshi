@@ -234,6 +234,8 @@ export interface ClipBrowser {
   name: string
   /** BrowserIdentity.id; none for a Private browser. */
   identity?: string
+  /** The identity's name then (for the agent's "identity ‹name›"). */
+  identityName?: string
 }
 
 /** A picture of a clip, kept in its folder. */
@@ -263,6 +265,10 @@ export interface Clip {
   text?: { value: string; cut?: true }
   /** In the page's order; a selection holds at most 10. */
   pictures: ClipPicture[]
+  /** An image's alternative text, as the page gives it. */
+  alt?: string
+  /** Pictures of the selection that could not be read (left out). */
+  unread?: number
   browser: ClipBrowser
   page: { title: string; url: string }
 }

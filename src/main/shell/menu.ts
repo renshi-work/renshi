@@ -5,8 +5,8 @@ import type { AppCommand } from '../../shared/core/commands'
 import type { ZoomDirection } from '../../features/browsers/shared'
 import type { EditorKey } from '../../features/apps/shared'
 
-/** "mod+shift+e" -> "CmdOrCtrl+Shift+E" */
-function accelerator(keys: string): string {
+/** "mod+shift+e" -> "CmdOrCtrl+Shift+E" (also the page's right-click menu's hint, `menuAccelerator`). */
+export function accelerator(keys: string): string {
   const map: Record<string, string> = {
     mod: 'CmdOrCtrl',
     ctrl: 'Ctrl',

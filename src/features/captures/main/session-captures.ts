@@ -1,22 +1,30 @@
 import { join } from 'node:path'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
-import type {
-  Annotation,
-  Capture,
-  CaptureBrowser,
-  ElementPick,
-  FullPageCapture,
-  PageContext,
-  Recording,
-  RecordingPointer,
-  RecordingVideo,
-  Screenshot,
-  ScreenshotFrame,
-  ScreenshotSave
+import type { Track } from '../../../shared/core/telemetry-events'
+import {
+  clipBrowserFate,
+  isClip,
+  type Annotation,
+  type Capture,
+  type CaptureBrowser,
+  type CapturesEvents,
+  type Clip,
+  type ClipBrowser,
+  type ClipBrowserFate,
+  type ElementPick,
+  type FullPageCapture,
+  type PageContext,
+  type Recording,
+  type RecordingPointer,
+  type RecordingVideo,
+  type Screenshot,
+  type ScreenshotFrame,
+  type ScreenshotSave
 } from '../shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
-import type { TabCaptures } from './tab-captures'
-import { rewriteScreenshot, writeAnnotation, writeScreenshot, type PickResult, type PngCodec } from './write'
+import { readPicture, type PictureBytes } from './clip-read'
+import type { ClipFrame, TabCaptures } from './tab-captures'
+import { rewriteScreenshot, writeAnnotation, writeClip, writeScreenshot, type PickResult, type PngCodec } from './write'
 
 /**
  * What captures need of one browser of the session (the browsers provide it; today `WorkspaceBrowser`): how a capture
@@ -25,6 +33,8 @@ import { rewriteScreenshot, writeAnnotation, writeScreenshot, type PickResult, t
 export interface CaptureSource {
   /** How a capture made in it names it (its name and kind as they are now). */
   readonly capture: CaptureBrowser
+  /** How a clip made in it names it: its id, name and identity as they are now. */
+  readonly clip: ClipBrowser
   /** The chat whose agent drives it; unset: the user's own. */
   readonly driver?: ChatId
   /** The active tab's captures (a tab opens on the session's start page when every one was closed). */
@@ -39,7 +49,12 @@ export interface CaptureChat {
   slot: number
   /** Its agent is working now. */
   running: boolean
+  /** It has browser tools (a profile; "No profile" has none), so it can be given a browser. */
+  hasBrowser: boolean
 }
+
+/** What a clip is made of: the image right-clicked (its address and alternative text), or the selection. */
+export type ClipRequest = { clip: 'image'; srcURL: string; alt?: string; frame?: ClipFrame } | { clip: 'selection'; frame?: ClipFrame }
 
 /**
  * The session's Attachables of the capture kinds (the core ledger's view; this feature never sees the others): `add` with
@@ -63,6 +78,16 @@ export interface CapturesHost {
   frame(browserId: BrowserId, jpeg: Buffer): void
   /** Where the mouse pointer is on a recording's frames (null: off the page), drawn on the video. */
   pointer(browserId: BrowserId, at: RecordingPointer): void
+  /**
+   * Gives one of its browsers to an open chat (`SessionBrowsers.setDriver`), whose agent reads a note about it with
+   * its next message. Throws when that is refused.
+   */
+  giveBrowser(browserId: BrowserId, chatId: ChatId): void
+  /** A clip was made and attached (the composer rings its pill). */
+  clipAdded(event: CapturesEvents['clipAdded']): void
+  /** "Add Image to Chat" made no clip: the picture could not be read. */
+  clipFailed(event: CapturesEvents['clipFailed']): void
+  track: Track
 }
 
 /** One browser's capture in progress. */
@@ -79,8 +104,8 @@ const asDataUrl = (type: string, data: Buffer) => `data:${type};base64,${data.to
 
 /**
  * What the user captures in the session's browsers (`session.captures`, GLOSSARY.md "Capture"): element comments,
- * screenshots and recordings, kept in the session's files folder and attached to a chat's next message (the chat on
- * screen, another one, or none yet for a new chat). A session slice.
+ * screenshots, recordings and clips, kept in the session's files folder and attached to a chat's next message (the chat
+ * on screen, another one, or none yet for a new chat). A session slice: sending a clip gives its browser to the chat.
  */
 export class SessionCaptures {
   private browsers = new Map<BrowserId, BrowserCapture>()
@@ -288,6 +313,88 @@ export class SessionCaptures {
     const recording = { ...(await tab.stopRecording(video)), browser: browser.capture }
     this.keep(recording, chat)
     return recording
+  }
+
+  // ---- clips -----------------------------------------------------------------
+
+  /**
+   * "Add Image to Chat" or "Add Selection to Chat" (the page's menu, ⌃⇧Q) in the browser's active tab: a clip attached
+   * to the next message of the chat on screen. An image that cannot be read makes none (`clipFailed`); a selection's
+   * pictures that cannot be read are left out and counted. Null when nothing was made (no selection, browser closed).
+   */
+  async addClip(id: BrowserId, request: ClipRequest): Promise<Clip | null> {
+    const browser = this.host.browser(id)
+    if (!browser) return null
+    const tab = browser.current()
+    const page = tab.clipPage()
+    const source = tab.pictures(request.frame)
+    let text: Clip['text']
+    let pictures: (PictureBytes | null)[]
+    if (request.clip === 'image') {
+      pictures = [await readPicture(request.srcURL, source)]
+    } else {
+      const selection = await tab.readSelection(request.frame)
+      if (!selection) return null
+      if (selection.text) text = selection.cut ? { value: selection.text, cut: true } : { value: selection.text }
+      pictures = await Promise.all(selection.images.map((url) => readPicture(url, source)))
+    }
+    const read = pictures.filter((p): p is PictureBytes => !!p)
+    let clip: Clip
+    try {
+      clip = writeClip((i, at) => this.host.attachables.folder('clip', i, at), this.host.images, {
+        clip: request.clip,
+        text,
+        alt: request.clip === 'image' ? request.alt?.replace(/\s+/g, ' ').trim().slice(0, 500) || undefined : undefined,
+        pictures: read,
+        unread: pictures.length - read.length,
+        browser: (this.host.browser(id) ?? browser).clip,
+        page
+      })
+    } catch {
+      this.host.clipFailed({ browserId: id, reason: 'picture' })
+      return null
+    }
+    const chat = this.host.chatOnScreen()
+    this.keep(clip, chat)
+    this.host.clipAdded({ browserId: id, chatId: chat, clipId: clip.id, unread: clip.unread ?? 0 })
+    this.host.track('capture_added', { kind: 'clip', clip: clip.clip, pictures: clip.pictures.length, cut: !!clip.text?.cut, target: 'on_screen' })
+    return clip
+  }
+
+  /**
+   * A message goes out in `chatId` carrying these attachables: each clip's browser, once per browser and in order, is
+   * given to the chat unless it was closed, the chat has no browser tools, or a chat (this one or another) drives it.
+   * Runs before the chat collects its notes, so the given browser's note goes with this message. Never throws: a
+   * refusal leaves the browser where it is.
+   */
+  beforeSend(chatId: ChatId, attachables: readonly { kind: string }[]) {
+    const fates = new Map<BrowserId, ClipBrowserFate>()
+    for (const clip of attachables.filter(isClip)) {
+      let fate = fates.get(clip.browser.id)
+      if (!fate) {
+        fate = this.giveOnSend(clip, chatId)
+        fates.set(clip.browser.id, fate)
+      }
+      this.host.track('clip_sent', { browser: fate })
+    }
+  }
+
+  private giveOnSend(clip: Clip, chatId: ChatId): ClipBrowserFate {
+    const fate = () => {
+      const browser = this.host.browser(clip.browser.id)
+      const browsers = browser ? [{ id: clip.browser.id, driver: browser.driver }] : []
+      return clipBrowserFate(clip, browsers, { id: chatId, hasBrowser: !!this.host.chat(chatId)?.hasBrowser }).fate
+    }
+    const before = fate()
+    if (before !== 'given') return before
+    try {
+      this.host.giveBrowser(clip.browser.id, chatId)
+      return 'given'
+    } catch {
+      // Refused (its driver's agent acts in it…): it stays where it is.
+      const now = fate()
+      return now === 'given' ? 'other_chat' : now
+    }
   }
 
   /** The browser closed: what it had picked or frozen is forgotten. */
