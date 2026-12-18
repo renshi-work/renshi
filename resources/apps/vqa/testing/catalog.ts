@@ -11,25 +11,46 @@ import { firstLine, plain } from './words'
  */
 
 const CONFIG_NAMES = new Set(['ts', 'js', 'mjs', 'cjs', 'mts', 'cts'].map((ext) => `playwright.config.${ext}`))
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'vendor', 'coverage'])
-const MAX_DEPTH = 4
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'vendor', 'coverage', 'target', '__pycache__', 'Pods', 'bower_components'])
+/** A Python virtual environment (whatever its name: `venv`, `env`…) holds this file: its packages are not looked in. */
+const VENV_MARKER = 'pyvenv.cfg'
+/** How many folders down a config is looked for (`envs/dev/app/tests/e2e/playwright.config.ts` is 5). */
+const MAX_DEPTH = 6
+/** How many folders one look reads at most: a huge tree is only partly searched, its deepest folders left. */
+export const MAX_FOLDERS = 3000
 
-/** The Playwright configs in a folder, the nearest to its root first; with `/`. */
-export function findConfigs(folder: string): string[] {
+/**
+ * The Playwright configs in a folder, the nearest to its root first; with `/`. Read level by level (links not followed,
+ * hidden folders, dependencies, outputs and virtual environments skipped), so when `maxFolders` runs out it is the
+ * deepest folders that go unread, never a shallow config beside a big folder.
+ */
+export function findConfigs(folder: string, maxFolders = MAX_FOLDERS): string[] {
   const configs: string[] = []
-  const walk = (dir: string, depth: number) => {
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
+  let level = [folder]
+  let visited = 0
+  for (let depth = 0; level.length && depth <= MAX_DEPTH; depth++) {
+    const next: string[] = []
+    for (const dir of level) {
+      if (visited++ >= maxFolders) break
+      let entries
+      try {
+        entries = readdirSync(dir, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      if (entries.some((e) => e.isFile() && e.name === VENV_MARKER)) continue
+      for (const e of entries) if (e.isFile() && CONFIG_NAMES.has(e.name)) configs.push(relative(folder, join(dir, e.name)).split(sep).join('/'))
+      for (const e of entries) if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) next.push(join(dir, e.name))
     }
-    for (const e of entries) if (e.isFile() && CONFIG_NAMES.has(e.name)) configs.push(relative(folder, join(dir, e.name)).split(sep).join('/'))
-    if (depth >= MAX_DEPTH) return
-    for (const e of entries) if (e.isDirectory() && !SKIPPED_DIRS.has(e.name) && !e.name.startsWith('.')) walk(join(dir, e.name), depth + 1)
+    level = next.sort()
   }
-  walk(folder, 0)
   return configs.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
+}
+
+/** The configs of the folders a project's sessions work in and its own, each once, the nearest to a root first. */
+export function configsOf(folders: string[]): string[] {
+  const all = new Set(folders.flatMap((f) => findConfigs(f)))
+  return [...all].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
 }
 
 /** The config chosen behind the gear while it exists, else the nearest to the root. */
