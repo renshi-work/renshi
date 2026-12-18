@@ -399,7 +399,7 @@ function usedBefore(from: SessionManager): UsageFacts {
   }
 }
 
-/** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
+/** A chat's profile for telemetry (`profileTelemetry`): its id, hashed by `track`, and who made it; never its name or text. */
 const telemetryProfile = (id: string | undefined) => profileTelemetry(resolveProfile(getSettings(), id ?? getSettings().defaultProfile))
 
 /** The notification whose banner was clicked while the window was closed (macOS): the new window asks for it. */
@@ -681,14 +681,13 @@ function registerIpc() {
     sessionsHandlers({
       manager: sessions,
       openPath: (path) => shell.openPath(path),
-      defaultProvider: () => getSettings().defaultProvider,
       telemetryProfile,
       track
     })
   )
   contracts.implement(
     CONTRACTS.chats,
-    chatsHandlers({ manager: sessions, defaultProvider: () => getSettings().defaultProvider, telemetryProfile, track })
+    chatsHandlers({ manager: sessions, telemetryProfile, track })
   )
   /** Adds a project; a new one starts without the apps shown in "All projects" (`app.views.pin`). */
   async function pinningViews(add: () => Promise<Project>): Promise<Project> {

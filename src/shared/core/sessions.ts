@@ -11,6 +11,7 @@ import type { Attachable } from '../attachables'
 import type { BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from './agents'
 import type { BrowserId, ChatId } from './ids'
 import type { AgentProfile } from './profiles'
+import type { SentVia } from './telemetry'
 import type { PermissionRequest, QueuedMessage, TranscriptItem } from './transcript'
 import type { Worktree } from './worktree'
 
@@ -244,6 +245,8 @@ export interface CreateSessionOptions extends ChatOptions {
   worktree?: boolean
   /** The separate copy's branch (implies `worktree: true`). Default: a new branch from the environment's default. */
   copy?: CopyBranch
+  /** What the person pressed to send `prompt` (`message_sent`'s `sent_via`). */
+  sentVia?: SentVia
 }
 
 /** Where a blank session works (`Api.reconfigureSession`): unset fields stay as they are. */

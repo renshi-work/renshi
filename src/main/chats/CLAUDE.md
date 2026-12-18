@@ -95,7 +95,7 @@ actions in `src/main/settings/profiles.ts`.
   `hasAppTools`), "No profile" none. A stored `tools` (settings, snapshots) is never read, only written all on for
   older versions (`withLegacyTools`). Servers' tools: `src/main/tools/CLAUDE.md`. A chat switched to "No profile"
   before its first message lets go of its browsers (`Chat.syncProfile`).
-- `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: `'none'`, a starter id or `'custom'` (`profileTelemetry`).
+- `profiles` and `defaultProfile` are user-only for the agent (they decide its instructions and tools). Telemetry: a hash of its id and who made it (`profileTelemetry`).
 
 Skills: `src/features/skills/CLAUDE.md`.
 

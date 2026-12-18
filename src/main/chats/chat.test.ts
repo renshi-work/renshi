@@ -10,7 +10,7 @@ import type { PermissionRequest, TranscriptItem } from '../../shared/core/transc
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
-import { fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
+import { BOX, fakeChatHost, type FakeChatHostOptions, type FakeRunnerOptions } from './test-host'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -107,14 +107,14 @@ describe("a draft's first message", () => {
     let made = () => {}
     const t = open({ attachables: [unsentUpload('a'), unsentUpload('b')], place: () => new Promise((resolve) => (made = resolve)) })
     t.chat.attached.push('a', 'b')
-    const sending = t.chat.send([{ text: 'Look at ' }, { artifactId: 'a' }])
+    const sending = t.chat.send([{ text: 'Look at ' }, { artifactId: 'a' }], BOX)
     await flush()
     expect(t.items('user')).toMatchObject([{ text: expect.stringContaining('Look at'), artifacts: [{ id: 'a' }, { id: 'b' }] }])
     expect(t.meta.status).toBe('running')
     expect(t.chat.attached).toEqual([])
     expect(t.runners).toEqual([])
     // A second Send never makes a second session, nor a queued message.
-    await expect(t.chat.send([{ text: 'Again' }])).rejects.toThrow('already being sent')
+    await expect(t.chat.send([{ text: 'Again' }], BOX)).rejects.toThrow('already being sent')
     expect(t.chat.queue).toEqual([])
 
     const { id } = t.items('user')[0]
@@ -125,7 +125,7 @@ describe("a draft's first message", () => {
     expect(t.callsOf('ledger.markSent')).toEqual([['a', 'b']])
     expect(t.sent()).toHaveLength(1)
     t.runner().finish()
-    await t.chat.send([{ text: 'Next' }])
+    await t.chat.send([{ text: 'Next' }], BOX)
     expect(t.callsOf('session.place')).toHaveLength(1)
   })
 
@@ -133,29 +133,29 @@ describe("a draft's first message", () => {
     const answers = [() => Promise.reject(new Error('fatal: no space')), () => Promise.resolve()]
     const t = open({ attachables: [unsentUpload('a')], place: () => answers.shift()!() })
     t.chat.attached.push('a')
-    await expect(t.chat.send([{ text: 'Hello' }])).rejects.toThrow('fatal: no space')
+    await expect(t.chat.send([{ text: 'Hello' }], BOX)).rejects.toThrow('fatal: no space')
     expect(t.chat.items).toEqual([])
     expect(t.chat.attached).toEqual(['a'])
     expect(t.meta.status).toBe('idle')
     expect(t.callsOf('emit.state')).toMatchObject([{ sessionId: 's1', chatId: 's1-c1', state: { items: [], attached: ['a'] } }])
     expect(t.runners).toEqual([])
-    await t.chat.send([{ text: 'Hello' }])
+    await t.chat.send([{ text: 'Hello' }], BOX)
     expect(t.items('user')).toHaveLength(1)
     expect(t.sent()).toHaveLength(1)
   })
 
   it('is refused when empty, and names the session after its attachments when it has no words', async () => {
     const t = open({ attachables: [unsentUpload('a')], place: async () => {} })
-    await expect(t.chat.send([{ text: '  ' }])).rejects.toThrow('Write a message or attach something first.')
+    await expect(t.chat.send([{ text: '  ' }], BOX)).rejects.toThrow('Write a message or attach something first.')
     expect(t.callsOf('session.place')).toEqual([])
     t.chat.attached.push('a')
-    await t.chat.send([])
+    await t.chat.send([], BOX)
     expect(t.callsOf('session.place')).toMatchObject([{ words: expect.stringMatching(/\S/) }])
   })
 
   it('an error once its session exists is a notice in the turn, never a second copy of the message', async () => {
     const t = open({ place: async () => {}, beforeSend: () => { throw new Error('disk') } })
-    await t.chat.send([{ text: 'Hello' }])
+    await t.chat.send([{ text: 'Hello' }], BOX)
     expect(t.items('user')).toHaveLength(1)
     expect(t.meta.status).not.toBe('running')
   })
@@ -163,7 +163,7 @@ describe("a draft's first message", () => {
   it('a Stop while its session is made keeps the message and starts no agent', async () => {
     let made = () => {}
     const t = open({ place: () => new Promise((resolve) => (made = resolve)) })
-    const sending = t.chat.send([{ text: 'Hello' }])
+    const sending = t.chat.send([{ text: 'Hello' }], BOX)
     await flush()
     await t.chat.interrupt()
     made()
@@ -189,18 +189,18 @@ describe('the frozen profile', () => {
 describe('the queue', () => {
   it('an edited message keeps a part only a newer Renshi knows', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     const newer = { hologramId: 'x' } as never
-    await t.chat.send([{ text: 'Second' }, newer])
+    await t.chat.send([{ text: 'Second' }, newer], BOX)
     t.chat.editQueued(t.chat.queue[0].id, [{ text: 'Second, better' }])
     expect(t.chat.queue[0].parts).toEqual([{ text: 'Second, better' }, newer])
   })
 
   it('keeps a message sent while the agent works and sends it at the turn end', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect(t.meta.status).toBe('running')
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Second' }]])
     expect(t.sent()).toEqual([['First']])
     // The queue event goes before the attachables' (the tray, then the pills).
@@ -218,9 +218,9 @@ describe('the queue', () => {
 
   it('Send now stops the turn, sends that message first, and the queue carries on', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'Later' }])
-    await t.chat.send([{ text: 'Urgent' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Later' }], BOX)
+    await t.chat.send([{ text: 'Urgent' }], BOX)
     const urgent = t.chat.queue[1]
     await t.chat.sendQueuedNow(urgent.id)
     await flush()
@@ -239,8 +239,8 @@ describe('the queue', () => {
 
   it('Stop pauses the queue and Resume sends it', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'Next' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Next' }], BOX)
     await t.chat.interrupt()
     await flush()
     expect(t.meta.status).toBe('idle')
@@ -256,8 +256,8 @@ describe('the queue', () => {
 
   it('an error pauses the queue too, and the banner says so', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'Next' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Next' }], BOX)
     t.runner().finish('The model is overloaded')
     await flush()
     expect(t.meta.status).toBe('error')
@@ -270,16 +270,79 @@ describe('the queue', () => {
   it('a turn is counted with the agent’s version, and a failed one with what its error is about, never its words', async () => {
     const t = open()
     const turns = async (error?: string) => {
-      await t.chat.send([{ text: 'Go' }])
+      await t.chat.send([{ text: 'Go' }], BOX)
       t.runner().finish(error)
       await flush()
       return tracked.filter(([event]) => event === 'agent_turn_ended').at(-1)?.[1]
     }
-    expect(await turns()).toMatchObject({ outcome: 'done', agent_version: '1.2.3', error_cause: undefined })
+    expect(await turns()).toMatchObject({ outcome: 'done', cli: 'claude', cli_version: '1.2.3', by: 'user', error_cause: undefined })
     expect(await turns('Too many requests for /Users/me/secret')).toMatchObject({ outcome: 'error', error_cause: 'limit' })
     const failed = await turns('Could not read /Users/me/secret')
     expect(failed).toMatchObject({ outcome: 'error', error_cause: 'unknown' })
     expect(JSON.stringify(failed)).not.toContain('secret')
+  })
+
+  it('a message is counted once it is in the transcript: who sent it, with what, what it starts, how it waited', async () => {
+    const t = open()
+    tracked.length = 0
+    const sentEvents = () => tracked.filter(([event]) => event === 'message_sent').map(([, p]) => p)
+    const ids = { cli: 'claude', session_id: 's1', chat_id: t.meta.id }
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Later' }], { by: 'user', via: 'branch_button' })
+    await t.chat.send([{ text: 'Urgent' }], BOX)
+    // Queued: counted when it goes out, not before.
+    expect(sentEvents()).toHaveLength(1)
+    await t.chat.sendQueuedNow(t.chat.queue[1].id)
+    await flush()
+    t.runner().finish()
+    await flush()
+    const once = { by: 'user', sent_via: 'message_box', starts_session: false, starts_chat: false, queued: true, sent_early: false, attachment_count: 0 }
+    expect(sentEvents()).toEqual([
+      { ...ids, ...once, starts_session: true, starts_chat: true, queued: false },
+      { ...ids, ...once, sent_early: true },
+      { ...ids, ...once, sent_via: 'branch_button' }
+    ])
+  })
+
+  it('a message is not counted when the chat refuses it, nor a retry, variables entered (no message) or a queued one removed', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }], BOX)
+    t.runner().finish('Overloaded')
+    await flush()
+    tracked.length = 0
+    await expect(t.chat.send([{ text: '  ' }], BOX)).rejects.toThrow('Write a message')
+    await t.chat.retry(t.items('user')[0].id)
+    await t.chat.send([{ text: 'Never mind' }], BOX)
+    t.chat.removeQueued(t.chat.queue[0].id)
+    t.runner().finish()
+    await flush()
+    expect(tracked.map(([event]) => event)).toEqual(['agent_turn_ended'])
+    expect(tracked[0][1]).toMatchObject({ by: 'user' })
+  })
+
+  it("a chat's first message starts the session only when no other chat of it had one; a branch's copied turns are not its own", async () => {
+    const t = open({ othersStarted: true })
+    t.data.items.push({ id: 'old', kind: 'user', text: 'Earlier', ts: 0 })
+    t.meta.branch = { from: 's1-c0' as ChatId, fromName: 'Login', items: 1 }
+    tracked.length = 0
+    await t.chat.send([{ text: 'Go on' }], BOX)
+    expect(tracked.find(([event]) => event === 'message_sent')?.[1]).toMatchObject({ starts_session: false, starts_chat: true })
+  })
+
+  it("a routine's message and the turn it starts are counted as the routine's; a turn the agent began by itself as its own", async () => {
+    const t = open()
+    tracked.length = 0
+    await t.chat.send([{ text: 'Daily triage' }], { by: 'routine', via: 'none' })
+    t.runner().finish()
+    await flush()
+    t.chat.turnStarted()
+    t.runner().finish()
+    await flush()
+    expect(tracked.map(([event, p]) => [event, p.by, p.sent_via])).toEqual([
+      ['message_sent', 'routine', 'none'],
+      ['agent_turn_ended', 'routine', undefined],
+      ['agent_turn_ended', 'agent', undefined]
+    ])
   })
 
   it('a failed turn says under its error what the version of its agent may have to do with it', async () => {
@@ -294,13 +357,13 @@ describe('the queue', () => {
         if (fail) throw new Error('Disk full')
       }
     })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish('Unknown event')
     await flush()
     expect(t.items('notice').at(-1)).toMatchObject({ level: 'error', text: 'Unknown event', note: 'You have a newer version.' })
     // Renshi failed before the agent was asked anything.
-    await t.chat.send([{ text: 'Second' }])
-    await t.chat.send([{ text: 'Third' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
+    await t.chat.send([{ text: 'Third' }], BOX)
     fail = true
     t.runner().finish()
     await flush()
@@ -322,9 +385,9 @@ describe('the queue', () => {
         }
       }
     })
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'Second' }])
-    await t.chat.send([{ text: 'Third' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Second' }], BOX)
+    await t.chat.send([{ text: 'Third' }], BOX)
     fail = true
     t.runner().finish()
     await flush()
@@ -348,7 +411,7 @@ describe('the queue', () => {
       }
     })
     t.chat.attached = ['u1']
-    await expect(t.chat.send([{ text: 'Look' }])).rejects.toThrow('Disk full')
+    await expect(t.chat.send([{ text: 'Look' }], BOX)).rejects.toThrow('Disk full')
     expect(t.chat.attached).toEqual(['u1'])
     expect(t.meta.status).toBe('idle')
     expect(t.items('user')).toEqual([])
@@ -357,8 +420,8 @@ describe('the queue', () => {
 
   it('a deleted attachable leaves the queued messages', async () => {
     const t = open({ attachables: [unsentUpload('u1')] })
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'See ' }, { artifactId: 'u1' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'See ' }, { artifactId: 'u1' }], BOX)
     const before = t.callsOf('emit.queue').length
     t.chat.forgetArtifact('u1')
     expect(t.chat.queue[0].parts).toEqual([{ text: 'See ' }])
@@ -373,7 +436,7 @@ describe('a message going out', () => {
   it('keeps its side effects in order, and a sent upload survives the sweep while a detached one goes', async () => {
     const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
     t.chat.attached = ['u1']
-    await t.chat.send([{ text: 'Here is the log' }])
+    await t.chat.send([{ text: 'Here is the log' }], BOX)
 
     const effects = [
       'session.beforeSend',
@@ -399,17 +462,17 @@ describe('a message going out', () => {
     const note = 'The user renamed .renshi/sessions/s1/artifacts/suite/a.md to .renshi/sessions/s1/artifacts/suite/b.md.'
     const notes = [note, '']
     const t = open({ sliceNotes: () => notes.shift() ?? '' })
-    await t.chat.send([{ text: 'Go on' }])
+    await t.chat.send([{ text: 'Go on' }], BOX)
     t.runner().finish()
     await flush()
-    await t.chat.send([{ text: 'Again' }])
+    await t.chat.send([{ text: 'Again' }], BOX)
     expect(t.sent()).toEqual([[`${note}\n\nGo on`, 'Again']])
   })
 
   it('Stop while the setup script runs ends the turn without sending', async () => {
     let setupDone!: () => void
     const t = open({ beforeFirstSend: () => new Promise<void>((resolve) => (setupDone = resolve)) })
-    const sending = t.chat.send([{ text: 'Start' }])
+    const sending = t.chat.send([{ text: 'Start' }], BOX)
     await flush()
     await t.chat.interrupt()
     setupDone()
@@ -424,7 +487,7 @@ describe('a message going out', () => {
 describe('a turn ending', () => {
   it('marks the tool calls still running as stopped after Stop', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: { command: 'sleep 60' }, status: 'running', ts: 0 })
     await t.chat.interrupt()
     expect(t.items('tool')).toEqual([expect.objectContaining({ id: 't1', status: 'error', output: 'Did not finish.', stopped: true })])
@@ -433,7 +496,7 @@ describe('a turn ending', () => {
 
   it('a running call ends as a failure, not stopped, when the turn ends by itself', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: {}, status: 'running', ts: 0 })
     t.runner().finish()
     expect(t.items('tool')[0]).toMatchObject({ status: 'error', output: 'Did not finish.' })
@@ -442,7 +505,7 @@ describe('a turn ending', () => {
 
   it('is unread when the chat is not on screen, and tells the user it finished', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.runner().finish()
     expect(t.meta.unread).toBe(true)
     expect(t.meta.status).toBe('idle')
@@ -452,14 +515,14 @@ describe('a turn ending', () => {
 
   it('stays read on screen', async () => {
     const t = open({ onScreen: true })
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.runner().finish()
     expect(t.meta.unread).toBeUndefined()
   })
 
   it('throttles streamed items to one event per 60 ms, then sends the latest', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     const before = t.callsOf('emit.item').length
     t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Hel', ts: 0, streaming: true }, { throttle: true })
     t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Hello', ts: 0, streaming: true }, { throttle: true })
@@ -478,7 +541,7 @@ describe('tool results', () => {
 
   it('a result keeps the row’s name, input and time, and goes out as one item event', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert(bash)
     const mark = t.calls.length
     end(t, 't1', 'done', 'a\nb')
@@ -489,7 +552,7 @@ describe('tool results', () => {
 
   it('a result without output keeps the output the row had', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, output: 'partial' })
     end(t, 't1', 'error')
     expect(t.items('tool')).toEqual([{ ...bash, status: 'error', output: 'partial' }])
@@ -497,7 +560,7 @@ describe('tool results', () => {
 
   it('a call in the background only gets the flag', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, output: 'started' })
     const mark = t.calls.length
     inBackground(t, 't1')
@@ -508,7 +571,7 @@ describe('tool results', () => {
 
   it('a call the chat never saw is a nameless row', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     end(t, 'x1', 'done', 'late', 'task9')
     inBackground(t, 'x2')
     expect(t.items('tool')).toEqual([
@@ -519,7 +582,7 @@ describe('tool results', () => {
 
   it('the row of an MCP call keeps the files and sizes of its images, never their data, and does not say "[image]"', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, name: 'mcp__granola__render_ui' })
     t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n', 'aW1nMg=='] })
     t.chat.toolEnded('t2', { status: 'done', output: 'ok', images: ['aW1n'], parent: 'task1', call: { name: 'mcp__granola__render_ui', input: {} } })
@@ -541,7 +604,7 @@ describe('tool results', () => {
       call: async () => ({ content: [] })
     }
     const t = open({ results, runner: { pages } })
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, name: 'mcp__mobbin__search', input: { query: 'tasks' } })
     t.chat.upsert({ ...bash, id: 't2', name: 'mcp__linear__list' })
     await flush()
@@ -563,7 +626,7 @@ describe('tool results', () => {
 
   it('an image file the agent read is not kept: its row reads "[image]"', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, name: 'Read', input: { file_path: '/a.png' } })
     t.chat.toolEnded('t1', { status: 'done', output: '', images: ['aW1n'] })
     expect(t.items('tool')).toEqual([{ ...bash, name: 'Read', input: { file_path: '/a.png' }, status: 'done', output: '[image]' }])
@@ -572,7 +635,7 @@ describe('tool results', () => {
 
   it('a call cut off by Stop reads as stopped, one that finished does not', async () => {
     const t = open({ runner: { endOnInterrupt: false } })
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert(bash)
     t.chat.upsert({ ...bash, id: 't2' })
     await t.chat.interrupt()
@@ -586,7 +649,7 @@ describe('tool results', () => {
 
   it('a subagent the user stopped reads as stopped, not failed', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     t.chat.upsert({ ...bash, id: 'task1', name: 'Agent' })
     await t.chat.stopSubagent('task1')
     end(t, 'task1', 'error', 'stopped by the user')
@@ -663,7 +726,7 @@ describe('approvals', () => {
 
   it('a turn ending denies every request still open', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     const signal = new AbortController().signal
     const answers = [t.chat.requestPermission('Bash', {}, true, signal), t.chat.requestPermission('Edit', {}, true, signal)]
     t.runner().finish()
@@ -903,7 +966,7 @@ describe("running the project's code (Renshi's test and setup tools)", () => {
 describe('what the sidebar reads off the chat', () => {
   it('says what the agent waits for: an approval, or an answer to its questions', async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     const signal = new AbortController().signal
     const question = t.chat.askQuestions([{ question: 'Which browser?', options: [] }], signal)
     expect(t.meta).toMatchObject({ waiting: true, waitingFor: 'question' })
@@ -923,7 +986,7 @@ describe('what the sidebar reads off the chat', () => {
   it('times the turn: set when it starts, kept while it runs, cleared when it stops', async () => {
     const t = open()
     vi.setSystemTime(1_000)
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     expect(t.meta.turnStartedAt).toBe(1_000)
     vi.setSystemTime(5_000)
     t.chat.turnStarted()
@@ -934,8 +997,8 @@ describe('what the sidebar reads off the chat', () => {
 
   it('copies the queue into the meta, and shows it without bumping the session', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'First' }], BOX)
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.meta).toMatchObject({ queued: 1 })
     expect(t.callsOf('session.metaChanged')).toHaveLength(1)
     await t.chat.interrupt()
@@ -947,7 +1010,7 @@ describe('what the sidebar reads off the chat', () => {
 
   it("moves the session's activity when a message is sent, the agent asks or stops, not while it streams", async () => {
     const t = open()
-    await t.chat.send([{ text: 'Go' }])
+    await t.chat.send([{ text: 'Go' }], BOX)
     expect(t.callsOf('session.activity')).toEqual(['sent'])
     t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'Working on it', ts: 0, streaming: true }, { throttle: true })
     t.chat.upsert({ id: 't1', kind: 'tool', name: 'Bash', input: {}, status: 'running', ts: 0 })
@@ -957,7 +1020,7 @@ describe('what the sidebar reads off the chat', () => {
     void t.chat.requestPermission('Edit', {}, true, signal)
     // A second request while one waits is not a new ask.
     expect(t.callsOf('session.activity')).toEqual(['sent', 'asked'])
-    await t.chat.send([{ text: 'Then this' }])
+    await t.chat.send([{ text: 'Then this' }], BOX)
     t.runner().finish('Rate limited')
     expect(t.callsOf('session.activity')).toEqual(['sent', 'asked', 'sent', 'stopped'])
   })
@@ -971,7 +1034,7 @@ describe('what the sidebar reads off the chat', () => {
 
   it('a message that never went out moves nothing', async () => {
     const t = open({ beforeSend: () => { throw new Error('That file is gone.') } })
-    await expect(t.chat.send([{ text: 'Go' }])).rejects.toThrow('That file is gone.')
+    await expect(t.chat.send([{ text: 'Go' }], BOX)).rejects.toThrow('That file is gone.')
     expect(t.callsOf('session.activity')).toEqual([])
   })
 })
@@ -979,13 +1042,13 @@ describe('what the sidebar reads off the chat', () => {
 describe('a new agent process', () => {
   it('a model change mid-turn the agent cannot take live starts a new process at the next message', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.configure({ effort: 'high' })
     await flush()
     expect(t.runners).toHaveLength(1)
     expect(t.runner().disposed).toBe(false)
     t.runner().finish()
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(2)
     expect(t.runners[0].disposed).toBe(true)
     expect(t.sent()).toEqual([['First'], ['Second']])
@@ -993,22 +1056,22 @@ describe('a new agent process', () => {
 
   it('a model change the agent takes live keeps the process', async () => {
     const t = open({ runner: { live: true } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.configure({ model: 'claude-sonnet-5' })
     await flush()
     t.runner().finish()
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(1)
   })
 
   it('a message waits for what was just picked', async () => {
     let answer = () => {}
     const t = open({ runner: { live: true, takesChange: () => new Promise((resolve) => (answer = resolve)) } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     await flush()
     t.chat.configure({ model: 'claude-sonnet-5' })
-    const sent = t.chat.send([{ text: 'Second' }])
+    const sent = t.chat.send([{ text: 'Second' }], BOX)
     await flush()
     expect(t.sent()).toEqual([['First']])
     answer()
@@ -1019,35 +1082,35 @@ describe('a new agent process', () => {
 
   it('project instructions changed since: the agent is told, on the process it has', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     settings.projects['/work/shop'] = { instructions: 'Use the staging API.' }
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(1)
     expect(t.runner().sent[1].text).toContain('Use the staging API.')
   })
 
   it.each(['claude', 'copilot', 'codex', 'deepseek'] as const)('a skill added since: %s is told, by a new process that loads it', async (provider) => {
     const t = open({ chat: { provider } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     settings.skills = [{ id: 'sk1', name: 'pay-flow', description: 'How to pay', body: 'Pay.' }]
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(2)
     expect(t.runner().sent.at(-1)?.text).toContain('pay-flow')
     // It fails before the agent answers: told again, by the process that has it already.
     t.runner().finish('Offline')
-    await t.chat.send([{ text: 'Third' }])
+    await t.chat.send([{ text: 'Third' }], BOX)
     expect(t.runners).toHaveLength(2)
     expect(t.runner().sent.at(-1)?.text).toContain('pay-flow')
   })
 
   it('variables set since the agent started: a new process, and the message says which, once', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     settings.env = [{ key: 'API_TOKEN', value: 'secret-value' }]
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(2)
     expect(t.runner().sent[0].text).toContain('API_TOKEN (secret) was added.')
     expect(t.runner().sent[0].text).not.toContain('Set since your last message')
@@ -1057,10 +1120,10 @@ describe('a new agent process', () => {
   it('another connection or key in Settings → Agents since the agent started: a new process', async () => {
     let connection = 'account'
     const t = open({ connection: () => connection })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     connection = 'api-key'
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(2)
     expect(t.runners[0].disposed).toBe(true)
   })
@@ -1069,14 +1132,14 @@ describe('a new agent process', () => {
 describe('a chat’s model, options and permissions', () => {
   it('a chat on the agent’s default takes the CLI’s once its list is read, before the agent starts', async () => {
     const t = open({ chat: { model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect([t.meta.model, t.meta.effort]).toEqual(['claude-opus-4-6', 'medium'])
     expect(t.runners).toHaveLength(1)
   })
 
   it('a chat on the agent’s default whose list cannot be read ends its turn saying so, with no agent started', async () => {
     const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect(t.runners).toHaveLength(0)
     expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
   })
@@ -1087,7 +1150,7 @@ describe('a chat’s model, options and permissions', () => {
     const start = async () => {
       awaited.providers = []
       const t = open({ chat: { provider: 'codex', model: 'my-deployment', effort: 'high' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       return t
     }
     afterEach(() => {
@@ -1118,7 +1181,7 @@ describe('a chat’s model, options and permissions', () => {
     try {
       logged.length = 0
       const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models: token for me@example.com expired')
       expect(logged.join('\n')).toContain('Could not read Codex’s models.')
       expect(logged.join('\n')).not.toContain('me@example.com')
@@ -1135,7 +1198,7 @@ describe('a chat’s model, options and permissions', () => {
       t.chat.configure({ effort: 'xhigh' })
       t.chat.configure({ fast: true })
       expect([t.meta.effort, t.meta.fast]).toEqual(['xhigh', true])
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-opus-5-5', 'xhigh', true])
     } finally {
       Object.assign(CATALOGS, { claude })
@@ -1162,7 +1225,7 @@ describe('a chat’s model, options and permissions', () => {
 
   it('a model without Auto runs Auto-accept edits, and the next one with it Auto again', async () => {
     const t = open({ chat: { permissionMode: 'auto' }, runner: { live: true } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.configure({ model: 'claude-haiku-4-5' })
     expect(modes(t)).toEqual(['acceptEdits', 'auto'])
     t.chat.configure({ model: 'claude-opus-5-5' })
@@ -1179,7 +1242,7 @@ describe('a chat’s model, options and permissions', () => {
 
   it('fits the effort and Fast to a picked model, and tells the agent once', async () => {
     const t = open({ chat: { effort: 'xhigh', fast: true }, runner: { live: true } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.configure({ model: 'claude-opus-4-6' })
     await flush()
     expect([t.meta.effort, t.meta.fast]).toEqual(['high', undefined])
@@ -1188,10 +1251,10 @@ describe('a chat’s model, options and permissions', () => {
 
   it('a Fast saved as false is no change', async () => {
     const t = open({ chat: { fast: false } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.configure({ fast: false })
     t.runner().finish()
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runners).toHaveLength(1)
   })
 
@@ -1214,21 +1277,21 @@ describe('what the host gives the chat', () => {
   it('a project folder whose branch changed between two messages: the second says so', async () => {
     let branch = 'main'
     const t = open({ session: { worktree: undefined, cwd: '/work/shop' }, folder: () => ({ branch, peers: [] }) })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     branch = 'feature/cart'
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the folder is now on "feature\/cart"\./)
   })
 
   it('a separate copy whose branch changed between two messages: the second says so, and the agent is not restarted', async () => {
     let branch = 'renshi/pay'
     const t = open({ session: { worktree: { branch: 'renshi/pay', base: 'origin/main' } }, folder: () => ({ branch, peers: [] }) })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish()
     const runner = t.runner()
     branch = 'fix-login'
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     expect(t.runner()).toBe(runner)
     expect(t.runner().sent.at(-1)?.text).toMatch(/^Since your last message: the worktree is now on "fix-login"\./)
   })
@@ -1240,7 +1303,7 @@ describe("the chat's MCP servers", () => {
   it('are known from its agent, kept between turns, and forgotten with its process', async () => {
     const t = open()
     expect(started(t)).toBe(false)
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.setMcpServers([{ name: 'github', status: 'connected', tools: 4, from: 'user' }])
     t.chat.mcp.toolsListed('qa', 18)
     t.runner().finish()
@@ -1259,7 +1322,7 @@ describe("the chat's MCP servers", () => {
 
   it('are forgotten when the process ends by itself, and known again from the one its runner starts next', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.setMcpServers('unknown')
     t.chat.mcp.toolsListed('qa', 18)
     t.chat.setMcpServers(null)
@@ -1274,7 +1337,7 @@ describe("the chat's MCP servers", () => {
     let connectors = [linear]
     const t = open({ connectors: () => connectors })
     const turn = async () => {
-      await t.chat.send([{ text: 'Go' }])
+      await t.chat.send([{ text: 'Go' }], BOX)
       t.chat.setMcpServers('unknown')
       t.runner().finish()
     }
@@ -1292,30 +1355,30 @@ describe("the chat's MCP servers", () => {
 
   it('start the agent again after claude.ai was opened, unless work runs in the background', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.setMcpServers([{ name: 'claude.ai Sentry', status: 'needs-sign-in', from: 'claude.ai' }])
     t.runner().finish()
     t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
     const url = vi.fn(async () => {})
     await t.chat.mcp.open('own:claude.ai Sentry', { url, file: async () => {} })
     expect(url).toHaveBeenCalledWith('https://claude.ai/customize/connectors')
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     t.runner().finish()
     expect(t.runners).toHaveLength(1)
     t.chat.setBackground([])
-    await t.chat.send([{ text: 'Third' }])
+    await t.chat.send([{ text: 'Third' }], BOX)
     expect(t.runners).toHaveLength(2)
   })
 
   /** A chat whose agent left a dev server running, and how many processes it had after one more message. */
   async function withDevServer(over: Parameters<typeof open>[0] = {}) {
     const t = open(over)
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.setMcpServers('unknown')
     t.runner().finish()
     t.chat.setBackground([{ id: 'b1', kind: 'shell', title: 'dev server', startedAt: 0 } as unknown as BackgroundTask])
     const processes = async () => {
-      await t.chat.send([{ text: 'Next' }])
+      await t.chat.send([{ text: 'Next' }], BOX)
       t.runner().finish()
       return t.runners.length
     }
@@ -1398,7 +1461,7 @@ describe("the chat's MCP servers", () => {
 describe('retry', () => {
   it('sends a message of the transcript again as a new turn, with its attachments in place', async () => {
     const t = open({ attachables: [unsentUpload('u1')] })
-    await t.chat.send([{ text: 'Check ' }, { artifactId: 'u1' }, { text: ' again' }])
+    await t.chat.send([{ text: 'Check ' }, { artifactId: 'u1' }, { text: ' again' }], BOX)
     await t.chat.interrupt()
     await flush()
     const [first] = t.items('user')
@@ -1410,7 +1473,7 @@ describe('retry', () => {
 
   it('leaves the draft’s attachments in the draft', async () => {
     const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.runner().finish('Overloaded')
     await flush()
     t.chat.attached = ['u2']
@@ -1422,7 +1485,7 @@ describe('retry', () => {
 
   it('queues it while the agent works', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     await t.chat.retry(t.items('user')[0].id)
     expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'First' }]])
   })
@@ -1436,7 +1499,7 @@ describe('retry', () => {
 describe('branches', () => {
   it('a turn’s end keeps where the agent’s conversation was (Claude Code), for a branch to copy up to', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     t.chat.conversationAt('uuid-1')
     t.chat.conversationAt('uuid-2')
     t.runner().finish()
@@ -1447,12 +1510,12 @@ describe('branches', () => {
   it('a branched chat’s first message says where it comes from, once', async () => {
     const t = open()
     t.meta.branch = { from: 'c0' as never, fromName: 'Login checks', items: 4, note: { kind: 'handover', file: 'chat-2-earlier.md' } }
-    await t.chat.send([{ text: 'Go on' }])
+    await t.chat.send([{ text: 'Go on' }], BOX)
     expect(t.runner().sent[0].text).toMatch(/^This chat was branched from the chat "Login checks", which you do not remember\. Read .*chat-2-earlier\.md first/)
     expect(t.meta.branch).toEqual({ from: 'c0', fromName: 'Login checks', items: 4 })
     t.runner().finish()
     await flush()
-    await t.chat.send([{ text: 'And then' }])
+    await t.chat.send([{ text: 'And then' }], BOX)
     expect(t.runner().sent.at(-1)?.text).toBe('And then')
   })
 })
@@ -1464,7 +1527,7 @@ describe('carrying on with the variables the user entered', () => {
   const ended = async (options: FakeChatHostOptions = {}) => {
     const t = open(options)
     settings.env = [password(''), { key: 'OTHER', value: 'x', secret: true }]
-    await t.chat.send([{ text: 'Sign in' }])
+    await t.chat.send([{ text: 'Sign in' }], BOX)
     t.runner().finish()
     await flush()
     return t
@@ -1488,14 +1551,14 @@ describe('carrying on with the variables the user entered', () => {
     // The next message does not say it again.
     t.runner().finish()
     await flush()
-    await t.chat.send([{ text: 'And now?' }])
+    await t.chat.send([{ text: 'And now?' }], BOX)
     expect(t.runner().sent.at(-1)?.text).toBe('And now?')
   })
 
   it('its first secret comes with how to use one, and a value that is not secret is given', async () => {
     const t = open()
     settings.env = [password(''), { key: 'BASE_URL', value: '', secret: false }]
-    await t.chat.send([{ text: 'Sign in' }])
+    await t.chat.send([{ text: 'Sign in' }], BOX)
     t.runner().finish()
     settings.env = [password(SECRET), { key: 'BASE_URL', value: 'https://shop.test', secret: false }]
     await t.chat.continueWithVariables([entered('TEST_PASSWORD'), entered('BASE_URL')])
@@ -1518,7 +1581,7 @@ describe('carrying on with the variables the user entered', () => {
 
   it('does nothing while the agent works', async () => {
     const t = open()
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     const items = t.chat.items.length
     await t.chat.continueWithVariables([entered('TEST_PASSWORD')])
     expect(t.sent()).toEqual([['First']])
@@ -1563,7 +1626,7 @@ describe('carrying on with the variables the user entered', () => {
     it('Staging’s BASE_URL is not announced as set in a Production session that has its own', async () => {
       const t = await ended()
       settings.projects['/work/shop'] = { environments: environments('https://example.test', 'https://staging.example.test') }
-      await t.chat.send([{ text: 'Compare with staging' }])
+      await t.chat.send([{ text: 'Compare with staging' }], BOX)
       t.runner().finish()
       await flush()
       await t.chat.continueWithVariables([entered('BASE_URL', 'env:staging')])
@@ -1602,7 +1665,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
   const instruct = (instructions: string) => (settings.projects['/work/shop'] = { ...settings.projects['/work/shop'], instructions })
   const last = (t: ReturnType<typeof open>) => t.runner().sent.at(-1)!.text
   const turn = async (t: ReturnType<typeof open>, text: string) => {
-    await t.chat.send([{ text }])
+    await t.chat.send([{ text }], BOX)
     const prompt = last(t)
     t.runner().finish()
     await flush()
@@ -1655,7 +1718,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
 
   it('a change made while the agent works waits for the message after', async () => {
     const t = await begun()
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     instruct('Use the staging API.')
     expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
     t.runner().finish()
@@ -1690,9 +1753,9 @@ describe('what the agent knows (docs/adr/0010)', () => {
   })
 
   it.each([
-    ['the message cannot be sent', (t: ReturnType<typeof open>, runner: FakeRunnerOptions) => ((runner.onSend = () => { throw new Error('EPIPE') }), t.chat.send([{ text: 'Second' }]))],
-    ['the agent fails before doing anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }]), t.runner().finish('Not signed in'))],
-    ['a Stop before the agent did anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }]), await t.chat.interrupt())]
+    ['the message cannot be sent', (t: ReturnType<typeof open>, runner: FakeRunnerOptions) => ((runner.onSend = () => { throw new Error('EPIPE') }), t.chat.send([{ text: 'Second' }], BOX))],
+    ['the agent fails before doing anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }], BOX), t.runner().finish('Not signed in'))],
+    ['a Stop before the agent did anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }], BOX), await t.chat.interrupt())]
   ])('%s: the change stays for the next message', async (_, fails) => {
     settings.env = [{ key: 'API_TOKEN', value: 'a', secret: true }]
     const runner: FakeRunnerOptions = {}
@@ -1717,7 +1780,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
     instruct('Use the test API.')
     const t = await begun()
     instruct('Use the staging API.')
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     await t.chat.interrupt()
     instruct('Use the test API.')
     expect(t.chat.context().pending).toEqual([{ label: 'Project instructions' }])
@@ -1747,7 +1810,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
   it('a turn that fails once the agent had the message changes nothing to what it knows', async () => {
     const t = await begun()
     instruct('Use the staging API.')
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     t.chat.upsert({ id: 'a1', kind: 'assistant', text: 'On it', ts: 0 })
     t.runner().finish('Rate limited')
     expect(t.chat.context().pending).toEqual([])
@@ -1761,7 +1824,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
     instruct('Use the staging API.')
     wait = new Promise((resolve) => (release = resolve))
     t.chat.restartAgent()
-    const sending = t.chat.send([{ text: 'Second' }])
+    const sending = t.chat.send([{ text: 'Second' }], BOX)
     await flush()
     await t.chat.interrupt()
     release()
@@ -1773,7 +1836,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
   it('a first message that fails before a conversation began leaves nothing known', async () => {
     const options: FakeChatHostOptions = { runner: { onSend: () => { throw new Error('No CLI') } } }
     const t = open(options)
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect(t.chat.context()).toMatchObject({ started: false, pending: [] })
     options.runner!.onSend = undefined
     instruct('Use the staging API.')
@@ -1785,7 +1848,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
   it('a conversation that could not be resumed began again with the briefing: that is what is known', async () => {
     const t = await begun({ chat: { provider: 'codex' } })
     instruct('Use the staging API.')
-    await t.chat.send([{ text: 'Second' }])
+    await t.chat.send([{ text: 'Second' }], BOX)
     t.chat.briefing()
     t.chat.setProviderSessionId('conversation-2')
     t.chat.briefingDelivered()
@@ -1881,7 +1944,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
       instruct('Use the staging API.')
       await turn(t, 'Second')
       t.chat.compacted()
-      await t.chat.send([{ text: 'Third' }])
+      await t.chat.send([{ text: 'Third' }], BOX)
       t.runner().finish('Offline')
       expect(await turn(relaunched(t), 'Fourth')).toContain('Use the staging API.')
     })
@@ -1941,7 +2004,7 @@ describe('what the agent knows (docs/adr/0010)', () => {
     expect(told()).toEqual(['others'])
     t.chat.configure({ effort: 'high' })
     expect(told()).toHaveLength(1)
-    await t.chat.send([{ text: 'Check the cart' }])
+    await t.chat.send([{ text: 'Check the cart' }], BOX)
     expect(told()).toEqual(['others', 'others'])
     t.chat.rename('Cart')
     expect(told()).toEqual(['others', 'others', 'all'])

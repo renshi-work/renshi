@@ -5,6 +5,7 @@ import type { AppKeyRequest } from '../../features/apps/shared'
 import type { Attachable } from '../attachables'
 import type { AgentItem, AgentQuestion } from './agents'
 import type { ChatId } from './ids'
+import type { MessageOrigin } from './telemetry'
 
 /**
  * A message as the composer writes it: text, and attachments where they were put
@@ -20,6 +21,8 @@ export interface QueuedMessage {
   id: string
   parts: Array<{ text: string } | { artifactId: string }>
   createdAt: number
+  /** Who sent it and with what, for `message_sent` when it goes out. Unset: a retry (`message_retried`), or older versions. */
+  origin?: MessageOrigin
 }
 
 export type TranscriptItem =

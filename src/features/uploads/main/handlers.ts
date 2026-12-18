@@ -4,6 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { isOpenableFile, type FileContent } from '../../files/shared'
 import type { UploadsCalls } from '../shared'
 import type { SessionUploads } from './session-uploads'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app. */
 export interface UploadsHandlersDeps {
@@ -27,7 +28,7 @@ export interface UploadsHandlersDeps {
   readText(dir: string, file: string): Promise<FileContent>
   /** "Finder", "File Explorer"…: where a file that is not opened from the app can be shown. */
   fileManager: string
-  track(event: 'files_attached', properties: { count: number }): void
+  track: Track
 }
 
 /** Main's side of `window.api.uploads`. */

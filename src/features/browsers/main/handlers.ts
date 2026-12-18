@@ -6,6 +6,7 @@ import type { BrowserController } from './browser'
 import { dropHistory, historyPageCount } from './history/store'
 import type { SessionBrowsers } from './session-browsers'
 import type { WorkspaceBrowser } from './workspace-browser'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What the IPC handlers need from the app (the session manager, through index.ts). */
 export interface BrowsersHandlersDeps {
@@ -26,7 +27,7 @@ export interface BrowsersHandlersDeps {
   /** Signs an identity out in every session. */
   clearIdentity(id: string): Promise<void>
   /** Telemetry. */
-  track(event: string, props: Record<string, string | number | boolean>): void
+  track: Track
 }
 
 /** Main's side of `window.api.browsers`. */

@@ -1,6 +1,8 @@
 /**
- * Usage events the interface may send.
+ * Usage events the interface may send, and what usage events about a chat say: who sent a message and with what
+ * (`MessageOrigin`), and the chat's ids (`chatTelemetry`). Every event's properties: `telemetry-events.ts`.
  */
+import type { ProviderId } from './agents'
 
 /**
  * Usage events the interface sends (main's `track` checks them against `UI_EVENTS`, src/shared/telemetry.ts).
@@ -11,6 +13,32 @@ export type UiEvent =
   | { event: 'onboarding_setup_choice'; choice: 'start' | 'skip' }
   | { event: 'setup_blocked'; missing: 'git' | 'agent' | 'git_and_agent' }
   | { event: 'star_prompt'; action: 'star' | 'dismiss' }
+
+/**
+ * What in the app a person pressed to send a message (`message_sent`'s `sent_via`): the message box (a chat's, the new
+ * session page's, its queue), a branch status button (Commit, Create PR…), an app's button starting a session, the
+ * publish or include app dialog, onboarding's "Set up project". The renderer names one; main checks it.
+ */
+export const SENT_VIA = ['message_box', 'branch_button', 'app_button', 'share_dialog', 'setup_project_button'] as const
+export type SentVia = (typeof SENT_VIA)[number]
+
+/**
+ * Who sent a message and with what (`message_sent`'s `by` and `sent_via`): a person, or Renshi for a routine's run,
+ * where nothing was pressed (`none`; `routine_run.by` says who started the run). `via` unset: a caller that named none.
+ */
+export type MessageOrigin = { by: 'user'; via?: SentVia } | { by: 'routine'; via: 'none' }
+
+/** A person's message sent with `via`, kept only when it is one of `SENT_VIA` (it comes from the renderer). */
+export const userSent = (via: unknown): MessageOrigin => ({ by: 'user', via: SENT_VIA.includes(via as SentVia) ? (via as SentVia) : undefined })
+
+/** A routine's run's message: Renshi sent it, nothing was pressed. */
+export const ROUTINE_SENT: MessageOrigin = { by: 'routine', via: 'none' }
+
+/**
+ * What every usage event about a chat carries: the CLI it runs on and the random ids of its session and itself (they
+ * name nothing on the user's computer; they let reports group a session's or a chat's events).
+ */
+export const chatTelemetry = (chat: { provider: ProviderId; sessionId: string; id: string }) => ({ cli: chat.provider, session_id: chat.sessionId, chat_id: chat.id })
 
 /** What this build sends to the Renshi team (main's `telemetryScope`): each flag follows its sender. */
 export interface TelemetryScope {

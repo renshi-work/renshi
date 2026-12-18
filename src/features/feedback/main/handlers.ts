@@ -9,6 +9,7 @@ import { chatTrace, compactTimeline, traceText, type ChatTraceOptions, type Feed
 import { readDiagnostics, type DiagnosticsHost } from './diagnostics'
 import { keptDrafts } from './kept-draft'
 import { MAX_RECORDING_BYTES, prepareRecording, recordingAccess, type RecordingHost } from './recording'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** At most this many screenshots go with one report. */
 export const MAX_SCREENSHOTS = 5
@@ -33,7 +34,7 @@ export interface FeedbackHandlersDeps {
   redact(text: string): string
   /** Sends to Sentry; refuses when this build has none. */
   send(feedback: FeedbackSend): Promise<SendResult>
-  track(event: 'feedback_sent', properties: Record<string, string | number | boolean>): void
+  track: Track
 }
 
 type ConversationDeps = Pick<FeedbackHandlersDeps, 'chatItems' | 'chatAgent' | 'chatMarkdown' | 'redact' | 'attachmentTitle'>

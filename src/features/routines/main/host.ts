@@ -1,5 +1,6 @@
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { Routine, RoutineAllowance, RoutineDraft, RoutinePatch, RoutineRun, RoutinesState } from '../shared'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /** How a run's first turn ended, read off its chat. */
 export interface RunOutcome {
@@ -48,7 +49,7 @@ export interface RoutineCenterHost {
   /** The computer is back from sleep. */
   onResume(listener: () => void): void
   changed(state: RoutinesState): void
-  track(event: string, properties?: Record<string, string | number | boolean | undefined>): void
+  track: Track
   now(): number
   /** Electron's and Node's timers, or a test's. Returns what cancels it. */
   setTimeout(fn: () => void, ms: number): () => void

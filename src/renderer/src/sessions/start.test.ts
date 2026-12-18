@@ -708,16 +708,16 @@ describe('startFromApp (an app\'s startSession)', () => {
     const page = { id: 'draft1', chatId: 'draft1-c1', name: 'p1' }
     expect(await starter.startFromApp([ITEM], { prompt: 'Fix it', send: true })).toBe('draft1')
     expect(calls.slice(-2)).toEqual([
-      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }]],
+      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_button'],
       ['open', 'draft1']
     ])
     expect(drafts.size).toBe(0)
     const bare = setup({ projects: [P1] })
     await bare.starter.startFromApp([ITEM], { send: true })
-    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }]])
+    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }], 'app_button'])
     const words = setup({ projects: [P1] })
     await words.starter.startFromApp([], { prompt: 'Triage', send: true })
-    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }]])
+    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }], 'app_button'])
     expect(names(words.calls)).not.toContain('sessions.create')
   })
 
