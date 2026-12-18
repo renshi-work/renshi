@@ -80,6 +80,7 @@ vi.stubGlobal('localStorage', {
 })
 
 const { AppFrameHost, CHAT_MESSAGE_EVERY_MS, GRANT_MS, refreshApp } = await import('./frame-host')
+const { ACTIVATION_MS } = await import('./user-acts')
 const { setViewActions } = await import('../runtime/app-runtime')
 const { pageWrite } = await import('../../frame/runtime/app-runtime')
 const { reportWriteOutcome } = await import('../../frame/runtime/writes')
@@ -673,6 +674,24 @@ describe('the writing help (SDK 1.6 write)', () => {
     expect(apps.write).toHaveBeenCalledOnce()
   })
 
+  it('takes one press for one write: another needs a new press once its activation lapsed', async () => {
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { link } = await frame(linear, { userActed: () => true })
+      void pageWrite(link, ask).catch(() => {})
+      await tick()
+      await expect(pageWrite(link, ask)).rejects.toMatchObject({ code: 'not-allowed' })
+      expect(apps.write).toHaveBeenCalledOnce()
+      now += ACTIVATION_MS
+      void pageWrite(link, ask).catch(() => {})
+      await tick()
+      expect(apps.write).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('streams the answer so far to the frame that asked only', async () => {
     const one = await frame(linear, { userActed: () => true })
     const two = await frame(linear, { userActed: () => true })
@@ -705,6 +724,8 @@ describe('the writing help (SDK 1.6 write)', () => {
     abort.abort()
     await tick()
     expect(apps.writeCancel).toHaveBeenCalledWith(name)
+    // A press is good for one write: the next comes on ⌘J.
+    host.post({ type: 'editorKey', key: 'ask' })
     void pageWrite(link, ask).catch(() => {})
     await tick()
     const other = lastName()
@@ -868,6 +889,49 @@ describe("SDK 1.6: an app's own tool's page in a chat", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('sends one message a press: another within its activation waits in the message box', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let now = 1_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const result = inChat()
+      const { raw } = await frame(linear, { userActed: () => true, result: () => result })
+      await rawAsk(raw, { op: 'chatMessage', text: 'Send all four', id: 1 })
+      expect(result.send).toHaveBeenCalledTimes(1)
+      // Past the 3 s between messages, but on the same press: a draft.
+      vi.setSystemTime(Date.now() + CHAT_MESSAGE_EVERY_MS)
+      now += CHAT_MESSAGE_EVERY_MS
+      await rawAsk(raw, { op: 'chatMessage', text: 'And archive them', id: 2 })
+      expect(result.send).toHaveBeenCalledTimes(1)
+      expect(result.draft).toHaveBeenCalledWith('And archive them')
+      vi.setSystemTime(Date.now() + CHAT_MESSAGE_EVERY_MS)
+      now += ACTIVATION_MS
+      await rawAsk(raw, { op: 'chatMessage', text: 'Thanks', id: 3 })
+      expect(result.send).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it("runs server.ts and a fetch that may write only on the user's press; reads (GET, its database) at once", async () => {
+    let acted = false
+    const result = inChat()
+    const { raw } = await frame(linear, { userActed: () => acted, result: () => result })
+    expect(await rawAsk(raw, { op: 'call', name: 'sendDraft', args: [1], id: 1 })).toMatchObject({ ok: false, error: expect.stringMatching(/server\.sendDraft\(\), from a page in a chat, runs only on the user's press/) })
+    expect(await rawAsk(raw, { op: 'fetch', request: { url: 'https://api.linear.app/graphql', method: 'POST', body: '{}' }, id: 2 })).toMatchObject({ ok: false })
+    expect(apps.call).not.toHaveBeenCalled()
+    expect(apps.fetch).not.toHaveBeenCalled()
+    expect(await rawAsk(raw, { op: 'fetch', request: { url: 'https://api.linear.app/issues' }, id: 3 })).toMatchObject({ ok: true })
+    expect(await rawAsk(raw, { op: 'sql', request: { op: 'query', sql: 'SELECT 1' }, id: 4 })).toMatchObject({ ok: true })
+    acted = true
+    expect(await rawAsk(raw, { op: 'call', name: 'sendDraft', args: [1], id: 5 })).toMatchObject({ ok: true })
+    // Outside a chat, server.ts runs as before.
+    const { raw: view } = await frame(linear, { userActed: () => false })
+    expect(await rawAsk(view, { op: 'call', name: 'list', args: [], id: 6 })).toMatchObject({ ok: true })
+    expect(apps.call).toHaveBeenCalledTimes(2)
   })
 
   it("keeps what the page tells the agent, never a preview's nor outside a chat", async () => {

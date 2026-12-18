@@ -215,6 +215,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       windowRect: (rect) => mount.current?.place.windowRect(rect),
       grantFocus: () => mount.current?.place.grantFocus() ?? false,
       userActed: () => mount.current?.place.userActed() ?? false,
+      focused: () => mount.current?.place.focused() ?? false,
       onOverlay: (overlay) => mount.current?.place.setOverlay(overlay),
       onHeight: (height) => {
         mount.current?.place.setHeight(height)

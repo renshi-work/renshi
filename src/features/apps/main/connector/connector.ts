@@ -327,7 +327,8 @@ export async function callConnectorTool(
   if (always || (access === 'ask' && !command && target.permissionMode() !== 'bypass')) {
     const ok = await target.apps.approveTool(toolName, args, signal, page ? serverName : undefined, always)
     if (!ok) throw new Error('The user declined. Do not retry this call unless they ask you to.')
-    asked = true
+    // Only a card the user answered for this call: an earlier "Allow for this chat" or a routine's allowance is not one.
+    asked = ok === 'asked'
   }
   // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
   const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))

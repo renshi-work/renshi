@@ -327,7 +327,7 @@ describe('an app with several servers', () => {
     const REVIEW = { name: 'draft_replies', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'each', 'renshi/page': '/agent/review' } }
     const SEND = { name: 'send_draft', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'always' } }
     const STEP = { name: 'review_step', inputSchema: { type: 'object' }, _meta: { 'renshi/asks': 'each', ui: { visibility: ['app'] } } }
-    const proxy = (mode: string, approve = true) => {
+    const proxy = (mode: string, approve: 'asked' | 'allowed' | false = 'asked') => {
       state.ownTools = [REVIEW, SEND, STEP]
       const target = {
         sessionId: 's1',
@@ -371,6 +371,15 @@ describe('an app with several servers', () => {
       expect(await declined.request('tools/call', { name: 'draft_replies', arguments: {} })).toMatchObject({ content: [{ text: 'sent' }] })
       expect(asked).toBeFalsy()
       state.connectors = undefined
+    })
+
+    it('does not tell the tool it was asked when no card showed for this call (Allow for this chat, a routine)', async () => {
+      let asked: boolean | undefined
+      state.ownCall = async (_name, _args, call) => ((asked = call.asked), { text: 'done' })
+      const { target, request } = proxy('default', 'allowed')
+      expect(await request('tools/call', { name: 'draft_replies', arguments: {} })).toMatchObject({ content: [{ text: 'done' }] })
+      expect(target.apps.approveTool).toHaveBeenCalledOnce()
+      expect(asked).toBeFalsy()
     })
 
     it("notes what run gave for the call's page with its answer, never in the agent's answer", async () => {

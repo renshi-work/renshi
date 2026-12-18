@@ -84,6 +84,8 @@ export interface AppFrameHostUi {
   grantFocus?(): boolean
   /** The user just pressed or typed in this frame, on screen (`user-acts.ts`): not the page on its own. */
   userActed?(): boolean
+  /** The iframe is the window's `document.activeElement` (a menu key's claim: `editor-keys.ts`). */
+  focused?(): boolean
   onOverlay?(overlay: FrameOps['overlay']['overlay']): void
   onHeight?(height: number): void
   onKey?(key: FrameOps['key']): void
@@ -185,6 +187,9 @@ appsClient.on('connectorUsed', ({ installationId, wrote }) => {
   }, REFRESH_MS)
 })
 
+/** The fetch methods that only read: a page in a chat sends the others on the user's press only. */
+const READS = new Set(['GET', 'HEAD'])
+
 /** The legacy `api` reads that cross the port (frame/runtime/frame-link.ts `legacy`): the rest is refused in the frame. */
 const LEGACY_READS = new Set(['listProjects', 'listSessions', 'getSettings', 'gitStatus', 'defaultBase', 'checkedOutBranch', 'projectHasCommits', 'branches'])
 
@@ -227,6 +232,11 @@ export class AppFrameHost {
   private keyGiven: { key: EditorKey; at: number } | null = null
   /** When the page in a chat last sent (or drafted) a message (`chat.send`). */
   private lastMessage = -Infinity
+  /**
+   * When a press was last used for a `write` and for a `chat.send`: one press is good for one of each, as a menu key is
+   * (`useKey`). Renshi sees no press in a frame, only its 5 s activation: the next use needs it to have lapsed since.
+   */
+  private pressUsed = { write: -Infinity, send: -Infinity }
 
   constructor(
     private source: AppSource,
@@ -344,6 +354,11 @@ export class AppFrameHost {
     this.port.close()
   }
 
+  /** Its iframe has the window's focus (`editor-keys.ts`: only then may it claim a menu key, and get it). */
+  focused(): boolean {
+    return !this.closed && !!this.ui.focused?.()
+  }
+
   /** For the app's other frames (and the query share). */
   post(message: FrameDown) {
     if (this.closed) return
@@ -403,18 +418,23 @@ export class AppFrameHost {
     const { calls, ui } = this
     switch (op.op) {
       case 'fetch':
+        // In a chat, what may write beyond the app's own database waits for the user's press (`chatPress`).
+        if (ui.result?.() && !READS.has((op.request.method ?? 'GET').toUpperCase())) this.chatPress(`fetch with ${op.request.method}`)
         return calls.fetch(op.request)
       case 'fetchDataUrl':
         return calls.fetchDataUrl({ url: op.url, headers: op.headers })
       case 'sql':
         return calls.sql(op.request)
       case 'call':
+        // In a chat a server.ts function may send or delete (nothing says it only reads): the user's press only. The
+        // page reads with the app's `readOnly` tools (`mcp`), its database (`db`, `useSql`, `useStored`) and fetch's GET.
+        if (ui.result?.()) this.chatPress(`server.${op.name}()`)
         this.called = true
         return calls.call(op.name, op.args)
       case 'tool':
         this.called = true
         // In a chat, a tool that writes runs on the user's press only: the agent's words may be what the page shows.
-        if (ui.result?.()?.writes(op.server, op.name)) this.needPress(`The tool ${op.name}, from a page in a chat,`)
+        if (ui.result?.()?.writes(op.server, op.name)) this.chatPress(`The tool ${op.name}`)
         return calls.tool(op.server, op.name, op.input)
       case 'legacyApi':
         return this.legacyRead(op.name, op.args)
@@ -625,14 +645,15 @@ export class AppFrameHost {
   }
 
   /**
-   * The writing help (SDK 1.6): only on the user's press or key in this page (or a menu key it claimed), else refused.
+   * The writing help (SDK 1.6): only on the user's press or key in this page (or a menu key it claimed), one write
+   * each (`usePress`), else refused.
    * The answer so far comes down as `writeText` with the op's id when the page streams. Answers a `WriteOutcome`.
    */
   private async write(request: FrameOps['write']['request'], stream: boolean, id: number | undefined): Promise<WriteOutcome> {
     if (id === undefined) throw new Error('write is asked, never told.')
     // ⌘J at an editor's caret opens its Ask bar; a page that writes at once on it uses the key up (no Ask agent then).
-    const acted = this.ui.userActed?.() || this.useKey('ask', ACTIVATION_MS)
-    if (!acted) return { ok: false, code: 'not-allowed', message: 'write() works only from the user’s press or key in the page: call it in a button’s onClick.' }
+    const acted = this.useKey('ask', ACTIVATION_MS) || this.usePress('write')
+    if (!acted) return { ok: false, code: 'not-allowed', message: 'write() works only from the user’s press or key in the page, one write a press: call it in a button’s onClick.' }
     const name = `${this.page}:${id}`
     this.writes.set(id, name)
     const off = stream ? appsClient.on('writeText', (e) => e.write === name && this.writes.has(id) && this.post({ type: 'writeText', write: id, text: e.text })) : undefined
@@ -651,8 +672,8 @@ export class AppFrameHost {
   }
 
   /**
-   * C (`chat.send`): the user's message in the chat the page shows in, sent only on their press in this frame and from
-   * an installed app; else it waits in the message box. One every `CHAT_MESSAGE_EVERY_MS`.
+   * C (`chat.send`): the user's message in the chat the page shows in, sent only on their press in this frame (one
+   * message a press) and from an installed app; else it waits in the message box. One every `CHAT_MESSAGE_EVERY_MS`.
    */
   private async chatMessage(text: string) {
     const result = this.ui.result?.()
@@ -660,8 +681,25 @@ export class AppFrameHost {
     const now = Date.now()
     if (now - this.lastMessage < CHAT_MESSAGE_EVERY_MS) throw new Error('chat.send sends one message every 3 seconds at most.')
     this.lastMessage = now
-    if (this.source.kind !== 'installation' || !this.ui.userActed?.()) return result.draft(text)
+    if (this.source.kind !== 'installation' || !this.usePress('send')) return result.draft(text)
     return result.send(text)
+  }
+
+  /** The user's press in this page, for one op of `kind`: true once per press (`pressUsed`). */
+  private usePress(kind: 'write' | 'send'): boolean {
+    if (!this.ui.userActed?.()) return false
+    const now = performance.now()
+    if (now - this.pressUsed[kind] < ACTIVATION_MS) return false
+    this.pressUsed[kind] = now
+    return true
+  }
+
+  /**
+   * A page in a chat draws what the agent wrote (its call's input): what may act beyond the app's own database (a
+   * server.ts function, a tool that writes, a fetch that is no GET) runs on the user's press in it only.
+   */
+  private chatPress(what: string) {
+    if (!this.ui.userActed?.()) throw new Error(`${what}, from a page in a chat, runs only on the user's press: call it in a button's onClick.`)
   }
 
   /** What moves the user elsewhere happens on their press in this page, never on the page's own. */

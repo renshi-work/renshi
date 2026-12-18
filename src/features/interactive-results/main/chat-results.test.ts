@@ -279,4 +279,21 @@ describe("SDK 1.6: an app's own tool's call, shown by the app's page", () => {
     await again.setContext(review.id, '3 of 8 sent')
     expect(again.pendingContexts([review.id]).map((p) => p.text)).toEqual(['3 of 8 sent'])
   })
+
+  it('puts the words back when the message that told them did not reach the agent, unless the page said more since', async () => {
+    data = undefined
+    const chat = appResults()
+    chat.started(review)
+    await chat.ended(review.id, { error: false })
+    await chat.setContext(review.id, '4 of 8 sent')
+    const before = chat.told([review.id])
+    expect(chat.pendingContexts([review.id])).toEqual([])
+    chat.untold(before)
+    expect(chat.pendingContexts([review.id]).map((p) => p.text)).toEqual(['4 of 8 sent'])
+    // Told again, then newer words: those wait, and putting back the older ones changes nothing.
+    const again = chat.told([review.id])
+    await chat.setContext(review.id, '5 of 8 sent')
+    chat.untold(again)
+    expect(chat.pendingContexts([review.id]).map((p) => p.text)).toEqual(['5 of 8 sent'])
+  })
 })

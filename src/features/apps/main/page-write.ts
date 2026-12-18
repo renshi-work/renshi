@@ -11,6 +11,11 @@ import { writeRequestSchema } from '../shared/frame'
 
 /** At most this many writes at once, every page together. */
 export const WRITES_AT_ONCE = 4
+/** And this many of one page (a write's name is `<page>:<id>`): one page cannot take them all. */
+export const WRITES_PER_PAGE = 2
+
+/** The page a write's name is of: all before its last `:`. */
+const pageOf = (write: string) => write.slice(0, write.lastIndexOf(':'))
 
 export interface PageWriteHost {
   manifest(source: AppSource): Pick<AppManifest, 'name' | 'write'>
@@ -33,6 +38,10 @@ export async function writeForPage(host: PageWriteHost, source: AppSource, reque
   }
   if (running.has(write)) return { ok: false, code: 'failed', message: 'This write is already running.' }
   if (running.size >= WRITES_AT_ONCE) return { ok: false, code: 'failed', message: 'Too many writes at once: wait for one to end.' }
+  const page = pageOf(write)
+  if ([...running.keys()].filter((name) => pageOf(name) === page).length >= WRITES_PER_PAGE) {
+    return { ok: false, code: 'failed', message: 'This page is already writing: wait for it to end.' }
+  }
   const abort = new AbortController()
   running.set(write, abort)
   try {

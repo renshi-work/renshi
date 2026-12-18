@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WriteRequest } from '@renshi/app-sdk'
 import type { AppSource, WriteOutcome } from '../shared'
 import { WRITING_AGENT_SETTING } from '../shared'
-import { cancelWrite, writeForPage, type PageWriteHost } from './page-write'
+import { cancelWrite, writeForPage, WRITES_AT_ONCE, WRITES_PER_PAGE, type PageWriteHost } from './page-write'
 
 const MAIL: AppSource = { kind: 'installation', installationId: 'mail-1' }
 
@@ -71,5 +71,31 @@ describe('writeForPage', () => {
     expect(await outcome).toMatchObject({ ok: false, code: 'canceled' })
     // Nothing more goes out once canceled; a name not running is ignored.
     cancelWrite('page-1:7')
+  })
+
+  it('runs at most two writes of one page at once, and four in all', async () => {
+    const { host } = fakeHost({
+      answer: (options) => new Promise((resolve) => options.signal.addEventListener('abort', () => resolve({ ok: false, code: 'canceled', message: 'Stopped.' })))
+    })
+    const names = ['page-a:1', 'page-a:2', 'page-b:1']
+    const running = names.map((name) => writeForPage(host, MAIL, request(), name))
+    await Promise.resolve()
+    expect(WRITES_PER_PAGE).toBe(2)
+    // One page's third waits for one of its own to end, though there is room.
+    expect(await writeForPage(host, MAIL, request(), 'page-a:3')).toMatchObject({ ok: false, message: 'This page is already writing: wait for it to end.' })
+    names.push('page-b:2')
+    running.push(writeForPage(host, MAIL, request(), 'page-b:2'))
+    await Promise.resolve()
+    expect(names.length).toBe(WRITES_AT_ONCE)
+    expect(await writeForPage(host, MAIL, request(), 'page-c:1')).toMatchObject({ ok: false, message: 'Too many writes at once: wait for one to end.' })
+    // One of its own ended: the page's next one runs (canceled here, so it ran).
+    cancelWrite('page-a:1')
+    await running[0]
+    const third = writeForPage(host, MAIL, request(), 'page-a:3')
+    await Promise.resolve()
+    cancelWrite('page-a:3')
+    expect(await third).toMatchObject({ code: 'canceled' })
+    for (const name of names) cancelWrite(name)
+    await Promise.all(running)
   })
 })

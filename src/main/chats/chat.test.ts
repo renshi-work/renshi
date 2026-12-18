@@ -603,6 +603,12 @@ describe('approvals', () => {
       expect(await other).toBe('deny')
     })
 
+    it("what the routine was allowed is not told to an app's tool as the user's answer (`ToolContext.asked`)", async () => {
+      const t = open({ allowance: () => 'given' })
+      expect(await t.chat.apps.approveTool('mcp__mail_mail__archive', { threads: ['t1'] }, signal)).toBe('allowed')
+      expect(t.callsOf('emit.permission')).toEqual([])
+    })
+
     it('what can only be allowed once is always asked', async () => {
       const t = open({ allowance: () => 'given' })
       const asked = t.chat.requestPermission('create_routine', {}, false, signal)
@@ -1638,6 +1644,29 @@ describe('what the agent knows (docs/adr/0010)', () => {
     const prompt = await turn(t, 'Third')
     expect(prompt).toContain('Use the staging API.')
     expect(prompt).toContain('Set since your last message: API_TOKEN')
+  })
+
+  it.each([
+    ['the message cannot be sent', (t: ReturnType<typeof open>, runner: FakeRunnerOptions) => ((runner.onSend = () => { throw new Error('EPIPE') }), t.chat.send([{ text: 'Second' }]))],
+    ['a Stop before the agent did anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }]), await t.chat.interrupt())]
+  ])("%s: what the apps' pages said goes with the next message again", async (_, fails) => {
+    const runner: FakeRunnerOptions = {}
+    const t = await begun({ runner })
+    const words = [{ callId: 'call-1', holder: 'mail-1', tool: 'Reply review', text: '2 of 8 sent', at: Date.now() }]
+    let pending = words
+    vi.spyOn(t.chat.results, 'pendingContexts').mockImplementation(() => pending)
+    vi.spyOn(t.chat.results, 'told').mockImplementation(() => ((pending = []), [{ callId: 'call-1', context: { pending: { text: '2 of 8 sent', at: 1 } } }]))
+    const untold = vi.spyOn(t.chat.results, 'untold').mockImplementation(() => void (pending = words))
+    await fails(t, runner)
+    runner.onSend = undefined
+    await flush()
+    expect(untold).toHaveBeenCalledOnce()
+    expect(await turn(t, 'Third')).toContain('2 of 8 sent')
+    // That one reached the agent: a later failed message puts nothing back.
+    await t.chat.send([{ text: 'Fourth' }])
+    await t.chat.interrupt()
+    await flush()
+    expect(untold).toHaveBeenCalledOnce()
   })
 
   it('a change put back after a Stop is said as it is now: the agent may have read the message', async () => {

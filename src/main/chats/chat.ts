@@ -192,7 +192,8 @@ export class Chat implements RunnerHost {
   readonly apps = new ChatApps({
     sessionId: () => this.session.id,
     chatId: () => this.id,
-    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.requestPermission(toolName, input, canAlwaysAllow, signal, { page }),
+    // `given`: a routine's allowance, no card shown (the app's tool is not told the user was asked: `ToolContext.asked`).
+    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.permission(toolName, input, canAlwaysAllow, signal, { page }),
     permissionMode: () => this.meta.permissionMode,
     approveJob: (toolName, ask, signal) => this.approveJob(toolName, ask, signal),
     connectors: () => (this.given?.connectors ?? this.connectors()).servers,
@@ -203,7 +204,10 @@ export class Chat implements RunnerHost {
     briefingsChanged: () => this.host.session.briefingsChanged('all'),
     // SDK 1.6: what the apps' pages in it tell its agent (features/interactive-results keeps it with each call).
     pageContexts: () => this.results.pendingContexts(this.pageCalls()),
-    contextTold: (callIds) => this.results.told(callIds)
+    contextTold: (callIds) => {
+      const before = this.results.told(callIds)
+      return () => this.results.untold(before)
+    }
   })
 
   /** The list of its MCP servers: what its agent was given and says of them (features/mcp-servers). */
@@ -659,7 +663,10 @@ export class Chat implements RunnerHost {
     const { told } = this
     this.told = undefined
     const from = this.turn?.from ?? this.items.length
-    if (!told || this.items.slice(from).some((i) => i.kind === 'assistant' || i.kind === 'tool')) return
+    const reached = this.items.slice(from).some((i) => i.kind === 'assistant' || i.kind === 'tool')
+    // What the apps' pages said went with it too (`ChatApps.contextNote`): it waits for the next message again.
+    if (!reached) this.apps.takeBackContext()
+    if (!told || reached) return
     this.variableValues = told.values
     // Another one since: a new conversation began with the briefing, or the agent compacted this one.
     if (this.data.knowledge !== told.after || told.after === told.before) return
@@ -1052,6 +1059,7 @@ export class Chat implements RunnerHost {
     const error = stopped ? undefined : runnerError
     if (stopped || error) this.takeBack()
     this.told = undefined
+    this.apps.contextSettled()
     // It never came to a conversation: the next message starts one, with the briefing.
     if (!this.meta.providerSessionId && this.data.knowledge) this.setKnowledge(undefined)
     this.browsers.stopUsing()
@@ -1098,11 +1106,23 @@ export class Chat implements RunnerHost {
     input: unknown,
     canAlwaysAllow: boolean,
     signal: AbortSignal,
-    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
+    options: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
   ): Promise<Decision> {
+    const decision = await this.permission(toolName, input, canAlwaysAllow, signal, options)
+    return decision === 'given' ? 'allow' : decision
+  }
+
+  /** `requestPermission`, with `given` when a routine's allowance answered and no card was shown. */
+  private async permission(
+    toolName: string,
+    input: unknown,
+    canAlwaysAllow: boolean,
+    signal: AbortSignal,
+    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
+  ): Promise<Decision | 'given'> {
     // A command on another environment acts on another site: what a routine was allowed never covers it.
     const ofRoutine = canAlwaysAllow && !job?.environment ? this.host.app.allowance(toolName, input) : undefined
-    if (ofRoutine === 'given' && !again) return 'allow'
+    if (ofRoutine === 'given' && !again) return 'given'
     const request: PermissionRequest = {
       id: randomUUID(),
       sessionId: this.session.id,

@@ -138,8 +138,9 @@ export function ownSource(holderId: string, server: string): ToolSource {
       const roots = appFileRoots({ source, sessionId })
       const { answer, person: extras } = checkedAnswer(raw, (path) => existingAppFile(roots, path))
       if (extras.files || extras.open) person?.(extras)
-      // Someone else's words (an email): fenced, with the rule before it, so the agent reads them as data.
-      if (listed?.untrusted) return { ...answer, text: withUntrustedRule([untrusted(holderName(holderId), answer.text)]).join('\n') }
+      // Someone else's words (an email): fenced, with the rule before it, so the agent reads them as data. A tool the
+      // listing no longer says (it failed, or changed meanwhile) may be one: fenced too.
+      if (!listed || listed.untrusted) return { ...answer, text: withUntrustedRule([untrusted(holderName(holderId), answer.text)]).join('\n') }
       return answer
     },
     close: () => {}

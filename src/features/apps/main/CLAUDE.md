@@ -12,8 +12,8 @@ The feature's words and rules: ../CLAUDE.md; a subfolder with rules of its own h
   keys check_app asked. Per session: `SessionAppItems` (`session.apps`): the app items attached and sent,
   `beforeSend` tells an app once a message carries its item.
 - `skills.ts`: the skills apps bring (`src/features/skills/CLAUDE.md`). `tools.ts` (building apps), `page-tools.ts`: rows
-  of core's `TOOL_GROUPS`. `handlers.ts`: the contract; `page-write.ts`: a page's `write`, checked, then
-  `AppsHost.write`. `notification-sources.ts`: the notifications' hosts (installations, previews whose pane is up).
+  of core's `TOOL_GROUPS`. `handlers.ts`: the contract; `page-write.ts`: a page's `write`, checked (2 a page, 4 in all),
+  then `AppsHost.write`. `notification-sources.ts`: the notifications' hosts (installations, previews whose pane is up).
 
 ## Where an app lives
 

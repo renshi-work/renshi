@@ -13,7 +13,8 @@ atomically with mode 0o600 on every save, an unreadable one kept aside) sounds
 - Editor keys: a shortcut with an `editorKey` (⌘B Toggle Sidebar `bold`, ⌘J Toggle Terminal `ask`) is an item of its
   own. While the editor focused in an app page claims its key (op `editorKeys`, `SessionManager.setEditorKeys`,
   `MenuState.editorKeys`), that item is hidden and disabled with `acceleratorWorksWhenHidden: false`: the key reaches the
-  page. A command that still arrives is sent down to it (`appEditorKey`, `src/features/apps/renderer/host/editor-keys.ts`).
+  page. A command that still arrives is sent down to it (`appEditorKey`, `src/features/apps/renderer/host/editor-keys.ts`). Only
+  the frame that is `document.activeElement` claims, checked again when the key comes and on the window's `focus`.
 - A second launch on Windows/Linux exits in `app-identity.ts`, right after the legacy moves (`single-instance.ts`
   `openLaunch`: Chromium's lock lives in the data folder a move replaces, so it is taken after): no telemetry, store
   or window, and `index.ts` stops at `ready` (`primaryInstance`); the running one comes forward.

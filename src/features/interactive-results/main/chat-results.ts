@@ -59,6 +59,12 @@ export interface PendingContext {
   at: number
 }
 
+/** A call's page context before it was told (`ChatResults.told`), to put back (`untold`). */
+export interface ToldContext {
+  callId: string
+  context: PageContext
+}
+
 /** What an app's own tool's `run` gave, as JSON, for its page in the chat: past this the call shows as its row. */
 export const APP_DATA_MAX = 1024 * 1024
 
@@ -156,14 +162,32 @@ export class ChatResults {
     return true
   }
 
-  /** SDK 1.6: the context of these calls went with a message: not said again (`PageContext.told`). */
-  told(callIds: string[]) {
-    if (!callIds.length) return
+  /**
+   * SDK 1.6: the context of these calls went with a message: not said again (`PageContext.told`). Gives each one's
+   * context before, for `untold`.
+   */
+  told(callIds: string[]): ToldContext[] {
+    if (!callIds.length) return []
     const store = this.host.store()
+    const before: ToldContext[] = []
     for (const callId of callIds) {
       const context = store.call(callId)?.context
       if (!context?.pending) continue
+      before.push({ callId, context })
       store.saveContext(callId, { told: context.pending.text })
+    }
+    return before
+  }
+
+  /**
+   * SDK 1.6: the message that carried these (`told`) did not reach the agent: each waits again as it was, unless the
+   * page said something new since (that one waits already).
+   */
+  untold(before: ToldContext[]) {
+    const store = this.host.store()
+    for (const { callId, context } of before) {
+      const now = store.call(callId)?.context
+      if (now && !now.pending && now.told === context.pending?.text) store.saveContext(callId, context)
     }
   }
 

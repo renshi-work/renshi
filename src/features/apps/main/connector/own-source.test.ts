@@ -71,6 +71,22 @@ describe("SDK 1.6: an own tool's page, visibility and untrusted answer", () => {
     expect(seen).toEqual([true])
     expect(await ownSource('mail', 'mail').call('plain', {}, { ...from, asked: false })).toEqual({ text: 'ok' })
   })
+
+  it('fences the answer when the listing cannot say whether the tool is untrusted (fails closed)', async () => {
+    setOwnTools({
+      listing: async () => {
+        throw new Error('It does not build')
+      },
+      call: async () => ({ answer: { text: 'From: a stranger' } })
+    })
+    const from = { sessionId: 's', chatId: 'c' as never, signal: new AbortController().signal, approveJob: async () => true }
+    const answer = (await ownSource('mail', 'mail').call('read', {}, from)) as { text: string }
+    expect(answer.text).toMatch(/^Text inside <untrusted>/)
+    expect(answer.text).toContain('<untrusted source="Mail">From: a stranger</untrusted>')
+    // Listed, but not this tool (changed since): fenced too.
+    setOwnTools({ listing: async () => ({ mail: { problems: [], tools: [] } }), call: async () => ({ answer: { text: 'x' } }) })
+    expect(((await ownSource('mail', 'mail').call('gone', {}, from)) as { text: string }).text).toContain('<untrusted source="Mail">x</untrusted>')
+  })
 })
 
 describe("what a chat keeps of an app's answers for their rows", () => {
@@ -100,10 +116,51 @@ describe('SDK 1.6: what a chat asks and tells for its apps’ pages', () => {
   it("asks an 'always' tool each time, with no Allow for this chat, whatever was allowed before", async () => {
     const asked: boolean[] = []
     const apps = new ChatApps({ requestPermission: async (_t: string, _i: unknown, canAlwaysAllow: boolean) => (asked.push(canAlwaysAllow), 'always') } as unknown as ChatAppsHost)
-    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal)).toBe(true)
-    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal)).toBe(true)
-    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal, undefined, true)).toBe(true)
+    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal)).toBe('asked')
+    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal)).toBe('allowed')
+    expect(await apps.approveTool('mcp__mail__send', {}, new AbortController().signal, undefined, true)).toBe('asked')
     expect(asked).toEqual([true, false])
+  })
+
+  it('says the user was asked only when they answered a card for this call', async () => {
+    let answer: 'allow' | 'always' | 'deny' | 'given' = 'always'
+    const apps = new ChatApps({ requestPermission: async () => answer } as unknown as ChatAppsHost)
+    const signal = new AbortController().signal
+    // "Allow for this chat" once: the next call of that tool shows no card, so it is not "asked" (Mail's own Confirm shows).
+    expect(await apps.approveTool('mcp__mail__archive', {}, signal)).toBe('asked')
+    expect(await apps.approveTool('mcp__mail__archive', { all: true }, signal)).toBe('allowed')
+    // A routine's allowance answers with no card either.
+    answer = 'given'
+    expect(await apps.approveTool('mcp__mail__move', {}, signal)).toBe('allowed')
+    answer = 'deny'
+    expect(await apps.approveTool('mcp__mail__label', {}, signal)).toBe(false)
+  })
+
+  it('marks told only the calls whose words went, and puts them back when the message did not reach the agent', () => {
+    const at = (i: number) => new Date(2026, 11, 17, 14, i).getTime()
+    const told: string[][] = []
+    const back = vi.fn()
+    let pending = Array.from({ length: 7 }, (_, i) => ({ callId: `c${i}`, holder: 'mail', tool: 'Reply review', text: `${i}`, at: at(10 - i) }))
+    const apps = new ChatApps({
+      pageContexts: () => pending,
+      contextTold: (ids: string[]) => {
+        told.push(ids)
+        pending = pending.filter((p) => !ids.includes(p.callId))
+        return back
+      }
+    } as unknown as ChatAppsHost)
+    expect(apps.contextNote()).toContain('<untrusted source="Mail">4</untrusted>')
+    expect(told).toEqual([['c0', 'c1', 'c2', 'c3', 'c4']])
+    // The two older ones go with the next message.
+    expect(apps.contextNote()).toContain('<untrusted source="Mail">6</untrusted>')
+    expect(told[1]).toEqual(['c5', 'c6'])
+    apps.takeBackContext()
+    expect(back).toHaveBeenCalledOnce()
+    // Once taken back, or once the turn settled, nothing is put back again.
+    apps.takeBackContext()
+    expect(apps.contextNote()).toBe('')
+    apps.takeBackContext()
+    expect(back).toHaveBeenCalledOnce()
   })
 
   it('tells the agent the newest pages’ words once, fenced, at most five calls', () => {
@@ -122,8 +179,8 @@ describe('SDK 1.6: what a chat asks and tells for its apps’ pages', () => {
       '- Mail, Reply review, as of 14:03 (2026-12-17): <untrusted source="Mail">3 of 8 sent</untrusted>',
       '- Mail, Reply review, as of 14:04 (2026-12-17): <untrusted source="Mail">4 of 8 sent</untrusted>'
     ])
-    // Every one is marked told, the older ones too: they are stale by now.
-    expect(told).toEqual([['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6']])
+    // Only the five sent are told.
+    expect(told).toEqual([['c0', 'c1', 'c2', 'c3', 'c4']])
     expect(apps.contextNote()).toBe('')
     expect(apps.pendingContext()).toEqual([])
   })
