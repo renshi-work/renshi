@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
-import { CdpBridge, type BridgedPage } from './cdp-bridge'
+import { CdpBridge, readsSnapshot, type BridgedPage } from './cdp-bridge'
 
 type Listener = (...args: unknown[]) => void
 
@@ -440,6 +443,39 @@ describe('CdpBridge', () => {
     tab.state.answers['Page.captureScreenshot'] = { data: 'png' }
     expect((await playwright.send('Page.captureScreenshot', { clip: { x: 0, y: 0, width: 10, height: 10, scale: 1 } }, tab.own)).result).toEqual({ data: 'png' })
     expect(order).toEqual(['hide https://tab-1.test/', 'show'])
+  })
+
+  it('reads every snapshot through its read hook, and nothing else', async () => {
+    const order: string[] = []
+    const { url } = await started({
+      read: async (page, take) => {
+        order.push(`fresh ${page.getURL()}`)
+        return take()
+      }
+    })
+    const playwright = await connect(url)
+    const tab = fakeTab('tab-1')
+    await bridge.expose(tab.page)
+    // How playwright-core calls its snapshot: its injected script's `evaluate`, the function's text as an argument.
+    const snapshot = {
+      functionDeclaration: '(utilityScript, ...args) => utilityScript.evaluate(...args)',
+      arguments: [{ objectId: '1' }, { value: true }, { value: { functionText: '({ injected, elements }, o) => injected.ariaSnapshotJSON(elements[0], o)' } }]
+    }
+    await playwright.send('Runtime.callFunctionOn', snapshot, tab.own)
+    await playwright.send('Runtime.callFunctionOn', { functionDeclaration: '() => document.title' }, tab.own)
+    expect(order).toEqual(['fresh https://tab-1.test/'])
+    expect(tab.log.filter((l) => l.startsWith('Runtime.callFunctionOn'))).toHaveLength(2)
+  })
+
+  it('knows the pinned playwright-core’s snapshot by the function it sends', () => {
+    expect(readsSnapshot('Runtime.evaluate', { expression: 'injected.ariaSnapshot(document.body)' })).toBe(true)
+    expect(readsSnapshot('DOM.getDocument', { depth: -1 })).toBe(false)
+    // The bundle's snapshot still calls `callOnSelector` with a function naming `ariaSnapshot`, sent as its text: if
+    // this changes, the walls' hook on snapshots (`withFreshWalls`) must find another way in.
+    const root = dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'))
+    const bundle = readFileSync(join(root, 'lib/coreBundle.js'), 'utf8')
+    expect(bundle).toMatch(/callOnSelector\(\{ selector: selector \|\| "body,frameset"[^]{0,200}injected\.ariaSnapshotJSON\(/)
+    expect(bundle).toContain('functionText: String(pageFunction)')
   })
 })
 

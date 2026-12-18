@@ -5,7 +5,7 @@ import type { BrowserSettings } from '../identities/types'
 import type { ExtensionsHost } from './types'
 import { ExtensionWalls, WALL_CHANNELS } from './walls'
 import type { Marking } from './walls-dom'
-import type { TabMarker, WallSession, WallWorker, WallsSeam } from './walls-electron'
+import { refusesExtensionSubFrame, type TabMarker, type WallSession, type WallWorker, type WallsSeam } from './walls-electron'
 
 const VAULT = 'a'.repeat(32)
 const DARK = 'b'.repeat(32)
@@ -69,10 +69,12 @@ function setup(extensions: Record<string, IdentityExtension[]> = { work: [extens
     browserIdentities: Object.entries(extensions).map(([id, list]) => ({ id, name: id, createdAt: 1, extensions: list }))
   } as unknown as BrowserSettings
   const preloads: unknown[] = []
+  const guarded: unknown[] = []
   const markers: { marking: Marking; ids: string[][]; closed: boolean; watching: boolean }[] = []
   let frames: ((session: unknown, url: string) => number[] | null) | null = null
   const seam: WallsSeam = {
     registerPreload: (session) => void preloads.push(session),
+    guardSubFrames: (session) => void guarded.push(session),
     answerFrames: (answer) => ((frames = answer), () => (frames = null)),
     marker: (_page, marking) => {
       const m = { marking, ids: [[...(marking.ids ?? [])].sort()], closed: false, watching: false }
@@ -91,7 +93,7 @@ function setup(extensions: Record<string, IdentityExtension[]> = { work: [extens
     settings = { browserIdentities: Object.entries(next).map(([id, list]) => ({ id, name: id, createdAt: 1, extensions: list })) } as unknown as BrowserSettings
     walls.settingsChanged(settings)
   }
-  return { walls, preloads, markers, frame: (session: unknown, url: string) => frames?.(session, url) ?? null, change }
+  return { walls, preloads, guarded, markers, frame: (session: unknown, url: string) => frames?.(session, url) ?? null, change }
 }
 
 describe('ExtensionWalls', () => {
@@ -100,7 +102,7 @@ describe('ExtensionWalls', () => {
   })
 
   it("tells an extension's workers the controlled tabs, from given until taken back, a new tab too", () => {
-    const { walls, preloads } = setup()
+    const { walls, preloads, guarded } = setup()
     const work = fakeSession()
     const vault = fakeWorker(`chrome-extension://${VAULT}/`)
     const site = fakeWorker('https://site.test/')
@@ -109,6 +111,7 @@ describe('ExtensionWalls', () => {
     walls.prepare('work', work.session as never)
     walls.prepare('work', work.session as never)
     expect(preloads).toEqual([work.session])
+    expect(guarded).toEqual([work.session])
     // A site's own service worker is none of the walls' business.
     expect(site.pushed).toEqual([])
     expect(vault.pushed).toEqual([[]])
@@ -214,6 +217,19 @@ describe('ExtensionWalls', () => {
     expect(markers[1].closed).toBe(true)
     expect(vault.pushed.at(-1)).toEqual([])
     expect(walls.snapshot()).toEqual([{ identity: 'work', prepared: true, controlled: [], walled: [VAULT, DARK], markers: 0, workers: [{ extensionId: VAULT, told: [] }] }])
+  })
+
+  it("refuses an extension's page in a sub-frame only where the walls' preload would not run in it", () => {
+    const page = `chrome-extension://${VAULT}/attack-frame.html`
+    // A library popup or another window (no sub-frame preloads): refused, whatever its parent.
+    expect(refusesExtensionSubFrame(false, page, false)).toBe(true)
+    expect(refusesExtensionSubFrame(false, page, undefined)).toBe(true)
+    expect(refusesExtensionSubFrame(false, page.toUpperCase(), undefined)).toBe(true)
+    // An identity tab (`nodeIntegrationInSubFrames`): the preload wraps it, so it loads.
+    expect(refusesExtensionSubFrame(false, page, true)).toBe(false)
+    // A page's own main frame, and sites in sub-frames: none of this.
+    expect(refusesExtensionSubFrame(true, page, false)).toBe(false)
+    expect(refusesExtensionSubFrame(false, 'https://pay.test/', false)).toBe(false)
   })
 
   it('follows a tab controlled before its identity was prepared', () => {

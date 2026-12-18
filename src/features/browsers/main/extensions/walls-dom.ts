@@ -24,6 +24,15 @@ const EXTENSION_RESOURCE = /chrome-extension:\/\/([a-p]{32})\//g
 const IDLE_SCAN_MS = 3000
 const SOON_MS = 60
 const MIN_GAP_MS = 300
+/** Before the agent reads a page (a screenshot, a snapshot): this many whole passes, each given this long, then refused. */
+const READ_TRIES = 2
+const READ_PASS_MS = 2000
+/** A pass this recent, with no change of the page since it began, need not be done again before a read. */
+const FRESH_MS = 1000
+
+/** The refusals the agent gets when the extensions' drawing could not be hidden in time (fail closed). */
+export const SHOT_REFUSAL = "Renshi could not hide the browser extensions' drawing in this page, so the screenshot was not taken. Try again."
+export const SNAPSHOT_REFUSAL = "Renshi could not hide the browser extensions' elements in this page, so the snapshot was not taken. Try again."
 
 /** What a page's debugger needs here: Electron's `WebContents` in the app, a fake in the tests. */
 export type WalledPage = LeasedPage
@@ -140,8 +149,18 @@ export class ExtensionUiMarker {
   private scanning: Promise<void> | null = null
   private lastScan = 0
   private dirty = true
+  /** Bumped on every change of the page (a DOM event, a frame attached, our session lost). */
+  private changes = 0
+  /** The last whole pass that succeeded with no change during it: when it began. */
+  private freshAt = 0
+  private freshChanges = -1
+  /** Passes run for a read (`fresh`), awaited by `close` before the marks come off. */
+  private reads = new Set<Promise<unknown>>()
+  /** The marks being taken off for another set of ids (`setIds`): a read waits for it. */
+  private changingIds: Promise<void> | null = null
   private watching = false
-  private closed = false
+  /** `close` began: no more scans, marks or sheets put in. */
+  private closing = false
 
   constructor(
     private page: WalledPage,
@@ -154,7 +173,12 @@ export class ExtensionUiMarker {
     const same = !!before && !!ids && before.size === ids.size && [...ids].every((id) => before.has(id))
     if (same || (!before && !ids)) return
     this.marking = { ...this.marking, ids }
-    await this.clearMarks()
+    this.changes++
+    const clearing = this.clearMarks()
+    this.changingIds = clearing
+    await clearing.finally(() => {
+      if (this.changingIds === clearing) this.changingIds = null
+    })
     this.dirty = true
     if (this.watching) this.soon(0)
   }
@@ -162,26 +186,46 @@ export class ExtensionUiMarker {
   /** Scans now, then again whenever the page changes (debounced) and every few seconds, until `close`. */
   watch() {
     this.watching = true
+    wallMarkers.set(this.page, this)
     this.soon(0)
+  }
+
+  /**
+   * Before the agent reads the page: resolves once a whole pass succeeded (or a recent one with no change of the page
+   * since), so what is to be hidden is hidden now; throws `refusal` when `tries` passes failed or took too long.
+   */
+  async fresh(refusal: string, tries = READ_TRIES, passMs = READ_PASS_MS): Promise<void> {
+    if (this.closing || this.page.isDestroyed()) return
+    await this.changingIds
+    if (this.freshChanges === this.changes && Date.now() - this.freshAt < FRESH_MS) return
+    for (let i = 0; i < tries; i++) {
+      const pass = this.pass(true)
+      this.reads.add(pass)
+      void pass.catch(() => {}).finally(() => this.reads.delete(pass))
+      if (await within(pass, passMs)) return
+      if (this.closing) return
+    }
+    throw new Error(refusal)
   }
 
   /** One pass: marks what is there now. Resolves when done (errors swallowed: the page may be going away). */
   scan(): Promise<void> {
-    if (this.closed || this.page.isDestroyed()) return Promise.resolve()
+    if (this.closing || this.page.isDestroyed()) return Promise.resolve()
     if (this.scanning) return this.scanning
     this.lastScan = Date.now()
     this.dirty = false
-    this.scanning = this.pass()
+    this.scanning = this.pass(false)
+      .then(() => {})
       .catch(() => {})
       .finally(() => {
         this.scanning = null
-        if (this.watching && !this.closed) this.soon(this.dirty ? SOON_MS : IDLE_SCAN_MS)
+        if (this.watching && !this.closing) this.soon(this.dirty ? SOON_MS : IDLE_SCAN_MS)
       })
     return this.scanning
   }
 
   private soon(ms: number) {
-    if (this.closed) return
+    if (this.closing) return
     if (this.timer) clearTimeout(this.timer)
     const wait = Math.max(ms, this.lastScan + MIN_GAP_MS - Date.now(), 0)
     this.timer = setTimeout(() => {
@@ -208,6 +252,7 @@ export class ExtensionUiMarker {
         this.rootSession = null
         this.children.clear()
         this.styled.clear()
+        this.changes++
       })
     }
     if (!this.root) {
@@ -232,6 +277,7 @@ export class ExtensionUiMarker {
         this.root = null
         this.rootSession = null
         this.styled.clear()
+        this.changes++
       }
       return
     }
@@ -240,21 +286,42 @@ export class ExtensionUiMarker {
       if (info?.type === 'iframe' && typeof params.sessionId === 'string' && !/^chrome-extension:/i.test(info.url ?? ''))
         this.children.set(params.sessionId, { session: params.sessionId, frame: info.targetId, autoAttached: false })
     } else if (method === 'Target.detachedFromTarget' && typeof params.sessionId === 'string') this.children.delete(params.sessionId)
+    if (method.startsWith('DOM.') || method.startsWith('Target.')) this.changes++
     if (method.startsWith('DOM.') || method === 'Target.attachedToTarget') {
       this.dirty = true
       if (this.watching && !this.scanning && (!this.timer || method === 'DOM.documentUpdated')) this.soon(SOON_MS)
     }
   }
 
-  private async pass() {
+  /**
+   * One walk of the tab and of its out-of-process frames (those the tab's own walk attached, after it). `strict` (a
+   * read): throws at the first failure. Resolves true when every part succeeded; a change of the page during it leaves
+   * it not fresh.
+   */
+  private async pass(strict: boolean): Promise<boolean> {
+    const changes = this.changes
+    const began = Date.now()
     const root = await this.target()
-    for (const target of [root, ...this.children.values()]) {
-      if (this.closed) return
-      await this.markIn(target).catch(() => {})
+    let ok = true
+    const mark = async (target: Target) => {
+      if (this.closing) return
+      try {
+        await this.markIn(target, strict)
+      } catch (error) {
+        ok = false
+        if (strict) throw error
+      }
     }
+    await mark(root)
+    for (const target of [...this.children.values()]) await mark(target)
+    if (ok && !this.closing && this.changes === changes) {
+      this.freshAt = began
+      this.freshChanges = changes
+    }
+    return ok
   }
 
-  private async markIn(target: Target) {
+  private async markIn(target: Target, strict: boolean) {
     const { marking } = this
     if (!target.autoAttached) {
       target.autoAttached = true
@@ -264,13 +331,16 @@ export class ExtensionUiMarker {
     const found = findExtensionUi(root, marking.ids, marking.attribute, target.frame)
     for (const nodeId of found.hosts) {
       if (found.marked.has(nodeId)) continue
-      await this.send('DOM.setAttributeValue', { nodeId, name: marking.attribute, value: '' }, target.session).catch(() => {})
+      if (this.closing) return
+      const set = this.send('DOM.setAttributeValue', { nodeId, name: marking.attribute, value: '' }, target.session)
+      await (strict ? set : set.catch(() => {}))
     }
     const rules = sheetRules(marking)
     for (const [frame, documentId] of found.documents) {
       const key = `${frame}:${documentId}:${rules}`
       // Put in once per document, and again where something is hidden (the page may have dropped the sheet).
       if (this.styled.has(key) && !found.hosts.size) continue
+      if (this.closing) return
       await this.putSheet(target.session, frame, rules)
       this.styled.add(key)
     }
@@ -301,13 +371,15 @@ export class ExtensionUiMarker {
 
   /** Stops watching, takes the marks off (`clear`), ends its session and releases the debugger. */
   async close(clear = true) {
-    if (this.closed) return
+    if (this.closing) return
+    this.closing = true
     this.watching = false
+    if (wallMarkers.get(this.page) === this) wallMarkers.delete(this.page)
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    await this.scanning
+    // The passes under way put nothing more in (`closing`); waited for (not forever), so the marks come off after them.
+    await within(Promise.allSettled([this.scanning, ...this.reads]), 5000)
     if (clear) await this.clearMarks().catch(() => {})
-    this.closed = true
     const lease = this.lease
     const root = this.rootSession
     this.offEvents?.()
@@ -320,18 +392,42 @@ export class ExtensionUiMarker {
 /** A page whose session holds extensions (Electron's `WebContents`): `withoutExtensionUi` skips the others at once. */
 export type ShotPage = WalledPage & { session?: { extensions?: { getAllExtensions(): unknown[] } } }
 
+/** Resolves true when `promise` resolved within `ms`, false when it failed or took longer. */
+function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms)
+    promise.then(
+      () => (clearTimeout(timer), resolve(true)),
+      () => (clearTimeout(timer), resolve(false))
+    )
+  })
+}
+
 /**
  * The agent's screenshots leave every extension's drawing out, whatever "Agents can use it" says (like
- * `withoutAgentOverlay`): marked invisible (nothing moves) for the capture only. Never holds the capture up more than
- * half a second.
+ * `withoutAgentOverlay`): marked invisible (nothing moves) for the capture only. Fails closed: when a whole marking
+ * pass did not succeed in time (twice), no capture, `SHOT_REFUSAL` to the agent.
  */
-export async function withoutExtensionUi<T>(page: ShotPage, capture: () => Promise<T>): Promise<T> {
+export async function withoutExtensionUi<T>(page: ShotPage, capture: () => Promise<T>, passMs = READ_PASS_MS): Promise<T> {
   if (page.isDestroyed() || !page.session?.extensions?.getAllExtensions().length) return capture()
   const marker = new ExtensionUiMarker(page, { attribute: SHOT_ATTRIBUTE, ids: null, how: 'invisible' })
-  await Promise.race([marker.scan(), new Promise((resolve) => setTimeout(resolve, 500))])
   try {
+    await marker.fresh(SHOT_REFUSAL, READ_TRIES, passMs)
     return await capture()
   } finally {
     void marker.close()
   }
+}
+
+/** The DOM walls up (`ExtensionUiMarker.watch`), by tab: a read of the tab waits for its marks (`withFreshWalls`). */
+const wallMarkers = new WeakMap<object, ExtensionUiMarker>()
+
+/**
+ * The agent reads a tab (Playwright's snapshot): when the DOM wall is up in it, its walled extensions' elements are
+ * hidden first, a pass made now unless one just was (what they drew since the last scan, a browser given a moment ago).
+ * Extensions agents can use stay as they are. Fails closed: `SNAPSHOT_REFUSAL`.
+ */
+export async function withFreshWalls<T>(page: object, read: () => Promise<T>, passMs = READ_PASS_MS): Promise<T> {
+  await wallMarkers.get(page)?.fresh(SNAPSHOT_REFUSAL, READ_TRIES, passMs)
+  return read()
 }

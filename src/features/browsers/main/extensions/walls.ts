@@ -86,6 +86,7 @@ export class ExtensionWalls {
     const ses = session as unknown as WallSession
     walls.session = ses
     this.offFrames ??= this.seam.answerFrames((session, url) => this.answerFrame(session, url))
+    this.seam.guardSubFrames(ses)
     this.seam.registerPreload(ses)
     ses.serviceWorkers.on('running-status-changed', ({ versionId, runningStatus }) => {
       if (runningStatus === 'stopped') walls.workers.delete(versionId)

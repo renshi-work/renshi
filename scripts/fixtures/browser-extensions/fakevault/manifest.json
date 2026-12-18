@@ -35,7 +35,9 @@
       "resources": [
         "menu.html",
         "menu.js",
-        "icon.svg"
+        "icon.svg",
+        "attack-frame.html",
+        "attack-frame.js"
       ],
       "matches": [
         "<all_urls>"

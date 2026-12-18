@@ -16,7 +16,7 @@ import {
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { withoutAgentOverlay } from './agent-overlay'
 import { CdpBridge, isExtensionUrl } from './cdp-bridge'
-import { withoutExtensionUi } from './extensions/walls-dom'
+import { withFreshWalls, withoutExtensionUi } from './extensions/walls-dom'
 import { hookPage } from './page-hooks'
 import { PASTE_FILES, browserCallArgs, browserToolRefusal, playwrightConfig, reviewedTools, savesNamedFile } from './browser-tools'
 import { PASTE_FILES_TOOL, markedPage, pasteFiles, pasteInPage } from './paste-files'
@@ -110,9 +110,11 @@ export class PlaywrightBridge {
 
   private bridge(): CdpBridge {
     // Every screenshot Playwright takes (the page, an element, full page) leaves out the cursor and glow drawn for the
-    // user and every extension's drawing, whatever "Agents can use it" says: at the CDP command, so none escapes.
+    // user and every extension's drawing, whatever "Agents can use it" says: at the CDP command, so none escapes. Every
+    // snapshot waits for the walls' marks in its tab: the extensions agents can't use hidden, those they can left.
     return (this.cdp ??= new CdpBridge({
-      capture: (page, take) => withoutAgentOverlay(page as unknown as WebContents, () => withoutExtensionUi(page, take))
+      capture: (page, take) => withoutAgentOverlay(page as unknown as WebContents, () => withoutExtensionUi(page, take)),
+      read: (page, take) => withFreshWalls(page, take)
     }))
   }
 
