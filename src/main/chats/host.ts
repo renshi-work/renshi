@@ -10,7 +10,7 @@ import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
 import type { ChatApp, ChatConnector } from '../../features/apps/main'
 import type { ResultStore } from '../../features/interactive-results/main'
-import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
+import type { BrowserExtensions, BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
 import type { Briefing, SectionId } from '../sessions/briefing-changes'
@@ -144,6 +144,8 @@ export interface ChatAgentHost {
   apps(provider: ProviderId, profile: AgentProfile, env: Record<string, string>): ChatApp[]
   /** The session's browsers. */
   browsers(): SessionBrowsers
+  /** The window's Chrome extensions (what the agent's `request_browser_extension` asks to add or use); null without a window. */
+  extensions(): BrowserExtensions | null
   /** A Playwright MCP server acting on `target`, with the session's secret variables (typed by name, redacted). */
   browserServer(target: BrowserTarget, secrets: Record<string, string>): Promise<Server>
 }

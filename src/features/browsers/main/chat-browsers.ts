@@ -1,9 +1,10 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import type { PermissionMode } from '../../../shared/core/agents'
+import type { AgentQuestion, PermissionMode } from '../../../shared/core/agents'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { browserBaseName } from '../shared'
 import { AgentBrowsers } from './agent-browsers'
 import type { BrowserController } from './browser'
+import type { ExtensionAsksDeps } from './extension-asks'
 import { identityGiven } from './identities/settings'
 import type { BrowserSettings } from './identities/types'
 import type { BrowserTarget } from './playwright'
@@ -39,6 +40,17 @@ export interface ChatBrowsersHost {
   agentWrote(): void
   /** A Playwright MCP server whose calls act on `target` (PlaywrightBridge.createServer, with the session's secrets). */
   createServer(target: BrowserTarget): Promise<Server>
+  /** The window's extensions, as an agent's ask reaches them (`extensionAsksOf`); null while there is no window. */
+  extensions(): ExtensionAsksDeps | null
+  /**
+   * Asks `questions` in the composer's card drawn from `input` (`Chat.askQuestions` with a card): one list of labels per
+   * question, null when skipped or aborted. Never answered by Renshi, whatever the permission mode.
+   */
+  askCard(toolName: string, input: unknown, questions: AgentQuestion[], signal: AbortSignal): Promise<string[][] | null>
+  /** Sends the chat a message as the user's ("Signed in to github.com in Work. Go on."), queued while its agent works. */
+  sendAsUser(text: string): Promise<void>
+  /** Telemetry: `sign_in_hand_off`. */
+  signInHandOff(step: 'asked' | 'taken' | 'given_back'): void
 }
 
 /**
@@ -179,11 +191,30 @@ export class ChatBrowsers {
       browser.setAgent(false)
       this.agentBrowser = null
     }
-    this.notes.push(`The user took back the browser "${browser.name}": you no longer drive it.`)
+    this.notes.push(takenNote(browser))
     if (this.currentId === browser.id) {
       this.currentId = null
       this.lost = `The user took back the browser "${browser.name}": that call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`
     }
+  }
+
+  /** The user took the browser this chat's agent handed over at a sign-in (`SessionBrowser.handOff`, 5d). */
+  handOffTaken() {
+    this.host.signInHandOff('taken')
+  }
+
+  /**
+   * The user signed in and gave the browser back with "Give back and go on" (5e): it is current again, nothing about
+   * its taking is left to say, and the chat is sent "Signed in to ‹site› in ‹identity›. Go on." as the user's message.
+   */
+  signedIn(browser: WorkspaceBrowser, site?: string) {
+    this.currentId = browser.id
+    this.lost = null
+    const note = takenNote(browser)
+    this.notes = this.notes.filter((n) => n !== note)
+    this.host.signInHandOff('given_back')
+    const where = browser.meta.kind === 'identity' ? browserBaseName(browser.meta, this.host.settings()) : `the browser "${browser.name}"`
+    void this.host.sendAsUser(`Signed in${site ? ` to ${site}` : ''} in ${where}. Go on.`).catch(() => {})
   }
 
   /** A browser it drove was closed (by the user or the session): nothing to tell, the next call opens another. */
@@ -267,3 +298,6 @@ export class ChatBrowsers {
     return this.notes.splice(0).join('\n')
   }
 }
+
+/** What the agent hears of a browser the user took back. */
+const takenNote = (browser: WorkspaceBrowser) => `The user took back the browser "${browser.name}": you no longer drive it.`

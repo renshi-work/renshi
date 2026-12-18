@@ -46,7 +46,7 @@ import { SlashCommandMenu } from '@/chat/composer/SlashCommandMenu'
 import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, PermissionsMenu, pickAgent, tellDropped, useCatalogs, useOutdatedAgent } from '../../../features/agents/renderer'
 import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
-import { useSessionLinkBrowsers } from '../../../features/browsers/renderer'
+import { HandOffCard, useSessionLinkBrowsers } from '../../../features/browsers/renderer'
 import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient, ScreenContextChip } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -929,6 +929,7 @@ function ChatView({
             focusKey={askFocusKey}
             ofRoutine={!!routine}
           />
+          <HandOffCard browsers={session.browsers} chatId={chat.id} />
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
