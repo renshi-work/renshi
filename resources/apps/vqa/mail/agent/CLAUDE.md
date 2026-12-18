@@ -17,7 +17,8 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
   where a picture reads `[image: alt]` (as in `read_conversation`); a new text without them drops them from what goes.
 - Signatures: a draft of `draft_replies` ends with its mailbox's default signature block (`signatureBlockHtml`, its
   pictures the draft's). The agent never writes or reads it: `update_draft` keeps the block after the new text
-  (`splitSignatureBlock`; `mailHtml` would drop it), `review_status` gives the text without it (`draftWords`).
+  (`splitSignatureBlock`; `mailHtml` would drop it), `review_status` gives the text without it (`draftWords`). A
+  draft from before the blocks: its trailing v1 `<p class="signature">` (`v1SignatureOf`) is kept and left out alike.
 - The pages' own (`visibility: ['app']`, never listed to the agent, the user's press is the approval):
   `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep
   for pages opened before Skip kept the draft, archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft, revision })`,

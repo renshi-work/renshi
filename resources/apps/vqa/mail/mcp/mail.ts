@@ -10,7 +10,7 @@ import { accountsView } from '../mailboxes'
 import { matching, threadsOf } from '../query'
 import { threadAccount } from '../store'
 import { body, conversation, conversationText } from '../server'
-import { signatureBlockHtml, splitSignatureBlock } from '../signature'
+import { signatureBlockHtml, splitSignatureBlock, v1SignatureOf } from '../signature'
 import { cidUrl, escapeHtml, htmlText, mailHtml, pictureCids, textHtml } from '../text'
 import { BOXES, BOX_NAMES, mailboxLabel, mailboxTitle, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
 
@@ -66,10 +66,12 @@ export function agentHtml(body: string, format: 'text' | 'html' = 'text', pictur
   return format === 'text' ? textHtml(body.trim()) : mailHtml(body, { pictures })
 }
 
-/** A draft's text as the agent reads and writes it: without its signature block (Mail keeps that after it). */
+/** A draft's text as the agent reads and writes it: without its signature block, or v1's signature (Mail keeps either after it). */
 export function draftWords(html: string): string {
-  const { before, after } = splitSignatureBlock(html)
-  return before + after
+  const { before, after, block } = splitSignatureBlock(html)
+  if (block) return before + after
+  const v1 = v1SignatureOf(html)
+  return v1 ? html.slice(0, html.trimEnd().length - v1.length) : html
 }
 
 /** How the agent keeps a draft's pictures in its new text: each one's tag, to write where it goes in an html body. */
@@ -303,10 +305,11 @@ export const update_draft = tool({
     const before = draftOf(draft)
     if (!before) throw new Error('This draft is no longer here: it was sent or discarded.')
     if (body === undefined && subject === undefined) throw new Error('Give the new body or subject.')
-    // The draft's signature block stays after the new text, as it was (`mailHtml` would drop it); the user's pictures
-    // stay only where the new text keeps their tags (review_status gives them); it adds none.
+    // The draft's signature block stays after the new text, as it was (`mailHtml` would drop it), or a draft from before
+    // the blocks its v1 `<p class="signature">`; the user's pictures stay only where the new text keeps their tags
+    // (review_status gives them); it adds none.
     const { block } = splitSignatureBlock(before.html)
-    const signature = block ? signatureBlockHtml(block.id, block.name, block.inner) : ''
+    const signature = block ? signatureBlockHtml(block.id, block.name, block.inner) : v1SignatureOf(before.html)
     return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format, draftPictures(draft))}${signature}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
   },
   forAgent: (d) => ({ text: `Now ${draftFacts(d)}: the user sees the change in the review.` })

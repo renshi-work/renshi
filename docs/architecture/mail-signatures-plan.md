@@ -100,7 +100,8 @@ learns tables (a row a line, cells apart by two spaces) and keeps `[image: alt]`
 Drafts: `newDraft` (user's and agent's) ends with the default's block, `signatureBlockHtml(id, name, inner)` with its
 pictures copied (`signatureBlock`); none when the mailbox has none. `update_draft` keeps the draft's block after the
 agent's new text (`mailHtml` would drop it); `review_status` and `ask.ts` read the text without it. Old drafts with v1's
-`<p class="signature">` stay as written.
+`<p class="signature">` stay as written; `update_draft` keeps that trailing paragraph after the agent's text
+(`v1SignatureOf`), and `review_status` reads the text without it.
 
 ## SDK 1.6 additions (types landed in `packages/app-sdk/src/types.ts`, `host-modules.d.ts`; no new runtime name)
 

@@ -409,6 +409,14 @@ export function splitSignatureBlock(html: string): { before: string; after: stri
   }
 }
 
+/**
+ * v1's signature at the end of a draft written before the blocks: `<p class="signature">` (after its empty `<p></p>`,
+ * as v1 wrote it), else ''. Such a draft has no block: the agent's `update_draft` keeps this after its text, as written.
+ */
+export function v1SignatureOf(html: string): string {
+  return /(?:<p>\s*<\/p>\s*)?<p\s+class\s*=\s*(?:"signature"|'signature'|signature)\s*>(?:(?!<\/?p\b)[\s\S])*<\/p>\s*$/i.exec(html)?.[0].trim() ?? ''
+}
+
 /** What a mailbox keeps of its signatures, v1's text included until migrated. */
 type SignatureFields = { signature?: string; signatures?: Prefs['signatures']; defaultSignature?: string }
 

@@ -1155,6 +1155,25 @@ describe('signatures', () => {
       expect(changed.html).toBe(`<p>Thanks, Nadia: Thursday works.</p>${signatureBlockHtml(block!.id, block!.name, block!.inner)}`)
       expect(changed.previous).toBe(drafted.html)
     })
+
+    it('keeps v1’s signature of a draft written before the blocks under update_draft, and leaves it out of what the agent reads', async () => {
+      await server.sync()
+      const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+      const set = await tools.draft_replies.run({ replies: [{ thread: crane, body: 'Thanks, Nadia.' }] }, agent())
+      const id = set.items[0].draft!
+      // As v1 wrote a reply: the text, an empty paragraph, then the signature as text.
+      const v1 = '<p></p><p class="signature">Sam Rivera<br>Ops desk</p>'
+      host.client.prepare("UPDATE drafts SET draft = json_set(draft, '$.html', ?) WHERE id = ?").run(`<p>Thanks, Nadia.</p>${v1}`, id)
+      const status = await said(tools.review_status, await tools.review_status.run({ set: set.id }, agent()))
+      expect(status).toContain('Thanks, Nadia.')
+      expect(status).not.toContain('Ops desk')
+      const changed = await tools.update_draft.run({ draft: id, body: 'Thanks, Nadia: Thursday works.', revision: server.draftOf(id)!.revision! }, agent())
+      expect(changed.html).toBe(`<p>Thanks, Nadia: Thursday works.</p>${v1}`)
+      // A draft without either keeps none.
+      host.client.prepare("UPDATE drafts SET draft = json_set(draft, '$.html', ?) WHERE id = ?").run('<p>Thanks.</p><p class="signature">Not last</p><p>More.</p>', id)
+      const plain = await tools.update_draft.run({ draft: id, body: 'Thanks.', revision: server.draftOf(id)!.revision! }, agent())
+      expect(plain.html).toBe('<p>Thanks.</p>')
+    })
   })
 
   it('goes with its mailbox: its pictures, and its prefs', async () => {
