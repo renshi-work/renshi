@@ -77,10 +77,16 @@ identities, each opening `IdentitySettings`, an identity's one editor (rename in
 Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
 bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Private browsers' bookmarks.
 
+An identity's Extensions (`extensions/settings/IdentityExtensions.tsx`, between Bookmarks and History; boards 4a–4k): main's
+list with settings' switches over it (`extensions/settings/extension-rows.ts`, tested: a row's line, `switchIntent`), "Agents can use it"
+asked first (`AgentAccessDialog`), adding rows from `progress`, Add extension (store, pasted link, folder) ending in
+`ExtensionConsentDialog`, Remove in `RemoveExtensionDialog`; their words are `../shared/extension-copy.ts`. The store and
+Options open in the session Settings came from (`SettingsPageProps.leaveForSession`).
+
 `OpenLinksIn` is the row; `link-browsers.tsx` gives the links of a chat and of the workspace their browsers
 (`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
 
 Project settings → Browser
-(`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
-identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
+(`ProjectBrowserIdentities`): the identities given to the project, read only, each with its extensions and what agents
+meet of each (6c), each row opening its page, and "Manage identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

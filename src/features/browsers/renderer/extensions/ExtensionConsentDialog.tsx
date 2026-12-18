@@ -12,14 +12,17 @@ import { Button } from '@renshi/design/components/button'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { errorMessage } from '@/lib/errors'
 import type { PreparedExtension } from '../../shared'
+import { consentWords } from '../../shared/extension-copy'
 import { browserExtensionsClient } from '../client'
+import { ExtensionCallout } from './ExtensionCallout'
 import { ExtensionIcon } from './ExtensionIcon'
 
 /**
  * The one question before an extension is added (canvas boards 2b, 2f, 4c; an update's review, 4k): which identity,
- * what it can do there, what does not work in Renshi, "Agents can’t use it unless you say so". Mounted by the workspace
- * (the store's "Add to Chrome", task E) and by Settings (a pasted link, a folder, a review: task F). Wave 0's plain
- * version; task F draws it as the boards do.
+ * what it can do there, what does not work in Renshi (a warning that grows with it; "Add anyway" when most of it
+ * doesn't), "Agents can’t use it unless you say so". One that cannot load gets the same dialog with Cancel alone.
+ * Mounted by the workspace (the store's "Add to Chrome", task E) and by Settings (a pasted link, a folder, a review).
+ * The words: `consentWords` (shared/extension-copy.ts).
  */
 export function ExtensionConsentDialog({
   prepared,
@@ -40,6 +43,7 @@ export function ExtensionConsentDialog({
   const [shown, setShown] = useState(prepared)
   if (prepared && prepared !== shown) setShown(prepared)
   const consent = shown?.consent
+  const words = consent ? consentWords(consent) : null
   const finish = async (add: boolean) => {
     if (!prepared) return
     setBusy(true)
@@ -56,37 +60,48 @@ export function ExtensionConsentDialog({
   }
   return (
     <AlertDialog open={!!prepared} onOpenChange={(open) => !open && void finish(false)}>
-      <AlertDialogContent size="sm" container={container}>
+      <AlertDialogContent container={container} className="data-[size=default]:sm:max-w-md">
         <AlertDialogHeader>
-          <div className="flex items-center gap-2">
-            <ExtensionIcon icon={consent?.extension.icon} />
-            <AlertDialogTitle>
-              {consent?.update ? `Turn ${consent.extension.name} on with more access?` : `Add ${consent?.extension.name} to ${consent?.identity.name}?`}
-            </AlertDialogTitle>
+          <div className="flex items-center gap-3">
+            <ExtensionIcon icon={consent?.extension.icon} className="size-6" />
+            <AlertDialogTitle>{words?.title}</AlertDialogTitle>
           </div>
-          <AlertDialogDescription>
-            {consent?.refused ??
-              `It runs in every ${consent?.identity.name} browser${consent?.projects.length ? `, in ${consent.projects.join(' and ')}` : ''}. Agents can’t use it unless you say so.`}
-          </AlertDialogDescription>
-          {!!consent?.can.length && (
-            <ul className="flex flex-col gap-1 text-sm">
+          <AlertDialogDescription>{words?.source}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {!!consent?.can.length && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs font-medium text-muted-foreground">{words?.canLabel}</p>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-sm marker:text-muted-foreground">
               {consent.can.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
-          )}
-          {consent?.gaps.map((gap) => (
-            <p key={gap.what} className="text-sm text-muted-foreground">
-              {gap.what} {gap.why}
-            </p>
-          ))}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </AlertDialogHeader>
+          </div>
+        )}
+        {words?.callout && (
+          <ExtensionCallout tone={words.callout.tone} title={words.callout.title}>
+            {words.callout.gaps.map((gap) => (
+              <p key={gap.what}>
+                <span className="font-semibold">{gap.what}</span> {gap.why}
+              </p>
+            ))}
+            {words.callout.lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </ExtensionCallout>
+        )}
+        <p className="text-xs text-muted-foreground">{words?.scope}</p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <AlertDialogFooter>
+          {/* Nothing is added by a stray Enter: Cancel holds the focus. */}
           <AlertDialogCancel autoFocus>Cancel</AlertDialogCancel>
-          {!consent?.refused && (
-            <Button variant={consent?.support === 'most-missing' ? 'outline' : 'default'} disabled={busy} onClick={() => void finish(true)}>
-              {consent?.support === 'most-missing' ? 'Add anyway' : consent?.update ? 'Turn on' : 'Add extension'}
+          {words?.action && (
+            <Button disabled={busy} onClick={() => void finish(true)}>
+              {words.action}
             </Button>
           )}
         </AlertDialogFooter>

@@ -20,6 +20,7 @@ import { Input } from '@renshi/design/components/input'
 import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { SearchSelect } from '@/settings/SearchSelect'
 import { BookmarksEditor } from './BookmarksEditor'
+import { IdentityExtensions } from './extensions/settings/IdentityExtensions'
 import { DraftTextarea } from '@/settings/DraftTextarea'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
@@ -39,10 +40,21 @@ const COMPUTER_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 /**
  * Settings → Browser → an identity, its one editor: its name (click to rename), what it is (the agent reads it in every
  * project that has it), the projects it is given to, then what its pages get in every project and session (language,
- * time zone, light or dark; the computer's by default), its bookmarks, history, sign-ins and Delete. `projects`: the
+ * time zone, light or dark; the computer's by default), its bookmarks, its extensions, history, sign-ins and Delete. `projects`: the
  * names of the projects that have it, for Delete.
  */
-export function IdentitySettings({ identity, projects, onBack }: { identity: BrowserIdentity; projects: string[]; onBack: () => void }) {
+export function IdentitySettings({
+  identity,
+  projects,
+  onBack,
+  leaveForSession
+}: {
+  identity: BrowserIdentity
+  projects: string[]
+  onBack: () => void
+  /** Settings leave for the session they came from (its id; null: none): the Chrome Web Store opens there. */
+  leaveForSession?: () => string | null
+}) {
   const [renaming, setRenaming] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -152,6 +164,7 @@ export function IdentitySettings({ identity, projects, onBack }: { identity: Bro
         <SettingRow id="identity-bookmarks" stacked label="Bookmarks">
           <BookmarksEditor owner={identity.id} />
         </SettingRow>
+        <IdentityExtensions identity={identity} projects={projects} leaveForSession={leaveForSession} />
         <SettingRow id="identity-history" label="History" description={pages === null ? undefined : pages === 1 ? '1 page' : `${pages} pages`}>
           <Button variant="outline" size="sm" disabled={!pages} onClick={() => setClearingHistory(true)}>
             Clear history

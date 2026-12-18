@@ -24,7 +24,7 @@ const ROW = 'grid h-12 grid-cols-[12rem_minmax(0,1fr)_8rem_1rem] items-center ga
  * identity's page). "New identity" names one in place; a row opens its page (`IdentitySettings`), as does an
  * `identity:<id>` target (a browser group's "Identity settings…", a project's Browser tab).
  */
-export function BrowserSettings({ target, mainBrowser }: Pick<SettingsPageProps, 'target' | 'mainBrowser'>) {
+export function BrowserSettings({ target, mainBrowser, leaveForSession }: Pick<SettingsPageProps, 'target' | 'mainBrowser' | 'leaveForSession'>) {
   const settings = useSettings()
   const projects = useProjects()
   const names = new Map(projects.map((p) => [p.path, p.name]))
@@ -40,7 +40,7 @@ export function BrowserSettings({ target, mainBrowser }: Pick<SettingsPageProps,
 
   const current = open ? settings.browserIdentities.find((i) => i.id === open) : undefined
   if (current) {
-    return <IdentitySettings key={current.id} identity={current} projects={identityProjects(settings, current.id, names)} onBack={() => setOpen(null)} />
+    return <IdentitySettings key={current.id} identity={current} projects={identityProjects(settings, current.id, names)} onBack={() => setOpen(null)} leaveForSession={leaveForSession} />
   }
 
   const create = async (name: string) => {
