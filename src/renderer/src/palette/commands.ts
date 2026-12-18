@@ -113,6 +113,8 @@ export const SHORTCUT_COMMANDS: Record<keyof typeof SHORTCUTS, CommandInfo | nul
   takeScreenshot: { icon: CameraIcon, area: 'browser', keywords: ['browser', 'capture', 'image', 'picture'], when: browser },
   commentElement: { icon: MessageSquarePlusIcon, area: 'browser', keywords: ['browser', 'pick', 'feedback', 'annotate'], when: browser },
   toggleRecording: { icon: CircleDotIcon, area: 'browser', keywords: ['browser', 'record', 'steps', 'video'], when: browser },
+  // The page's selection: the palette's field would have taken the focus from it.
+  addSelectionToChat: ELSEWHERE,
   focusAddress: { icon: LinkIcon, area: 'browser', keywords: ['address', 'url'], when: page },
   printPage: { icon: PrinterIcon, area: 'browser', keywords: ['browser', 'pdf'], when: browser },
   browserHistory: { icon: HistoryIcon, area: 'browser', keywords: ['visited', 'pages'], when: browser },

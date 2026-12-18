@@ -1,3 +1,4 @@
+import { BROWSER_NAME, untrusted } from '../../../shared/core/untrusted'
 import { browserBaseName } from '../shared'
 import type { ChatBrowsers, ChatBrowsersHost } from './chat-browsers'
 import { requestBrowserExtension, type ExtensionRequest } from './extension-asks'
@@ -183,7 +184,7 @@ export class AgentBrowsers {
     const host = siteHost(site) ?? siteHost(browser.tabsIfOpen?.active?.state().url)
     this.session.askSignIn(browser.id, this.chat.chatId, host)
     this.chatHost.signInHandOff('asked')
-    return `Asked: the user sees a card in this chat to take "${browser.name}" back, sign in${host ? ` to ${host}` : ''} and give it back. End your turn now with one short sentence saying what to sign in to and why. Make no other browser call: when they are done, their next message says "Signed in … Go on.", and the browser is yours again.`
+    return `Asked: the user sees a card in this chat to take ${untrusted(BROWSER_NAME, browser.name)} back, sign in${host ? ` to ${host}` : ''} and give it back. End your turn now with one short sentence saying what to sign in to and why. Make no other browser call: when they are done, their next message says "Signed in … Go on.", and the browser is yours again.`
   }
 }
 

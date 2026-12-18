@@ -2079,3 +2079,64 @@ describe('what the agent knows (docs/adr/0010)', () => {
     expect(told()).toEqual(['others', 'others', 'all'])
   })
 })
+
+describe('traces', () => {
+  const tracerCalls = (t: ReturnType<typeof open>) =>
+    t.calls
+      .filter(([name]) => name.startsWith('tracer.'))
+      .map(([name, arg]) => (name === 'tracer.item' ? `item ${(arg as TranscriptItem).kind}` : name === 'tracer.end' ? `end ${String(arg)}` : name.slice('tracer.'.length)))
+
+  it('tells the tracer the turn, its items, its usage and its end, in order', async () => {
+    const t = open({ traced: true, session: { environment: { id: 'staging', name: 'Staging' } } })
+    await t.chat.send([{ text: 'Fix the login' }], BOX)
+    const host = t.runner().host
+    host.upsert({ id: 't1', kind: 'tool', name: 'Read', input: {}, status: 'running', ts: 1 })
+    host.toolEnded('t1', { status: 'done', output: 'ok' })
+    host.upsert({ id: 'a1', kind: 'assistant', text: 'Fixed.', ts: 2 })
+    host.addUsage({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 })
+    t.runner().finish()
+    await flush()
+    expect(tracerCalls(t)).toEqual(['begin', 'item tool', 'item tool', 'item assistant', 'usage', 'item turn-end', 'end done'])
+    expect(t.callsOf('tracer.begin')[0]).toMatchObject({
+      project: '/work/shop',
+      projectName: 'shop',
+      agent: 'Claude Code',
+      model: 'claude-opus-5-5',
+      chatId: 's1-c1',
+      chatName: 'Chat 1',
+      sessionId: 's1',
+      environmentName: 'Staging',
+      words: 'Fix the login',
+      attachments: []
+    })
+  })
+
+  it('ends a turn as interrupted when the chat goes mid-turn, and as such when stopped', async () => {
+    const t = open({ traced: true })
+    await t.chat.send([{ text: 'Go' }], BOX)
+    t.chat.dispose()
+    expect(tracerCalls(t).at(-1)).toBe('end interrupted')
+
+    const s = open({ traced: true })
+    await s.chat.send([{ text: 'Go' }], BOX)
+    await s.chat.interrupt()
+    await flush()
+    expect(tracerCalls(s).at(-1)).toBe('end interrupted')
+  })
+
+  it('makes no trace of an error between turns, and none at all when the turn is not traced', async () => {
+    const t = open({ traced: true })
+    await t.chat.send([{ text: 'Go' }], BOX)
+    t.runner().finish()
+    await flush()
+    const before = tracerCalls(t).length
+    t.runner().finish('The process exited')
+    expect(tracerCalls(t)).toHaveLength(before)
+
+    const off = open()
+    await off.chat.send([{ text: 'Go' }], BOX)
+    off.runner().finish()
+    await flush()
+    expect(tracerCalls(off)).toEqual([])
+  })
+})

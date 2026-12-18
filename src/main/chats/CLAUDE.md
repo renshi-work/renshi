@@ -8,12 +8,12 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
 its branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
-connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
+connectors…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
 the briefing and `getProject` are read from their modules.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`).
 `Chat.toolEnded`: the session keeps the call's images (not a read file's: `toolImagePlace`), the
 row their files and sizes. `Chat.mcp`: MCP. In a routine's run `Chat.requestPermission` skips what
-`ChatAppHost.allowance` gave, and answers "once".
+`ChatAppHost.allowance` gave, and answers "once". `app.tracer`: the tracing feature.
 
 ## Running the project's code
 

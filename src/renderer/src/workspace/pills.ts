@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { BrowserId } from '../../../shared/core/ids'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { WORKSPACE_TABS } from '../../../shared/core/workspace-tabs'
-import type { SessionBrowser } from '../../../features/browsers/shared'
+import type { SessionBrowser, SiteView } from '../../../features/browsers/shared'
 
 /*
  * What a session's workspace has open, as the pills on the session bar show it: pure rules (a reducer, the launcher's
@@ -213,6 +213,8 @@ export type LaunchItem<V> =
   | { kind: 'new-browser' }
   | { kind: 'tab'; tab: WorkspaceTab; key: PillKey }
   | { kind: 'app'; view: V; key: PillKey }
+  /** A site view of the project: each click opens a new browser on it (it has no pill of its own). */
+  | { kind: 'site-view'; view: SiteView }
   | { kind: 'terminal' }
   | { kind: 'run' }
 
@@ -222,20 +224,26 @@ const VIEWS_BEFORE: WorkspaceTab = 'files'
 /**
  * What the workspace can open, in the launcher's and the + menu's fixed order: New browser, the fixed tabs offered (all
  * but `unoffered`: those the session lacks or that hold nothing yet) with the apps' views among them, before Files (a tab
- * that is only ever open, `unlisted`, or that cannot open here, `unavailable`, left out), Terminal, and Run when
- * `withRun` (the + menu).
+ * that is only ever open, `unlisted`, or that cannot open here, `unavailable`, left out), then the project's site views,
+ * Terminal, and Run when `withRun` (the + menu).
  */
 export function launchItems<V extends { value: string; unlisted?: boolean; unavailable?: string }>({
   unoffered,
   appViews,
+  siteViews = [],
   withRun = false
 }: {
   unoffered: readonly WorkspaceTab[]
   appViews: readonly V[]
+  /** The project's site views to list (browsers' `listedSiteViews`), in order. */
+  siteViews?: readonly SiteView[]
   withRun?: boolean
 }): LaunchItem<V>[] {
   const tabs = WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) }))
-  const views = appViews.filter((view) => !view.unlisted && !view.unavailable).map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey }))
+  const views = [
+    ...appViews.filter((view) => !view.unlisted && !view.unavailable).map((view): LaunchItem<V> => ({ kind: 'app', view, key: view.value as PillKey })),
+    ...siteViews.map((view): LaunchItem<V> => ({ kind: 'site-view', view }))
+  ]
   const after = WORKSPACE_TABS.indexOf(VIEWS_BEFORE)
   const at = tabs.findIndex((item) => item.kind === 'tab' && WORKSPACE_TABS.indexOf(item.tab) >= after)
   const place = at === -1 ? tabs.length : at

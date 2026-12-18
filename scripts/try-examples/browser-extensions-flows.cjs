@@ -51,6 +51,12 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     await page.getByRole('textbox', { name: 'Message' }).waitFor()
     await sleep(800)
   }
+  /** Every visible button of the toolbar (the row holding the address) ends inside the workspace's box `ws`. */
+  const toolbarInside = async (ws) => {
+    const boxes = await toolbar().locator('button:visible').evaluateAll((els) => els.map((e) => [e.getAttribute('aria-label'), e.getBoundingClientRect().right]))
+    const out = boxes.filter(([, right]) => right > ws.x + ws.width + 0.5)
+    return out.length ? out : true
+  }
   const toolbar = () => page.locator('[aria-label="Address"]').first().locator('xpath=ancestor::*[.//button[@aria-label="Extensions" or contains(@aria-label, ": more")]][1]')
 
   // ---- a session, identity Work given to the project ----------------------------------------------------------
@@ -229,6 +235,27 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     }
   })
 
+  await step('narrow pane: pinned icons fold into the puzzle, Add as a view stays (560 px)', async () => {
+    await toSession(session.id)
+    // The login page, not the Options tab: a web page on an identity, so the address bar offers Add as a view.
+    await page.getByRole('tab', { name: /Test login/ }).first().click()
+    await sleep(500)
+    const handle = page.locator('[data-slot="resizable-handle"]').first()
+    const box = await handle.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    const right = await page.evaluate(() => document.querySelector('[data-workspace]').getBoundingClientRect().right)
+    await page.mouse.move(right - 560, box.y + box.height / 2, { steps: 12 })
+    await page.mouse.up()
+    await sleep(800)
+    const ws = await page.locator('[data-workspace]').first().boundingBox()
+    record('560: workspace width', ws.width)
+    record('560: puzzle in toolbar', await page.getByRole('button', { name: 'Extensions', exact: true }).count())
+    record('560: Add as a view', await page.getByRole('button', { name: /^(Add as a view|A view of )/ }).count())
+    record('560: toolbar inside the pane', await toolbarInside(ws))
+    await shot('compact-toolbar-560')
+  })
+
   await step('narrow pane: the puzzle folds into ⋯ (420 px)', async () => {
     await toSession(session.id)
     // Drag the handle between chat and workspace to the right until the workspace is at its least width.
@@ -247,6 +274,9 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     const ws = await page.locator('[data-workspace]').first().boundingBox()
     record('⋯ inside the pane', !!mb && mb.x + mb.width <= ws.x + ws.width + 0.5)
     record('puzzle in toolbar when narrow', await page.getByRole('button', { name: 'Extensions', exact: true }).count())
+    // The address bar's Add as a view (site views) stays beside the folded puzzle: nothing of the toolbar leaves the pane.
+    record('Add as a view when narrow', await page.getByRole('button', { name: /^(Add as a view|A view of )/ }).count())
+    record('toolbar inside the pane', await toolbarInside(ws))
     await shot('narrow-toolbar')
     await more.click()
     await page.getByRole('menuitem', { name: 'Extensions' }).hover()

@@ -11,6 +11,7 @@ import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactF
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
+import { branchList, refreshBranches } from './projects/branches'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
 import { contractServer, emitter, type EventSender } from './ipc/contract'
 import { chatsHandlers } from './ipc/chats'
@@ -32,6 +33,7 @@ import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
+import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
 import { addProject, cloneProject, detectAllProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
@@ -152,6 +154,8 @@ setToolOverrides((id) => getSettings().executables[id])
 // The keychain stores of the agents' and the apps' keys (features/agents, features/apps, features/vqa-import).
 const agentSecrets = secretStore('agent-secrets.json')
 const appSecrets = secretStore('app-secrets.json')
+// The keys of the user's tracing tool (features/tracing): its own store, apart from the agents' and the apps'.
+const tracingSecrets = secretStore('tracing-secrets.json')
 
 // The agents (features/agents): their runners, statuses and connections read the settings and keychain through this.
 configureAgents({
@@ -344,7 +348,8 @@ async function createWindow({ hidden = false } = {}) {
     closeTerminals: (id) => terminals.closeSession(id),
     deleted: (id) => void tellAppsSessionDeleted(id),
     routines,
-    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
+    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId }),
+    tracer: tracing
   })
   await manager.start()
   win.on('closed', () => {
@@ -463,7 +468,8 @@ const events = {
   routines: emitter(CONTRACTS.routines, sendEvent),
   apps: emitter(CONTRACTS.apps, sendEvent),
   interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
-  vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
+  vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
+  tracing: emitter(CONTRACTS.tracing, sendEvent)
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -543,6 +549,20 @@ const vqaImport = createVqaImport(
   })
 )
 
+/** The user's own traces (features/tracing): off until they turn it on in Settings → Tracing. */
+const tracing = createTracing({
+  settings: getSettings,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  secrets: tracingSecrets,
+  appVersion: app.getVersion(),
+  changed: (state) => events.tracing.changed({ state }),
+  // The agents' keys never reach a trace, even when a tool's output quotes one.
+  heldKeys: () => agentSecrets.ids().flatMap((id) => agentSecrets.get(id) ?? [])
+})
+// What is ready leaves before Renshi quits, 2 s at most, once the quit is settled (will-quit: after the unsaved files).
+const tracesOnQuit = quitFlush(tracing, () => app.quit())
+app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
+
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
   packaged: app.isPackaged,
@@ -557,7 +577,7 @@ const updater = createUpdater({
   changed: (update) => events.updates.changed({ update }),
   track,
   mayQuit,
-  flush: () => flushTelemetry(),
+  flush: () => Promise.all([flushTelemetry(), tracesOnQuit.beforeUpdate()]),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   setInterval: (fn, ms) => setInterval(fn, ms)
 })
@@ -720,7 +740,20 @@ function registerIpc() {
       },
       project: getProject,
       openPath: (path) => shell.openPath(path),
-      git: { defaultBase, checkedOut, hasCommits, branches: listBranches },
+      git: {
+        defaultBase,
+        checkedOut,
+        hasCommits,
+        branches: listBranches,
+        branchList: (path) =>
+          branchList(
+            path,
+            sessions()
+              .list()
+              .filter((meta) => meta.worktree && meta.project === path)
+          ),
+        fetchBranches: refreshBranches
+      },
       githubRepos,
       githubUser: () => githubUser(true),
       signInGithub: async () => runInTerminal(shellInvocation((await findOnPath('gh')) ?? 'gh', ['auth', 'login'])),
@@ -780,6 +813,7 @@ function registerIpc() {
       pages: resultPages
     })
   )
+  contracts.implement(CONTRACTS.tracing, tracingHandlers(tracing))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,
@@ -923,6 +957,7 @@ function registerIpc() {
       openPath: (path) => shell.openPath(path),
       fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
+      trash: (path) => shell.trashItem(path),
       webGet,
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track
@@ -1107,6 +1142,8 @@ app.whenReady().then(async () => {
       const inPage = !!ours && !!focused && focused !== ours
       // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
       if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
+      // The focused page's selection, read here: the page has the keyboard. Nothing without one (or while its agent acts).
+      if (command.type === 'add-selection-to-chat') return void manager?.browsers.addFocusedSelection()
       // The palette's field takes the caret as Find's does, and opens on the page's commands.
       if ((command.type === 'find' || command.type === 'find-step' || command.type === 'palette') && ours && !ours.isFocused()) ours.focus()
       events.system.command({ command: command.type === 'palette' && inPage ? { type: 'palette', page: true } : command })

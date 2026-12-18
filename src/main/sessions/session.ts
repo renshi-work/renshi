@@ -146,7 +146,7 @@ export class Session {
   readonly browsers: SessionBrowsers
   /** What its browsers download (features/downloads). */
   readonly downloads: SessionDownloads
-  /** The element comments, screenshots and recordings the user captures in its browsers (features/captures). */
+  /** The element comments, screenshots, recordings and clips the user captures in its browsers (features/captures). */
   readonly captures: SessionCaptures
   /** The files, folders and texts the user gave its agents (features/uploads). */
   readonly uploads: SessionUploads
@@ -243,6 +243,8 @@ export class Session {
         manager.events.browsers.state({ sessionId: this.meta.id, browserId: browser.id, state })
       },
       comment: (browser, point) => manager.events.browsers.comment({ browserId: browser.id, point }),
+      addImage: (browser, { srcURL, alt, frame }) => void this.captures.addClip(browser.id, { clip: 'image', srcURL, alt, frame }).catch(() => {}),
+      addSelection: (browser, frame) => void this.captures.addClip(browser.id, { clip: 'selection', frame }).catch(() => {}),
       takeScreenshot: () => manager.events.system.command({ command: { type: 'take-screenshot' } }),
       defaultBrowserName,
       spellcheck: !isMac,
@@ -271,12 +273,17 @@ export class Session {
       }
     })
     this.captures = new SessionCaptures({
-      attachables: this.attachables.view('recording', 'annotation', 'screenshot'),
+      attachables: this.attachables.view('recording', 'annotation', 'screenshot', 'clip'),
       browser: (id) => this.browsers.get(id)?.captureSource(),
       chat: (id) => {
         const chat = this.chats.get(id)
-        return chat && { slot: chat.meta.slot, running: chat.meta.status === 'running' }
+        return chat && { slot: chat.meta.slot, running: chat.meta.status === 'running', hasBrowser: chat.hasBrowser }
       },
+      giveBrowser: (browserId, chatId) => this.browsers.setDriver(browserId, chatId),
+      clipAdded: (event) => manager.events.captures.clipAdded(event),
+      clipFailed: (event) => manager.events.captures.clipFailed(event),
+      focusWindow: () => manager.focusApp(),
+      track,
       chatOnScreen: () => this.active.id,
       images: electronPngs,
       frame: (browserId, jpeg) => manager.events.captures.frame({ browserId, jpeg }),
@@ -341,7 +348,8 @@ export class Session {
       session: () => ({ id: this.meta.id, title: this.meta.title, project: this.meta.project })
     })
     // The artifacts first: a message's chips are filled and the folder scanned before the other slices' hooks.
-    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.jobs, this.notes, this.apps, this.projectFiles]
+    // Captures give a sent clip's browser to the chat before the chat collects its notes (the browsers' "given" note).
+    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.jobs, this.notes, this.apps, this.projectFiles, this.captures]
     // Chats (closed ones too) that started before profile snapshots keep the profile they run with now, saved so
     // deleting that profile later does not change them.
     let frozen = false
@@ -922,6 +930,11 @@ export class Session {
   private async nameBranch() {
     const worktree = this.meta.worktree
     if (!worktree?.autoNamed) return
+    // Never a branch that was there before the session (it is never autoNamed either).
+    if (worktree.existing) {
+      delete worktree.autoNamed
+      return this.touch()
+    }
     worktree.autoNamed = false
     if (!getSettings().renameBranches) return this.touch()
     this.renaming = true

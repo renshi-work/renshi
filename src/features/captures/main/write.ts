@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { pictureSize, sniffPicture, type PictureBytes } from './clip-read'
 import type {
   Annotation,
   CaptureBrowser,
+  Clip,
+  ClipBrowser,
+  ClipPicture,
   ElementRef,
   MarkColor,
   PageContext,
@@ -29,9 +33,11 @@ export interface PngPicture {
   height: number
   /** A JPEG at most `width` wide (never wider than the picture) and `maxHeight` tall, cut from the top. */
   thumbnail(width: number, maxHeight: number): Buffer
+  /** The picture as a PNG (a clip's picture of another type than PNG, JPEG, GIF or WebP). */
+  png(): Buffer
 }
 
-/** Reads pictures (Electron's `nativeImage` in the app, a fake in the tests): null when the bytes are not one. */
+/** Reads pictures (Electron's `nativeImage` in the app, a fake in the tests): null when the bytes are not one (PNG and JPEG everywhere; others as the OS can). */
 export interface PngCodec {
   decode(png: Buffer): PngPicture | null
 }
@@ -226,3 +232,75 @@ const roundBox = (b: ScreenshotEdit['crop'] | undefined) => ({
   w: Math.round(Math.abs(num(b?.w))),
   h: Math.round(Math.abs(num(b?.h)))
 })
+
+/** What a clip is made of, its pictures read. */
+export interface ClipInput {
+  clip: Clip['clip']
+  text?: Clip['text']
+  alt?: string
+  /** In the page's order. */
+  pictures: PictureBytes[]
+  /** Pictures of the selection that could not be read. */
+  unread?: number
+  browser: ClipBrowser
+  page: Clip['page']
+}
+
+const PICTURE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
+
+/** A picture as it is kept: PNG, JPEG, GIF and WebP as they are, any other type converted to PNG; null when unreadable. */
+function keptPicture(images: PngCodec, picture: PictureBytes): { bytes: Buffer; ext: string; width: number; height: number } | null {
+  const type = sniffPicture(picture.bytes)
+  if (type) {
+    const size = pictureSize(picture.bytes) ?? images.decode(picture.bytes)
+    if (!size || !size.width || !size.height) return null
+    return { bytes: picture.bytes, ext: PICTURE_EXT[type], width: size.width, height: size.height }
+  }
+  const decoded = images.decode(picture.bytes)
+  if (!decoded || !decoded.width || !decoded.height) return null
+  return { bytes: decoded.png(), ext: 'png', width: decoded.width, height: decoded.height }
+}
+
+/**
+ * Keeps a clip in its new folder: its pictures (`picture-<n>.<ext>`, in order) and clip.json. A picture the codec cannot
+ * read is left out and counted in `unread`. Throws (the folder removed) when an image clip's picture cannot be kept.
+ */
+export function writeClip(folder: CaptureFolder, images: PngCodec, input: ClipInput): Clip {
+  const id = randomUUID()
+  const createdAt = Date.now()
+  const dir = folder(id, createdAt)
+  try {
+    const pictures: ClipPicture[] = []
+    let unread = input.unread ?? 0
+    for (const picture of input.pictures) {
+      const kept = keptPicture(images, picture)
+      if (!kept) {
+        unread++
+        continue
+      }
+      const file = `picture-${pictures.length + 1}.${kept.ext}`
+      writeFileSync(join(dir, file), kept.bytes)
+      pictures.push({ file, width: kept.width, height: kept.height })
+    }
+    if (input.clip === 'image' && !pictures.length) throw new Error('That image could not be read.')
+    if (input.clip === 'selection' && !pictures.length && !input.text?.value) throw new Error('Those pictures could not be read.')
+    const clip: Clip = {
+      kind: 'clip',
+      id,
+      dir,
+      createdAt,
+      clip: input.clip,
+      ...(input.text?.value && { text: input.text.cut ? { value: input.text.value, cut: true } : { value: input.text.value } }),
+      pictures,
+      ...(input.alt && { alt: input.alt }),
+      ...(unread > 0 && { unread }),
+      browser: input.browser,
+      page: input.page
+    }
+    writeFileSync(join(dir, 'clip.json'), JSON.stringify(clip, null, 2))
+    return clip
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true })
+    throw err
+  }
+}

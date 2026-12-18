@@ -91,9 +91,13 @@ export type ToolImage =
       bytes: number
     }
 
-/** A call whose server ships a page for its result: the server, as the chat's agent names it. */
+/**
+ * A call whose server ships a page for its result: the server, as the chat's agent names it, and the tool's own title
+ * when its server gives one (an app's own tool: "Draft replies"), which names its tab.
+ */
 export interface ToolPage {
   server: string
+  title?: string
 }
 
 /** A transcript item the agent's runner writes: its words, a tool call, a notice (core/transcript's `TranscriptItem` adds the user's messages and turn ends). */

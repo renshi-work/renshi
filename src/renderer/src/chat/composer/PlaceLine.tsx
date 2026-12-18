@@ -7,10 +7,12 @@ import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
-import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } from '@/chat/composer/FolderModeMenu'
+import { PlaceIcon, PlaceMenu } from '@/chat/composer/PlaceMenu'
+import { currentChoice, placeLabel, sameChoice } from '@/chat/composer/place-menu'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
 import { focusPicker, StartSessionPicker } from '../../../../features/apps/renderer'
+import { TracedMark } from '../../../../features/tracing/renderer'
 import { hasUnsent } from '@/sessions/unsent'
 import { ignore } from '@/lib/report'
 
@@ -51,7 +53,7 @@ export interface PlacePicking {
  * branch stands (`status`, `BranchStatus`). While nothing was sent (`place`, `sessionMovable`) the branch and the
  * environment are pickers; after it, `project › branch · environment` as text. The project's avatar always shows; in a
  * narrow composer its name goes first, then branch and environment are cut; the status keeps its room. In No project:
- * "No project" alone.
+ * "No project" alone. A traced session adds "Traced" (`TracedMark`) after it, never cut.
  */
 export function PlaceLine({
   meta,
@@ -60,7 +62,8 @@ export function PlaceLine({
   environment,
   place,
   picking,
-  status
+  status,
+  onTracing
 }: {
   meta: SessionMeta
   /** The project's name. */
@@ -73,6 +76,8 @@ export function PlaceLine({
   picking: PlacePicking
   /** The branch's state and its action; nothing outside git or while loading. */
   status: ReactNode
+  /** The session's chats are traced (features/tracing `isTraced`): "Traced", which opens its tracing settings. */
+  onTracing?: () => void
 }) {
   const noProject = isNoProject(meta.project)
   return (
@@ -100,6 +105,14 @@ export function PlaceLine({
             {branch && <span className="min-w-0 truncate">{branch}</span>}
             {branch && environment && <span className="shrink-0">&nbsp;·&nbsp;</span>}
             {environment && <span className="min-w-0 truncate">{environment}</span>}
+          </>
+        )}
+        {onTracing && (
+          <>
+            <span aria-hidden className="shrink-0 pl-1">
+              ·
+            </span>
+            <TracedMark onOpen={onTracing} />
           </>
         )}
       </div>
@@ -156,10 +169,11 @@ function ProjectPicker({ meta, name, project, picking }: { meta: SessionMeta; na
 
 /** The branch and environment of a session nothing was sent in yet: changing one may make the session again. */
 function PlacePickers({ meta, environment, place, picking }: { meta: SessionMeta; environment?: string; place: SessionPlace; picking: PlacePicking }) {
-  const { disabled, pending, onPendingChange } = picking
+  const { disabled, pending, onPendingChange, focusMessage } = picking
   const selected = place.environments.find((e) => e.id === meta.environment?.id)
   const branches = useProjectBranches(meta.project, place.git, selected?.branch)
-  const separate = meta.draft?.separate ?? !!meta.worktree
+  const choice = currentChoice(meta)
+  const label = placeLabel(choice, branches.current, branches.base)
   const change = (kind: 'environment' | 'folder', value: SessionPlaceChange) => {
     if (pending) return
     onPendingChange(kind)
@@ -169,13 +183,19 @@ function PlacePickers({ meta, environment, place, picking }: { meta: SessionMeta
   return (
     <>
       {place.git && (
-        <FolderModeMenu separate={separate} branches={branches} onSelect={(value) => value !== separate && change('folder', { worktree: value })}>
-          <Button variant="quiet" size="xs" className="min-w-0" disabled={disabled || !!pending} aria-label={folderModeLabel(separate, branches.current)}>
-            {pending === 'folder' ? <Spinner data-icon="inline-start" /> : <FolderModeIcon separate={separate} />}
-            <span className="truncate">{folderModeTrigger(separate, branches.current)}</span>
+        <PlaceMenu
+          project={meta.project}
+          choice={choice}
+          branches={branches}
+          onChoose={(next) => !sameChoice(next, choice) && change('folder', next.kind === 'folder' ? { worktree: false } : { worktree: true, copy: next.copy })}
+          onPicked={focusMessage}
+        >
+          <Button variant="quiet" size="xs" className="min-w-0" disabled={disabled || !!pending} aria-label={`Branch: ${label}`}>
+            {pending === 'folder' ? <Spinner data-icon="inline-start" /> : <PlaceIcon choice={choice} />}
+            <span className="max-w-64 truncate">{label}</span>
             <ChevronDownIcon data-icon="inline-end" />
           </Button>
-        </FolderModeMenu>
+        </PlaceMenu>
       )}
       <EnvironmentMenu
         environments={place.environments}

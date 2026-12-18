@@ -32,6 +32,10 @@ export type BrowserEffect =
   | { type: 'find'; id: BrowserId }
   | { type: 'history'; id: BrowserId }
   | { type: 'bookmark'; id: BrowserId }
+  /** Asks the browser's panel to add its page as a view of the project. */
+  | { type: 'site-view'; id: BrowserId }
+  /** Opens a new browser on a site view of the project (`SiteView.id`), shown. */
+  | { type: 'open-view'; view: string }
   | { type: 'tool'; id: BrowserId; tool: BrowserTool }
   | { type: 'find-step'; id: BrowserId; query: string; step: 'next' | 'previous' }
   /** The browser enters full screen, or leaves it (the workspace's `onFullScreen`). */
@@ -105,7 +109,19 @@ export function browserCommandEffect(command: BrowserCommand, { shown, picked }:
 /** The session requests about browsers (the palette, a tool's shortcut, a ⌘-clicked link). */
 export type BrowserRequest = Extract<
   WorkspaceRequest,
-  { kind: 'show-browser' | 'reload-browser' | 'find-in-page' | 'print-page' | 'browser-history' | 'bookmark-page' | 'browser-tool' | 'browser-full-screen' }
+  {
+    kind:
+      | 'show-browser'
+      | 'reload-browser'
+      | 'find-in-page'
+      | 'print-page'
+      | 'browser-history'
+      | 'bookmark-page'
+      | 'add-site-view'
+      | 'open-site-view'
+      | 'browser-tool'
+      | 'browser-full-screen'
+  }
 >
 
 const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
@@ -115,6 +131,8 @@ const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
   'print-page',
   'browser-history',
   'bookmark-page',
+  'add-site-view',
+  'open-site-view',
   'browser-tool',
   'browser-full-screen'
 ]
@@ -128,6 +146,8 @@ export function browserRequestEffect(request: BrowserRequest, { shown, picked }:
   if (request.kind === 'show-browser') {
     return [{ type: 'show', id: request.id }, ...(request.url ? [{ type: 'new-tab' as const, id: request.id, url: request.url }] : [])]
   }
+  // A site view opens a browser of its own, whatever is on screen.
+  if (request.kind === 'open-site-view') return [{ type: 'open-view', view: request.id }]
   const target = shown ?? picked
   if (!target) return []
   const show: BrowserEffect[] = [{ type: 'show', id: target.id }]
@@ -142,6 +162,9 @@ export function browserRequestEffect(request: BrowserRequest, { shown, picked }:
       return [...show, { type: 'history', id: target.id }]
     case 'bookmark-page':
       return target.state?.url ? [...show, { type: 'bookmark', id: target.id }] : show
+    // The palette lists it while a browser is on screen: that one's page (its panel checks it can be a view).
+    case 'add-site-view':
+      return shown && target.state?.url ? [{ type: 'site-view', id: target.id }] : []
     case 'browser-tool':
       return [...show, { type: 'tool', id: target.id, tool: request.tool }]
     case 'browser-full-screen':

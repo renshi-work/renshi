@@ -20,6 +20,7 @@ import { appsContract } from '../features/apps/shared'
 import { vqaImportContract } from '../features/vqa-import/shared'
 import { quotesContract } from '../features/quotes/shared'
 import { mcpServersContract } from '../features/mcp-servers/shared'
+import { tracingContract } from '../features/tracing/shared'
 import { interactiveResultsContract } from '../features/interactive-results/shared'
 import { attachablesContract } from './contracts/attachables'
 import { chatsContract } from './contracts/chats'
@@ -64,7 +65,8 @@ export const CONTRACTS = {
   quotes: quotesContract,
   mcpServers: mcpServersContract,
   interactiveResults: interactiveResultsContract,
-  vqaImport: vqaImportContract
+  vqaImport: vqaImportContract,
+  tracing: tracingContract
 } as const
 
 /** `window.api`'s contract part: `window.api.downloads.cancel(…)`, `window.api.downloads.on(…)`. */

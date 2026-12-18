@@ -34,6 +34,9 @@ import { appLog, track } from '../telemetry'
 import { queuedIds } from '../sessions/attachables'
 import type { JobAsk } from '../jobs/session-jobs'
 import { errorMessage } from '../../shared/core/errors'
+import { NO_PROJECT_NAME, isNoProject } from '../../shared/core/no-project'
+import { getProject } from '../projects/projects'
+import type { TracedTurn } from '../../features/tracing/main'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 
@@ -266,6 +269,8 @@ export class Chat implements RunnerHost {
     track: (event, properties) => track(event, ...([{ ...this.telemetryIds(), ...properties }] as unknown as TrackArgs<typeof event>))
   })
 
+  /** The turn under way as the user's traces see it (features/tracing); undefined when it is not traced. */
+  private traced?: TracedTurn
   /** SDK 1.6: its latest calls shown by a page (`AgentItem.page`), for what an app's page tells the agent. */
   private pageCalls(): string[] {
     return this.items.flatMap((i) => (i.kind === 'tool' && i.page ? [i.id] : [])).slice(-50)
@@ -528,7 +533,38 @@ export class Chat implements RunnerHost {
     if (this.meta.status === 'running') return
     this.stopRequested = false
     this.turn = { start: Date.now(), from: this.items.length, by: 'agent' }
+    this.beginTrace(undefined, [])
     this.setStatus('running')
+  }
+
+  /** Starts the turn's trace, when its project is traced now; `words` undefined: the agent started the turn itself. */
+  private beginTrace(words: string | undefined, attachments: string[]) {
+    this.traced?.end('interrupted')
+    const { session, meta } = this
+    const { effort } = launchOptions(getSettings(), agentCatalogs(), meta)
+    this.traced = this.host.app.tracer.begin({
+      project: session.project,
+      agent: AGENT_NAMES[meta.provider],
+      ...(meta.model && { model: meta.model }),
+      ...(effort && { effort }),
+      chatId: meta.id,
+      chatName: meta.name,
+      sessionId: session.id,
+      sessionName: session.title,
+      projectName: isNoProject(session.project) ? NO_PROJECT_NAME : (getProject(session.project)?.name ?? session.project),
+      ...(session.environment && { environmentName: session.environment.name }),
+      words,
+      attachments,
+      // The values a trace never carries: the session's secret variables and the app's tools' token.
+      secrets: [this.mcpUrls.token, ...sessionVariableList(session.project, session.environment?.id).flatMap((v) => (v.secret && v.value ? [v.value] : []))]
+    })
+  }
+
+  /** The turn's trace ends with it (or with the chat, interrupted). */
+  private endTrace(outcome: 'done' | 'error' | 'interrupted') {
+    const traced = this.traced
+    this.traced = undefined
+    traced?.end(outcome)
   }
 
   /** Saves the transcript and attachments (debounced). */
@@ -878,7 +914,7 @@ export class Chat implements RunnerHost {
   /** A call's row gets its page, or loses it. */
   private markPage(callId: string, page: ToolPage | undefined) {
     const existing = this.items.find((i) => i.id === callId)
-    if (existing?.kind !== 'tool' || existing.page?.server === page?.server) return
+    if (existing?.kind !== 'tool' || (existing.page?.server === page?.server && existing.page?.title === page?.title)) return
     const { page: _old, ...row } = existing
     this.write(page ? { ...row, page } : row)
   }
@@ -914,6 +950,7 @@ export class Chat implements RunnerHost {
     if (index === -1) items.push(item)
     else items[index] = item
     this.save()
+    this.traced?.item(item)
 
     if (!opts?.throttle) {
       const timer = this.throttled.get(item.id)
@@ -966,6 +1003,7 @@ export class Chat implements RunnerHost {
 
   addUsage(usage: TurnUsage, totals?: TurnUsage & { conversation: string }) {
     if (this.turn) this.turn.usage = this.turn.usage ? plusUsage(this.turn.usage, usage) : usage
+    this.traced?.usage(usage)
     // Saved with the chat at the turn's end (touch).
     if (totals) this.meta.usageTotals = totals
   }
@@ -993,6 +1031,7 @@ export class Chat implements RunnerHost {
   private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
     const turn = this.turn
     this.turn = undefined
+    this.endTrace(outcome)
     if (!turn) return
     const { meta } = this
     const { def } = activeConnection(getSettings().connections, meta.provider)
@@ -1402,6 +1441,7 @@ export class Chat implements RunnerHost {
             }
       )
       opened = true
+      this.beginTrace(resumed ? undefined : text, artifacts.map(attachableTitle))
       if (origin && !resumed) this.trackSent(origin, { startsChat, queued: !!queued, early, attachments: artifacts.length })
       this.host.session.activity('sent')
       this.host.ledger.markSent(known)
@@ -1694,6 +1734,8 @@ export class Chat implements RunnerHost {
   }
 
   dispose() {
+    // A turn still under way when the chat goes (closed, the window closed, quit) ends there.
+    this.endTrace('interrupted')
     this.denyAllPermissions()
     this.restartAgent()
     for (const t of this.throttled.values()) clearTimeout(t)

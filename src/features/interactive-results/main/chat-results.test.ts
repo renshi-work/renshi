@@ -236,7 +236,7 @@ describe("SDK 1.6: an app's own tool's call, shown by the app's page", () => {
     const chat = appResults()
     chat.started(review)
     await chat.ended(review.id, { error: false })
-    expect(marks).toEqual([[review.id, { server: 'mail_mail' }]])
+    expect(marks).toEqual([[review.id, { server: 'mail_mail', title: 'Reply review' }]])
     expect(await chat.load(review.id)).toBeUndefined()
     expect(await chat.call(review.id)).toEqual({
       server: 'mail_mail',
@@ -254,7 +254,7 @@ describe("SDK 1.6: an app's own tool's call, shown by the app's page", () => {
     chat.started(review)
     await chat.ended(review.id, { error: false })
     expect(marks).toEqual([
-      [review.id, { server: 'mail_mail' }],
+      [review.id, { server: 'mail_mail', title: 'Reply review' }],
       [review.id, undefined]
     ])
     expect((await chat.call(review.id))?.data).toBeUndefined()

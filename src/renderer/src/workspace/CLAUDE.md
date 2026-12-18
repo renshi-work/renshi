@@ -63,10 +63,13 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 - `WorkspaceLauncher`: a card at the chat pane's right, a list titled "Workspace" until the conversation starts (`sessionStarted`, not `sessionMovable`) and a rail of icons after
   (named in tooltips), the chevron switching ("Show names" / "Hide names"); ↑/↓, ↵. The transcript keeps clear of it
   (`launcherGap`): 48 px for the rail in a pane under 864 px, 192 px for the list under 1152 px.
+- Site views (the browsers' `listedSiteViews`: their identity still exists) are rows of the + menu (`SiteViewMenuItem`),
+  the launcher and the palette, never pills: each click opens a new browser on the view's identity at its page. Right-click
+  or F2: Rename in place (beside the rail, a small field), Copy address, Remove view (Undo on the browser on screen).
 - `OpenInBrowserContext` (`open-in-browser.ts`) lets a `PageLink` (Captures, Downloads) open its URL in a new tab of
   the browser on screen or shown last, else a new Private browser. Nothing follows the active chat.
 - The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only
-  standing in for Testing), the apps' views (one + menu section with the tabs), Files, Changes, Notes, Context; then the
+  standing in for Testing), the apps' and site views (in the + menu's tabs), Files, Changes, Notes, Context; then the
   Terminal (`src/features/terminal/CLAUDE.md`). A feature's tab that cannot open in this session (`unavailable`: a view in
   "All projects" of an app made for Git, a project without Git) is only the palette's greyed row. The launcher and the + menu leave out a tab its `offered` holds back (Captures
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an

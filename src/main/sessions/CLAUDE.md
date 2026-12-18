@@ -47,7 +47,7 @@ Tools' images: files beside `chats/` (`tool-images.ts`), kept with it.
   and their paths rewritten, saved, listed, the setup script started; same session and chat ids. Any failure undoes
   all of it and gives the message back; so does the next launch when the app stopped meanwhile
   (`recover`).
-- `SessionDrafts.move` (another project) and `SessionDrafts.reconfigure` (environment, branch) only change choices.
+- `SessionDrafts.move` (another project) and `SessionDrafts.reconfigure` (environment, branch: `draft.copy`) only change choices.
 
 ## Blank sessions
 

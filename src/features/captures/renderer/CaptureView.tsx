@@ -37,7 +37,10 @@ import { artifactFileUrl, attachableTime, dataUrlBytes, shortUrl } from '@/lib/a
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { capturesClient } from './client'
-import { CAPTURE_ICONS, formatDuration, screenshotExtent } from './lib'
+import { formatDuration, screenshotExtent } from './lib'
+import { CaptureIcon } from './CaptureIcon'
+import { clipHeading } from './clip-card'
+import { ClipDetails } from './ClipDetails'
 import { ScreenshotEditor, type ScreenshotStart } from './ScreenshotEditor'
 import { attachablesClient, systemClient } from '@/lib/clients'
 
@@ -53,12 +56,6 @@ const STEP_ICONS: Record<RecordingStepKind, LucideIcon> = {
 }
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
-
-/** The kind's own icon in the header. */
-function KindIcon({ kind, className }: { kind: Capture['kind']; className?: string }) {
-  const Icon = CAPTURE_ICONS[kind]
-  return <Icon className={className} />
-}
 
 /**
  * One capture in full, on the page the list tabs share (DetailHeader, DetailBody). A comment reads
@@ -97,7 +94,7 @@ export function CaptureView({
         ? [shortUrl(artifact.page.url), attachableTime(artifact)].filter(Boolean)
         : artifact.kind === 'screenshot'
           ? [screenshotExtent(artifact), artifact.browser?.name, attachableTime(artifact)].filter(Boolean)
-          : [attachableTime(artifact)]
+          : [clipHeading(artifact), shortUrl(artifact.page.url), attachableTime(artifact)].filter(Boolean)
   const errors = artifact.kind === 'recording' ? artifact.issues.length : 0
 
   // A screenshot reopened in the editor, on the picture it was cut from with its marks still editable.
@@ -115,7 +112,7 @@ export function CaptureView({
     <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
       <DetailHeader
         onBack={onBack}
-        icon={<KindIcon kind={artifact.kind} className="size-4 shrink-0 text-muted-foreground" />}
+        icon={<CaptureIcon capture={artifact} className="size-4 shrink-0 text-muted-foreground" />}
         title={captureTitle(artifact)}
         badges={errors > 0 && <Badge variant="destructive">{errors} error{errors === 1 ? '' : 's'}</Badge>}
         sent={sent}
@@ -142,6 +139,7 @@ export function CaptureView({
         {artifact.kind === 'annotation' && <AnnotationDetails sessionId={sessionId} annotation={artifact} />}
         {artifact.kind === 'recording' && <RecordingDetails sessionId={sessionId} recording={artifact} />}
         {artifact.kind === 'screenshot' && <ScreenshotDetails key={artifact.id} sessionId={sessionId} screenshot={artifact} />}
+        {artifact.kind === 'clip' && <ClipDetails key={artifact.id} sessionId={sessionId} clip={artifact} />}
       </DetailBody>
       {editor && (
         <ScreenshotEditor

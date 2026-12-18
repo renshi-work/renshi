@@ -19,6 +19,7 @@ describe('main Attachable kinds', () => {
       recording: 'recordings',
       annotation: 'annotations',
       screenshot: 'screenshots',
+      clip: 'clips',
       'test-batch': 'test-batches',
       'test-cases': 'test-cases',
       download: 'downloads',

@@ -1,5 +1,7 @@
 import { clipboard, shell, type ContextMenuParams, type MenuItem, type MenuItemConstructorOptions } from 'electron'
 import { isWebUrl } from '../../../shared/core/links'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
+import { accelerator } from '../../../main/shell/menu'
 import type { BrowserController } from './browser'
 
 /** At most this many spelling suggestions, as in Chrome. */
@@ -11,6 +13,10 @@ export interface PageMenuActions {
   openTab(url: string): void
   /** "Comment on This Element": the element under the pointer, without the pick step. */
   comment(point: { x: number; y: number }): void
+  /** "Add Image to Chat": the image right-clicked (`srcURL`), as a clip in the message box of the chat on screen. */
+  addImage(point: { x: number; y: number }, srcURL: string): void
+  /** "Add Selection to Chat" (as ⌃⇧Q): the selection, with its pictures, as a clip in the message box of the chat on screen. */
+  addSelection(): void
   /** Starts a screenshot of the browser (as ⇧⌘S does). */
   screenshot(): void
   /** The computer's default browser by name, for "Open Link in …". */
@@ -28,8 +34,8 @@ export type PageMenuItem = MenuItemConstructorOptions | MenuItem
 /**
  * The right-click menu of a page, shown as the OS's own menu (Menu.popup): it draws above the native page view, so
  * the page stays live under it. Like Chrome's, it depends on what was clicked (a link, an image, a field, a selection
- * or the bare page); Renshi adds Comment on This Element everywhere and Take Screenshot on the bare page, and every
- * variant ends with Inspect.
+ * or the bare page); Renshi adds Comment on This Element everywhere, Add Image to Chat on an image, Add Selection to
+ * Chat on a selection and Take Screenshot on the bare page, and every variant ends with Inspect.
  */
 export function pageMenu(tab: BrowserController, params: ContextMenuParams, actions: PageMenuActions): PageMenuItem[] {
   const wc = tab.view.webContents
@@ -82,8 +88,23 @@ export function pageMenu(tab: BrowserController, params: ContextMenuParams, acti
     ])
   }
   // Commenting and screenshots wait for a recording to end, as in the toolbar.
+  const point = { x: params.x, y: params.y }
+  // A selection's item where Copy is: never in a field, on a link or on an image (that is the image's item).
+  const addSelection = selection && !params.isEditable && !link && !image
   groups.push([
-    { label: 'Comment on This Element', enabled: !tab.recording, click: () => actions.comment({ x: params.x, y: params.y }) },
+    ...(image ? [{ label: 'Add Image to Chat', click: () => actions.addImage(point, image) }] : []),
+    ...(addSelection
+      ? [
+          {
+            label: 'Add Selection to Chat',
+            // Shown only: the Browser menu's item has the shortcut.
+            accelerator: accelerator(SHORTCUTS.addSelectionToChat.keys),
+            registerAccelerator: false,
+            click: () => actions.addSelection()
+          }
+        ]
+      : []),
+    { label: 'Comment on This Element', enabled: !tab.recording, click: () => actions.comment(point) },
     ...(bare ? [{ label: 'Take Screenshot', enabled: !tab.recording, click: () => actions.screenshot() }] : [])
   ])
   if (bare) groups.push([{ label: 'Print…', click: () => tab.print() }])

@@ -91,11 +91,11 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `apps` – apps the agent writes: building, running, keys, MCP servers, sharing, Marketplace, views.
 - `notifications` – what installed apps report; `updates` – the app's own; `star-prompt` – the GitHub star toast.
 - `routines` – messages Renshi sends by itself at set times, each in a new session.
-- `vqa-import` – the first launch after the rename: vQA's keys, the old vQA app.
+- `vqa-import` – the first launch after the rename: vQA's keys and app.
+- `tracing` – each turn to the user's tracing tool.
 - `feedback` – Send feedback, reported to Sentry.
-- `dev-feedback` – the `pnpm dev` feedback widget (keep every call site behind `import.meta.env.DEV`).
-- `files` – an open file's page (Artifacts, Files, Uploads, Downloads), the path containment of every kept
-  file (`keptFile`).
+- `dev-feedback` – the `pnpm dev` feedback widget (call sites behind `import.meta.env.DEV`).
+- `files` – an open file's page (Artifacts, Files, Uploads, Downloads), every kept file's containment (`keptFile`).
 
 Packages: `packages/design` (`@renshi/design`: primitives and theme, `packages/design/CLAUDE.md`), `packages/app-sdk`
 (`@renshi/app-sdk`: what apps build against, `src/features/apps/CLAUDE.md`).

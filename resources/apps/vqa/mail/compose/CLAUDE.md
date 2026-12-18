@@ -56,7 +56,8 @@ Once the server took it, the draft and its files leave the database at once, bef
 tidied (`tidySent`): a process stopped meanwhile never sends it twice. `background` starts `sendDue` without waiting.
 A failure brings it back unlocked with `send_error`, kept in Drafts, notified (`unsent:<id>`); a Send then is a hold of
 its own. The pages: the toast "Sending in 8 s" with Undo, then Sent, or the writer again saying Not sent
-(`compose.tsx`); `SendingLine` (`held.tsx`) in the conversation and the review; "Sending…" for its copy in Drafts
+(`compose.tsx`); `SendingLine` (`held.tsx`) in the conversation and a batch's top row, `SendingBar` in the review's
+buttons' row; "Sending…" for its copy in Drafts
 (`sending` of `lists.ts`' rows and messages).
 
 Send first waits, showing Sending…, for the pictures being added (the editor's `settled()`, `setSettled`; the review's

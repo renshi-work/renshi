@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { chat } from '@renshi/app'
 import { Button, cn, Empty, EmptyDescription, EmptyHeader, EmptyTitle, Kbd, Skeleton, Spinner } from '@renshi/ui'
-import { ArchiveIcon, MailOpenIcon, SquareArrowOutUpRightIcon } from 'lucide-react'
+import { ArchiveIcon, MailOpenIcon } from 'lucide-react'
 import { ComposeOutside } from '../compose/compose'
 import { listTime } from '../format'
 import { MailboxMark, Tip } from '../parts'
@@ -71,24 +71,25 @@ export function RowMailbox({ mailboxes, account }: { mailboxes: Map<string, Acco
   return <MailboxMark account={box} tip />
 }
 
-/** Opens one conversation in Mail: the page leaves the chat, and Renshi shows Mail at that path beside it. */
+/**
+ * Opens one conversation in Mail: the page leaves the chat, and Renshi shows Mail at that path beside it. The whole set
+ * ("Open in Mail", `/set/<id>`) is the tool answer's button, in Renshi's header over the page.
+ */
 export function useOpenInMail() {
   const navigate = useNavigate()
   // With one mailbox the paths are v1's (no /m/).
   const several = useMailboxList().length > 1
   return {
-    conversation: (item: Pick<AgentSetItem, 'thread' | 'account'>) => navigate(conversationPath(several ? { box: 'inbox', account: item.account } : { box: 'inbox' }, item.thread)),
-    set: (id: string) => navigate(`/set/${encodeURIComponent(id)}`)
+    conversation: (item: Pick<AgentSetItem, 'thread' | 'account'>) => navigate(conversationPath(several ? { box: 'inbox', account: item.account } : { box: 'inbox' }, item.thread))
   }
 }
 
-/** "Open in Mail": the whole set, in Mail beside the chat. */
-export function OpenInMailButton({ onClick, size = 'sm' }: { onClick: () => void; size?: 'sm' | 'xs' }) {
+/** A filled button's key, inside it: Send's ⌘↵ (hidden from screen readers: the button says it in `aria-keyshortcuts`). */
+export function ButtonKeys({ keys }: { keys: string }) {
   return (
-    <Button variant="ghost" size={size} className="text-muted-foreground" onClick={onClick}>
-      <SquareArrowOutUpRightIcon data-icon="inline-start" />
-      Open in Mail
-    </Button>
+    <Kbd aria-hidden className="ml-0.5 h-4 min-w-4 bg-primary-foreground/20 text-primary-foreground">
+      {keys}
+    </Kbd>
   )
 }
 

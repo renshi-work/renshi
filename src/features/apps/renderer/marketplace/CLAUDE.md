@@ -15,8 +15,9 @@ id>`). Also from ⌘K ("Marketplace", each installation by name).
   README, source, publisher, license, version, what it needs) · Views (their projects changed in place) · Settings (the
   fields Renshi draws, or the app's `/settings` without Renshi's row; `setup: true` makes an installation open there first) · Tools · Skills
   (`../skills/AppSkills.tsx`: each with its switch, opening as a page; `src/features/skills/CLAUDE.md`) · Version history.
-- An app with `accounts` (Mail's mailboxes): the header says how many ("3 mailboxes", "No mailbox yet" + Add), and
-  `AppAccounts` lists each with its state, Change and Remove, "Add ‹noun›" above (`../install/AccountDialog.tsx`).
+- An app with `accounts` (Mail's mailboxes): the header says how many ("3 mailboxes", "No mailbox yet" + Add; one refused
+  or missing a key: "See mailboxes", its Settings tab) (`accounts-line.ts`). The app itself lists, adds and changes them on
+  its settings page with Renshi's dialogs (`openAccountDialog`, `../install/AccountDialog.tsx`): no section above the tabs.
 - An app in sessions only has no Open; a `single` one no Add another. An included one's About says "Made by Renshi" and
   "Comes with Renshi" as its version. Uninstall says what goes and stays from what it brings (`uninstallLine`).
 - The tab is kept per app (`renshi:app-tab:<id>`, targets `tab:<id>` and `setting:<field>`, a row of Settings' search); from a card it opens on About

@@ -12,7 +12,9 @@ export interface InteractiveResultProps extends ResultActions {
   page: ResultPage
   /** The server's name, as the user knows it. */
   server: string
-  /** What was asked of it, in a few words ("scheduled tasks"). */
+  /** The call's tool, in words ("Search screens"), after the server's name. */
+  title?: string
+  /** What was asked of it, in a few words ("scheduled tasks"): shown on hover over the tool's name. */
   asked?: string
   /** The tool call's arguments, whole. Read when the page is ready, sent once. */
   input: Record<string, unknown>
@@ -24,8 +26,8 @@ export interface InteractiveResultProps extends ResultActions {
   height?: number
   /** The least height of the frame (results that share it keep the tallest's). */
   minHeight?: number
-  /** Under the header, above the page (the tabs of results that share the frame): stays when the page changes. */
-  below?: ReactNode
+  /** The tabs of results that share the frame, in the header in the tool's place: they stay when the page changes. */
+  tabs?: ReactNode
   /**
    * The call's images are kept: they take the page's place when none of its own pictures loads (`expired`, `offline`).
    * Without them the page stays, its pictures missing.
@@ -45,7 +47,7 @@ const PICTURES_LOST: ReadonlySet<ResultFailure> = new Set(['expired', 'offline']
  * A page shipped by an MCP server for a tool's result, in a frame of its own under a header Renshi draws. Another page
  * starts its frame again, under the same header.
  */
-export function InteractiveResult({ below, asked, ...props }: InteractiveResultProps) {
+export function InteractiveResult({ tabs, title, asked, ...props }: InteractiveResultProps) {
   const section = useRef<HTMLElement>(null)
   const { page, server, onFailed } = props
   const [shown, setShown] = useState<string>()
@@ -59,8 +61,7 @@ export function InteractiveResult({ below, asked, ...props }: InteractiveResultP
       aria-busy={shown !== page.url}
       className="min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <ResultHeader server={server} asked={asked} sites={page.sites} />
-      {below}
+      <ResultHeader server={server} title={title} asked={asked} tabs={tabs} sites={page.sites} />
       <div className="px-1.5 pb-1.5">
         <Result
           key={page.url}
@@ -78,11 +79,10 @@ export function InteractiveResult({ below, asked, ...props }: InteractiveResultP
 }
 
 /** The frame before its page is known (main still reads it from its server): its header and the loading ground. */
-export function ResultLoading({ server, asked, below, height }: { server: string; asked?: string; below?: ReactNode; height?: number }) {
+export function ResultLoading({ server, title, asked, tabs, height }: { server: string; title?: string; asked?: string; tabs?: ReactNode; height?: number }) {
   return (
     <section aria-label={`Interactive result from ${server}`} aria-busy className="min-w-0 rounded-xl border bg-muted/60">
-      <ResultHeader server={server} asked={asked} />
-      {below}
+      <ResultHeader server={server} title={title} asked={asked} tabs={tabs} />
       <div className="px-1.5 pb-1.5">
         <div role="status" aria-label="Loading" className="animate-pulse rounded-lg bg-muted" style={{ height: Math.max(LOADING_HEIGHT, height ?? 0) }} />
       </div>
@@ -104,7 +104,7 @@ function Result({
   section,
   onShown,
   ...actions
-}: Omit<InteractiveResultProps, 'below' | 'asked'> & { section: RefObject<HTMLElement | null>; onShown(): void }) {
+}: Omit<InteractiveResultProps, 'tabs' | 'title' | 'asked'> & { section: RefObject<HTMLElement | null>; onShown(): void }) {
   const place = useRef<HTMLDivElement>(null)
   const frame = useRef<PageFrame>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')

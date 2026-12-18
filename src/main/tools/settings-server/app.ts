@@ -25,7 +25,8 @@ const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
   defaultProfile: 'profiles',
   apps: 'apps',
   appRepositories: 'apps',
-  linksOpenIn: 'browser'
+  linksOpenIn: 'browser',
+  tracing: 'tracing'
 }
 
 /** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
@@ -40,6 +41,7 @@ const PAGES: Array<{ id: string; label: string }> = [
   { id: 'environment', label: 'Variables' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'skills', label: 'Skills' },
+  { id: 'tracing', label: 'Tracing' },
   { id: 'apps', label: 'Apps' },
   { id: 'advanced', label: 'Advanced' }
 ]

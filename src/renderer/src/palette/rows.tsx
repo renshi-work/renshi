@@ -48,6 +48,7 @@ import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
 import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
 import { launchItems } from '@/workspace/pills'
+import { AddSiteViewIcon, listedSiteViews } from '../../../features/browsers/renderer'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
 import type { PaletteFocus } from './focus'
@@ -88,6 +89,8 @@ export interface RowSources {
   /** "Draft test cases…": the message that asks for them, when the active chat can. */
   draft?: string
   browserShown: boolean
+  /** The browser on screen is on an identity's web page the project has no view of ("Add page as a view"). */
+  pageView?: boolean
   find: boolean
   save: boolean
   feedback: boolean
@@ -137,7 +140,8 @@ const tabRow = (tab: WorkspaceTab): PaletteRow =>
 export function openRows({ unoffered, views, settings, active }: Pick<RowSources, 'unoffered' | 'views' | 'settings' | 'active'>): PaletteRow[] {
   if (!active) return []
   const runScript = settings.projects[active.project]?.runScript?.trim()
-  return launchItems({ unoffered, appViews: views, withRun: !!runScript }).map((item): PaletteRow => {
+  const siteViews = listedSiteViews(settings, active.project)
+  return launchItems({ unoffered, appViews: views, siteViews, withRun: !!runScript }).map((item): PaletteRow => {
     const icon = <LaunchItemIcon item={item} />
     switch (item.kind) {
       case 'new-browser':
@@ -146,12 +150,32 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
         return tabRow(item.tab)
       case 'app':
         return viewRow(item.view, icon)
+      // A site view: a new browser on its identity at its page, every time.
+      case 'site-view':
+        return commandRow({
+          id: `site-view:${item.view.id}`,
+          area: 'browser',
+          label: `Open ${item.view.name}`,
+          keywords: [siteOf(item.view.url), 'view', 'site', 'page', 'browser'],
+          detail: 'View',
+          icon,
+          command: { type: 'open-site-view', id: item.view.id }
+        })
       case 'terminal':
         return commandRow({ id: 'view:terminal', area: 'terminal', label: 'Open terminal', keywords: ['shell', 'console', 'show', 'toggle'], keys: SHORTCUTS.toggleTerminal.keys, icon, command: { type: 'open-terminal' } })
       case 'run':
         return commandRow({ id: 'cmd:run', area: 'terminal', label: `Run ${runScript}`, keywords: ['start', 'script'], keys: SHORTCUTS.run.keys, icon, command: SHORTCUTS.run.command })
     }
   })
+}
+
+/** A site view's host, a word to find it by. */
+function siteOf(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
 }
 
 /**
@@ -238,7 +262,7 @@ function shortcutRows(state: PaletteState, labels: Partial<Record<keyof typeof S
 }
 
 /** The commands with no key of their own on the session on screen. */
-function sessionRows({ active, openInApps, settings, draft, browserShown }: RowSources, browserTools: boolean): PaletteRow[] {
+function sessionRows({ active, openInApps, settings, draft, browserShown, pageView }: RowSources, browserTools: boolean): PaletteRow[] {
   if (!active) return []
   const preferred = preferredOpenInApp(openInApps, settings.openInApp)
   const { unread } = sessionStatus(active)
@@ -262,6 +286,18 @@ function sessionRows({ active, openInApps, settings, draft, browserShown }: RowS
             keys: browserShown ? SHORTCUTS.find.keys : undefined,
             icon: <SearchIcon />,
             command: { type: 'find-in-page' }
+          })
+        ]
+      : []),
+    ...(browserShown && pageView
+      ? [
+          commandRow({
+            id: 'cmd:addSiteView',
+            area: 'browser',
+            label: 'Add page as a view',
+            keywords: ['browser', 'site', 'save', 'shortcut', 'workspace', 'pin'],
+            icon: <AddSiteViewIcon />,
+            command: { type: 'add-site-view' }
           })
         ]
       : []),

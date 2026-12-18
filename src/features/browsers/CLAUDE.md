@@ -19,7 +19,7 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   `main/history/` (the history store) and `main/extensions/` (identities' Chrome extensions), each with its own CLAUDE.md.
 - `renderer/`: the workspace's browsers (`useWorkspaceBrowsers`; their pills are core's `WorkspacePills`),
   `BrowserPanel` (pages, toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
-  project page's Browser tab (`renderer/CLAUDE.md`).
+  project page's Browser tab (`renderer/CLAUDE.md`; extensions: `renderer/extensions/CLAUDE.md`).
 
 ## Seams
 

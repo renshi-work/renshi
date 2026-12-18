@@ -111,14 +111,28 @@ interface MainEvents {
   extension_update: { step: 'waits' | 'accepted' }
   /** The sign-in hand-off (5c–5e): the agent asked, the user took the browser, gave it back. */
   sign_in_hand_off: { step: 'asked' | 'taken' | 'given_back' }
+  /** "Add as a view" (`undo`: Undo of Remove view put one back). */
+  site_view_added: { undo: boolean }
+  /** A browser opened from a site view. */
+  site_view_opened: Record<string, never>
   capture_added:
     | { kind: 'comment'; target: CaptureTarget }
     | { kind: 'screenshot'; scope: 'area' | 'visible' | 'full' | 'image'; marks: number; target: CaptureTarget }
     | { kind: 'recording'; video: boolean; target: CaptureTarget }
+    /** From the page's menu or ⌃⇧Q: an image or a selection, how many pictures it holds, its text cut. */
+    | { kind: 'clip'; clip: 'image' | 'selection'; pictures: number; cut: boolean; target: CaptureTarget }
+  /**
+   * A message went out with a clip whose browser it carries (once per clip): `given` to the chat with it, or why not:
+   * the chat drives it `already`, `other_chat` drives it, it was `closed`, the chat has `no_tools` ("No profile").
+   */
+  clip_sent: { browser: 'given' | 'already' | 'other_chat' | 'closed' | 'no_tools' }
   artifact_created: { kind: 'document' | 'file' | 'folder' }
   artifact_comment_added: { target: CaptureTarget }
   artifact_entry_renamed: { folder: boolean }
   file_comment_added: { target: CaptureTarget }
+  project_file_created: { folder: boolean }
+  project_file_renamed: { folder: boolean }
+  project_file_trashed: { folder: boolean }
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }

@@ -53,6 +53,12 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>)).toEqual(once)
   })
 
+  it('gives tracing its defaults when the saved value is not one it knows', () => {
+    expect(settingsFromFile({ tracing: 'on' }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
+    expect(settingsFromFile({ tracing: { enabled: 'yes', tool: 'jaeger' } }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
+    expect(DEFAULT_SETTINGS.tracing.enabled).toBe(false)
+  })
+
   it('gives each installed app a short name once: what its connector was called, which a rename leaves alone', () => {
     const app = (id: string, name: string) => ({ id, app: 'vqa/linear', name, createdAt: 0, views: [] })
     const once = settingsFromFile({ apps: [app('a', 'Linear · Acme'), app('b', 'Linear · Acme')] })

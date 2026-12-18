@@ -1,12 +1,13 @@
 import { memo, useEffect, useEffectEvent, useState, type KeyboardEvent } from 'react'
 import { LoaderCircleIcon, WrenchIcon } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { ResultFailure } from '../../../../features/interactive-results/shared'
 import { callRequests, InteractiveResult, ResultLoading, serverName, useCallPage } from '../../../../features/interactive-results/renderer'
 import { useOpenChatLink } from '../../../../features/links/renderer'
 import { AppResult } from '../../../../features/apps/renderer'
 import { putPageDraft } from '@/chat/chats'
-import { toolLabel, toolSummary } from '@/chat/transcript/tool-labels'
+import { tabNames, toolLabel, toolSummary, toolTitle } from '@/chat/transcript/tool-labels'
 import { callImages, type PageGroup } from '@/chat/transcript/tool-images'
 import { ToolCallRow } from '@/chat/transcript/ToolCallRow'
 import { ToolThumbnails } from '@/chat/transcript/ToolImages'
@@ -29,8 +30,8 @@ interface FramesProps {
 }
 
 /**
- * The pages one MCP server shipped in a turn: one frame, a tab for each call named by what it was asked, above the
- * answer and outside the fold (opening it would load them again). A new call adds a tab and moves nothing: the first
+ * The pages one MCP server shipped in a turn: one frame, a tab for each call in its header named by its tool (what it
+ * was asked on hover), above the answer and outside the fold (opening it would load them again). A new call adds a tab and moves nothing: the first
  * stays selected, and the frame keeps the tallest height it had. A call whose page cannot show takes its place below:
  * its row, or its saved images.
  */
@@ -97,13 +98,15 @@ function CallFrame({
   const openLink = useOpenChatLink()
   const working = useChatRunning(chatId)
   const requests = callRequests(chatId, call.id)
+  // One call: its tool after the server's name, what it was asked on hover. Several: the tabs say it.
+  const title = tabs ? undefined : toolTitle(call.name, call.page?.title)
   const asked = tabs ? undefined : toolSummary(call.name, call.input) || undefined
   const failedToOpen = useEffectEvent((reason: ResultFailure | 'missing') => onFailed(reason))
   useEffect(() => {
     if (page.state === 'failed') failedToOpen(page.reason)
   }, [page])
   if (page.state === 'failed') return null
-  if (page.state === 'opening') return <ResultLoading server={server} asked={asked} below={tabs} height={tallest} />
+  if (page.state === 'opening') return <ResultLoading server={server} title={title} asked={asked} tabs={tabs} height={tallest} />
   // SDK 1.6: an installed app's own tool that names a page, drawn by the app's own frame.
   if (page.state === 'app')
     return (
@@ -114,8 +117,10 @@ function CallFrame({
         opened={page.opened}
         status={call.status === 'running' ? 'running' : call.status === 'error' ? 'error' : 'done'}
         working={working}
+        title={title}
         asked={asked}
         tabs={tabs}
+        open={call.app?.open}
         onDraft={(text) => putPageDraft(chatId, text, server)}
         onFailed={() => onFailed('missing')}
       />
@@ -125,8 +130,9 @@ function CallFrame({
     <InteractiveResult
       page={opened.page}
       server={server}
+      title={title}
       asked={asked}
-      below={tabs}
+      tabs={tabs}
       input={opened.input}
       outcome={outcome}
       tools={opened.tools}
@@ -149,8 +155,12 @@ function CallFrame({
   )
 }
 
-/** One tab a call, named by what it was asked; a call still running turns its spinner. Arrows move between them. */
+/**
+ * One tab a call, in the frame's header beside the server's or app's name: named by its tool, two of one tool by what
+ * the agent asked (`tabNames`), what was asked on hover; a call still running turns its spinner. Arrows move between them.
+ */
 function Tabs({ calls, selected, onSelect }: { calls: ToolItem[]; selected: string; onSelect(callId: string): void }) {
+  const names = tabNames(calls)
   const step = (event: KeyboardEvent<HTMLButtonElement>, at: number) => {
     const to = event.key === 'ArrowRight' ? at + 1 : event.key === 'ArrowLeft' ? at - 1 : undefined
     if (to === undefined || !calls[to]) return
@@ -159,26 +169,37 @@ function Tabs({ calls, selected, onSelect }: { calls: ToolItem[]; selected: stri
     ;(event.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus()
   }
   return (
-    <div role="tablist" aria-label="Results" className="scrollbar-none flex min-w-0 gap-1 overflow-x-auto px-1.5 pb-1.5">
+    <div role="tablist" aria-label="Results" className="scrollbar-none flex min-w-0 shrink items-center gap-0.5 overflow-x-auto py-1">
       {calls.map((call, i) => {
         const on = call.id === selected
-        return (
+        const asked = toolSummary(call.name, call.input)
+        const tab = (
           <button
             key={call.id}
             type="button"
             role="tab"
             aria-selected={on}
+            aria-description={asked && asked !== names[i] ? asked : undefined}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(call.id)}
             onKeyDown={(event) => step(event, i)}
             className={cn(
-              'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-              on ? 'border-border bg-background text-foreground shadow-xs' : 'border-transparent text-muted-foreground hover:text-foreground'
+              'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              on ? 'bg-background text-foreground ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            {call.status === 'running' && <LoaderCircleIcon aria-label="Running" className="size-3.5 animate-spin" />}
-            <span className="max-w-60 truncate">{toolSummary(call.name, call.input) || toolLabel(call.name)}</span>
+            {call.status === 'running' && <LoaderCircleIcon aria-label="Running" className="size-3 animate-spin" />}
+            <span className="max-w-60 truncate">{names[i]}</span>
           </button>
+        )
+        if (!asked || asked === names[i]) return tab
+        return (
+          <Tooltip key={call.id}>
+            <TooltipTrigger asChild>{tab}</TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-96 wrap-break-word">
+              {asked}
+            </TooltipContent>
+          </Tooltip>
         )
       })}
     </div>

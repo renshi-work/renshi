@@ -9,8 +9,10 @@ import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } fr
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
+import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
+  addSiteView,
   configureIdentity,
   createIdentity,
   deleteIdentity,
@@ -21,7 +23,9 @@ import {
   removeBookmark,
   removeExtension,
   removeIdentity,
+  removeSiteView,
   renameIdentity,
+  renameSiteView,
   saveExtension,
   setBookmark,
   setExtension,
@@ -65,6 +69,9 @@ const HANDLERS: Handlers = {
   'notification.alerts': (s, a) => notificationAlerts(s, a.app, a.kind, a.patch),
   'notification.view.save': (s, a) => saveNotificationView(s, a.view),
   'notification.view.remove': (s, a) => removeNotificationView(s, a.id),
+  'tracing.set': (s, a) => tracingSet(s, a.patch),
+  'tracing.destination': (s, a) => tracingDestination(s, a.tool, a.destination),
+  'tracing.project': (s, a) => tracingProject(s, a.project, a.traced) as Partial<Settings>,
   'agent-connection': (s, a) => agentConnectionPatch(s, a.provider, a.method, a.values),
   'agent-models': (s, a) => agentModelsPatch(s, a.provider, a.method, a.models),
   'default-permissions': (_s, a) => defaultPermissionsPatch(a.mode),
@@ -105,7 +112,10 @@ const HANDLERS: Handlers = {
   'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side),
   'extension.set': (s, a) => setExtension(s, a.identity, a.id, a.change),
   'extension.save': (s, a) => saveExtension(s, a.identity, a.extension),
-  'extension.remove': (s, a) => removeExtension(s, a.identity, a.id)
+  'extension.remove': (s, a) => removeExtension(s, a.identity, a.id),
+  'siteView.add': (s, a) => addSiteView(s, a.project, a.view, a.index),
+  'siteView.rename': (s, a) => renameSiteView(s, a.project, a.id, a.name),
+  'siteView.remove': (s, a) => removeSiteView(s, a.project, a.id)
 }
 
 /** The change an action makes, without saving it (throws a readable message when refused). */

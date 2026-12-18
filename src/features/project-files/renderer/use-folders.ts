@@ -70,5 +70,8 @@ export function useFolders(sessionId: string, version: unknown, selected: string
       return next
     })
 
-  return { listed, open, error, fold, collapseAll: () => setOpen(ROOT) }
+  /** Opens these folders (a file or folder made inside them). */
+  const openAll = (dirs: string[]) => setOpen((folders) => (dirs.every((dir) => folders.has(dir)) ? folders : new Set([...folders, ...dirs])))
+
+  return { listed, open, error, fold, openAll, collapseAll: () => setOpen(ROOT) }
 }

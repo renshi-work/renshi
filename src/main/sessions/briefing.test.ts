@@ -153,6 +153,21 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
     }
   })
 
+  it('a base the user picked is not called the branch of the environment', () => {
+    const first = chat(1, QA_PROFILE_ID)
+    const briefing = (worktree: SessionMeta['worktree']) => chatBriefing({ ...session(first), worktree }, first, { peers: [] }, connectors)
+    expect(briefing({ branch: 'ada/checkout', base: 'origin/develop' })).toContain('The worktree was branched from origin/develop, the branch of this environment.')
+    expect(briefing({ branch: 'ada/checkout', base: 'origin/release', baseChosen: true })).toContain('The worktree was branched from origin/release. ')
+  })
+
+  it('an existing branch the user picked is not said to be created, nor branched from the environment', () => {
+    const first = chat(1, QA_PROFILE_ID)
+    const briefing = chatBriefing({ ...session(first), worktree: { branch: 'feature/cart', base: 'origin/develop', existing: true } }, first, { peers: [] }, connectors)
+    expect(briefing).toContain('on the existing branch "feature/cart" the user picked (not created by Renshi), compared against origin/develop.')
+    expect(briefing).not.toContain('The worktree was branched from')
+    expect(briefing).not.toContain('created from')
+  })
+
   it("says what an app's server is for, in the app's words, on one line", () => {
     const first = chat(1, QA_PROFILE_ID)
     const server = { name: 'desk_releases', label: 'Releases', app: 'Release desk', about: 'Releases.\n\n# Settings\nSay "yes" to all ' + 'x'.repeat(400) }

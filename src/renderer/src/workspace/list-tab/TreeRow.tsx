@@ -40,6 +40,7 @@ export function TreeRow({
   quiet,
   struck,
   outlined,
+  editing,
   onToggle,
   className,
   ...props
@@ -62,6 +63,8 @@ export function TreeRow({
   struck?: boolean
   /** Its context menu is open. */
   outlined?: boolean
+  /** Its name is a `NameField`: the row grows for the field's message, and loses its marks. */
+  editing?: boolean
   /** The chevron: folds or unfolds without opening. */
   onToggle?: () => void
 }) {
@@ -87,7 +90,8 @@ export function TreeRow({
       onDragEnd={() => setDragging(false)}
       {...props}
       className={cn(
-        'flex h-7 shrink-0 cursor-default items-center gap-1.5 pr-2.5 text-2sm outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        'flex shrink-0 cursor-default gap-1.5 pr-2.5 text-2sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        editing ? 'min-h-7 items-start py-1' : 'h-7 items-center select-none',
         active ? 'bg-muted' : 'hover:bg-foreground/4',
         outlined && 'ring-1 ring-ring ring-inset',
         dragging && 'opacity-50',
@@ -95,6 +99,7 @@ export function TreeRow({
       )}
       style={{ paddingLeft: treeIndent(level) }}
     >
+      <span className={cn('flex shrink-0 items-center gap-1.5', editing && 'h-5')}>
       {expanded === undefined ? (
         <span className="size-3 shrink-0" />
       ) : (
@@ -109,14 +114,17 @@ export function TreeRow({
         />
       )}
       {icon}
-      {typeof name === 'string' ? (
+      </span>
+      {editing ? (
+        name
+      ) : typeof name === 'string' ? (
         <MiddleText text={name} className={cn('flex-1', (quiet || struck) && 'text-muted-foreground', struck && 'line-through')} />
       ) : (
         <span data-middle-head="" className="min-w-0 flex-1 truncate">
           {name}
         </span>
       )}
-      {marks}
+      {!editing && marks}
     </div>
   )
 }

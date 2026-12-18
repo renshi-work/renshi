@@ -4,9 +4,8 @@ import { open } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { containedPath, isInside, isRecord, readJson, realTarget, writeJsonAtomic } from '../../../main/platform'
 import { CommentThreads, UnsavedFiles, MAX_ENTRIES, MAX_FILE, addMedia, firstPart, folderEntries, isBinary, isUtf8, type WebGet } from '../../files/main'
-import type { AddedMedia, MediaToAdd, UnsavedEdits } from '../../files/shared'
+import { entryNameError, entrySiblings, type AddedMedia, type MediaToAdd, type UnsavedEdits } from '../../files/shared'
 import { mediaKind } from '../../../shared/core/media'
-import { entryNameError, entrySiblings } from '../shared/entry-name'
 import type {
   AgentArtifact,
   AgentArtifactType,

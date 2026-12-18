@@ -67,17 +67,17 @@ registers the shown browser as the `workspace` find host (features/find).
 - The bookmarks bar shows while `Settings.bookmarksBar` is on and the browser has bookmarks; the star or ⌘D adds the
   page and opens `BookmarkCard`, saved when it closes. A new tab with no page lists environments, bookmarks (when the
   bar is hidden) and the five pages this browser visited last in the project.
+- Add as a view (`site-views.ts`, tested): on an identity's web page the address bar ends with its button (`siteViewOffer`:
+  Add as a view, or the project's view of the page, a click removing it), the same in ⋯ and the palette; a narrow panel
+  leaves it to ⋯ while recording. `site-view-actions.ts` runs `siteView.*`; `SiteViewRow` (under the toolbar like
+  `RecordingSavedRow`, kept per browser until dismissed, undone or another page) says what was done, with Undo. The
+  hook's `openView` opens a new browser named after a view; `renameView`, `removeView` serve the workspace's rows.
 - History (⌘Y): this browser's history by day, scoped to the project or every project for an identity; "Clear all…"
   asks inside the workspace.
 
-## Extensions in the panel (`extensions/`)
+## Extensions (`extensions/`)
 
-- `toolbar-extensions.ts` (pure, tested): pinned icons, then the puzzle (`ExtensionsMenu`), on an identity browser
-  with any; none on a Private one (⋯ says why). Below 640 px the icons fold into the puzzle, below 480 px the puzzle
-  into ⋯ ("Extensions"). While a chat drives the browser, what agents can't use is grey with a mark (its popover:
-  Take back). A popup opens once no overlay is open, under its icon; any overlay closes it.
-- `ExtensionRows` (per browser): adding, added, failed (Try again: the same token), the Private store's row. The hook
-  asks the store's consent (also one main held while the session was off screen: `consents`) and Remove.
+The toolbar's pinned icons and puzzle, the adding rows, an identity's Extensions in Settings: `extensions/CLAUDE.md`.
 
 ## Settings
 
@@ -86,15 +86,11 @@ identities, each opening `IdentitySettings`, an identity's one editor (rename in
 Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
 bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Private browsers' bookmarks.
 
-An identity's Extensions (`extensions/settings/IdentityExtensions.tsx`, 4a–4k): main's list under settings' switches
-(`extensions/settings/extension-rows.ts`, tested), "Agents can use it" asked first (`AgentAccessDialog`), adding rows
-from `progress`, Add extension (store, link, folder) → `ExtensionConsentDialog`, `RemoveExtensionDialog`; words:
-`../shared/extension-copy.ts`. The store and Options open in the session Settings came from (`leaveForSession`).
-
 `OpenLinksIn` is the row; `link-browsers.tsx` gives the links of a chat and of the workspace their browsers
 (`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
 
 Project settings → Browser
 (`ProjectBrowserIdentities`): the identities given to the project, read only, each with its extensions and what agents
-meet of each (6c), each row opening its page, and "Manage identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
+meet of each (6c), each row opening its page, and "Manage identities…"; then its views (`ProjectSiteViews`), each with
+Rename and Remove. `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

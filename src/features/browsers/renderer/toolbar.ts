@@ -34,6 +34,8 @@ export interface ToolbarPlaces {
   pinned: boolean
   /** The puzzle is in the toolbar; in the narrowest panel it folds into ⋯ ("Extensions", the same menu). */
   puzzle: boolean
+  /** "Add as a view" is at the address bar's end (it is always in ⋯ too): not in a narrow panel while recording. */
+  siteView: boolean
 }
 
 export function toolbarPlaces({
@@ -59,6 +61,7 @@ export function toolbarPlaces({
     viewport: !compact,
     screenshot: !compact || !(picking || recording),
     addressFloor: !compact || !recording,
+    siteView: !compact || !recording,
     pinned: !compact,
     puzzle: !narrowest
   }
@@ -68,7 +71,7 @@ export function toolbarPlaces({
  * A control that can go away while it has the focus, as its element says it (`data-focus-part`). `tab`: a page's, or its
  * ×; `extension`: a pinned extension's icon (unpinned, turned off, folded into the puzzle).
  */
-export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'extension' | 'puzzle' | 'more'
+export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'site-view' | 'extension' | 'puzzle' | 'more'
 
 const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   tab: ['tab', 'new-tab'],
@@ -76,6 +79,7 @@ const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   'full-screen': ['full-screen', 'more'],
   comment: ['comment', 'more'],
   viewport: ['viewport', 'more'],
+  'site-view': ['site-view', 'more'],
   extension: ['extension', 'puzzle', 'more'],
   puzzle: ['puzzle', 'more'],
   more: ['more']

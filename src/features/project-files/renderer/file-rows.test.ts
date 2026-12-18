@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitFileStatus } from '../../changes/shared'
 import type { DirEntry } from '../shared'
-import { fileRows, foldersOf } from './file-rows'
+import { createFolder, fileRows, foldersOf, parentOf, renamedSelection, underPath, withDraft, DRAFT_KEY, type FileRow } from './file-rows'
 
 const file = (path: string): DirEntry => ({ name: path.split('/').at(-1)!, path, dir: false })
 const dir = (path: string): DirEntry => ({ ...file(path), dir: true })
@@ -46,5 +46,68 @@ describe('the rows of the Files tree', () => {
   it('names the folders to open for a path to show', () => {
     expect(foldersOf('src/promo/apply.ts')).toEqual(['src', 'src/promo'])
     expect(foldersOf('README.md')).toEqual([])
+  })
+})
+
+describe('what a rename or a deletion takes along', () => {
+  it('is the path itself and what is inside it, never a name that merely starts the same', () => {
+    expect(underPath(['a', 'a/x', 'a/b/c.md', 'ab', 'b/a'], 'a')).toEqual(['a', 'a/x', 'a/b/c.md'])
+    expect(underPath(['src/a.ts'], 'src/a.ts')).toEqual(['src/a.ts'])
+  })
+
+  it('knows the folder holding a path', () => {
+    expect(parentOf('a/b/c.md')).toBe('a/b')
+    expect(parentOf('README.md')).toBe('')
+  })
+
+  it('moves the selection along when it is the path or inside it, else leaves it', () => {
+    expect(renamedSelection('a/b.md', 'a', 'z')).toBe('z/b.md')
+    expect(renamedSelection('a', 'a', 'z')).toBe('z')
+    expect(renamedSelection('ab.md', 'a', 'z')).toBeUndefined()
+    expect(renamedSelection(null, 'a', 'z')).toBeUndefined()
+  })
+})
+
+describe('the row of a file or folder being made', () => {
+  const tree = () => fileRows(listed, new Set(['', 'src', 'src/promo']), new Map())
+  const draftAt = (parent: string, kind: 'file' | 'folder', rows = tree()) => {
+    const all = withDraft(rows, { parent, kind })
+    const at = all.findIndex((r) => r.key === DRAFT_KEY)
+    return { before: all[at - 1]?.key ?? null, after: all[at + 1]?.key ?? null, level: all[at].level }
+  }
+
+  it('puts a file first among its folder\'s files, after the folders and what they show', () => {
+    expect(draftAt('src', 'file')).toEqual({ before: 'src/promo', after: 'src/cart.ts', level: 2 })
+    expect(draftAt('', 'file')).toEqual({ before: 'src/cart.ts', after: 'README.md', level: 1 })
+  })
+
+  it('puts a folder first among its folders', () => {
+    expect(draftAt('src', 'folder')).toEqual({ before: 'src', after: 'src/promo', level: 2 })
+    expect(draftAt('', 'folder')).toEqual({ before: null, after: 'docs', level: 1 })
+  })
+
+  it('opens an empty folder, an empty project, and an unlisted folder', () => {
+    expect(draftAt('src/promo', 'file')).toEqual({ before: 'src/promo', after: 'src/cart.ts', level: 3 })
+    expect(draftAt('', 'file', [])).toEqual({ before: null, after: null, level: 1 })
+    // A closed folder's rows are not there: the caller opens it first; meanwhile nothing is drawn.
+    expect(withDraft(tree(), { parent: 'docs/inner', kind: 'file' }).some((r) => r.draft)).toBe(false)
+  })
+})
+
+describe('where the list\'s + makes a new entry', () => {
+  const row = (entry: DirEntry, deleted?: boolean): FileRow => ({ key: entry.path, entry, name: entry.name, level: entry.path.split('/').length, parent: null, deleted })
+  const rows = [row(dir('src')), row(file('src/cart.ts')), row(dir('src/old'), true), row(file('src/old/a.ts'), true), row(file('README.md'))]
+
+  it('goes in the folder with the keyboard, beside a file, else beside the open file, else at the top', () => {
+    expect(createFolder(rows, 'src', null)).toBe('src')
+    expect(createFolder(rows, 'src/cart.ts', null)).toBe('src')
+    expect(createFolder(rows, null, 'src/cart.ts')).toBe('src')
+    expect(createFolder(rows, null, null)).toBe('')
+  })
+
+  it('never in a folder git shows as deleted, which it would make again', () => {
+    expect(createFolder(rows, 'src/old', null)).toBe('src')
+    expect(createFolder(rows, 'src/old/a.ts', null)).toBe('src')
+    expect(createFolder(rows, null, 'src/old/a.ts')).toBe('src')
   })
 })

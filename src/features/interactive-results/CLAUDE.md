@@ -79,8 +79,8 @@ it to the transcript.
   is never called again), `result`, `height`, `callTool` (only `callableByPage` tools; the user is asked as for the
   agent's own calls, the card saying a page asked), `readResource` (`ui://`, the call's server), `failed`. A chat's pages
   are revoked as it goes (`revokeOwned`).
-- The window: `useCallPage` and `callRequests`; core's `chat/transcript/ResultFrames.tsx` puts one frame per server and
-  turn above the answer, a tab per call, and in a failed one's place its saved images or its row.
+- The window: `useCallPage`, `callRequests`; core's `ResultFrames`: a frame per server and turn over the answer, named
+  by the call's tool or a tab a call (`tabNames`); a failed one's saved images or row in place.
 - SDK 1.6, an installed app's own tool's `page`: `ToolPageRef`'s `app` (no `ui://`), kept as `SavedCall.app` with
   `data` (`APP_DATA_MAX`, else its row) and `context` (what its page tells the agent: `pending`, then `told`). `open`
   gives an `OpenedAppCall`; `send` and `context` are the page's `chat.send` and `chat.setContext`. The app's own frame

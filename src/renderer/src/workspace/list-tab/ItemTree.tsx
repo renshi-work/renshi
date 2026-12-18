@@ -10,6 +10,7 @@ import { baseName, buildTree, type TreeItem, type TreeNode } from './item-tree'
 import { TreeMenu } from './TreeMenu'
 import { RowTooltip, TREE_ICON, TreeFolderIcon, treeIndent, TreeRow, type ItemDrag } from './TreeRow'
 import { useTreeKeys } from './use-tree-keys'
+import { NameField, type NameEditing } from './NameField'
 import { cn } from '@/lib/utils'
 
 interface Row {
@@ -56,6 +57,7 @@ export function ItemTree({
   onSelect,
   onOpen,
   onRename,
+  editingOf,
   found
 }: {
   /** The tree's accessible name ("Artifacts", "Uploads"). */
@@ -79,6 +81,8 @@ export function ItemTree({
   onOpen: (id: string, path: string) => void
   /** F2 on a row: the item (`path` undefined), or a file or folder inside it. */
   onRename?: (id: string, path?: string) => void
+  /** The name field open on a row (an item: `path` ""), in place of its name; null on the others. */
+  editingOf?: (id: string, path: string) => NameEditing | null
   /** The hits of a search (`findItems`), shown instead of the tree; `none` is the note when there is none. */
   found?: { hits: FoundItem[]; query: string; none: string } | null
 }) {
@@ -204,8 +208,9 @@ export function ItemTree({
         {(openKey) => (
       // ScrollArea lays its content out as a table; with no intrinsic width the tree takes the rail's, so names truncate.
       <div role="tree" aria-label={label} className="flex flex-col py-1 contain-inline-size" onKeyDown={keys.onKeyDown}>
-        {rows.map((row) =>
-          row.kind === 'note' ? (
+        {rows.map((row) => {
+          const editing = row.kind === 'note' ? null : (editingOf?.(row.item.id, row.path) ?? null)
+          return row.kind === 'note' ? (
             <div
               key={row.key}
               role="treeitem"
@@ -235,9 +240,18 @@ export function ItemTree({
                   row.item.icon(TREE_ICON)
                 )
               }
-              name={found ? <FoundName path={row.name} query={found.query} where={row.where} /> : row.name}
+              name={
+                editing ? (
+                  <NameField key={editing.key} editing={editing} />
+                ) : found ? (
+                  <FoundName path={row.name} query={found.query} where={row.where} />
+                ) : (
+                  row.name
+                )
+              }
+              editing={!!editing}
               marks={marks?.(row.item.id, row.path)}
-              drag={drag?.(row.item.id, row.path) ?? null}
+              drag={editing ? null : (drag?.(row.item.id, row.path) ?? null)}
               outlined={openKey === row.key}
               onClick={() => {
                 keys.setFocusKey(row.key)
@@ -251,7 +265,7 @@ export function ItemTree({
             />
             </RowTooltip>
           )
-        )}
+        })}
       </div>
         )}
       </TreeMenu>

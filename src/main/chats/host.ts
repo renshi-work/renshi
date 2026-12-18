@@ -11,6 +11,7 @@ import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../..
 import type { ChatApp, ChatConnector } from '../../features/apps/main'
 import type { ResultStore } from '../../features/interactive-results/main'
 import type { BrowserExtensions, BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
+import type { TurnTracer } from '../../features/tracing/main'
 import type { Attachables } from '../sessions/attachables'
 import type { FolderFacts } from '../sessions/briefing'
 import type { Briefing, SectionId } from '../sessions/briefing-changes'
@@ -109,6 +110,8 @@ export interface ChatAppHost {
   onScreen(): boolean
   /** An agent started or stopped working: the keep-awake follows, and the other sessions in its folder are told of it. */
   activityChanged(): void
+  /** The user's own traces (features/tracing): `begin` gives a turn to feed, or undefined when it is not traced. */
+  readonly tracer: TurnTracer
   /** A turn ended and a queued message goes out at once: the user is told nothing, a routine's run is over all the same. */
   wentOn(text: string): void
   /**

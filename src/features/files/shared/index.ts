@@ -7,6 +7,14 @@ export type * from './comments'
 export type * from './media'
 export { lineEdits, lineEnding, mergeEdits, withEndingsOf, withLf, type LineEdit } from './merge'
 export { anchorLabel, isPending, isUnresolved } from './comments'
+export {
+  artifactsHidden,
+  entryNameError,
+  entrySiblings,
+  newEntryPathError,
+  projectFileHidden,
+  type EntrySibling
+} from './entry-name'
 
 /**
  * Document, data and image types a file the session keeps may be opened with the default app.

@@ -52,6 +52,7 @@ export function settingsHandlers(deps: SettingsHandlersDeps): Handlers<SettingsC
         const agents = extensionAgents(settings, action)
         if (agents !== agentsBefore) deps.track('extension_agents_changed', { on: agents, asked: false })
       }
+      if (action.type === 'siteView.add') deps.track('site_view_added', { undo: !!action.view.id })
       return settings
     },
     reset: () => deps.reset(),

@@ -116,6 +116,15 @@ export class WindowBrowsers {
   }
 
   /**
+   * ⌃⇧Q (the menu's "Add Selection to Chat"): the shown browser of the session on screen reads the selection of its
+   * active tab's focused frame, when that page has the keyboard and its agent does not act in it.
+   */
+  addFocusedSelection(): boolean {
+    const shown = this.shown ? this.find(this.shown) : undefined
+    return !!shown && this.onScreen(shown) && shown.addFocusedSelection(focusedContents())
+  }
+
+  /**
    * The zoom keys: a focused page (or its DevTools) zooms itself. Returns false when no page has focus: the renderer
    * then zooms the browser whose panel has focus, else the app.
    */
