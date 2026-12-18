@@ -96,6 +96,8 @@ export interface ListRow {
   where?: string
   /** Its mailbox, where several are listed together (the row's coloured initial); absent: the first. */
   account?: AccountId
+  /** Its draft is being sent (held for Undo): "Sending…", not "Draft". */
+  sending?: boolean
 }
 
 /** Why the server was not reached: shown over the list or the conversation, the local copy still readable. */
@@ -136,6 +138,8 @@ export interface MessageView {
   attachments: boolean
   /** The folder it is in, for "Inbox", "Sent" beside it. */
   folder: string
+  /** A draft being sent (held for Undo): it shows "Sending…", not Edit draft. */
+  sending?: boolean
 }
 
 /** A message's body, fetched when it is opened. */
@@ -234,6 +238,24 @@ export interface Draft {
   by?: 'user' | 'agent'
   /** The text before the agent's last change: the review shows the change, with Keep / Revert. */
   previous?: string
+  /** Sent, and held until then (ms) for Undo: locked, every change refused. */
+  sendAt?: number
+  /** Why its last send failed: it came back to Drafts. */
+  sendError?: string
+}
+
+/** How long a message sent is held before it goes, for Undo (Settings' "Undo send"); 10 s unless chosen. */
+export const UNDO_SEND_SECONDS = [5, 10, 20, 30] as const
+export type UndoSendSeconds = (typeof UNDO_SEND_SECONDS)[number]
+export const DEFAULT_UNDO_SEND: UndoSendSeconds = 10
+
+/** A message sent: held until `sendAt`, then it goes, unless Undo (`undoSend`) takes it back first. */
+export interface HeldSend {
+  said: string
+  draft: string
+  sendAt: number
+  seconds: number
+  thread?: string
 }
 
 /** One mailbox's own prefs (the first one's are `Prefs`' top fields, v1's). */
@@ -259,6 +281,8 @@ export interface Prefs {
   images: 'ask' | 'always'
   /** Senders whose images always show ("Always from ‹sender›"). */
   imagesFrom: string[]
+  /** How many seconds a message sent is held for Undo (`UNDO_SEND_SECONDS`). */
+  undoSend?: UndoSendSeconds
 }
 
 /** What the settings page shows of where the mailbox is. */
@@ -313,6 +337,8 @@ export interface AgentSetItem {
   state: AgentSetItemState
   /** No longer in the mailbox ("No longer in this mailbox"). */
   gone?: boolean
+  /** Its draft is being sent, held until then (ms) for Undo. */
+  sendAt?: number
 }
 
 /**

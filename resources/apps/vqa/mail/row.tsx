@@ -64,7 +64,7 @@ export function MailRow({ row, onPress, onTick }: { row: ListRow; onPress: (row:
           </span>
           <span className={cn('truncate', row.unread && 'font-medium', !row.subject.trim() && quiet)}>{row.subject.trim() || 'No subject'}</span>
           <span className={cn('min-h-4 truncate text-xs', quiet)}>
-            {row.draft && <span className="font-medium text-foreground">Draft </span>}
+            {row.sending ? <span className="font-medium text-foreground">Sending… </span> : row.draft && <span className="font-medium text-foreground">Draft </span>}
             {row.snippet}
           </span>
         </span>

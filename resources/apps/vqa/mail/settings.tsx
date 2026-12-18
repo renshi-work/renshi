@@ -30,7 +30,7 @@ import { mail } from './calls'
 import { mailboxPatch, mailboxState } from './format'
 import { MailboxMark } from './parts'
 import { useMailboxList } from './shell'
-import { FIRST_ACCOUNT, mailboxLabel, type Account, type AccountId, type AccountView, type MailboxPrefs, type Prefs } from './types'
+import { DEFAULT_UNDO_SEND, FIRST_ACCOUNT, UNDO_SEND_SECONDS, mailboxLabel, type Account, type AccountId, type AccountView, type MailboxPrefs, type Prefs } from './types'
 
 /** Typing pauses this long before what was typed is saved (and as the page goes). */
 const SAVE_MS = 400
@@ -38,8 +38,8 @@ const SAVE_MS = 400
 /**
  * Mail's settings, shown by Renshi in Settings, Apps (the manifest's `"settings": true`): the mailboxes (each one's
  * name or address and state, the Default mark, ⋯ with Change password and Remove, which open Renshi's account dialog,
- * and Add mailbox); then a mailbox's name in Mail, the user's name shown to others and signature, remote images, all
- * saved as typed (`setPrefs`); where the mailbox is; and where the writing help's agent is chosen (Renshi's
+ * and Add mailbox); then a mailbox's name in Mail, the user's name shown to others and signature, remote images, Undo send,
+ * all saved as typed (`setPrefs`); where the mailbox is; and where the writing help's agent is chosen (Renshi's
  * `renshi.writingAgent` field).
  */
 export function MailSettings() {
@@ -239,6 +239,24 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
           <ToggleGroupItem value="ask">Ask each time</ToggleGroupItem>
           <ToggleGroupItem value="always">Always show</ToggleGroupItem>
         </ToggleGroup>
+      </Field>
+      <Field>
+        <FieldLabel id="mail-undo-send">Undo send</FieldLabel>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          spacing={0}
+          aria-labelledby="mail-undo-send"
+          value={String(prefs.undoSend ?? DEFAULT_UNDO_SEND)}
+          onValueChange={(value) => value && change({ undoSend: Number(value) as Prefs['undoSend'] })}
+        >
+          {UNDO_SEND_SECONDS.map((n) => (
+            <ToggleGroupItem key={n} value={String(n)}>
+              {n} s
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <FieldDescription>How long a message waits after Send, for Undo.</FieldDescription>
       </Field>
     </>
   )

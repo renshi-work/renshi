@@ -28,7 +28,9 @@ export const host = {
   sent: [] as Notice[],
   synced: [] as Notice[][],
   /** What Nodemailer handed over to send, by account. */
-  outbox: [] as { account?: string; mail: Record<string, unknown> }[]
+  outbox: [] as { account?: string; mail: Record<string, unknown> }[],
+  /** The SMTP server's refusal of every message, while set. */
+  smtpError: undefined as string | undefined
 }
 
 /** A fresh database with every migration, and no account. */
@@ -41,6 +43,7 @@ export function resetHost() {
   host.sent = []
   host.synced = []
   host.outbox = []
+  host.smtpError = undefined
 }
 
 /** A mailbox of the installation, with its own fake server. */

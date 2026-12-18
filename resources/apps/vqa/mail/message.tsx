@@ -36,7 +36,7 @@ export function MessageLine({ message, onOpen }: { message: MessageView; onOpen:
       >
         <span className="w-37 shrink-0 truncate font-medium">{message.mine ? 'You' : personName(message.from)}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {message.draft && <span className="font-medium text-foreground">Draft </span>}
+          {message.draft && <span className="font-medium text-foreground">{message.sending ? 'Sending… ' : 'Draft '}</span>}
           {message.snippet}
         </span>
         {message.attachments && <PaperclipIcon className="size-3 shrink-0 self-center text-muted-foreground" aria-label="Attachments" />}
@@ -99,7 +99,7 @@ export function OpenMessage({ message, thread, subject, me, below }: { message: 
       <div className="flex flex-col gap-0.5">
         <div className="flex min-h-6 items-center gap-2">
           <span className="max-w-2/3 shrink-0 truncate font-semibold">{name}</span>
-          {message.draft && <Badge variant="secondary">Draft</Badge>}
+          {message.draft && <Badge variant="secondary">{message.sending ? 'Sending…' : 'Draft'}</Badge>}
           {message.from.name?.trim() ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{message.from.address}</span> : <span className="flex-1" />}
           <time className="shrink-0 text-xs text-muted-foreground tabular-nums" title={fullDate(message.at)}>
             {messageTime(message.at)}
@@ -180,7 +180,9 @@ export function OpenMessage({ message, thread, subject, me, below }: { message: 
           {body.data.attachments.length > 0 && <Attachments messageId={message.id} list={body.data.attachments} subject={subject} />}
         </>
       )}
-      {message.draft && (
+      {message.draft && message.sending ? (
+        <p className="text-sm text-muted-foreground">Sending…</p>
+      ) : message.draft && (
         <div className="flex">
           <Button variant="outline" onClick={() => compose.editDraft(message.id)}>
             <PencilIcon data-icon="inline-start" />

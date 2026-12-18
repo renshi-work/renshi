@@ -5,6 +5,7 @@ import { Alert, AlertDescription, Button, cn, Input, Separator, Spinner, toast }
 import { ArchiveIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, SendIcon, SparklesIcon } from 'lucide-react'
 import { mail } from '../calls'
 import { said } from '../compose/context'
+import { SendingLine, useSendingText } from '../compose/held'
 import { MailEditor, SEND_KEY } from '../compose/writer'
 import { listTime, messageTime } from '../format'
 import { BodyView } from '../reading'
@@ -20,7 +21,8 @@ import { pageReads, pageTools, undoOf } from './tools'
  * `/agent/review`, the page of `draft_replies` in the chat ("Reply review"): the batch one conversation at a time. The
  * email folded, the agent's draft in Mail's editor, Send ⌘↵ / Save draft / Skip / Archive through the page-only tools
  * (the click is the approval), Change… as the user's message to the chat, the agent's new version as a change to Keep or
- * Revert, then the summary. Drawn from the call's saved data, the set and the drafts as Mail keeps them now.
+ * Revert, then the summary. Drawn from the call's saved data, the set and the drafts as Mail keeps them now. A reply sent
+ * is held for Undo: "Sending in 8 s · Undo" in its place, then Sent.
  */
 export function AgentReviewPage() {
   const call = useToolCall()
@@ -37,7 +39,11 @@ interface Override {
 }
 
 function Review({ id, saved }: { id: string; saved?: AgentSet }) {
-  const { set, expired, loading } = useAgentSet(id, saved)
+  const { set: loaded, expired, loading, reload } = useAgentSet(id, saved)
+  /** The set a button's tool answered: newer than the one loaded, until it is read again. */
+  const [answered, setAnswered] = useState<AgentSet>()
+  useEffect(() => setAnswered(undefined), [loaded])
+  const set = answered ?? loaded
   const mailboxes = useMailboxes()
   const open = useOpenInMail()
   const [overrides, setOverrides] = useState<Record<string, Override>>({})
@@ -49,8 +55,19 @@ function Review({ id, saved }: { id: string; saved?: AgentSet }) {
 
   const items = (set?.items ?? []).map((item) => {
     const o = overrides[item.thread]
-    return o && o.was === item.state ? { ...item, state: o.state } : item
+    const shown = o && o.was === item.state ? { ...item, state: o.state } : item
+    // Being sent: done as sent, its Undo in its place.
+    return shown.state !== 'sent' && shown.sendAt != null ? { ...shown, state: 'sent' as const } : shown
   })
+  // While one is being sent, the set is read again until it went (Sent) or came back (failed, undone in Mail).
+  const sending = items.some((i) => i.sendAt != null)
+  const reloadRef = useRef(reload)
+  reloadRef.current = reload
+  useEffect(() => {
+    if (!sending) return
+    const timer = setInterval(() => reloadRef.current(), 1500)
+    return () => clearInterval(timer)
+  }, [sending])
   const at = Math.min(index ?? Math.max(0, nextOpen(items)), Math.max(0, items.length - 1))
   const showSummary = summary ?? reviewDone(items)
   useModelContext(set && items.length ? reviewContext({ items, index: at, edited, changing }) : undefined)
@@ -60,15 +77,31 @@ function Review({ id, saved }: { id: string; saved?: AgentSet }) {
   if (!items.length) return <p className="px-3 py-4 text-muted-foreground">No replies to review.</p>
 
   const counts = countsOf(items)
-  const done = (item: AgentSetItem, state: AgentSetItemState, undo?: string) => {
+  /** A step done on an item: its state shown at once (or as the tool `answer`ed), the review going on to the next open one. */
+  const done = (item: AgentSetItem, state: AgentSetItemState, undo?: string, answer?: AgentSet) => {
     const next = items.map((i) => (i.thread === item.thread ? { ...i, state } : i))
-    setOverrides((o) => ({ ...o, [item.thread]: { state, was: item.state } }))
+    if (answer) setAnswered(answer)
+    else setOverrides((o) => ({ ...o, [item.thread]: { state, was: item.state } }))
     if (undo) setUndos((u) => ({ ...u, [item.thread]: undo }))
     const following = nextOpen(next, items.indexOf(item) + 1)
     if (following < 0) setSummary(true)
     else {
       setIndex(following)
       setSummary(false)
+    }
+  }
+
+  // Undo of a reply being sent (the user's press): its draft back, the review on it again.
+  const undoSend = async (item: AgentSetItem) => {
+    try {
+      const answer = await pageTools.undoSend(id, item.thread)
+      setAnswered(answer)
+      setOverrides(({ [item.thread]: _, ...rest }) => rest)
+      setIndex(items.indexOf(item))
+      setSummary(false)
+    } catch (err) {
+      toast.error(said(err))
+      reload()
     }
   }
 
@@ -79,6 +112,7 @@ function Review({ id, saved }: { id: string; saved?: AgentSet }) {
         items={items}
         mailboxes={mailboxes}
         undos={undos}
+        onUndoSend={(item) => void undoSend(item)}
         onReview={(i) => {
           setIndex(i)
           setSummary(false)
@@ -128,7 +162,8 @@ function Review({ id, saved }: { id: string; saved?: AgentSet }) {
         changing={changing}
         onChanging={setChanging}
         onEdited={(draft) => setEdited((e) => (e.includes(draft) ? e : [...e, draft]))}
-        onDone={(state, undo) => done(item, state, undo)}
+        onDone={(state, undo, answer) => done(item, state, undo, answer)}
+        onUndoSend={() => void undoSend(item)}
       />
     </AgentPage>
   )
@@ -145,7 +180,8 @@ function ReviewItem({
   changing,
   onChanging,
   onEdited,
-  onDone
+  onDone,
+  onUndoSend
 }: {
   setId: string
   item: AgentSetItem
@@ -154,7 +190,8 @@ function ReviewItem({
   changing?: string
   onChanging: (draft: string | undefined) => void
   onEdited: (draft: string) => void
-  onDone: (state: AgentSetItemState, undo?: string) => void
+  onDone: (state: AgentSetItemState, undo?: string, answer?: AgentSet) => void
+  onUndoSend: () => void
 }) {
   const draftQuery = useData(() => (item.draft ? pageReads.draft(item.draft) : Promise.resolve(undefined)), [item.draft])
   const draft = draftQuery.data ?? undefined
@@ -230,8 +267,9 @@ function ReviewItem({
   }
 
   const proposed = !!draft && draft.by === 'agent' && draft.previous != null && draft.previous !== draft.html && !resolved.includes(draft.html)
-  const sent = item.state === 'sent'
-  const canAct = !readOnly && !sent && !!draft
+  const sendAt = item.sendAt
+  const sent = item.state === 'sent' && sendAt == null
+  const canAct = !readOnly && !sent && sendAt == null && !!draft
 
   // Sent as the review shows it: a revision changed since (the agent's new version) is refused, and shown.
   const send = () =>
@@ -240,13 +278,15 @@ function ReviewItem({
       await save()
       // What the review shows: the draft as loaded, or the user's own text saved since.
       const own = ownSave.current?.id === draft.id ? ownSave.current.revision : 0
+      let answer: AgentSet
       try {
-        await pageTools.sendReviewed(setId, item.thread, draft.id, Math.max(draft.revision ?? 1, own))
+        answer = await pageTools.sendReviewed(setId, item.thread, draft.id, Math.max(draft.revision ?? 1, own))
       } catch (err) {
         draftQuery.reload()
         throw err
       }
-      onDone('sent')
+      // Held for Undo: the set it answered says until when.
+      onDone('sent', undefined, answer)
     })
   const step = (s: 'skip' | 'keep' | 'archive') =>
     void run(s, async () => {
@@ -316,7 +356,9 @@ function ReviewItem({
       )}
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
         <ReplyLine item={item} draft={draft} mailbox={mailbox} proposed={proposed} />
-        {sent ? (
+        {sendAt != null ? (
+          <SendingLine sendAt={sendAt} onUndo={readOnly ? undefined : onUndoSend} />
+        ) : sent ? (
           <SentReply item={item} />
         ) : !item.draft ? (
           <p className="text-muted-foreground">The agent wrote no reply to this one.</p>
@@ -342,11 +384,11 @@ function ReviewItem({
           </div>
         )}
       </div>
-      {error && (
+      {(error ?? draft?.sendError) && (
         <div className="px-3 pb-2">
           <Alert variant="destructive">
             <CircleAlertIcon />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{error ?? `Not sent: ${draft?.sendError}`}</AlertDescription>
           </Alert>
         </div>
       )}
@@ -410,7 +452,9 @@ function ReplyLine({ item, draft, mailbox, proposed }: { item: AgentSetItem; dra
   const to = draft?.to.map(personName).join(', ')
   const status =
     item.state === 'sent'
-      ? 'Sent'
+      ? item.sendAt != null
+        ? ''
+        : 'Sent'
       : proposed
         ? 'The agent’s change'
         : draft?.by === 'user'
@@ -551,6 +595,7 @@ function Summary({
   undos,
   onReview,
   onUndone,
+  onUndoSend,
   expired
 }: {
   id: string
@@ -559,6 +604,7 @@ function Summary({
   undos: Record<string, string>
   onReview: (index: number) => void
   onUndone: (item: AgentSetItem) => void
+  onUndoSend: (item: AgentSetItem) => void
   expired: boolean
 }) {
   const open = useOpenInMail()
@@ -594,7 +640,11 @@ function Summary({
       <div className="flex flex-col">
         {items.map((item, i) => (
           <div key={item.thread} className="flex min-h-10 items-center gap-2 border-b px-3 py-1.5 last:border-b-0">
-            <span className={cn('w-27 flex-none truncate text-xs', item.state === 'sent' ? 'font-medium text-success-text' : 'text-muted-foreground')}>{STATE_LABEL[item.state]}</span>
+            {item.sendAt != null ? (
+              <SendingLabel sendAt={item.sendAt} />
+            ) : (
+              <span className={cn('w-27 flex-none truncate text-xs', item.state === 'sent' ? 'font-medium text-success-text' : 'text-muted-foreground')}>{STATE_LABEL[item.state]}</span>
+            )}
             <RowMailbox mailboxes={mailboxes} account={item.account} />
             <span className="flex min-w-0 flex-1 flex-col @lg:flex-row @lg:items-center @lg:gap-3">
               <span className="truncate @lg:w-31 @lg:flex-none">{item.people || 'No one'}</span>
@@ -602,7 +652,11 @@ function Summary({
             </span>
             <span className="hidden flex-none text-xs text-muted-foreground tabular-nums @md:inline">{listTime(item.at)}</span>
             <span className="flex min-w-11 flex-none justify-end">
-              {undos[item.thread] ? (
+              {item.sendAt != null ? (
+                <Button size="xs" variant="ghost" onClick={() => onUndoSend(item)}>
+                  Undo
+                </Button>
+              ) : undos[item.thread] ? (
                 <Button size="xs" variant="ghost" onClick={() => void undo(item)}>
                   Undo
                 </Button>
@@ -626,4 +680,9 @@ function Summary({
       )}
     </AgentPage>
   )
+}
+
+/** A summary row's state while its reply is being sent: "Sending in 8 s". */
+function SendingLabel({ sendAt }: { sendAt: number }) {
+  return <span className="w-27 flex-none truncate text-xs text-muted-foreground tabular-nums">{useSendingText(sendAt)}</span>
 }

@@ -214,7 +214,9 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     // A save the page sent before the file was in keeps it.
     const resaved = await call<{ attachments: { name: string }[] }>('saveDraft', { ...withComma, html: '<p>Both plugs are free.</p>' })
     expect(resaved.attachments.map((a) => a.name)).toEqual(['plan.txt'])
-    expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sent', thread })
+    // Held for Undo, then sent: as if its time came.
+    expect(await call('sendDraft', draft.id)).toMatchObject({ said: 'Sending', thread })
+    await call('sendDue', Date.now() + 60_000)
     expect((await call<{ counts: Record<string, number> }>('folders')).counts.drafts).toBe(0)
     const after = await call<{ messages: { mine: boolean; folder: string }[] }>('conversation', thread, { box: 'inbox' })
     expect(after.messages.map((m) => m.folder)).toEqual(['Inbox', 'Sent', 'Inbox', 'Sent'])
@@ -378,6 +380,7 @@ describe.skipIf(!DOVECOT || Number(process.versions.node.split('.')[0]) < 24)('M
     expect((await call<{ counts: Record<string, number> }>('folders', 'b2')).counts.drafts).toBe(1)
     expect((await call<{ counts: Record<string, number> }>('folders', '1')).counts.drafts ?? 0).toBe(0)
     await call('sendDraft', draft.id)
+    await call('sendDue', Date.now() + 60_000)
     expect((await call<{ rows: { subject: string }[] }>('list', { box: 'sent', account: 'b2' })).rows.map((r) => r.subject)).toEqual(['Re: Crane 4 report'])
   }, 30_000)
 

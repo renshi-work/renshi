@@ -124,7 +124,7 @@ export function reviewContext({
   edited = [],
   changing
 }: {
-  items: Pick<AgentSetItem, 'state' | 'draft' | 'subject'>[]
+  items: Pick<AgentSetItem, 'state' | 'draft' | 'subject' | 'sendAt'>[]
   index: number
   /** The drafts the user changed in the page. */
   edited?: string[]
@@ -138,7 +138,10 @@ export function reviewContext({
     const on = items[index]
     parts.push(`on ${positionText(index, c.total)}${on?.draft ? ` (draft ${on.draft})` : ''}`)
   }
-  if (c.sent) parts.push(`sent ${c.sent}`)
+  // Being sent: shown as sent, but the user can still undo it.
+  const sending = items.filter((i) => i.sendAt != null).length
+  if (c.sent > sending) parts.push(`sent ${c.sent - sending}`)
+  if (sending) parts.push(`sending ${sending} (the user can still undo)`)
   if (c.kept) parts.push(`kept ${c.kept}`)
   if (c.skipped) parts.push(`skipped ${c.skipped}`)
   if (c.archived) parts.push(`archived ${c.archived}`)

@@ -24,15 +24,19 @@ import {
   type Problem
 } from './types'
 
-export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, startDraft } from './compose'
+export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, sendDue, startDraft, undoSend } from './compose'
 export { checkKeys, describeKeys } from './sign-in'
-import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs } from './compose'
+import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs, sendDue } from './compose'
 
 /**
  * Mail's server.ts: the pages read the local copy (`folders`, `list`, `conversation`) and ask for the servers' news
  * (`sync`), which writes the copy, so their `useData` reads again. Every connection is Renshi's (`imap.ts`), one per
  * mailbox; a place without a mailbox (`/inbox`) covers every one.
  */
+
+// Messages held for Undo when this process last stopped (the app quit during the delay) go now, the others at their
+// time. Once loaded: the database may not be open yet as the module loads.
+setTimeout(() => void sendDue().catch(() => undefined), 0).unref?.()
 
 // ---- reading ----
 
@@ -192,14 +196,16 @@ export const onSession = (item: { id?: string; kind?: string }, session: { id: s
 
 export const notificationKinds = {
   mail: { label: 'New mail in the inbox', icon: 'mail', banner: false, sound: false },
-  password: { label: 'The password is no longer accepted', icon: 'triangle-alert', sound: false, quick: [] }
+  password: { label: 'The password is no longer accepted', icon: 'triangle-alert', sound: false, quick: [] },
+  unsent: { label: 'A message could not be sent', icon: 'triangle-alert', sound: false, quick: [] }
 }
 export const notificationQuick = ['attach-to-chat']
 
-/** Each minute: every inbox's news, and their unread conversations as one list. */
+/** Each minute: the messages held whose time came (a timer lost), every inbox's news, their unread conversations as one list. */
 export const background = { every: '1m', run: checkInboxes }
 
 async function checkInboxes() {
+  await sendDue().catch(() => undefined)
   const inbox = { box: 'inbox' } as const
   const ids = accountIds()
   await syncPlace(inbox)

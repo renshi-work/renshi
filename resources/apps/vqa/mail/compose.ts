@@ -1,4 +1,4 @@
-import { db, mailConnection } from '@renshi/server'
+import { db, mailConnection, notifications } from '@renshi/server'
 import { createTransport } from 'nodemailer'
 import PostalMime from 'postal-mime'
 import { randomUUID } from 'node:crypto'
@@ -7,15 +7,30 @@ import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress,
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
 import { decodeEntities, escapeHtml, forwardSubject, mailHtml, replySubject, textHtml } from './text'
-import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, mailboxLabel, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type MailboxPrefs, type Person, type Prefs } from './types'
+import {
+  DEFAULT_UNDO_SEND,
+  FIRST_ACCOUNT,
+  MAX_ATTACHMENTS_BYTES,
+  UNDO_SEND_SECONDS,
+  mailboxLabel,
+  personLine,
+  type AccountId,
+  type Draft,
+  type DraftAttachment,
+  type DraftKind,
+  type HeldSend,
+  type MailboxPrefs,
+  type Person,
+  type Prefs
+} from './types'
 
 /**
  * Messages being written, each from one mailbox (`account`). Each change is kept here at once (`drafts`), and in that
- * mailbox's Drafts now and then and when it is closed (the agent's at once), replacing the copy before. Sending goes
- * over a connection Renshi signs in to that mailbox's server (`mailConnection`).
+ * mailbox's Drafts now and then and when it is closed (the agent's at once), replacing the copy before. Sending holds
+ * it for Undo (`sendDraft`), then it goes over a connection Renshi signs in to that mailbox's server (`mailConnection`).
  */
 
-export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [] }
+export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [], undoSend: DEFAULT_UNDO_SEND }
 export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
 
 /** A mailbox's prefs (the user's name, signature, its name in Mail): the first one's are `Prefs`' top fields. */
@@ -57,17 +72,19 @@ interface DraftRecord {
   revision: number
   by: 'user' | 'agent'
   previous: string | null
+  sendAt: number | null
+  sendError: string | null
 }
 
-const DRAFT_COLUMNS = 'id, account, draft, folder, uid, updated_at AS updatedAt, revision, by, previous'
+const DRAFT_COLUMNS = 'id, account, draft, folder, uid, updated_at AS updatedAt, revision, by, previous, send_at AS sendAt, send_error AS sendError'
 
 function draftRecord(id: string): DraftRecord | undefined {
   return db.query<DraftRecord>(`SELECT ${DRAFT_COLUMNS} FROM drafts WHERE id = ?`, [id])[0]
 }
 
 function fromRecord(r: DraftRecord): Draft {
-  // A draft from before several mailboxes is the first one's.
-  const kept = JSON.parse(r.draft) as Omit<Draft, 'id' | 'account'> & Partial<Pick<Draft, 'account'>>
+  // A draft from before several mailboxes is the first one's; what is the row's is never the JSON's.
+  const { sendAt: _a, sendError: _e, ...kept } = JSON.parse(r.draft) as Omit<Draft, 'id' | 'account'> & Partial<Pick<Draft, 'account'>>
   return {
     account: r.account,
     ...kept,
@@ -76,8 +93,18 @@ function fromRecord(r: DraftRecord): Draft {
     saved: r.uid != null,
     revision: r.revision,
     by: r.by,
-    ...(r.previous != null && { previous: r.previous })
+    ...(r.previous != null && { previous: r.previous }),
+    ...(r.sendAt != null && { sendAt: r.sendAt }),
+    ...(r.sendError && { sendError: r.sendError })
   }
+}
+
+/** What a change of a draft being sent is told: it is locked until Undo, or until it went. */
+export const HELD = 'This message is being sent: undo it first.'
+
+/** Refuses a change of a draft being sent (held for Undo). */
+function unlocked(r: { sendAt?: number | null } | undefined) {
+  if (r?.sendAt != null) throw new Error(HELD)
 }
 
 /** Every message being written, the latest first: the bars at the bottom right, after a reload too. */
@@ -186,8 +213,9 @@ export async function draftKinds(about: number): Promise<Record<Exclude<DraftKin
  * save that changes it adds one, the user's too, so the agent's `update_draft` on the revision it read is refused.
  */
 export async function saveDraft(draft: Draft, { server = false } = {}): Promise<Draft> {
-  const { id, savedAt: _savedAt, saved: _saved, revision: _revision, by, previous, ...rest } = draft
+  const { id, savedAt: _savedAt, saved: _saved, revision: _revision, by, previous, sendAt: _sendAt, sendError: _sendError, ...rest } = draft
   const before = draftOf(id)
+  unlocked(before)
   const now = Date.now()
   // The files added are the database's (`addAttachment` may answer after the page sent this): the page's list keeps
   // their order and the forwarded ones.
@@ -200,7 +228,7 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
      ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at, revision = drafts.revision + (drafts.draft IS NOT excluded.draft)`,
     [id, account, JSON.stringify({ ...rest, account, attachments }), now]
   )
-  db.run('UPDATE drafts SET by = ?, previous = ? WHERE id = ?', [by ?? before?.by ?? 'user', previous ?? null, id])
+  db.run('UPDATE drafts SET by = ?, previous = ?, send_error = NULL WHERE id = ?', [by ?? before?.by ?? 'user', previous ?? null, id])
   if (server) await keepOnServer(id)
   return draftOf(id)!
 }
@@ -213,14 +241,15 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
 export async function writeDraft(id: string, change: { html?: string; subject?: string }, { by, revision, server = by === 'agent' }: { by: 'user' | 'agent'; revision?: number; server?: boolean }): Promise<Draft> {
   const record = draftRecord(id)
   if (!record) throw new Error('This draft is no longer here: it was sent or discarded.')
+  unlocked(record)
   if (revision !== undefined && revision !== record.revision) {
     const who = record.by === 'user' ? 'the user changed it' : 'it was changed'
     throw new Error(`This draft changed since revision ${revision} (${who}; it is at ${record.revision}): read it again with review_status, then make the change on that text.`)
   }
   const draft = fromRecord(record)
-  const { id: _id, savedAt: _s, saved: _v, revision: _r, by: _b, previous: _p, ...rest } = draft
+  const { id: _id, savedAt: _s, saved: _v, revision: _r, by: _b, previous: _p, sendAt: _a, sendError: _e, ...rest } = draft
   const next = { ...rest, ...(change.html !== undefined && { html: change.html }), ...(change.subject !== undefined && { subject: change.subject }) }
-  db.run('UPDATE drafts SET draft = ?, updated_at = ?, revision = revision + 1, by = ?, previous = ? WHERE id = ?', [
+  db.run('UPDATE drafts SET draft = ?, updated_at = ?, revision = revision + 1, by = ?, previous = ?, send_error = NULL WHERE id = ?', [
     JSON.stringify(next),
     Date.now(),
     by,
@@ -284,8 +313,13 @@ async function replaceOnServer(id: string) {
   await syncFolder(account, folder).catch(() => undefined)
 }
 
-/** Discards a draft, here and in the mailbox's Drafts. */
+/** Discards a draft, here and in the mailbox's Drafts (not one being sent: Undo first). */
 export async function discardDraft(id: string): Promise<void> {
+  unlocked(draftRecord(id))
+  return dropDraft(id)
+}
+
+async function dropDraft(id: string): Promise<void> {
   // A save still going would put a copy back after this.
   await serverSaves.get(id)?.catch(() => undefined)
   const record = draftRecord(id)
@@ -351,12 +385,13 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
 export function addAttachment(draftId: string, name: string, type: string, base64: string): DraftAttachment {
   const draft = draftOf(draftId)
   if (!draft) throw new Error('This draft is no longer here.')
+  unlocked(draft)
   const data = Buffer.from(base64, 'base64')
   const total = draft.attachments.reduce((sum, a) => sum + a.size, 0) + data.length
   if (total > MAX_ATTACHMENTS_BYTES) throw new Error('Attachments go up to 25 MB in all.')
   const attachment = { id: randomUUID(), name: name || 'attachment', type: type || 'application/octet-stream', size: data.length }
   db.run('INSERT INTO draft_files (id, draft, name, type, size, data) VALUES (?, ?, ?, ?, ?, ?)', [attachment.id, draftId, attachment.name, attachment.type, attachment.size, data])
-  const { id, savedAt: _s, saved: _v, ...rest } = draft
+  const { id, savedAt: _s, saved: _v, sendError: _e, ...rest } = draft
   db.run('UPDATE drafts SET draft = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, attachments: [...draft.attachments, attachment] }), Date.now(), id])
   return attachment
 }
@@ -364,8 +399,9 @@ export function addAttachment(draftId: string, name: string, type: string, base6
 export function removeAttachment(draftId: string, attachmentId: string) {
   const draft = draftOf(draftId)
   if (!draft) return
+  unlocked(draft)
   db.run('DELETE FROM draft_files WHERE id = ?', [attachmentId])
-  const { id, savedAt: _s, saved: _v, ...rest } = draft
+  const { id, savedAt: _s, saved: _v, sendError: _e, ...rest } = draft
   db.run('UPDATE drafts SET draft = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, attachments: draft.attachments.filter((a) => a.id !== attachmentId) }), Date.now(), id])
 }
 
@@ -398,21 +434,121 @@ export function notAsSeen(draft: Draft, seen: SeenDraft): string | undefined {
   return undefined
 }
 
+/** How long a message sent is held for Undo: the user's choice in Settings, else 10 s. */
+export function undoSeconds(all = prefs()): number {
+  return UNDO_SEND_SECONDS.find((n) => n === all.undoSend) ?? DEFAULT_UNDO_SEND
+}
+
 /**
- * Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. `seen`: what the sender was
- * shown of it (the review's revision, the agent's restated recipients and subject); a draft that differs is refused.
+ * Sends a draft: held `undoSeconds()` for Undo (`undoSend`), locked meanwhile, then sent by this process's timer
+ * (`sendDue`), whoever pressed Send. `seen`: what the sender was shown of it (the review's revision, the agent's restated
+ * recipients and subject); a draft that differs is refused.
  */
-export async function sendDraft(id: string, seen?: SeenDraft): Promise<{ said: string; thread?: string }> {
+export async function sendDraft(id: string, seen?: SeenDraft): Promise<HeldSend> {
   const record = draftRecord(id)
   if (!record) throw new Error('This draft is no longer here.')
+  unlocked(record)
   const draft = fromRecord(record)
   const differs = seen && notAsSeen(draft, seen)
   if (differs) throw new Error(differs)
-  const account = draft.account
-  const refused = cannotSend(account)
+  const refused = cannotSend(draft.account)
   if (refused) throw new Error(refused)
   const problem = draftProblem(draft)
   if (problem) throw new Error(problem)
+  const seconds = undoSeconds()
+  const sendAt = Date.now() + seconds * 1000
+  db.run('UPDATE drafts SET send_at = ?, send_error = NULL WHERE id = ?', [sendAt, id])
+  schedule(id, sendAt)
+  return { said: 'Sending', draft: id, sendAt, seconds, ...(draft.thread && { thread: draft.thread }) }
+}
+
+/** The timers of the drafts held, and those going now (Undo is too late for them). */
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const going = new Map<string, Promise<void>>()
+
+function schedule(id: string, at: number) {
+  clearTimeout(timers.get(id))
+  const timer = setTimeout(
+    () => {
+      timers.delete(id)
+      void goNow(id)
+    },
+    Math.max(0, at - Date.now())
+  )
+  timer.unref?.()
+  timers.set(id, timer)
+}
+
+/**
+ * Takes back a draft being sent (Undo): unlocked, as it was. Too late once it went, or while it is going: "It was
+ * already sent."
+ */
+export function undoSend(id: string): Draft {
+  const record = draftRecord(id)
+  if (!record || going.has(id)) throw new Error('It was already sent.')
+  if (record.sendAt != null) {
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    db.run('UPDATE drafts SET send_at = NULL WHERE id = ?', [id])
+  }
+  return draftOf(id)!
+}
+
+/**
+ * Sends the drafts held whose time came by `until` (now), and sets a timer for the others: at each start (the app quit
+ * during the delay: they go then, as Gmail does) and each minute (`background`).
+ */
+export async function sendDue(until = Date.now()): Promise<void> {
+  const held = db.query<{ id: string; sendAt: number }>('SELECT id, send_at AS sendAt FROM drafts WHERE send_at IS NOT NULL')
+  const due: Promise<void>[] = []
+  for (const h of held) {
+    if (h.sendAt <= until) due.push(goNow(h.id))
+    else if (!timers.has(h.id)) schedule(h.id, h.sendAt)
+  }
+  await Promise.all(due)
+}
+
+/** Sends a held draft now, once. A failure brings it back to Drafts, unlocked, its error kept and notified. */
+function goNow(id: string): Promise<void> {
+  const already = going.get(id)
+  if (already) return already
+  const run = (async () => {
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    const record = draftRecord(id)
+    // Undone, or gone with its mailbox.
+    if (record?.sendAt == null) return
+    try {
+      await deliver(fromRecord(record))
+    } catch (err) {
+      await failed(record, err instanceof Error ? err.message : String(err))
+    }
+  })().finally(() => going.delete(id))
+  going.set(id, run)
+  return run
+}
+
+async function failed(record: DraftRecord, why: string) {
+  const draft = fromRecord(record)
+  db.run('UPDATE drafts SET send_at = NULL, send_error = ? WHERE id = ?', [why, record.id])
+  await keepOnServer(record.id).catch(() => undefined)
+  const from = accountIds().length > 1 ? mailboxLabelOf(draft.account) : undefined
+  notifications.send({
+    id: `unsent:${record.id}`,
+    kind: 'unsent',
+    title: from ? `Not sent from ${from}` : 'Not sent',
+    text: `${draft.subject.trim() || 'No subject'}: ${why} It is in Drafts.`,
+    page: draft.kind !== 'new' && draft.thread ? `/inbox/${draft.thread}` : '/drafts'
+  })
+}
+
+/** Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. */
+async function deliver(draft: Draft): Promise<void> {
+  const id = draft.id
+  const account = draft.account
+  // What changed in the delay: its mailbox refused, removed.
+  const refused = cannotSend(account)
+  if (refused) throw new Error(refused)
   // One Message-ID and Date for what goes and the copy kept in Sent: a reply to it finds its conversation.
   const address = await myAddress(account)
   const mail = await mailOptions(draft, { messageId: `<${randomUUID()}@${address?.split('@')[1] || 'mail.renshi'}>`, date: new Date() })
@@ -432,22 +568,23 @@ export async function sendDraft(id: string, seen?: SeenDraft): Promise<{ said: s
   } finally {
     transport.close()
   }
-  const flow = await imap(account)
+  // It went: what follows only tidies, and never brings it back.
+  // Every agent's set that holds it says so (`agent-sets.ts`).
+  db.run("UPDATE agent_set_items SET state = 'sent' WHERE draft = ?", [id])
+  noteSent([...draft.to, ...draft.cc, ...draft.bcc])
   const sent = folderOf(account, 'sent')?.path
-  if (sent && !isGmail(flow)) {
-    const raw = await build(mail)
-    await flow.append(sent, raw, ['\\Seen']).catch(() => undefined)
+  try {
+    const flow = await imap(account)
+    if (sent && !isGmail(flow)) await flow.append(sent, await build(mail), ['\\Seen']).catch(() => undefined)
+  } catch {
+    // Not reached now: the next sync shows Sent as the server has it.
   }
   if (draft.about != null && draft.kind !== 'forward') {
     const about = messageRecord(draft.about)
     if (about) await withFolder(about.account, about.folder, (f) => f.messageFlagsAdd(String(about.uid), ['\\Answered'], { uid: true })).catch(() => undefined)
   }
-  // Every agent's set that holds it says so (`agent-sets.ts`).
-  db.run("UPDATE agent_set_items SET state = 'sent' WHERE draft = ?", [id])
-  await discardDraft(id).catch(() => undefined)
-  noteSent([...draft.to, ...draft.cc, ...draft.bcc])
+  await dropDraft(id).catch(() => db.run('DELETE FROM drafts WHERE id = ?', [id]))
   if (sent) await syncFolder(account, sent).catch(() => undefined)
-  return { said: 'Sent', ...(draft.thread && { thread: draft.thread }) }
 }
 
 function noteSent(to: Person[]) {

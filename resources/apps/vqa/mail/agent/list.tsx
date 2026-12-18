@@ -25,7 +25,7 @@ export function AgentListPage() {
 /** The set as Mail has it now; the saved one when it expired (null) or while it loads. */
 export function useAgentSet(id: string, saved?: AgentSet) {
   const live = useData(() => pageReads.set(id), [id])
-  return { set: live.data ?? saved, expired: live.data === null, loading: live.loading && !live.data && !saved, error: live.error }
+  return { set: live.data ?? saved, expired: live.data === null, loading: live.loading && !live.data && !saved, error: live.error, reload: live.reload }
 }
 
 /** What the user did to a row from a page (Archive, Mark as read), shown in its place, with Undo. */

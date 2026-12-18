@@ -26,3 +26,12 @@ keeping the text before as `previous` for the review's change and Revert; `rever
 the revision they saw, and an older one is refused: the agent reads again, the review shows the draft again (its
 `send_reviewed` takes the larger of the loaded revision and the user's own last save). A change the user makes, here or
 in the review, sends `by: 'user'` without `previous`: the version is the user's, no longer shown as the agent's.
+
+## Sending
+
+`sendDraft` holds a draft `undoSeconds()` (Settings' Undo send: 5, 10, 20 or 30 s, `setPrefs`), whoever pressed Send:
+`drafts.send_at` locks it (`HELD`: saves, `update_draft`, another send refused) until `undoSend`, or until it went. The
+server process's timer sends it (`sendDue`, also at each start and each minute: one held when the app quit goes then).
+A failure brings it back unlocked with `send_error`, kept in Drafts, notified (`unsent:<id>`). The pages: the toast
+"Sending in 8 s" with Undo, then Sent, or the writer again saying Not sent (`compose.tsx`); `SendingLine` (`held.tsx`)
+in the conversation and the review; "Sending…" for its copy in Drafts (`sending` of `lists.ts`' rows and messages).
