@@ -7,7 +7,7 @@ import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress,
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
 import { decodeEntities, escapeHtml, forwardSubject, mailHtml, replySubject, textHtml } from './text'
-import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
+import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, mailboxLabel, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type MailboxPrefs, type Person, type Prefs } from './types'
 
 /**
  * Messages being written, each from one mailbox (`account`). Each change is kept here at once (`drafts`), and in that
@@ -18,10 +18,16 @@ import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type AccountId, type 
 export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [] }
 export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
 
-/** A mailbox's name shown to others and its signature: the first one's are `Prefs.name` and `signature`. */
-export function accountPrefs(account: AccountId, all = prefs()): { name: string; signature: string } {
-  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature }
-  return { name: '', signature: '', ...all.accounts?.[account] }
+/** A mailbox's prefs (the user's name, signature, its name in Mail): the first one's are `Prefs`' top fields. */
+export function accountPrefs(account: AccountId, all = prefs()): Required<MailboxPrefs> {
+  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature, mailboxName: all.mailboxName ?? '' }
+  return { name: '', signature: '', mailboxName: '', ...all.accounts?.[account] }
+}
+
+/** A mailbox as texts name it (`mailboxLabel`: its name in Mail, else its address); undefined when it has neither. */
+export function mailboxLabelOf(account: AccountId, all = prefs()): string | undefined {
+  const known = mailAccounts().find((a) => a.id === account)
+  return mailboxLabel({ mailboxName: accountPrefs(account, all).mailboxName, address: known?.label || known?.values.MAIL_ADDRESS || '' }) || undefined
 }
 
 /** Where a new message goes from outside a mailbox's place: the Default mark, else the first mailbox. */
@@ -34,7 +40,7 @@ export function defaultAccount(): AccountId {
 export function cannotSend(account: AccountId): string | undefined {
   const known = mailAccounts().find((a) => a.id === account)
   if (!known) return 'This mailbox is no longer in Mail.'
-  const address = known.label || known.values.MAIL_ADDRESS || 'This mailbox'
+  const address = mailboxLabelOf(account) || 'This mailbox'
   if (known.state === 'refused') return `The password of ${address} was refused: change it in Settings, Mail.`
   if (known.state === 'missing') return `${address} is missing its password: add it in Settings, Mail.`
   return undefined

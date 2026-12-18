@@ -9,7 +9,7 @@ import { MailEditor, SEND_KEY } from '../compose/writer'
 import { listTime, messageTime } from '../format'
 import { BodyView } from '../reading'
 import { htmlText } from '../text'
-import { personName, type AccountView, type AgentSet, type AgentSetItem, type AgentSetItemState, type Draft, type Place, type ReviewStep } from '../types'
+import { mailboxLabel, personName, type AccountView, type AgentSet, type AgentSetItem, type AgentSetItemState, type Draft, type Place, type ReviewStep } from '../types'
 import { changeMessage, countsOf, nextOpen, positionText, REVIEW_SAVE_MS, reviewContext, reviewDone, savedSet, setIdOf, STATE_LABEL, summaryParts, tallyText } from './data'
 import { wordCountChange, wordDiff } from './diff'
 import { useAgentSet } from './list'
@@ -421,7 +421,7 @@ function ReplyLine({ item, draft, mailbox, proposed }: { item: AgentSetItem; dra
   return (
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
       <span className="font-medium text-foreground">Your reply</span>
-      {mailbox && <span>from {mailbox.name.trim() || mailbox.address}</span>}
+      {mailbox && <span>from {mailboxLabel(mailbox)}</span>}
       {to && <span className="min-w-0 truncate">to {to}</span>}
       {status && <span className="ml-auto flex-none">{status}</span>}
     </p>

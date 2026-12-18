@@ -254,7 +254,7 @@ export function SelectionPane() {
   const rows = m.rows.filter((r) => m.isSelected(r.thread))
   const first = rows.slice(0, 5)
   const more = m.count - first.length
-  const mailboxes = m.several ? [...new Set(rows.map((r) => m.accountOf(r.account)?.address).filter((a): a is string => !!a))] : []
+  const mailboxes = m.several ? [...new Set(rows.map((r) => m.labelOf(r.account)).filter((a): a is string => !!a))] : []
   return (
     <section aria-label="Selection" className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 px-6 pt-6 pb-24 text-center">
       <span className="flex size-10 items-center justify-center rounded-lg bg-muted">

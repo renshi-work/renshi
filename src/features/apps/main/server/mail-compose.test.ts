@@ -92,10 +92,11 @@ describe('Mail writing', () => {
   })
 
   describe('From, with several mailboxes', () => {
-    const box = (id: string, state: AccountView['state'], name = ''): AccountView => ({
+    const box = (id: string, state: AccountView['state'], mailboxName?: string): AccountView => ({
       id,
       address: `${id}@harbourline.example`,
-      name,
+      ...(mailboxName && { mailboxName }),
+      name: 'Sam Okafor',
       signature: '',
       state,
       default: false,
@@ -104,10 +105,11 @@ describe('Mail writing', () => {
 
     it('lists every mailbox, a refused one not choosable; none with one mailbox', () => {
       expect(fromChoices([box('1', 'connected')])).toEqual([])
-      const choices = fromChoices([box('1', 'connected', 'Harbourline'), box('b2', 'refused')])
-      expect(choices.map((c) => [c.label, c.disabled, c.note])).toEqual([
-        ['Harbourline', false, undefined],
-        ['b2@harbourline.example', true, 'Password refused']
+      // Named by its name in Mail, else its address; never by the user's name, which every mailbox may share.
+      const choices = fromChoices([box('1', 'connected', 'Work'), box('b2', 'refused')])
+      expect(choices.map((c) => [c.label, c.address, c.mailboxName, c.disabled, c.note])).toEqual([
+        ['Work', '1@harbourline.example', 'Work', false, undefined],
+        ['b2@harbourline.example', 'b2@harbourline.example', undefined, true, 'Password refused']
       ])
     })
 

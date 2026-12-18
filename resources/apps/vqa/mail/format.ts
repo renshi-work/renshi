@@ -1,5 +1,5 @@
 import { format, isSameDay, isSameYear } from 'date-fns'
-import { FIRST_ACCOUNT, personName, type AccountId, type AccountView, type Action, type Box, type MessageView, type Person, type Place, type Prefs } from './types'
+import { FIRST_ACCOUNT, mailboxLabel, personName, type AccountId, type AccountView, type Action, type Box, type MailboxPrefs, type MessageView, type Person, type Place, type Prefs } from './types'
 
 /**
  * How the pages write times, sizes and people. Pure (date-fns only), so the tests read it: every function takes `now`
@@ -90,10 +90,11 @@ export function andList(words: string[]): string {
   return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
-/** A mailbox's initial: its address's domain's first letter ("sam@harbourline.example": H). */
-export function mailboxInitial(address: string): string {
-  const domain = address.split('@')[1] ?? address
-  return (domain.match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase()
+/** A mailbox's initial: its name's first letter ("Work": W), else its address's domain's ("sam@harbourline.example": H). */
+export function mailboxInitial(address: string, mailboxName?: string): string {
+  const name = mailboxName?.trim()
+  const from = name || (address.split('@')[1] ?? address)
+  return (from.match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase()
 }
 
 /** What Renshi says of an installation's account (`useAccounts`), never a secret. */
@@ -109,13 +110,14 @@ export interface AccountInfo {
  * The mailboxes as the pages show them, from Renshi's accounts alone: until (or where) server.ts's `accountsView`
  * answers. Each keeps its place's colour; the default is the first.
  */
-export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signature' | 'accounts' | 'defaultAccount'>): AccountView[] {
+export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signature' | 'mailboxName' | 'accounts' | 'defaultAccount'>): AccountView[] {
   const fallback = prefs?.defaultAccount && infos.some((a) => a.id === prefs.defaultAccount) ? prefs.defaultAccount : infos[0]?.id
   return infos.map((a, i) => {
-    const own = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, signature: prefs.signature } : prefs?.accounts?.[a.id]
+    const own: MailboxPrefs | undefined = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, signature: prefs.signature, mailboxName: prefs.mailboxName } : prefs?.accounts?.[a.id]
     return {
       id: a.id,
       address: a.label ?? a.values.MAIL_ADDRESS ?? '',
+      ...(own?.mailboxName?.trim() && { mailboxName: own.mailboxName.trim() }),
       name: own?.name ?? '',
       signature: own?.signature ?? '',
       state: a.state,
@@ -129,10 +131,10 @@ export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' 
 }
 
 /**
- * What `setPrefs` takes to change one mailbox's name or signature: the first mailbox's are the top fields (v1's), the
- * others' their entry in `accounts`, the rest of it kept.
+ * What `setPrefs` takes to change one mailbox's prefs (the user's name, signature, its name in Mail): the first
+ * mailbox's are the top fields (v1's), the others' their entry in `accounts`, the rest of it kept.
  */
-export function mailboxPatch(prefs: Pick<Prefs, 'name' | 'signature' | 'accounts'>, account: AccountId, change: { name?: string; signature?: string }): Partial<Prefs> {
+export function mailboxPatch(prefs: Pick<Prefs, 'name' | 'signature' | 'accounts'>, account: AccountId, change: Partial<MailboxPrefs>): Partial<Prefs> {
   if (account === FIRST_ACCOUNT) return { ...change }
   const was = prefs.accounts?.[account] ?? { name: '', signature: '' }
   return { accounts: { ...prefs.accounts, [account]: { ...was, ...change } } }
@@ -140,13 +142,13 @@ export function mailboxPatch(prefs: Pick<Prefs, 'name' | 'signature' | 'accounts
 
 /**
  * Where a list looks, in words: the place's name ("Inbox", "Customers"), "All inboxes" for every mailbox's Inbox,
- * with the mailbox's address when several are shown (`scope`: "Inbox · sam@harbourline.example", "All mailboxes").
+ * with the mailbox (`mailboxLabel`) when several are shown (`scope`: "Inbox · Work", "All mailboxes").
  */
-export function scopeOf(place: Place, placeName: string, accounts: Pick<AccountView, 'id' | 'address'>[]): string {
+export function scopeOf(place: Place, placeName: string, accounts: Pick<AccountView, 'id' | 'address' | 'mailboxName'>[]): string {
   if (accounts.length < 2) return placeName
   if (place.account === undefined) return 'box' in place && place.box === 'inbox' ? 'All mailboxes' : `${placeName} · All mailboxes`
-  const address = accounts.find((a) => a.id === place.account)?.address
-  return address ? `${placeName} · ${address}` : placeName
+  const shown = accounts.find((a) => a.id === place.account)
+  return shown && mailboxLabel(shown) ? `${placeName} · ${mailboxLabel(shown)}` : placeName
 }
 
 /** What a run of `bulk` is doing, for its progress: "Archiving", "Moving to Customers". */

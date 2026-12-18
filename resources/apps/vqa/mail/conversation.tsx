@@ -50,7 +50,7 @@ import { Fold, MessageLine, OpenMessage } from './message'
 import { ASK_KEYS, ForGoodDialog, MailboxMark, MoveMenu, ProblemAlert, SessionChip, SessionDot, Tip, useCanLabel } from './parts'
 import { SelectionPane } from './selection-bar'
 import { useMail } from './shell'
-import type { Action, Conversation, DraftKind, MessageView } from './types'
+import { mailboxLabel, type Action, type Conversation, type DraftKind, type MessageView } from './types'
 
 /**
  * The open conversation (`/:box/:thread`): the toolbar of what acts on the whole of it, its head (subject, how many and
@@ -193,7 +193,7 @@ function OpenConversation({ thread }: { thread: string }) {
     <Loaded
       conversation={data}
       me={me}
-      item={conversationItem(data, text.data, m.pathOf(thread), m.several ? m.accountOf(data.account)?.address : undefined)}
+      item={conversationItem(data, text.data, m.pathOf(thread), m.several ? m.labelOf(data.account) : undefined)}
       open={open}
       setOpen={setOpen}
       unfolded={unfolded}
@@ -349,8 +349,8 @@ function Head({ conversation }: { conversation: Conversation }) {
       <h1 className={cn('text-base font-semibold text-pretty break-words', !conversation.subject.trim() && 'text-muted-foreground')}>{conversation.subject.trim() || 'No subject'}</h1>
       <div className="flex min-h-6 flex-wrap items-center gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {mailbox && <MailboxMark account={mailbox} />}
-          {[mailbox?.address, messagesText(conversation.messages.length), conversation.where].filter(Boolean).join(' · ')}
+          {mailbox && <MailboxMark account={mailbox} tip />}
+          {[mailbox && mailboxLabel(mailbox), messagesText(conversation.messages.length), conversation.where].filter(Boolean).join(' · ')}
         </span>
         {linked.map((s) => (
           <SessionChip key={s.id} session={s} />

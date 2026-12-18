@@ -100,11 +100,12 @@ export function accountsView(): AccountView[] {
   const chosen = defaultAccount()
   const color = colors()
   return mailAccounts().map((a) => {
-    const { name, signature } = accountPrefs(a.id, all)
+    const { name, signature, mailboxName } = accountPrefs(a.id, all)
     const problem = problems.get(a.id)
     return {
       id: a.id,
       address: a.label || a.values.MAIL_ADDRESS || '',
+      ...(mailboxName.trim() && { mailboxName: mailboxName.trim() }),
       name,
       signature,
       state: a.state,
@@ -142,9 +143,9 @@ export function forgetMailbox(account: AccountId) {
   forgetAccountItems(account)
   const all = prefs()
   const { [account]: _gone, ...others } = all.accounts ?? {}
-  // The first mailbox's name and signature are the top-level fields (`accountPrefs`): a mailbox added in its place
-  // would take them over.
-  const first = account === FIRST_ACCOUNT ? { name: '', signature: '' } : {}
+  // The first mailbox's prefs are the top-level fields (`accountPrefs`): a mailbox added in its place would take them
+  // over.
+  const first = account === FIRST_ACCOUNT ? { name: '', signature: '', mailboxName: undefined } : {}
   setPref('prefs', { ...all, ...first, accounts: others, ...(all.defaultAccount === account && { defaultAccount: undefined }) })
   const kept = pref<Record<AccountId, number>>('colors', {})
   delete kept[account]

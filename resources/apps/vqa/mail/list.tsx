@@ -252,13 +252,16 @@ function ListBody({ press, tick, setList }: { press: (row: ListRow, e: MouseEven
   const searching = !!list.q.trim()
   const where = m.everywhere ? 'all folders' : m.scope
   const allFolders = (on: boolean) => setList((p) => (on ? p.set('all', '1') : p.delete('all')))
+  // With several mailboxes, a problem says whose: "Work: Password refused".
+  const whose = m.several && problem?.account ? m.labelOf(problem.account) : undefined
+  const problemText = problem && (whose ? `${whose}: ${problem.text}` : problem.text)
 
   const notes: ReactNode[] = []
   if (problem?.kind === 'password') {
     notes.push(
       <div key="password" className="shrink-0 border-b p-2">
         <ProblemAlert
-          title={problem.text}
+          title={problemText}
           description={copy.trim() || undefined}
           action={
             <Button size="sm" variant="outline" onClick={() => openAppSettings()}>
@@ -281,7 +284,7 @@ function ListBody({ press, tick, setList }: { press: (row: ListRow, e: MouseEven
           )
         }
       >
-        {problem.kind === 'offline' ? `Offline.${copy}` : `${problem.text.replace(/\.$/, '')}.${copy}`}
+        {problem.kind === 'offline' ? `${whose ? `${whose}: offline` : 'Offline'}.${copy}` : `${problemText?.replace(/\.$/, '')}.${copy}`}
       </Note>
     )
   }
@@ -309,7 +312,7 @@ function ListBody({ press, tick, setList }: { press: (row: ListRow, e: MouseEven
       <div className="p-2">
         <ProblemAlert
           title={`Could not load ${m.placeName || 'the list'}`}
-          description={list.error ?? problem?.text}
+          description={list.error ?? problemText}
           action={
             <Button size="sm" variant="outline" onClick={() => void m.sync()}>
               Try again

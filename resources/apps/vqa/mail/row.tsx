@@ -24,7 +24,7 @@ export function MailRow({ row, onPress, onTick }: { row: ListRow; onPress: (row:
   const quiet = open || selected ? 'text-muted-foreground-strong' : 'text-muted-foreground'
   const who = row.to ? `To ${row.people}` : row.people
   const mailbox = m.several && m.place.account === undefined ? m.accountOf(row.account) : undefined
-  const item = selected && m.count > 1 ? m.selectionItem() : rowItem(row, m.placeName, m.pathOf(row.thread), m.several ? m.accountOf(row.account)?.address : undefined)
+  const item = selected && m.count > 1 ? m.selectionItem() : rowItem(row, m.placeName, m.pathOf(row.thread), m.several ? m.labelOf(row.account) : undefined)
   return (
     <div data-thread={row.thread} className={cn('group/row relative shrink-0', unticked && 'opacity-60')} {...draggable(item)}>
       <button
@@ -59,7 +59,7 @@ export function MailRow({ row, onPress, onTick }: { row: ListRow; onPress: (row:
                 {row.where}
               </Badge>
             )}
-            {mailbox && <MailboxMark account={mailbox} />}
+            {mailbox && <MailboxMark account={mailbox} tip />}
             <span className={cn('min-w-9.5 shrink-0 text-right text-xs tabular-nums', quiet)}>{listTime(row.at)}</span>
           </span>
           <span className={cn('truncate', row.unread && 'font-medium', !row.subject.trim() && quiet)}>{row.subject.trim() || 'No subject'}</span>

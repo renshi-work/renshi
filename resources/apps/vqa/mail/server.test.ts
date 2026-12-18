@@ -150,6 +150,37 @@ describe('several mailboxes', () => {
   })
 })
 
+describe('a mailbox’s name in Mail', () => {
+  it('is kept per mailbox (the first one’s at the top, as v1’s fields), shown for it, and goes with it', async () => {
+    server.setPrefs({ mailboxName: 'Work', accounts: { b2c3d4e5: { name: 'Ops desk', signature: '', mailboxName: ' Quay ' } } })
+    expect(server.prefs()).toMatchObject({ name: '', mailboxName: 'Work', accounts: { b2c3d4e5: { mailboxName: ' Quay ' } } })
+    expect(server.accountsView().map((v) => [v.address, v.mailboxName, v.name])).toEqual([
+      [SAM, 'Work', ''],
+      [OPS, 'Quay', 'Ops desk']
+    ])
+    // Its texts say the name; the agent gets it with the address, and may name a mailbox by it.
+    host.accounts[1].state = 'refused'
+    await server.sync()
+    const crane = await server.conversation(await threadOfSubject('Crane 4 report', 'b2c3d4e5'), inbox)
+    const draft = await server.startDraft('reply', crane.last!)
+    await expect(server.sendDraft(draft.id)).rejects.toThrow('The password of Quay was refused')
+    host.accounts[1].state = 'connected'
+    const listed = await said(tools.list_mailboxes, await tools.list_mailboxes.run({}, agent()))
+    expect(listed).toContain(`## Work: ${SAM} (id 1)`)
+    expect(listed).toContain(`## Quay: ${OPS} (id b2c3d4e5)`)
+    const set = await tools.search_mail.run({ query: 'berth', mailbox: 'quay' }, agent())
+    expect(server.agentSet(set.id)!.items.map((i) => i.account)).toEqual(['b2c3d4e5'])
+    expect(await said(tools.search_mail, await tools.search_mail.run({ query: 'berth' }, agent()))).toContain('· Berth 4 closed on Friday · Quay (unread)')
+    // Two mailboxes of one name: the agent names one by its address.
+    server.setPrefs({ accounts: { b2c3d4e5: { name: '', signature: '', mailboxName: 'work' } } })
+    await expect(tools.search_mail.run({ query: 'berth', mailbox: 'Work' }, agent())).rejects.toThrow(`Several mailboxes are called "Work": name one by its address (Work (${SAM}), work (${OPS})).`)
+    host.accounts.splice(1, 1)
+    await server.onAccountRemoved('b2c3d4e5')
+    expect(server.prefs().accounts).toEqual({})
+    expect(server.accountsView()[0].mailboxName).toBe('Work')
+  })
+})
+
 describe('a query on the servers', () => {
   it('counts every conversation it matches, and acts on them 500 messages a call with one Undo', async () => {
     for (let i = 0; i < 520; i++) await first.append('INBOX', rfc822({ from: 'Alerts <alerts@crane.example>', to: SAM, subject: `Crane alert ${i}`, id: `a${i}@crane.example`, date: at(60), body: 'Load over limit.' }))
@@ -377,12 +408,13 @@ describe('the agent’s filing', () => {
 })
 
 describe('a removed first mailbox', () => {
-  it('takes its name and signature with it', async () => {
+  it('takes its names and signature with it', async () => {
     await server.sync()
-    server.setPrefs({ name: 'Sam Rivera', signature: 'Sam\nHarbourline' })
+    server.setPrefs({ name: 'Sam Rivera', signature: 'Sam\nHarbourline', mailboxName: 'Work' })
     host.accounts.splice(0, 1)
     await server.onAccountRemoved('1')
     expect(server.prefs()).toMatchObject({ name: '', signature: '' })
+    expect(server.prefs().mailboxName).toBeUndefined()
   })
 })
 

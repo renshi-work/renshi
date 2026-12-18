@@ -16,6 +16,7 @@ import * as sel from './selection'
 import {
   BOX_NAMES,
   conversationPath,
+  mailboxLabel,
   placePath,
   type AccountId,
   type AccountView,
@@ -69,6 +70,8 @@ export interface Mail {
   several: boolean
   /** A mailbox by its id (absent: the first). */
   accountOf: (id?: AccountId) => AccountView | undefined
+  /** A mailbox as the pages name it: its name in Mail, else its address. */
+  labelOf: (id?: AccountId) => string | undefined
   /** The open conversation, by its id. */
   thread?: string
   unreadTab: boolean
@@ -203,6 +206,13 @@ export function MailShell() {
   const several = accounts.length > 1
   const accountsKey = accounts.map((a) => a.id).join(',')
   const accountOf = useCallback((id?: AccountId) => accounts.find((a) => a.id === (id ?? accounts[0]?.id)), [accounts])
+  const labelOf = useCallback(
+    (id?: AccountId) => {
+      const a = accountOf(id)
+      return a && (mailboxLabel(a) || undefined)
+    },
+    [accountOf]
+  )
 
   // Every mailbox's counts (one mailbox: v1's call), then each one's folders when there are several.
   const top = useData(() => mail.folders(), [])
@@ -433,7 +443,7 @@ export function MailShell() {
 
   const placeName = nameOf(place, folders, several)
   const scope = scopeOf(place, placeName, accounts)
-  const mailboxOf = useCallback((row: ListRow) => (several ? accountOf(row.account)?.address : undefined), [several, accountOf])
+  const mailboxOf = useCallback((row: ListRow) => (several ? labelOf(row.account) : undefined), [several, labelOf])
 
   // Built once per change of the selection (each ticked row's drag carries it), stamped when it is handed over.
   const selectionBuilt = useMemo(
@@ -473,7 +483,7 @@ export function MailShell() {
         ids: [thread],
         item: async () => {
           const text = await mail.conversationText(thread, place).catch(() => undefined)
-          const mailbox = several ? accountOf(conv?.account ?? row?.account)?.address : undefined
+          const mailbox = several ? labelOf(conv?.account ?? row?.account) : undefined
           if (conv) return conversationItem(conv, text, pathOf(thread), mailbox)
           return { title: subject, id: thread, kind: 'Email', text: text?.text ?? `Email conversation: ${subject}`, path: pathOf(thread) }
         }
@@ -493,7 +503,7 @@ export function MailShell() {
     }
     return null
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [embedded, count, selected, selectionItem, thread, shown, listRows, q, matches, scope, placeName, query, pathOf, several, accountOf, mailboxOf])
+  }, [embedded, count, selected, selectionItem, thread, shown, listRows, q, matches, scope, placeName, query, pathOf, several, labelOf, mailboxOf])
   useScreenContext(screen)
 
   const value: Mail = {
@@ -503,6 +513,7 @@ export function MailShell() {
     accounts,
     several,
     accountOf,
+    labelOf,
     thread,
     unreadTab,
     everywhere,

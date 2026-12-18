@@ -11,7 +11,7 @@ import { matching, threadsOf } from '../query'
 import { threadAccount } from '../store'
 import { body, conversation, conversationText } from '../server'
 import { htmlText, mailHtml, textHtml } from '../text'
-import { BOXES, BOX_NAMES, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
+import { BOXES, BOX_NAMES, mailboxLabel, mailboxTitle, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
 
 /**
  * Mail's tools for the agent (`renshi.mcp.mail`), and the buttons of its pages in the chat (`visibility: ['app']`). The
@@ -21,23 +21,26 @@ import { BOXES, BOX_NAMES, type AccountId, type Action, type AgentAction, type A
 
 const THREAD = z.string().min(1).describe('A conversation’s thread id, as search_mail or list_conversations gives it')
 const THREADS = z.array(THREAD).min(1).max(10_000)
-const MAILBOX = z.string().optional().describe('One mailbox, by its address or id (list_mailboxes); every mailbox without it')
+const MAILBOX = z.string().optional().describe('One mailbox, by its address, id or name (list_mailboxes); every mailbox without it')
 
 const chatOf = (context: ToolContext) => (context.caller.kind === 'agent' ? context.caller.chat : undefined)
 
-/** A mailbox named by the agent: its id, by id or address. */
+/** A mailbox named by the agent: its id, by id or address, else by its name in Mail when one mailbox alone has it. */
 function mailboxOf(named: string | undefined): AccountId | undefined {
   if (!named?.trim()) return undefined
   const wanted = named.trim().toLowerCase()
   const views = accountsView()
   const found = views.find((v) => v.id === named.trim() || v.address.toLowerCase() === wanted)
-  if (!found) throw new Error(`Mail has no mailbox "${named}": ${views.map((v) => v.address || v.id).join(', ')}.`)
-  return found.id
+  if (found) return found.id
+  const called = views.filter((v) => v.mailboxName?.toLowerCase() === wanted)
+  if (called.length === 1) return called[0].id
+  const all = views.map((v) => mailboxTitle(v) || v.id).join(', ')
+  throw new Error(called.length ? `Several mailboxes are called "${named}": name one by its address (${all}).` : `Mail has no mailbox "${named}": ${all}.`)
 }
 
-/** Each mailbox's address, to name it beside a row when there are several; none with one. */
-function addresses(): Map<AccountId, string> {
-  return accountIds().length < 2 ? new Map() : new Map(accountsView().map((v) => [v.id, v.address]))
+/** Each mailbox's name in Mail, else its address, to name it beside a row when there are several; none with one. */
+function mailboxNames(): Map<AccountId, string> {
+  return accountIds().length < 2 ? new Map() : new Map(accountsView().map((v) => [v.id, mailboxLabel(v)]))
 }
 
 const day = (at: number) => (at ? new Date(at).toISOString().slice(0, 16).replace('T', ' ') : '')
@@ -73,7 +76,7 @@ function draftFacts(d: Draft): string {
 
 export const list_mailboxes = tool({
   title: 'List the mailboxes',
-  description: 'List the mailboxes in Mail: each one’s id, address, state (a refused password cannot send), whether it is the default for new messages, and its folders with their unread counts.',
+  description: 'List the mailboxes in Mail: each one’s id, address, the name the user gave it in Mail (“Work”), state (a refused password cannot send), whether it is the default for new messages, and its folders with their unread counts.',
   input: z.object({}),
   readOnly: true,
   run: () =>
@@ -86,7 +89,7 @@ export const list_mailboxes = tool({
       ? boxes
           .map((b) =>
             [
-              `## ${b.address || b.id} (id ${b.id})${b.default ? ', the default' : ''}`,
+              `## ${b.mailboxName ? `${b.mailboxName}: ` : ''}${b.address || b.id} (id ${b.id})${b.default ? ', the default' : ''}`,
               `State: ${b.state}${b.line ? `: ${b.line}` : ''}${b.problem ? `. Last sync: ${b.problem.text}` : ''}`,
               `Inbox: ${b.counts.inbox ?? 0} unread. Drafts: ${b.counts.drafts ?? 0}.`,
               b.folders.length ? `Folders: ${b.folders.map((f) => `${f.path}${f.unread ? ` (${f.unread} unread)` : ''}`).join(', ')}` : ''
@@ -137,7 +140,7 @@ export const search_mail = tool({
 
 function setText(set: AgentSet): string {
   const more = set.count > set.items.length ? `\nThe first ${set.items.length} below; list_conversations with set "${set.id}" and offset ${set.items.length} gives the next.` : ''
-  const named = addresses()
+  const named = mailboxNames()
   return `# ${set.title}\n${set.count} conversation${set.count === 1 ? '' : 's'} (set ${set.id}).${more}\n\n${set.items.map((i) => rowLine({ ...i, draft: i.draft }, named)).join('\n')}`
 }
 
@@ -186,7 +189,7 @@ export const list_conversations = tool({
     return { total: all.length, offset, rows: page.flatMap((t) => rows.get(t) ?? []) }
   },
   forAgent: ({ total, offset, rows }) => {
-    const named = addresses()
+    const named = mailboxNames()
     const next = offset + rows.length < total ? ` The next: offset ${offset + rows.length}.` : ''
     const span = rows.length ? `${offset + 1} to ${offset + rows.length}` : 'none from here'
     return { text: `${total} conversation${total === 1 ? '' : 's'}; ${span}.${next}\n\n${rows.map((r) => rowLine(r, named)).join('\n')}` }

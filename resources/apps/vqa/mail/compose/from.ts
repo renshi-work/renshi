@@ -1,5 +1,5 @@
 import { escapeHtml } from '../text'
-import type { AccountId, AccountView } from '../types'
+import { mailboxLabel, type AccountId, type AccountView } from '../types'
 
 /**
  * A new message's From (several mailboxes): the menu's choices, and the signature that follows the mailbox picked. Pure,
@@ -8,9 +8,11 @@ import type { AccountId, AccountView } from '../types'
 
 export interface FromChoice {
   id: AccountId
-  /** Its name ("Harbourline"), else its address. */
+  /** Its name in Mail ("Work"), else its address (`mailboxLabel`); the address beside it when they differ. */
   label: string
   address: string
+  /** Its name in Mail, for its initial. */
+  mailboxName?: string
   /** Its initial's colour, 0–7. */
   color: number
   /** It cannot send: its password was refused. */
@@ -24,8 +26,9 @@ export function fromChoices(accounts: AccountView[]): FromChoice[] {
   if (accounts.length < 2) return []
   return accounts.map((a) => ({
     id: a.id,
-    label: a.name.trim() || a.address,
+    label: mailboxLabel(a),
     address: a.address,
+    ...(a.mailboxName && { mailboxName: a.mailboxName }),
     color: a.color,
     disabled: a.state === 'refused',
     ...(a.state === 'refused' && { note: 'Password refused' })

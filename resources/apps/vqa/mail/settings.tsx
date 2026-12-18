@@ -30,16 +30,17 @@ import { mail } from './calls'
 import { mailboxPatch, mailboxState } from './format'
 import { MailboxMark } from './parts'
 import { useMailboxList } from './shell'
-import { FIRST_ACCOUNT, type Account, type AccountId, type AccountView, type Prefs } from './types'
+import { FIRST_ACCOUNT, mailboxLabel, type Account, type AccountId, type AccountView, type MailboxPrefs, type Prefs } from './types'
 
 /** Typing pauses this long before what was typed is saved (and as the page goes). */
 const SAVE_MS = 400
 
 /**
  * Mail's settings, shown by Renshi in Settings, Apps (the manifest's `"settings": true`): the mailboxes (each one's
- * address and state, the Default mark, ⋯ with Change password and Remove, which open Renshi's account dialog, and Add
- * mailbox); then a mailbox's name shown to others and signature, remote images, all saved as typed (`setPrefs`); where
- * the mailbox is; and where the writing help's agent is chosen (Renshi's `renshi.writingAgent` field).
+ * name or address and state, the Default mark, ⋯ with Change password and Remove, which open Renshi's account dialog,
+ * and Add mailbox); then a mailbox's name in Mail, the user's name shown to others and signature, remote images, all
+ * saved as typed (`setPrefs`); where the mailbox is; and where the writing help's agent is chosen (Renshi's
+ * `renshi.writingAgent` field).
  */
 export function MailSettings() {
   const saved = useQuery(() => mail.prefs())
@@ -98,7 +99,8 @@ function Mailboxes({ accounts, onEdit, onRetried }: { accounts: AccountView[]; o
                 <MailboxMark account={a} size="lg" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium">{a.address || 'No address'}</span>
+                    <span className="truncate text-sm font-medium">{mailboxLabel(a) || 'No address'}</span>
+                    {a.mailboxName && a.address && <span className="min-w-0 truncate text-sm text-muted-foreground">{a.address}</span>}
                     {several && a.default && <Badge variant="secondary">Default</Badge>}
                   </div>
                   <span className={state.trouble ? 'flex items-center gap-1.5 text-xs font-medium text-destructive' : 'flex items-center gap-1.5 text-xs text-muted-foreground'}>
@@ -125,7 +127,7 @@ function Mailboxes({ accounts, onEdit, onRetried }: { accounts: AccountView[]; o
                 )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="icon-sm" variant="ghost" aria-label={`More for ${a.address}`}>
+                    <Button size="icon-sm" variant="ghost" aria-label={`More for ${mailboxLabel(a)}`}>
                       <MoreHorizontalIcon />
                     </Button>
                   </DropdownMenuTrigger>
@@ -165,7 +167,10 @@ function Mailboxes({ accounts, onEdit, onRetried }: { accounts: AccountView[]; o
   )
 }
 
-/** A mailbox's name and signature (the first one's are v1's fields), then remote images; each change saved as typed. */
+/**
+ * A mailbox's name in Mail, the user's name shown to others and the signature (the first one's are v1's fields), then
+ * remote images; each change saved as typed.
+ */
 function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; accounts: AccountView[]; account?: AccountView; onAccount: (id: AccountId) => void }) {
   const [prefs, setPrefs] = useState(saved)
   const save = useSaveAsTyped()
@@ -174,13 +179,16 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
     save(patch)
   }
   const id = account?.id ?? FIRST_ACCOUNT
-  const own = id === FIRST_ACCOUNT ? { name: prefs.name, signature: prefs.signature } : (prefs.accounts?.[id] ?? { name: account?.name ?? '', signature: account?.signature ?? '' })
-  const changeMailbox = (patch: { name?: string; signature?: string }) => change(mailboxPatch(prefs, id, patch))
+  const own: MailboxPrefs =
+    id === FIRST_ACCOUNT
+      ? { name: prefs.name, signature: prefs.signature, mailboxName: prefs.mailboxName }
+      : (prefs.accounts?.[id] ?? { name: account?.name ?? '', signature: account?.signature ?? '', mailboxName: account?.mailboxName })
+  const changeMailbox = (patch: Partial<MailboxPrefs>) => change(mailboxPatch(prefs, id, patch))
   return (
     <>
       {accounts.length > 1 && (
         <Field>
-          <FieldLabel htmlFor="mail-mailbox">Name and signature of</FieldLabel>
+          <FieldLabel htmlFor="mail-mailbox">Mailbox</FieldLabel>
           <Select value={id} onValueChange={onAccount}>
             <SelectTrigger id="mail-mailbox" className="w-full">
               <SelectValue />
@@ -189,7 +197,8 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
               {accounts.map((a) => (
                 <SelectItem key={a.id} value={a.id}>
                   <MailboxMark account={a} size="md" />
-                  <span className="truncate">{a.address}</span>
+                  <span className="truncate">{mailboxLabel(a)}</span>
+                  {a.mailboxName && <span className="truncate text-muted-foreground">{a.address}</span>}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -197,8 +206,20 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
         </Field>
       )}
       <Field>
-        <FieldLabel htmlFor="mail-name">Name shown to others</FieldLabel>
+        <FieldLabel htmlFor="mail-mailbox-name">Mailbox name</FieldLabel>
+        <Input
+          id="mail-mailbox-name"
+          value={own.mailboxName ?? ''}
+          placeholder="Work, Personal…"
+          autoComplete="off"
+          onChange={(e) => changeMailbox({ mailboxName: e.target.value })}
+        />
+        <FieldDescription>Shown in Mail instead of the address. Only you see it.</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="mail-name">Your name</FieldLabel>
         <Input id="mail-name" value={own.name} autoComplete="name" onChange={(e) => changeMailbox({ name: e.target.value })} />
+        <FieldDescription>Shown to the people you write to.</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="mail-signature">Signature</FieldLabel>

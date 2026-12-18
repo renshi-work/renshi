@@ -4,7 +4,7 @@ import { Button, toast } from '@renshi/ui'
 import { PenLineIcon } from 'lucide-react'
 import { mail } from '../calls'
 import { said } from '../compose/context'
-import type { Action, AgentSet, AgentSetItem } from '../types'
+import { mailboxLabel, type Action, type AgentSet, type AgentSetItem } from '../types'
 import { conversationsText, listContext, savedSet, setIdOf } from './data'
 import { AgentPage, CallState, NotInChat, OpenInMailButton, RowActions, RowsLoading, SetRow, useMailboxes, useModelContext, useOpenInMail } from './parts'
 import { pageReads, undoOf } from './tools'
@@ -110,7 +110,7 @@ function ConversationsCard({ id, saved }: { id: string; saved?: AgentSet }) {
         <span className="font-semibold">{conversationsText(set.count)}</span>
         <span className="min-w-0 truncate text-muted-foreground">
           {set.title}
-          {single && ` · ${single.name.trim() || single.address}`}
+          {single && ` · ${mailboxLabel(single)}`}
         </span>
       </header>
       {items.length ? (
