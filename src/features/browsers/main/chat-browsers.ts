@@ -1,6 +1,7 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { PermissionMode } from '../../../shared/core/agents'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import { BROWSER_NAME, untrusted } from '../../../shared/core/untrusted'
 import { browserBaseName } from '../shared'
 import { AgentBrowsers } from './agent-browsers'
 import type { BrowserController } from './browser'
@@ -165,12 +166,17 @@ export class ChatBrowsers {
     return this.current()?.tabsIfOpen?.active ?? undefined
   }
 
+  /** A browser's name in the agent's notes, fenced: a view's is its page's title, any page may have written it. */
+  private static named(browser: WorkspaceBrowser): string {
+    return untrusted(BROWSER_NAME, browser.name)
+  }
+
   /** A browser was handed to this chat (or by an agent request the user allowed): it becomes current; the agent hears it. */
   given(browser: WorkspaceBrowser) {
     this.currentId = browser.id
     // A browser taken back earlier no longer needs saying: this one is current now.
     this.lost = null
-    this.notes.push(`The user gave you the browser "${browser.name}": your browser tools now act on it.`)
+    this.notes.push(`The user gave you the browser ${ChatBrowsers.named(browser)}: your browser tools now act on it.`)
   }
 
   /** The user took a browser back from this chat. */
@@ -179,7 +185,7 @@ export class ChatBrowsers {
       browser.setAgent(false)
       this.agentBrowser = null
     }
-    this.notes.push(`The user took back the browser "${browser.name}": you no longer drive it.`)
+    this.notes.push(`The user took back the browser ${ChatBrowsers.named(browser)}: you no longer drive it.`)
     if (this.currentId === browser.id) {
       this.currentId = null
       this.lost = `The user took back the browser "${browser.name}": that call did not run. Your next browser call opens a private browser for you (or call list_browsers / open_browser to choose one).`

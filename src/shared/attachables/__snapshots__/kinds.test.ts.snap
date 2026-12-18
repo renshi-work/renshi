@@ -4,6 +4,8 @@ exports[`shared Attachable kinds > page urls 1`] = `
 {
   "batch": "",
   "cases": "",
+  "clip-image": "https://shop.test/products/42",
+  "clip-text": "https://shop.test/help/shipping",
   "dl": "https://shop.test/orders",
   "dl-broken": "",
   "issue": "",
@@ -28,6 +30,8 @@ exports[`shared Attachable kinds > problems 1`] = `
 {
   "batch": 1,
   "cases": 1,
+  "clip-image": 0,
+  "clip-text": 0,
   "dl": 0,
   "dl-broken": 1,
   "issue": 0,
@@ -52,6 +56,8 @@ exports[`shared Attachable kinds > titles 1`] = `
 {
   "batch": "Test batch #3",
   "cases": "pays with a card",
+  "clip-image": "shop.test",
+  "clip-text": "“Free shipping over $50. Returns within 3…”",
   "dl": "invoice.png",
   "dl-broken": "report.pdf",
   "issue": "ACM-142 Coupon is applied twice",

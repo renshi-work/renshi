@@ -115,6 +115,7 @@ describe('Settings page registry', () => {
       'project-environments',
       'project-env',
       'project-identities',
+      'project-site-views',
       'project-tracing',
       'project-skills',
       'project-app-repo',

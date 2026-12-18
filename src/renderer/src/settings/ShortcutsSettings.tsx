@@ -68,6 +68,7 @@ export function ShortcutsSettings() {
         SHORTCUTS.commentElement,
         SHORTCUTS.takeScreenshot,
         SHORTCUTS.toggleRecording,
+        SHORTCUTS.addSelectionToChat,
         SHORTCUTS.browserFullScreen,
         SHORTCUTS.toggleDevtools
       ].map((s) => ({ label: s.label, keys: [s.keys] }))

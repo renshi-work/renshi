@@ -12,6 +12,7 @@ import { notificationAlerts, removeNotificationView, saveNotificationView } from
 import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
+  addSiteView,
   configureIdentity,
   createIdentity,
   deleteIdentity,
@@ -21,7 +22,9 @@ import {
   openLinksIn,
   removeBookmark,
   removeIdentity,
+  removeSiteView,
   renameIdentity,
+  renameSiteView,
   setBookmark,
   useIdentity
 } from '../../features/browsers/main'
@@ -103,7 +106,10 @@ const HANDLERS: Handlers = {
   'links.open-in': (s, a) => openLinksIn(s, a.to),
   'bookmark.set': (s, a) => setBookmark(s, a.owner, a.bookmark),
   'bookmark.remove': (s, a) => removeBookmark(s, a.owner, a.id),
-  'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side)
+  'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side),
+  'siteView.add': (s, a) => addSiteView(s, a.project, a.view, a.index),
+  'siteView.rename': (s, a) => renameSiteView(s, a.project, a.id, a.name),
+  'siteView.remove': (s, a) => removeSiteView(s, a.project, a.id)
 }
 
 /** The change an action makes, without saving it (throws a readable message when refused). */

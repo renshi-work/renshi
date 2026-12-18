@@ -44,6 +44,7 @@ export function settingsHandlers(deps: SettingsHandlersDeps): Handlers<SettingsC
       if (MAIN_ONLY_APP_ACTIONS.includes(action.type)) throw new Error(`${action.type} is applied by Renshi itself, not from the window.`)
       const { settings } = deps.apply(action)
       if (action.type === 'bookmark.set' && !action.bookmark.id) deps.track('bookmark_added', { by: 'user' })
+      if (action.type === 'siteView.add') deps.track('site_view_added', { undo: !!action.view.id })
       return settings
     },
     reset: () => deps.reset(),

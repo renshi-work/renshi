@@ -1,7 +1,7 @@
 /**
  * The captures feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { BrowserKind, ViewportPreset } from '../../../shared/core/browsers'
 
 export type RecordingStepKind = 'navigate' | 'click' | 'fill' | 'select' | 'check' | 'key' | 'drag'
@@ -228,5 +228,52 @@ export interface ElementPick {
   screenshot: string | null
 }
 
+/** The browser a clip came from, as named then: its id goes with the message, to give the browser to the chat. */
+export interface ClipBrowser {
+  id: BrowserId
+  name: string
+  /** BrowserIdentity.id; none for a Private browser. */
+  identity?: string
+  /** The identity's name then (for the agent's "identity ‹name›"). */
+  identityName?: string
+}
+
+/** A picture of a clip, kept in its folder. */
+export interface ClipPicture {
+  /** File name inside the clip's `dir`. */
+  file: string
+  /** The image's size in pixels. */
+  width: number
+  height: number
+}
+
+/**
+ * Something of a page the user added to the chat from its right-click menu (or ⌃⇧Q): an image, or a selection of text
+ * with or without pictures. It carries its browser, which sending gives to the chat.
+ */
+export interface Clip {
+  kind: 'clip'
+  id: string
+  /** Absolute folder holding the pictures and clip.json. */
+  dir: string
+  createdAt: number
+  /** The chat it was captured in. */
+  capturedIn?: ChatId
+  /** 'image': one picture of the page; 'selection': the selected text and the pictures in it, in order. */
+  clip: 'image' | 'selection'
+  /** A selection's words (Markdown-ish plain text); `cut`: longer than kept. */
+  text?: { value: string; cut?: true }
+  /** In the page's order; a selection holds at most 10. */
+  pictures: ClipPicture[]
+  /** An image's alternative text, as the page gives it. */
+  alt?: string
+  /** Pictures of the selection that could not be read (left out). */
+  unread?: number
+  browser: ClipBrowser
+  page: { title: string; url: string }
+  /** Sending it gave its browser to the chat (main sets it on send): its sent pill's card says so. */
+  given?: true
+}
+
 /** Anything the user captures in the browser: what the Captures tab lists. */
-export type Capture = Recording | Annotation | Screenshot
+export type Capture = Recording | Annotation | Screenshot | Clip

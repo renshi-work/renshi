@@ -4,6 +4,7 @@
  */
 import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import type { ChatId } from '../../../shared/core/ids'
 import type { SessionData } from '../../../shared/core/sessions'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import type { MentionGroup } from '@/chat/composer/use-mentions'
@@ -108,6 +109,10 @@ export interface PreviewProps<A> {
 export interface PillDetailsProps<A> {
   attachable: A
   kind: RendererKind<A>
+  /** The session whose chat shows the pill (its files are served from it). */
+  sessionId: string
+  /** In a chat's composer: that chat (a clip's card says what sending does with its browser). */
+  chatId?: ChatId
   thumbnail: string | null | undefined
   /** Things that went wrong in it (`attachableProblems`). */
   problems: number

@@ -62,7 +62,19 @@ import { applySettings, useSettings } from '@/hooks/use-settings'
 import { bookmarkFor } from './browser-history'
 import { severalChats, useChatTargets } from '@/chat/chat-targets'
 import { errorMessage } from '@/lib/errors'
-import { AnnotationDialog, RecordingSavedRow, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import {
+  AnnotationDialog,
+  ClipFailedRow,
+  RecordingSavedRow,
+  ScreenshotEditor,
+  capturesClient,
+  clearClipNotice,
+  formatDuration,
+  startRecording,
+  stopRecording,
+  useClipArrivals,
+  useClipNotice
+} from '../../captures/renderer'
 import { markArrived } from '@/chat/composer/arrivals'
 import { clearRecordingNotice, noteRecording, noticeChat, settleRecordingNotice, useRecordingNotice } from './recording-notice'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -71,6 +83,10 @@ import type { BrowserTool } from '@/lib/workspace'
 import { browsersClient } from './client'
 import { escapeLeavesFullScreen } from './strip'
 import { focusHeir, isCompact, toolbarPlaces, type FocusPart } from './toolbar'
+import { AddSiteViewIcon, SiteViewOnIcon } from './site-view-icons'
+import { addSiteView, removeSiteView, undoSiteView } from './site-view-actions'
+import { clearSiteViewNotice, pageViewName, samePage, siteViewOffer, useSiteViewNotice } from './site-views'
+import { SiteViewRow } from './SiteViewRow'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
@@ -146,10 +162,13 @@ export function BrowserPanel({
   environments,
   owner,
   bookmarkOwner,
+  identity,
   historyRequested = false,
   onHistoryRequestHandled,
   bookmarkRequested = false,
   onBookmarkRequestHandled,
+  siteViewRequested = false,
+  onSiteViewRequestHandled,
   chatsAttached = [],
   onViewCapture,
   fullScreen = false,
@@ -186,12 +205,17 @@ export function BrowserPanel({
   owner: string | null
   /** Whose bookmarks it shows: its identity's id, or the Private browsers'. */
   bookmarkOwner: BookmarkOwner
+  /** The identity it is open on (unset: a Private browser): its page can be added as a view of the project. */
+  identity?: string
   /** History was asked for (⌘Y, the palette): it opens, or closes when open. */
   historyRequested?: boolean
   onHistoryRequestHandled?: () => void
   /** Bookmarking the page was asked for (⌘D, the palette). */
   bookmarkRequested?: boolean
   onBookmarkRequestHandled?: () => void
+  /** Adding the page as a view of the project was asked for (the palette). */
+  siteViewRequested?: boolean
+  onSiteViewRequestHandled?: () => void
   /** What each chat's next message holds: the row after Stop shows while its recording waits in one. */
   chatsAttached?: readonly { id: ChatId; attached: readonly string[] }[]
   /** Shows a capture in the Captures tab (the row's View in Captures). */
@@ -307,6 +331,16 @@ export function BrowserPanel({
   useEffect(() => {
     if (toolStarted) clearRecordingNotice(browserId)
   }, [toolStarted, browserId])
+  // A clip from the page's menu (or ⌃⇧Q) lands in the chat on screen: the caret goes to its message box. A picture it
+  // could not read gives the row offering a screenshot instead, which a screenshot here ends.
+  const clipNotice = useClipNotice(browserId)
+  useClipArrivals(browserId, (to) => {
+    if (to && to === chatId) targets?.show(to)
+  })
+  const shooting = !!shot || shotBusy
+  useEffect(() => {
+    if (shooting) clearClipNotice(browserId)
+  }, [shooting, browserId])
   const freeze = () =>
     capturesClient.startScreenshot(browserId).then(
       (frame) => setCapture({ browserId, frame }),
@@ -404,6 +438,37 @@ export function BrowserPanel({
   const open = (url: string, newTab: boolean, background = false) =>
     void (newTab ? browsersClient.newTab(browserId, url, background) : browsersClient.navigate(browserId, url))
   const starBookmark = editing?.at === 'star' ? bookmarks.find((b) => b.id === editing.id) : undefined
+
+  // Add as a view (site views, CLAUDE.md here): on an identity's web page, the project's view of it or a button to add one.
+  const url = state?.url ?? ''
+  const siteViews = settings.projects[project]?.siteViews
+  const offer = siteViewOffer({ identity, url, views: siteViews })
+  const toggleSiteView = (only?: 'add') => {
+    if (offer.kind === 'none' || !identity || (only && offer.kind !== only)) return
+    setError('')
+    const at = { browserId, url }
+    const favicon = state?.tabs.find((t) => t.id === state.activeTab)?.favicon
+    const done =
+      offer.kind === 'add'
+        ? addSiteView(project, { identity, url, name: pageViewName(state?.title ?? '', url), ...(favicon && { favicon }) }, at)
+        : removeSiteView(project, offer.view, at)
+    void done.catch((err) => setError(errorMessage(err)))
+  }
+  useEffect(() => {
+    if (!siteViewRequested) return
+    onSiteViewRequestHandled?.()
+    // It sets state as it starts: after this effect, not in it.
+    queueMicrotask(() => toggleSiteView('add'))
+    // Only a new request adds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteViewRequested])
+  // The row after Add or Remove: until dismissed, undone, or the browser goes to another page.
+  const viewNotice = useSiteViewNotice(browserId)
+  const noticePage = viewNotice?.url
+  useEffect(() => {
+    if (noticePage !== undefined && !samePage(noticePage, url)) clearSiteViewNotice(browserId)
+  }, [noticePage, url, browserId])
+  const viewNoticeIdentity = viewNotice && settings.browserIdentities.find((i) => i.id === viewNotice.view.identity)?.name
 
   // Chrome DevTools for the page, docked under it in its own native view.
   const devtoolsSlot = useRef<HTMLDivElement>(null)
@@ -628,8 +693,10 @@ export function BrowserPanel({
             onForget={(url) => report(browsersClient.historyDelete(browserId, 'all', { url }), 'Could not forget the page')}
             onFocusChange={onAddressFocus}
             listAnchor={toolbar}
+            trailingButtons={offer.kind !== 'none' && places.siteView ? 2 : 1}
             trailing={
               hasPage && /^https?:/i.test(state?.url ?? '') ? (
+                <>
                 <Popover open={!!starBookmark} onOpenChange={(o) => !o && setEditing(null)}>
                   <PopoverAnchor asChild>
                     <Button
@@ -646,6 +713,20 @@ export function BrowserPanel({
                     {starBookmark && <BookmarkCard owner={bookmarkOwner} bookmark={starBookmark} onDone={() => setEditing(null)} />}
                   </PopoverContent>
                 </Popover>
+                {offer.kind !== 'none' && places.siteView && (
+                  <ToolbarButton
+                    variant="quiet"
+                    size="icon-xs"
+                    data-focus-part="site-view"
+                    aria-pressed={offer.kind === 'remove'}
+                    aria-label={offer.kind === 'remove' ? `A view of ${projectName}: remove` : 'Add as a view'}
+                    tooltip={offer.kind === 'remove' ? `A view of ${projectName} · Remove` : 'Add as a view'}
+                    onClick={() => toggleSiteView()}
+                  >
+                    {offer.kind === 'remove' ? <SiteViewOnIcon className="text-foreground" /> : <AddSiteViewIcon />}
+                  </ToolbarButton>
+                )}
+                </>
               ) : undefined
             }
           />
@@ -824,6 +905,15 @@ export function BrowserPanel({
                       <DropdownMenuSeparator />
                     </>
                   )}
+                  {offer.kind !== 'none' && (
+                    <>
+                      <DropdownMenuItem onSelect={() => toggleSiteView()}>
+                        {offer.kind === 'remove' ? <SiteViewOnIcon /> : <AddSiteViewIcon />}
+                        {offer.kind === 'remove' ? 'Remove view' : 'Add as a view'}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
                     <HistoryIcon />
                     History
@@ -903,6 +993,28 @@ export function BrowserPanel({
               clearRecordingNotice(browserId)
             }}
             onDismiss={() => clearRecordingNotice(browserId)}
+          />
+        )}
+        {viewNotice && !shot && (
+          <SiteViewRow
+            notice={viewNotice}
+            projectName={projectName}
+            identityName={viewNoticeIdentity}
+            compact={compact}
+            onUndo={() => report(undoSiteView(browserId), 'Could not undo')}
+            onDismiss={() => clearSiteViewNotice(browserId)}
+          />
+        )}
+        {clipNotice && !shot && (
+          <ClipFailedRow
+            notice={clipNotice}
+            compact={compact}
+            canScreenshot={canShoot}
+            onScreenshot={() => {
+              clearClipNotice(browserId)
+              startScreenshot()
+            }}
+            onDismiss={() => clearClipNotice(browserId)}
           />
         )}
         {!shot && errorRow}

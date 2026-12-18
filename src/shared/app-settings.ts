@@ -4,7 +4,7 @@
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
 import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
-import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings, LinksOpenIn } from '../features/browsers/shared'
+import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings, LinksOpenIn, SiteView } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
@@ -226,6 +226,13 @@ export type SettingsAction =
   | { type: 'bookmark.remove'; owner: BookmarkOwner; id: string }
   /** Moves a bookmark before or after another (the bar's drag). */
   | { type: 'bookmark.move'; owner: BookmarkOwner; id: string; target: string; side: 'before' | 'after' }
+  /**
+   * "Add as a view": the page on an identity becomes a view of the project, last (the user's alone). Its address is
+   * checked like a bookmark's; a view of that page already there stays as it is. `id`: Undo of Remove view puts it back.
+   */
+  | { type: 'siteView.add'; project: string; view: Omit<SiteView, 'id'> & { id?: string }; index?: number }
+  | { type: 'siteView.rename'; project: string; id: string; name: string }
+  | { type: 'siteView.remove'; project: string; id: string }
 
 /** Files and folders the settings screen can open with the OS. */
 export type OpenTarget = 'settings-file' | 'data-folder' | 'claude-config' | 'codex-config' | 'copilot-config'

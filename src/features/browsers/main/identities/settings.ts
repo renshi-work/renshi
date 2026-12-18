@@ -102,14 +102,18 @@ export function openLinksIn(settings: Settings, to: LinksOpenIn): Partial<Settin
   }
 }
 
-/** Gone from the app and from every project that used it; links that opened on it open in a Private browser. */
+/**
+ * Gone from the app and from every project that used it, with the site views on it; links that opened on it open in a
+ * Private browser.
+ */
 export function deleteIdentity(settings: Settings, id: string): Partial<Settings> {
   const { name } = identityOrThrow(settings, id)
   const { linksOpenIn: links } = settings
   const projects: Settings['projects'] = {}
   for (const [path, project] of Object.entries(settings.projects)) {
     const list = project.browserIdentities?.filter((p) => p.identity !== id)
-    projects[path] = { ...project, browserIdentities: list?.length ? list : undefined }
+    const views = project.siteViews?.filter((v) => v.identity !== id)
+    projects[path] = { ...project, browserIdentities: list?.length ? list : undefined, ...(project.siteViews && { siteViews: views?.length ? views : undefined }) }
   }
   return {
     browserIdentities: settings.browserIdentities.filter((i) => i.id !== id),

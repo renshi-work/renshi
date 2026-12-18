@@ -3,7 +3,7 @@
  * outputs are kept as snapshots of these). Paths point nowhere, so files are never found.
  */
 import type { Attachable, AttachableKind } from '.'
-import type { ChatId } from '../core/ids'
+import type { BrowserId, ChatId } from '../core/ids'
 
 const page = { url: 'https://shop.test/checkout', title: 'Checkout', viewport: { width: 1280, height: 800, dpr: 2, preset: 'fit' as const }, scroll: { x: 0, y: 120 } }
 const element = {
@@ -230,6 +230,28 @@ export const FIXTURES: Attachable[] = [
     source: 'agent',
     quote: 'The coupon is applied\nonce per order.',
     comment: 'Not when the cart is   reloaded'
+  },
+  {
+    kind: 'clip',
+    id: 'clip-text',
+    dir: '/nowhere/clips/clip-text',
+    createdAt: 0,
+    capturedIn: chat,
+    clip: 'selection',
+    text: { value: 'Free shipping over $50.\nReturns within 30 days.', cut: true },
+    pictures: [{ file: 'picture-1.png', width: 320, height: 200 }],
+    browser: { id: 'b1' as BrowserId, name: 'Tidemail', identity: 'admin' },
+    page: { title: 'Shipping', url: 'https://shop.test/help/shipping' }
+  },
+  {
+    kind: 'clip',
+    id: 'clip-image',
+    dir: '/nowhere/clips/clip-image',
+    createdAt: 0,
+    clip: 'image',
+    pictures: [{ file: 'picture-1.jpg', width: 800, height: 600 }],
+    browser: { id: 'b2' as BrowserId, name: 'Private' },
+    page: { title: '', url: 'https://shop.test/products/42' }
   }
 ]
 

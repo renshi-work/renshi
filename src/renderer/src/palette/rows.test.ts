@@ -121,6 +121,23 @@ describe('typing', () => {
     expect(search('testing', { src })[0]).toBe('Open Testing')
     expect(openRows(src).map((r) => r.label)).not.toContain('Open Testing')
   })
+  it('a site view: in the Open group after the apps’ views, found by its site; one on a gone identity is not listed', () => {
+    const siteViews = [
+      { id: 'v1', identity: 'work', url: 'https://tidemail.example/mail/inbox', name: 'Tidemail' },
+      { id: 'v2', identity: 'gone', url: 'https://wiki.example/', name: 'Quayside Wiki' }
+    ]
+    const settings = { ...sources().settings, browserIdentities: [{ id: 'work', name: 'Work', createdAt: 0 }], projects: { '/code/renshi-web': { siteViews } } } as unknown as Settings
+    const src = sources({ settings })
+    const open = openRows(src)
+    expect(open.map((r) => r.label).slice(open.findIndex((r) => r.label === 'Open Release checklist'), -1)).toEqual(['Open Release checklist', 'Open Tidemail', 'Open files', 'Open changes', 'Open notes', 'Open context'])
+    expect(open.find((r) => r.label === 'Open Tidemail')?.command).toEqual({ type: 'open-site-view', id: 'v1' })
+    expect(search('tidemail', { src })[0]).toBe('Open Tidemail')
+    expect(search('quayside', { src })).not.toContain('Open Quayside Wiki')
+  })
+  it('“Add page as a view” only while the browser on screen is on an identity’s page the project has no view of', () => {
+    expect(search('add page as a view', { src: sources({ pageView: true }) })[0]).toBe('Add page as a view')
+    expect(search('add page as a view')).not.toContain('Add page as a view')
+  })
   it('“sales”: the view, then the session', () => {
     expect(search('sales').slice(0, 2)).toEqual(['Open Sales dashboard', 'Sales export times out'])
   })

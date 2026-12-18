@@ -4,6 +4,8 @@ exports[`main Attachable kinds > main files 1`] = `
 {
   "batch": "/nowhere/test-batches/batch",
   "cases": "/nowhere/test-cases/cases",
+  "clip-image": "/nowhere/clips/clip-image",
+  "clip-text": "/nowhere/clips/clip-text",
   "dl": "/nowhere/downloads/dl",
   "dl-broken": "/nowhere/downloads/dl-broken",
   "issue": "/nowhere/app-items/issue",
@@ -53,6 +55,28 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Attachment 2 · Image from a page
+The user added this image from a page of the embedded browser.
+
+The image (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser <untrusted source="browser name">Private</untrusted> (Private, no identity), page <untrusted source="web page">https://shop.test/products/42</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
+  "clip-text": "# Attachment 2 · Selection from a page
+The user selected this on a page of the embedded browser.
+
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+The selection was longer: the rest of its text was cut.
+
+Its picture (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser <untrusted source="browser name">Tidemail</untrusted> (an identity), page <untrusted source="web page">Shipping https://shop.test/help/shipping</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Attachment 2 · Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -110,7 +134,7 @@ The user pasted an image into their message ("diagram.png"). Open it to see it. 
 - Image: /nowhere/screenshots/pasted/screenshot-b.png (100×50 px)
 - Machine-readable copy: /nowhere/screenshots/pasted/screenshot.json",
   "rec": "# Attachment 2 · Browser recording (1:15)
-The user recorded what they did in the embedded browser, starting on https://shop.test/.
+The user recorded what they did in the embedded browser, starting on <untrusted source="web page">https://shop.test/</untrusted>.
 Files are in /nowhere/recordings/rec:
 - recording.mp4: screen recording of the browser. Attach this file when you file a ticket in a tracker that accepts uploads.
 - frames/: a screenshot taken just after each step (named in the list below). Look at them to see what the user saw.
@@ -150,7 +174,7 @@ Not when the cart is   reloaded",
 The user took a screenshot in the embedded browser and marked it up (1 box, 2 arrows, 1 note, 1 blurred area). Open the image to see it.
 
 - Image: /nowhere/screenshots/shot/screenshot-a.png (688×536 px)
-- Page: https://shop.test/checkout, titled <untrusted source="web page">Checkout</untrusted>
+- Page: <untrusted source="web page">https://shop.test/checkout, titled Checkout</untrusted>
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
@@ -223,6 +247,28 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Image from a page
+The user added this image from a page of the embedded browser.
+
+The image (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser <untrusted source="browser name">Private</untrusted> (Private, no identity), page <untrusted source="web page">https://shop.test/products/42</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
+  "clip-text": "# Selection from a page
+The user selected this on a page of the embedded browser.
+
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+The selection was longer: the rest of its text was cut.
+
+Its picture (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser <untrusted source="browser name">Tidemail</untrusted> (an identity), page <untrusted source="web page">Shipping https://shop.test/help/shipping</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -280,7 +326,7 @@ The user pasted an image into their message ("diagram.png"). Open it to see it. 
 - Image: /nowhere/screenshots/pasted/screenshot-b.png (100×50 px)
 - Machine-readable copy: /nowhere/screenshots/pasted/screenshot.json",
   "rec": "# Browser recording (1:15)
-The user recorded what they did in the embedded browser, starting on https://shop.test/.
+The user recorded what they did in the embedded browser, starting on <untrusted source="web page">https://shop.test/</untrusted>.
 Files are in /nowhere/recordings/rec:
 - recording.mp4: screen recording of the browser. Attach this file when you file a ticket in a tracker that accepts uploads.
 - frames/: a screenshot taken just after each step (named in the list below). Look at them to see what the user saw.
@@ -320,7 +366,7 @@ Not when the cart is   reloaded",
 The user took a screenshot in the embedded browser and marked it up (1 box, 2 arrows, 1 note, 1 blurred area). Open the image to see it.
 
 - Image: /nowhere/screenshots/shot/screenshot-a.png (688×536 px)
-- Page: https://shop.test/checkout, titled <untrusted source="web page">Checkout</untrusted>
+- Page: <untrusted source="web page">https://shop.test/checkout, titled Checkout</untrusted>
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
@@ -393,6 +439,28 @@ The user selected this Playwright test in the code (paths are relative to the se
 Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
+  "clip-image": "# Image from a page
+The user added this image from a page of the embedded browser.
+
+The image:
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser <untrusted source="browser name">Private</untrusted> (Private, no identity), page <untrusted source="web page">https://shop.test/products/42</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
+  "clip-text": "# Selection from a page
+The user selected this on a page of the embedded browser.
+
+<untrusted source="web page">
+Free shipping over $50.
+Returns within 30 days.
+</untrusted>
+The selection was longer: the rest of its text was cut.
+
+Its picture:
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser <untrusted source="browser name">Tidemail</untrusted> (an identity), page <untrusted source="web page">Shipping https://shop.test/help/shipping</untrusted>.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -450,7 +518,7 @@ The user pasted an image into their message ("diagram.png"). Open it to see it. 
 - Image: /nowhere/screenshots/pasted/screenshot-b.png (100×50 px)
 - Machine-readable copy: /nowhere/screenshots/pasted/screenshot.json",
   "rec": "# Browser recording (1:15)
-The user recorded what they did in the embedded browser, starting on https://shop.test/.
+The user recorded what they did in the embedded browser, starting on <untrusted source="web page">https://shop.test/</untrusted>.
 Files are in /nowhere/recordings/rec:
 - recording.mp4: screen recording of the browser. Attach this file when you file a ticket in a tracker that accepts uploads.
 - frames/: a screenshot taken just after each step (named in the list below). Look at them to see what the user saw.
@@ -490,7 +558,7 @@ Not when the cart is   reloaded",
 The user took a screenshot in the embedded browser and marked it up (1 box, 2 arrows, 1 note, 1 blurred area). Open the image to see it.
 
 - Image: /nowhere/screenshots/shot/screenshot-a.png (688×536 px)
-- Page: https://shop.test/checkout, titled <untrusted source="web page">Checkout</untrusted>
+- Page: <untrusted source="web page">https://shop.test/checkout, titled Checkout</untrusted>
 - Shows: part of what the browser showed: x 5, y 6, 344×268 CSS px from the top-left corner of the view
 - Viewport: 1280×800 CSS px, device pixel ratio 2, scrolled to 0,120
 - Written on it: "here"
