@@ -78,7 +78,9 @@ export function pictureName(url: URL): string {
   } catch {
     // A `%` that is only a character.
   }
-  return name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim() || url.hostname
+  // No character a file name cannot hold, nor a control character.
+  const kept = [...name].filter((c) => c.charCodeAt(0) >= 0x20 && !'\\/:*?"<>|'.includes(c)).join('')
+  return kept.trim() || url.hostname
 }
 
 /** The dispatcher whose every connection is checked at its lookup: no IP literal, no refused address. */

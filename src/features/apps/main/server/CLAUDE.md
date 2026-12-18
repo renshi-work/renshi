@@ -86,3 +86,10 @@ leads out of the session's files. A link put inside it by what runs in the sessi
   the relay in a confined child in `process.test.ts`, the Mail app on a real Dovecot in `mail-app.test.ts` (when
   `RENSHI_DOVECOT` is set), on Node 24+ (CI), locally
   `ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run src/features/apps/main/server/`.
+
+## A paste's web pictures (SDK 1.6)
+
+`web-pictures.ts` (`fetchWebPictures`, op `webPictures`, only on the user's press): http(s) only, no credentials nor
+`{{` in the address, no key, cookie or Referer sent. Each connection's names are checked at connect (`refuseLocal`'s
+rule, IP literals refused), every redirect too (5 at most, never https to http). 15 s, 10 MB streamed, 4 at once; PNG,
+JPEG, GIF or WebP by type and first bytes. Errors in the user's words. Tests: a local server, a fake lookup.
