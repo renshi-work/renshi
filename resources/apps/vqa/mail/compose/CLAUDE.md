@@ -19,8 +19,9 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
 
 ## Revisions
 
-A draft's `revision`, `by` and `previous` are the server's. `saveDraft` keeps `by` and `previous` as the page gives them
-and never adds a revision; only the agent's change does (`writeDraft` with `by: 'agent'`, `update_draft`), keeping the
-text before as `previous` for the review's change and Revert (`revertDraft`, the same revision). A change the user
-makes, here or in the review, sends `by: 'user'` without `previous`: the version is the user's, no longer shown as the
-agent's change.
+A draft's `revision`, `by` and `previous` are the server's. Every change adds a revision, the user's too: `saveDraft`
+when the draft differs (keeping `by` and `previous` as the page gives them), `writeDraft` (the agent's `update_draft`,
+keeping the text before as `previous` for the review's change and Revert; `revertDraft`). `update_draft` and Send name
+the revision they saw, and an older one is refused: the agent reads again, the review shows the draft again (its
+`send_reviewed` takes the larger of the loaded revision and the user's own last save). A change the user makes, here or
+in the review, sends `by: 'user'` without `previous`: the version is the user's, no longer shown as the agent's.

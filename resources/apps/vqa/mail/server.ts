@@ -93,8 +93,8 @@ export async function search(place: Place, q: string, everywhere = false) {
 
 export const act = (place: Place, threads: string[], action: Action) => runAction(place, threads, action)
 
-/** An action on conversations wherever they live (the chat's pages' rows: a set holds them from any folder). */
-export const actOnConversations = (threads: string[], action: Action) => actOnThreads(threads, action)
+/** An action on conversations by thread id (the chat's pages' rows), from `from`, the place their set was searched in (else the Inbox). */
+export const actOnConversations = (threads: string[], action: Action, from?: Place) => actOnThreads(threads, action, { ...(from && { from }) })
 export const undo = (token: string) => runUndo(token)
 
 /** One message's ⋯: "Mark as unread from here", "Delete this message". */

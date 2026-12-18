@@ -7,12 +7,18 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
 - `mcp/mail.ts` (`renshi.mcp.mail`): `list_mailboxes`, `search_mail` (page `/agent/list`), `list_conversations` (a
   set's, thread ids' or a query's rest: `{ set }`, `{ threads }` or `{ query, except? }`, what `items.ts` hands over),
   `read_conversation` (both `untrusted`), `draft_replies` (page `/agent/review`, recipients from the thread, never the
-  agent's), `update_draft` (text and subject, on the revision read), `archive`/`move`/`label`/`mark_read`/`star` (page
-  `/agent/action`; over 5 conversations and not asked: pending until Confirm), `send_draft` (`asks: 'always'`),
-  `review_status`. Skill: `skills/reply-batch`.
+  agent's; HTML through `mailHtml`), `update_draft` (text and subject, on the revision read),
+  `archive`/`move`/`label` (from the Inbox, or `from`) and `mark_read`/`star` (page `/agent/action`; over 5 conversations
+  and not asked: pending until Confirm), `send_draft` (`asks: 'always'`; restates every recipient, the subject and the
+  revision, refused if any differs or the draft is still open in a review), `review_status`. Skill:
+  `skills/reply-batch`.
 - The pages' own (`visibility: ['app']`, never listed to the agent, the user's press is the approval):
   `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep,
-  archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft })`.
+  archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft, revision })`.
+- The pages' reads are `readOnly` page tools (`page_set`, `page_action`, `page_draft`, `page_conversation`, `page_body`,
+  `page_mailboxes`, `page_prefs`): in a chat a server.ts `call` waits for a press. `agent/tools.ts` `useReads` picks
+  them in a chat, server.ts in Mail. The review saves 1 s after a key (`REVIEW_SAVE_MS`): a page's own write is refused
+  5 s after the last one.
 - `agent-sets.ts` keeps the sets (`/set/<id>`, 30 days) and actions, so the pages show them after a reload; a sent draft
   marks its items `sent`.
 

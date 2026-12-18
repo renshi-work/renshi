@@ -228,7 +228,7 @@ export interface Draft {
   savedAt?: number
   /** Kept in the mailbox's Drafts. */
   saved?: boolean
-  /** Its version: each change by the agent (`update_draft`) adds one. */
+  /** Its version: each change adds one, the user's and the agent's (`update_draft` and Send refuse an older one). */
   revision?: number
   /** Who wrote this version: the user, or the agent (`draft_replies`, `update_draft`). */
   by?: 'user' | 'agent'
@@ -353,6 +353,8 @@ export interface BulkStep {
   /** Over: the toast's words, and one Undo for the whole run. */
   said?: string
   undo?: string
+  /** Cut short by the server: why (`undo` then takes back what was done). */
+  stopped?: string
 }
 
 /** The sessions linked to conversations, by `onSession` or "Attach to chat". */

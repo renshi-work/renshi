@@ -9,9 +9,9 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 
 ## Server
 
-- Every row of the copy (`schema.ts`) is one mailbox's (`account`; `1`, the first, holds all of v1's rows: folders'
-  key is `(account, path)`). A place without `account` (`/inbox`) covers every mailbox; v1's `/folder/<path>` the first
-  that has it (`store.ts` `placeAccounts`, `placeFolders`). Trash and Spam are hidden by role in each row's mailbox.
+- Every row of the copy (`schema.ts`) is one mailbox's (`account`; `1`, the first, holds all of v1's rows: folders' key
+  is `(account, path)`). A place without `account` (`/inbox`) covers every mailbox; v1's `/folder/<path>` the first that
+  has it (`store.ts` `placeAccounts`, `placeFolders`). Trash and Spam are hidden by role in each row's mailbox.
 - `imap.ts`: `mailAccounts()` (Renshi's `accounts()`, else the first alone), one ImapFlow per mailbox on a stream Renshi
   signed in (`imap(account)`), a folder's lock per use (`withFolder(account, path, …)`).
 - `mailboxes.ts`: each mailbox synced on its own (`syncPlace`, `Promise.allSettled`), a problem each (naming its
@@ -24,15 +24,18 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 - `lists.ts`: the pages' reads, from the local copy only (they answer offline); each row names its mailbox. `body.ts`: a
   body when opened, kept: up to 4 MB fetched whole and read by PostalMime, larger part by part.
 - `actions.ts`: archive, delete, move, label (a copy, the conversation staying), spam, read, star on whole conversations
-  of a place (`act`) or wherever they live (`actOnThreads`: the agent's, and the chat pages' rows through
-  `actOnConversations`), each mailbox on its own, with Undo (UIDPLUS's new UIDs, else by Message-ID); a token may
-  gather a run's steps. `query.ts`: a `ListQuery` on the servers by UID SEARCH, no limit (`matching`), `matchCount`,
-  `bulk` (500 messages a call, a cursor, one Undo).
+  of a place (`act`), or by thread id (`actOnThreads`: the agent's, the chat pages' rows through `actOnConversations`):
+  read and star anywhere, the others on the copies in `from` (Inbox by default; a Gmail label's copy stays), every
+  mailbox's folder checked first. Undo: UIDPLUS's new UIDs, else Message-IDs; a token may gather a run's steps; a run
+  cut short throws `Stopped` with an Undo for what was done.
+- `query.ts`: a `ListQuery` on the servers by UID SEARCH, no limit (`matching`); `matchCount` by UID SEARCH alone
+  (nothing fetched); `bulk` (500 messages a call, copying only those, a cursor, one Undo, `stopped`).
 - `compose.ts`: drafts here at each change and in their mailbox's Drafts now and then (the agent's at once); a reply's
   mailbox is its message's, a new one's the place's, else `defaultAccount`. `revision`, `by`, `previous`: see
-  `compose/CLAUDE.md`. A refused mailbox cannot send (`cannotSend`). What goes: the editor's HTML through `emailHtml`
-  (inline margins on `p`, `blockquote`, lists; the quote after it, untouched) and a text part from `emailText` (list
-  marks, links' addresses, "> " quotes). Attachments in the database (`draft_files`): Mail runs `confined`.
+  `compose/CLAUDE.md`. A refused mailbox cannot send (`cannotSend`). What goes: the HTML read down to the editor's tags
+  (`text.ts` `mailHtml`, the agent's too), then `emailHtml` (inline margins; the quote after it, untouched) and a text
+  part from `emailText` (list marks, links' addresses, "> " quotes). Attachments in the database (`draft_files`): Mail
+  runs `confined`.
 - `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused), `checkKeys`.
 - `mcp/mail.ts` and `agent-sets.ts`: the agent's tools, sets and actions (`agent/CLAUDE.md`).
 - `server.ts`: the pages' calls, `background` (each minute every inbox, their unread conversations as one list of
@@ -41,34 +44,36 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 
 ## Pages
 
-- `app.tsx`: the paths. `/inbox`… are every mailbox's (`/inbox` is All inboxes), `/m/<account>/…` one mailbox's;
-  v1's `/folder/<path>` opens in the first mailbox that has it. With one mailbox the paths, sidebar and rows are v1's.
+- `app.tsx`: the paths. `/inbox`… are every mailbox's (`/inbox` is All inboxes), `/m/<account>/…` one mailbox's; v1's
+  `/folder/<path>` opens in the first mailbox that has it. With one mailbox the paths, sidebar and rows are v1's.
   `calls.ts`: server.ts typed for the pages; `agent/tools.ts` types `mcp.mail` from `mcp/mail.ts`.
-- `shell.tsx` (`useMail`): the mailboxes (`useMailboxes`: `accountsView`, else Renshi's `useAccounts`; the one source
-  of the pages, the chat's and the From menu's too), the place, the list with actions shown before the server answers
-  (a label hides nothing), the selection, the width (folders from 1152 px, one column under 720), the server's news
-  each minute, and what is on screen for the agent (`useScreenContext`: the selection, else the open conversation,
-  else a search).
+- `shell.tsx` (`useMail`): the mailboxes (`useMailboxes`: `accountsView`, read as `agent/tools.ts` `useReads` says, else
+  Renshi's `useAccounts`; the one source of the pages, the chat's and the From menu's too), the place, the list with
+  actions shown before the server answers (a label hides nothing), the selection, the width (folders from 1152 px, one
+  column under 720), the server's news each minute, and what is on screen for the agent (`useScreenContext`: the
+  selection, else the open conversation, else a search).
 - Selecting: `selection.ts` (pure: by ids with an anchor, or `all` that match but `except`); a row's lead is a check box
-  when hovered, then every row's; ⇧-click ranges, X, ⇧J/⇧K, Esc. `selection-bar.tsx`: the bar floating over list and
-  reader (two lines when narrow): Select all N that match (`matchCount`), Show only selected, Clear, the actions (past
-  the loaded rows `bulk`, its progress and one Undo in a toast), Ask agent (`askAgent` with the set item).
+  when hovered, then every row's; ⇧-click ranges, X, ⇧J/⇧K, Esc; another place, tab or search clears it.
+  `selection-bar.tsx`: the bar over list and reader: Select all that match (`matchCount` asked then, or for a search),
+  Show only selected, Clear, the actions (past the loaded rows `bulk`, its progress and one Undo in a toast), Ask agent
+  (`askAgent` with the set item).
 - Move to (V) and Add to folder (L, a label: only the mailbox's own folders) are one `MoveMenu` (`parts.tsx`), beside
   each other in the selection bar and the conversation's toolbar.
-- `settings.tsx` (`/settings`, in Settings, Apps): the mailboxes (state, "Syncing… 40%", Default, ⋯ and Add mailbox
-  open Renshi's `openAccountDialog`), a mailbox's name and signature (the first one's are v1's fields, `mailboxPatch`)
-  and remote images saved as typed (`setPrefs`, after 400 ms and as the page goes), the servers, the writing agent.
-- `folders.tsx` (All inboxes, then each mailbox with its folders and its first sync's percent; else a select in the
-  list's toolbar), `list.tsx` (toolbar, search, notes over the rows, states, "More", `AgentSetBar`), `row.tsx` (a
-  mailbox's coloured initial before the time in All inboxes), `conversation.tsx` (toolbar with Ask agent, head naming
-  its mailbox, closed runs of five or more fold), `message.tsx`, `attachments.tsx`, `keys.tsx` (the "Mail" group,
-  mounted first so it comes last), `parts.tsx` (tooltips with keys, session dots, `MoveMenu`, Delete for good,
-  `MailboxMark`: the one coloured initial), `items.ts` (what a chat gets: a conversation, or a set: the first 50 rows,
-  the ids, `list_conversations` for the rest).
+- `settings.tsx` (`/settings`, in Settings, Apps): the mailboxes (`format.ts` `mailboxState`: any problem in red with
+  Try again or Sign in again, "Syncing… 40%", Default, ⋯ and Add mailbox open Renshi's `openAccountDialog`), a mailbox's
+  name and signature (the first one's are v1's fields, `mailboxPatch`) and remote images saved as typed (`setPrefs`,
+  after 400 ms and as the page goes), the servers, the writing agent.
+- `folders.tsx` (All inboxes, then each mailbox with its folders and its first sync's percent; Add mailbox; folders that
+  fail say why with Try again; else a select in the list's toolbar), `list.tsx` (toolbar, search, notes over the rows,
+  states, "More", `AgentSetBar`), `row.tsx` (a mailbox's coloured initial before the time in All inboxes),
+  `conversation.tsx` (toolbar with Ask agent, head naming its mailbox, closed runs of five or more fold), `message.tsx`,
+  `attachments.tsx`, `keys.tsx` (the "Mail" group, mounted first so it comes last), `parts.tsx` (tooltips with keys,
+  session dots, `MoveMenu`, Delete for good, `MailboxMark`: the one coloured initial), `items.ts` (what a chat gets: a
+  conversation, or a set: the first 50 rows, the ids, `list_conversations` for the rest).
 - A stranger's HTML (`reading.tsx`): parsed inert by DOMParser, cleaned by `safe-html.ts` (pure: no script, frame,
   plugin, form, `on*`, `javascript:`; remote pictures, CSS `url()` and `@import` dropped until shown; no rule on
-  `:host`), shown in a shadow root in a box with `contain: content` that clips; links go to `openUrl` or a new
-  message, never the frame. HTML that sets its own colours or tables shows on white (`isDesigned`).
+  `:host`), shown in a shadow root in a box with `contain: content` that clips; links go to `openUrl` or a new message,
+  never the frame. HTML that sets its own colours or tables shows on white (`isDesigned`).
 - `types.ts` is the contract between both sides; `text.ts`, `format.ts`, `selection.ts`, `items.ts`, `safe-html.ts`,
   `compose/people.ts`, `compose/from.ts` and `agent/data.ts` are pure.
 

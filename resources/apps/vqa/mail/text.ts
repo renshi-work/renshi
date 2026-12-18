@@ -104,3 +104,88 @@ export function textHtml(text: string): string {
     .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
     .join('')
 }
+
+/** The tags an email's text keeps: those of the mail editor's schema (`noteBlocks(…, 'mail')`), pictures aside. */
+const MAIL_TAGS: Record<string, string> = {
+  p: 'p',
+  div: 'p',
+  br: 'br',
+  strong: 'strong',
+  b: 'strong',
+  em: 'em',
+  i: 'em',
+  u: 'u',
+  s: 's',
+  del: 's',
+  strike: 's',
+  a: 'a',
+  ul: 'ul',
+  ol: 'ol',
+  li: 'li',
+  blockquote: 'blockquote',
+  h1: 'h1',
+  h2: 'h2',
+  h3: 'h3',
+  h4: 'h4',
+  h5: 'h5',
+  h6: 'h6',
+  hr: 'hr',
+  span: 'span'
+}
+/** Dropped with everything inside them. */
+const MAIL_DROPPED = new Set(['script', 'style', 'template', 'textarea', 'title', 'noscript', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'select'])
+/** A span keeps a colour or a size only (the editor's TextStyle), as values that carry nothing else. */
+const MAIL_STYLE = /^\s*(color|font-size)\s*:\s*(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d.,\s%]+\)|\d+(?:\.\d+)?(?:px|pt|em|rem|%))\s*$/i
+
+/** An attribute's value as written (quoted or not), `null` when absent. */
+function attributeOf(attrs: string, name: string): string | null {
+  const found = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs)
+  return found ? (found[1] ?? found[2] ?? found[3] ?? '') : null
+}
+
+/** A link's address as a browser reads it (entities decoded, spaces and controls gone): `&#106;avascript:` is seen. */
+const hrefOf = (value: string) => [...decodeEntities(value.replace(/&colon;/gi, ':'))].filter((c) => c.charCodeAt(0) > 0x20 && !/\s/.test(c)).join('')
+
+function mailTag(name: string, closing: boolean, attrs: string): string {
+  if (name === 'br' || name === 'hr') return closing ? '' : `<${name}>`
+  if (closing) return `</${name}>`
+  if (name === 'a') {
+    const href = hrefOf(attributeOf(attrs, 'href') ?? '')
+    return /^(https?:|mailto:)/i.test(href) ? `<a href="${escapeHtml(href)}">` : '<a>'
+  }
+  if (name === 'span') {
+    const parts = (attributeOf(attrs, 'style') ?? '').split(';').filter((part) => MAIL_STYLE.test(part))
+    return parts.length ? `<span style="${escapeHtml(parts.map((p) => p.trim()).join('; '))}">` : '<span>'
+  }
+  return `<${name}>`
+}
+
+/**
+ * HTML reduced to what an email's text holds, read tag by tag (never a pattern replaced in place, which a split tag
+ * such as `<<x>img …>` gets through): the editor's tags rebuilt with their safe attributes only (a link's http, https or
+ * mailto address; a span's colour and size), every other tag dropped (its text kept, but a script's, a style's…), and
+ * any `<` or `>` left in the text escaped. The agent's HTML goes through it, and every draft's as it is sent, so what
+ * goes is what the editor showed.
+ */
+export function mailHtml(html: string): string {
+  let out = ''
+  let at = 0
+  const text = (s: string) => s.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const tag = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[!?][^>]*>?|<(\/?)([a-z][a-z0-9-]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    out += text(html.slice(at, m.index))
+    at = tag.lastIndex
+    const [, slash, rawName, attrs = ''] = m
+    if (!rawName) continue
+    const name = rawName.toLowerCase()
+    if (!slash && MAIL_DROPPED.has(name)) {
+      const close = new RegExp(`</${name}\\s*>`, 'i').exec(html.slice(at))
+      at = close ? at + close.index + close[0].length : html.length
+      tag.lastIndex = at
+      continue
+    }
+    const kept = MAIL_TAGS[name]
+    if (kept) out += mailTag(kept, !!slash, attrs)
+  }
+  return out + text(html.slice(at))
+}

@@ -178,3 +178,19 @@ export function actionVerb(action: Action, folderName?: string): string {
 export function countText(n: number): string {
   return n.toLocaleString('en-US')
 }
+
+/**
+ * What a mailbox's state says under its address in Settings, and the one action that helps: any problem is trouble,
+ * each in its words as the list's banner says it (a refused password: Sign in again; offline or a server's refusal:
+ * Try again).
+ */
+export function mailboxState(a: Pick<AccountView, 'state' | 'line' | 'problem' | 'progress'>): { text: string; trouble?: 'password' | 'offline' | 'server'; action?: 'sign-in' | 'retry' } {
+  if (a.state === 'refused') return { text: a.line ? `Password refused: ${a.line}` : 'Password refused', trouble: 'password', action: 'sign-in' }
+  if (a.state === 'missing') return { text: 'Not signed in', trouble: 'password', action: 'sign-in' }
+  if (a.problem?.kind === 'password') return { text: a.problem.text, trouble: 'password', action: 'sign-in' }
+  if (a.problem?.kind === 'offline') return { text: 'Offline: the copy here stays until the server answers', trouble: 'offline', action: 'retry' }
+  if (a.problem) return { text: `Could not sync: ${a.problem.text.replace(/\.$/, '')}`, trouble: 'server', action: 'retry' }
+  if (a.progress !== undefined) return { text: `Syncing… ${Math.round(a.progress * 100)}%` }
+  if (a.state === 'unchecked') return { text: 'Not checked yet' }
+  return { text: 'Connected' }
+}

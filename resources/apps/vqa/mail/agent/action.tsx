@@ -2,13 +2,12 @@ import { useState, type KeyboardEvent } from 'react'
 import { useData, useToolCall } from '@renshi/app'
 import { Alert, AlertDescription, Button, Spinner } from '@renshi/ui'
 import { ArchiveIcon, CheckIcon, CircleAlertIcon, FolderInputIcon, MailOpenIcon, StarIcon, TagIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
-import { mail } from '../calls'
 import { said } from '../compose/context'
 import { SEND_KEY } from '../compose/writer'
 import type { Action, AgentAction, AgentActionState } from '../types'
 import { actionContext, actionIdOf, actionWords, conversationsText, savedAction } from './data'
 import { AgentPage, CallState, KeyHint, NotInChat, RowMailbox, useMailboxes, useModelContext } from './parts'
-import { pageTools } from './tools'
+import { pageReads, pageTools } from './tools'
 
 /** The first conversations the card lists; the others are "+N more". */
 const SHOWN = 5
@@ -40,7 +39,7 @@ export function AgentActionPage() {
 }
 
 function ConfirmCard({ id, saved }: { id: string; saved?: AgentAction }) {
-  const live = useData(() => Promise.resolve(mail.agentAction(id)), [id])
+  const live = useData(() => pageReads.action(id), [id])
   const mailboxes = useMailboxes()
   /** The state the user's press gave, until Mail says so too. */
   const [pressed, setPressed] = useState<{ state: AgentActionState; was: AgentActionState }>()

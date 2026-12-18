@@ -42,6 +42,7 @@ import {
   type RichTextEditorHandle
 } from '@renshi/ui'
 import type { WriteRequest } from '@renshi/app-sdk'
+import { ownReads, useReads, type pageReads } from '../agent/tools'
 import { mail } from '../calls'
 import { MailboxMark } from '../parts'
 import { useMailboxes } from '../shell'
@@ -307,13 +308,13 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
 }
 
 /** What the writing help knows of a draft besides the user's words (`compose/ask.ts`): asked when the user asks. */
-async function draftContext(draft: Draft): Promise<WriteRequest['context']> {
-  const prefs = await mail.prefs().catch(() => undefined)
+async function draftContext(draft: Draft, reads: typeof pageReads): Promise<WriteRequest['context']> {
+  const prefs = await reads.prefs().catch(() => undefined)
   let answered: Parameters<typeof writeContext>[0]['answered']
   if (draft.about != null && draft.kind !== 'new') {
     try {
       const place: Place = { box: 'inbox', account: draft.account }
-      const [body, conversation] = await Promise.all([mail.body(draft.about), draft.thread ? mail.conversation(draft.thread, place).catch(() => undefined) : undefined])
+      const [body, conversation] = await Promise.all([reads.body(draft.about), draft.thread ? reads.conversation(draft.thread, place).catch(() => undefined) : undefined])
       const message = conversation?.messages.find((m) => m.id === draft.about)
       answered = { from: message?.from, at: message?.at, body }
     } catch {
@@ -323,9 +324,12 @@ async function draftContext(draft: Draft): Promise<WriteRequest['context']> {
   return writeContext({ subject: draft.subject, answered, reply: draft.html, signature: prefs && signatureOf(prefs, draft.account) }, (at) => format(at, 'd MMM yyyy, HH:mm'))
 }
 
-/** The agent writes for this draft: `write` with the user's words and the draft's context. */
-export async function writeForDraft(draft: Draft, request: WriteRequest, options: { signal: AbortSignal; onText?: (text: string) => void }) {
-  const context = [...(request.context ?? []), ...((await draftContext(draft)) ?? [])]
+/**
+ * The agent writes for this draft: `write` with the user's words and the draft's context, read with `reads` (the
+ * page tools in a chat's reply review, server.ts in Mail).
+ */
+export async function writeForDraft(draft: Draft, request: WriteRequest, options: { signal: AbortSignal; onText?: (text: string) => void }, reads: typeof pageReads = ownReads) {
+  const context = [...(request.context ?? []), ...((await draftContext(draft, reads)) ?? [])]
   return write({ ...request, context: context.length ? context : undefined }, options)
 }
 
@@ -349,8 +353,9 @@ export function MailEditor({
 }) {
   const latest = useRef(draft)
   latest.current = draft
+  const reads = useRef(useReads())
   // Read once by the editor: it asks for the draft as it is when the user asks.
-  const ask = useMemo<RichTextAsk>(() => ({ run: (request, options) => writeForDraft(latest.current, request, options) }), [])
+  const ask = useMemo<RichTextAsk>(() => ({ run: (request, options) => writeForDraft(latest.current, request, options, reads.current) }), [])
   return <RichTextEditor value={draft.html} format="html" mode="mail" ask={ask} placeholder={placeholder} blockHandle={false} onChange={onChange} onReady={onReady} className={className} />
 }
 

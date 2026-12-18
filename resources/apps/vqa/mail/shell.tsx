@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from 're
 import { toast } from '@renshi/ui'
 import { setCount, useAccounts, useData, useEmbedded, useQuery, useScreenContext, useSessions } from '@renshi/app'
 import type { ScreenContext } from '@renshi/app-sdk'
+import { useReads } from './agent/tools'
 import { mail } from './calls'
 import { ComposeDock, ComposeProvider } from './compose/compose'
 import { FolderNav } from './folders'
@@ -77,6 +78,10 @@ export interface Mail {
   folders?: Folders
   /** Each mailbox's folders, with several (the sidebar). */
   mailboxFolders: Partial<Record<AccountId, Folders>>
+  /** Why the folders could not be read (the sidebar says it, with Try again). */
+  foldersError?: string
+  /** Reads the folders again (after a sync). */
+  reloadFolders: () => void
   /** The rows on screen: the list with the actions taken and not yet answered (only the selected, while shown so). */
   rows: ListRow[]
   list: ListState
@@ -154,11 +159,17 @@ function applies(action: Action, place: Place): { hide: boolean; patch?: Partial
 
 /** The installation's mailboxes: server.ts's view of them, else Renshi's accounts alone; followed as they change. */
 export function useMailboxes(): AccountView[] {
+  return useMailboxList().accounts
+}
+
+/** `useMailboxes`, and a way to read them again (Settings' Try again, after a sync). */
+export function useMailboxList(): { accounts: AccountView[]; reload: () => void } {
   const infos = useAccounts()
   const key = JSON.stringify(infos.map((a) => [a.id, a.state, a.label, a.line]))
-  const views = useData(() => mail.accountsView(), [key])
+  const reads = useReads()
+  const views = useData(() => reads.mailboxes(), [key])
   const fallback = useMemo(() => accountViewsOf(infos), [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return views.data && views.data.length ? views.data : fallback
+  return { accounts: views.data && views.data.length ? views.data : fallback, reload: views.reload }
 }
 
 export function MailShell() {
@@ -248,13 +259,13 @@ export function MailShell() {
   const [selecting, setSelecting] = useState(false)
   const [only, setOnly] = useState<ListRow[] | null>(null)
   const queryKey = JSON.stringify([unreadTab, q, everywhere])
+  // A selection holds for the list it was made in: another place, tab or search clears it, so E, # or V never act on
+  // rows no longer shown.
   useEffect(() => {
     setSelection(sel.NONE)
     setSelecting(false)
     setOnly(null)
-  }, [placeKey])
-  // A "Select all that match" holds for its query only.
-  useEffect(() => setSelection((s) => (s.mode === 'all' ? sel.NONE : s)), [queryKey])
+  }, [placeKey, queryKey])
   const rows = useMemo(() => {
     if (!only) return listRows
     const now = new Map(listRows.map((r) => [r.thread, r]))
@@ -267,10 +278,15 @@ export function MailShell() {
   const isSelected = useCallback((t: string) => sel.isSelected(selection, t), [selection])
 
   const query: ListQuery = useMemo(() => ({ place, ...(unreadTab && { unread: true }), ...(q.trim() && { q: q.trim() }), ...(everywhere && { everywhere: true }) }), [placeKey, queryKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  // How many match on the server: asked for a search, and once something is ticked ("Select all 248 that match").
-  const wantMatches = !!debounced.trim() || count > 0
+  // How many match on the server (UID SEARCH, nothing fetched): asked for a search, and in "Select all that match",
+  // never for rows ticked one by one.
+  const wantMatches = !!debounced.trim() || selection.mode === 'all'
   const matched = useQuery(() => (wantMatches ? Promise.resolve(mail.matchCount(query)) : Promise.resolve(undefined)), [placeKey, queryKey, debounced, wantMatches])
   const matches = typeof matched.data === 'number' ? matched.data : undefined
+  // "Select all" counted the loaded rows until the server's count came.
+  useEffect(() => {
+    if (matches !== undefined) setSelection((s) => (s.mode === 'all' && s.count !== matches ? { ...s, count: matches } : s))
+  }, [matches])
 
   const pathOf = useCallback(
     (t?: string) => {
@@ -362,8 +378,16 @@ export function MailShell() {
         } while (cursor)
         const undo = step.undo
         if (undo) setLastUndo(undo)
-        toast(step.said ?? `${countText(step.done)} conversations`, { id: shown, ...(undo && { action: { label: 'Undo', onClick: () => undoWith(undo) } }) })
-        setTimeout(drop, 4000)
+        const undoAction = undo && { action: { label: 'Undo', onClick: () => undoWith(undo) } }
+        if (step.stopped) {
+          // Cut short by the server: what was done stays, with its Undo.
+          drop()
+          toast.error(`${verb} stopped after ${countText(step.done)}.`, { id: shown, description: step.stopped, ...undoAction })
+          void sync()
+        } else {
+          toast(step.said ?? `${countText(step.done)} conversations`, { id: shown, ...undoAction })
+          setTimeout(drop, 4000)
+        }
       } catch (err) {
         drop()
         toast.error(`${verb} stopped. What was done stays done.`, { id: shown, description: err instanceof Error ? err.message : String(err) })
@@ -484,6 +508,11 @@ export function MailShell() {
     everywhere,
     folders,
     mailboxFolders,
+    ...(top.error && { foldersError: top.error }),
+    reloadFolders: () => {
+      top.reload()
+      each.reload()
+    },
     rows,
     list: { page, error: listed.error, loading: listed.loading && !page, q, searching: !!q.trim() && (searched.loading || debounced !== q) },
     query,

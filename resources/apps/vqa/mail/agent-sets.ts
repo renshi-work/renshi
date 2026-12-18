@@ -1,10 +1,10 @@
 import { db } from '@renshi/server'
 import { randomBytes } from 'node:crypto'
-import { actOnThreads, canUndo, undo as runUndo } from './actions'
+import { Stopped, actOnThreads, canUndo, undo as runUndo } from './actions'
 import { draftOf, revertDraft, saveDraft, sendDraft } from './compose'
 import { rowsOf } from './lists'
 import { marks } from './store'
-import type { AccountId, Action, Draft, AgentAction, AgentActionState, AgentSet, AgentSetItem, AgentSetItemState, ListQuery, ListRow, ReviewStep } from './types'
+import type { AccountId, Action, Draft, AgentAction, AgentActionState, AgentSet, AgentSetItem, AgentSetItemState, ListQuery, ListRow, Place, ReviewStep } from './types'
 
 /**
  * What the agent hands over in a chat (`mcp/mail.ts`), kept so its pages there and Mail's `/set/<id>` show it after a
@@ -175,16 +175,34 @@ export async function reviewStep(set: string, thread: string, step: ReviewStep):
   return agentSet(set)!
 }
 
-/** Sends the draft of one conversation of the review (the page's Send: the user's press), saved first as the page has it. */
-export async function sendReviewed(set: string, thread: string, edited?: Draft): Promise<AgentSet> {
+/**
+ * Sends the draft of one conversation of the review (the page's Send: the user's press), saved first as the page has
+ * it. `revision`: the one the review shows; a draft changed since (the agent's new version) is refused, and the page
+ * shows it again.
+ */
+export async function sendReviewed(set: string, thread: string, revision: number, edited?: Draft): Promise<AgentSet> {
   const item = itemOf(set, thread)
-  if (!item.draft || !draftOf(item.draft)) throw new Error('This conversation has no draft left to send.')
+  const now = item.draft ? draftOf(item.draft) : undefined
+  if (!item.draft || !now) throw new Error('This conversation has no draft left to send.')
+  if ((now.revision ?? 1) !== revision) throw new Error('This draft changed since it was shown: it is shown again, as it is now.')
+  let seen = revision
   if (edited) {
     if (edited.id !== item.draft) throw new Error('This is not the draft of that conversation.')
-    await saveDraft(edited)
+    seen = (await saveDraft(edited)).revision ?? seen
   }
-  await sendDraft(item.draft)
+  await sendDraft(item.draft, { revision: seen })
   return agentSet(set)!
+}
+
+/** Whether a draft is still to be answered in a reply review (`open`): the user sends it from there, not the agent. */
+export function underReview(draft: string): boolean {
+  return (
+    db.query(
+      `SELECT 1 FROM agent_set_items i JOIN agent_sets s ON s.id = i.set_id
+        WHERE i.draft = ? AND i.state = 'open' AND s.kind = 'review' AND s.expires_at >= ? LIMIT 1`,
+      [draft, Date.now()]
+    ).length > 0
+  )
 }
 
 // ---- actions
@@ -228,7 +246,7 @@ export function agentAction(id: string): AgentAction | null {
  * The agent's action on conversations: done at once, or (`pending`) kept for the user's Confirm. Threads it does not
  * know are refused, so a pending card lists only what it would touch.
  */
-export async function startAction(action: Action, threads: string[], { pending, chat }: { pending: boolean; chat?: string }): Promise<AgentAction> {
+export async function startAction(action: Action, threads: string[], { pending, chat, from }: { pending: boolean; chat?: string; from?: Place }): Promise<AgentAction> {
   const unique = [...new Set(threads)]
   if (!unique.length) throw new Error('Name the conversations: thread ids from search_mail or list_conversations.')
   const rows = rowsOf(unique)
@@ -242,7 +260,7 @@ export async function startAction(action: Action, threads: string[], { pending, 
   db.run('INSERT INTO agent_actions (id, action, threads, first_json, count, state, chat, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
     id,
     JSON.stringify(action),
-    JSON.stringify(unique),
+    JSON.stringify(from ? { threads: unique, from } : unique),
     JSON.stringify(first),
     unique.length,
     'pending',
@@ -262,13 +280,20 @@ export async function confirmAction(id: string, cancel = false): Promise<AgentAc
     db.run("UPDATE agent_actions SET state = 'cancelled' WHERE id = ?", [id])
     return agentAction(id)!
   }
-  const threads = JSON.parse(db.query<{ threads: string }>('SELECT threads FROM agent_actions WHERE id = ?', [id])[0].threads) as string[]
+  // The conversations, and (since the place was kept) where the agent found them.
+  const kept = JSON.parse(db.query<{ threads: string }>('SELECT threads FROM agent_actions WHERE id = ?', [id])[0].threads) as string[] | { threads: string[]; from?: Place }
+  const { threads, from } = Array.isArray(kept) ? { threads: kept, from: undefined } : kept
   // Marked first: a second press while the server works does nothing.
   db.run("UPDATE agent_actions SET state = 'done' WHERE id = ?", [id])
   try {
-    const done = await actOnThreads(threads, found.action)
+    const done = await actOnThreads(threads, found.action, { from })
     db.run('UPDATE agent_actions SET said = ?, undo = ? WHERE id = ?', [done.said, done.undo ?? null, id])
   } catch (err) {
+    if (err instanceof Stopped && err.undo) {
+      // Cut short after some of it: done, saying so, with Undo for what was.
+      db.run('UPDATE agent_actions SET said = ?, undo = ? WHERE id = ?', [err.said, err.undo, id])
+      return agentAction(id)!
+    }
     db.run("UPDATE agent_actions SET state = 'pending' WHERE id = ?", [id])
     throw err
   }

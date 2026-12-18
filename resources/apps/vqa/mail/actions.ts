@@ -1,9 +1,9 @@
 import { db } from '@renshi/server'
-import { imap, withFolder } from './imap'
+import { imap, mailAccounts, withFolder } from './imap'
 import { threadInPlace } from './lists'
-import { MESSAGE_COLUMNS, folderOf, folderRecord, marks, messageRecord, type MessageRecord } from './store'
+import { MESSAGE_COLUMNS, folderOf, folderRecord, marks, messageRecord, threadAccount, type MessageRecord } from './store'
 import { forgetMessages, syncFolder } from './sync'
-import type { AccountId, Action, Done, Place } from './types'
+import { BOX_NAMES, type AccountId, type Action, type Done, type Place } from './types'
 
 /**
  * Archive, delete, move, label, spam, read and star, on whole conversations, done on the server at once (each mailbox
@@ -80,27 +80,83 @@ export function act(place: Place, threads: string[], action: Action, into?: stri
   )
 }
 
-/** Where a conversation lives, as the agent names it: its messages outside Sent, Drafts, Trash, Spam and Gmail's views. */
-const LIVES_OUTSIDE = ['sent', 'drafts', 'trash', 'spam', 'all', 'starred', 'important']
+const placeName = (place: Place) => ('box' in place ? BOX_NAMES[place.box] : place.folder)
 
 /**
- * An action on whole conversations wherever they are (the agent's): archive and move take them from where they
- * live, read and star every message but Trash's and Spam's.
+ * An action on conversations by thread id alone (the agent's, the chat pages' rows): read and star on every message but
+ * Trash's and Spam's; archive, move and label on the copies in `from`, the place they were found in (the Inbox by
+ * default), as the page's `act` does: a copy in another folder (a Gmail label) stays. Archive leaves a conversation no
+ * longer there as it is; move and label refuse, naming it, before anything is done.
  */
-export function actOnThreads(threads: string[], action: Action, into?: string): Promise<Done> {
-  const roles = action.kind === 'read' || action.kind === 'star' ? ['trash', 'spam'] : LIVES_OUTSIDE
-  const messages: MessageRecord[] = []
-  for (let i = 0; i < threads.length; i += 400) {
-    const part = threads.slice(i, i + 400)
-    messages.push(
-      ...db.query<MessageRecord>(
-        `SELECT ${MESSAGE_COLUMNS} FROM messages m WHERE m.thread IN (${marks(part.length)})
-           AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.account = m.account AND f.path = m.folder AND f.role IN (${marks(roles.length)}))`,
-        [...part, ...roles]
+export function actOnThreads(threads: string[], action: Action, { from, into }: { from?: Place; into?: string } = {}): Promise<Done> {
+  if (action.kind === 'read' || action.kind === 'star') {
+    const roles = ['trash', 'spam']
+    const messages: MessageRecord[] = []
+    for (let i = 0; i < threads.length; i += 400) {
+      const part = threads.slice(i, i + 400)
+      messages.push(
+        ...db.query<MessageRecord>(
+          `SELECT ${MESSAGE_COLUMNS} FROM messages m WHERE m.thread IN (${marks(part.length)})
+             AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.account = m.account AND f.path = m.folder AND f.role IN (${marks(roles.length)}))`,
+          [...part, ...roles]
+        )
       )
-    )
+    }
+    return actOn(messages, threads.length, action, into)
   }
-  return actOn(messages, threads.length, action, into)
+  const place: Place = from ?? { box: 'inbox' }
+  const found = threads.map((thread) => ({ thread, messages: threadInPlace(thread, place) }))
+  if (action.kind !== 'archive') notThere(found.filter((f) => !f.messages.length).map((f) => f.thread), place)
+  const present = found.filter((f) => f.messages.length)
+  if (!present.length) return Promise.resolve({ said: threads.length === 1 ? `Not in ${placeName(place)}: nothing to archive` : `None of them is in ${placeName(place)}: nothing to archive` })
+  return actOn(
+    present.flatMap((f) => f.messages),
+    present.length,
+    action,
+    into
+  )
+}
+
+/** Refuses conversations not in the place an action takes them from (move and label), before anything is done. */
+function notThere(absent: string[], place: Place) {
+  if (!absent.length) return
+  const named = `${absent.slice(0, 5).join(', ')}${absent.length > 5 ? ` (and ${absent.length - 5} more)` : ''}`
+  throw new Error(`Not in ${placeName(place)}: ${named}. Nothing was done: name where they are (box or folder, as search_mail looked).`)
+}
+
+/**
+ * Checks an action of the agent before it waits for the user's Confirm: move and label need every conversation in
+ * `from`, and the folder in each of their mailboxes.
+ */
+export function checkThreads(threads: string[], action: Action, from: Place = { box: 'inbox' }) {
+  if (action.kind !== 'move' && action.kind !== 'label') return
+  notThere(threads.filter((t) => !threadInPlace(t, from).length), from)
+  const accounts = new Set(threads.map(threadAccount).filter((a): a is AccountId => a !== undefined))
+  lacksFolder([...accounts], action.folder)
+}
+
+/** Refuses an action into a folder some of its mailboxes lack, naming them, before anything is done. */
+function lacksFolder(accounts: AccountId[], folder: string) {
+  const lacking = accounts.filter((account) => !folderRecord(account, folder))
+  if (lacking.length) throw new Error(`${lacking.map(mailboxName).join(' and ')} ha${lacking.length === 1 ? 's' : 've'} no folder ${folder}: nothing was done.`)
+}
+
+/** A mailbox as the user knows it: its address. */
+function mailboxName(account: AccountId): string {
+  const known = mailAccounts().find((a) => a.id === account)
+  return known?.label || known?.values.MAIL_ADDRESS || `Mailbox ${account}`
+}
+
+/** An action cut short: what was done keeps its Undo (`undo`), which the caller hands on. */
+export class Stopped extends Error {
+  readonly undo: string | undefined
+  /** The card's words: "Stopped: …". */
+  readonly said: string
+  constructor(message: string, undo: string | undefined, said: string) {
+    super(message)
+    this.undo = undo
+    this.said = said
+  }
 }
 
 async function actOn(messages: MessageRecord[], n: number, action: Action, into?: string): Promise<Done> {
@@ -114,12 +170,24 @@ async function actOn(messages: MessageRecord[], n: number, action: Action, into?
       await deleteForGood(messages)
       return { said: saidOf(action, n) }
     default: {
+      const groups = byAccount(messages)
+      // Every mailbox's destination first: one without the folder refuses the whole action before anything moves.
+      if (action.kind === 'move' || action.kind === 'label') lacksFolder([...groups.keys()], action.folder)
+      const targets = new Map<AccountId, string>()
+      for (const account of groups.keys()) targets.set(account, await destination(account, action))
       const moves: Moved[] = []
       let name = ''
-      for (const [account, list] of byAccount(messages)) {
-        const to = await destination(account, action)
-        name = folderRecord(account, to)?.name ?? to
-        moves.push(...(action.kind === 'label' ? await copy(account, list, to) : await move(account, list, to)))
+      try {
+        for (const [account, list] of groups) {
+          const to = targets.get(account)!
+          name = folderRecord(account, to)?.name ?? to
+          await (action.kind === 'label' ? copy(account, list, to, moves) : move(account, list, to, moves))
+        }
+      } catch (err) {
+        // Cut short by a server: what was done stays, with its Undo.
+        const why = err instanceof Error ? err.message : String(err)
+        const undo = moves.length ? keep([{ kind: 'move', moves }], into) : into
+        throw new Stopped(moves.length ? `${why} Stopped part way: Undo takes back what was done.` : why, undo, `Stopped: ${why}`)
       }
       if (!name && (action.kind === 'move' || action.kind === 'label')) name = action.folder
       return { said: saidOf(action, n, name), undo: keep([{ kind: 'move', moves }], into) }
@@ -169,9 +237,8 @@ async function destination(account: AccountId, action: Action): Promise<string> 
   throw new Error(`This mailbox has no ${role === 'trash' ? 'Trash' : 'Spam'} folder.`)
 }
 
-/** Moves one mailbox's messages, by folder, and the local copy with them. Returns where each went, for Undo. */
-async function move(account: AccountId, messages: MessageRecord[], to: string): Promise<Moved[]> {
-  const moves: Moved[] = []
+/** Moves one mailbox's messages, by folder, and the local copy with them. Adds where each went to `moves`, for Undo, as it goes. */
+async function move(account: AccountId, messages: MessageRecord[], to: string, moves: Moved[] = []): Promise<Moved[]> {
   for (const { folder: from, list: all } of byFolder(messages).values()) {
     const list = all.filter((m) => m.folder !== to)
     if (!list.length) continue
@@ -198,8 +265,7 @@ async function move(account: AccountId, messages: MessageRecord[], to: string): 
 }
 
 /** Copies one mailbox's messages into a folder (a label), leaving them where they are. Undo deletes the copies. */
-async function copy(account: AccountId, messages: MessageRecord[], to: string): Promise<Moved[]> {
-  const copies: Moved[] = []
+async function copy(account: AccountId, messages: MessageRecord[], to: string, copies: Moved[] = []): Promise<Moved[]> {
   for (const { folder: from, list: all } of byFolder(messages).values()) {
     const list = all.filter((m) => m.folder !== to)
     if (!list.length) continue

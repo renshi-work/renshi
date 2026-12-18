@@ -10,11 +10,11 @@ import { listTime, messageTime } from '../format'
 import { BodyView } from '../reading'
 import { htmlText } from '../text'
 import { personName, type AccountView, type AgentSet, type AgentSetItem, type AgentSetItemState, type Draft, type Place, type ReviewStep } from '../types'
-import { changeMessage, countsOf, nextOpen, positionText, reviewContext, reviewDone, savedSet, setIdOf, STATE_LABEL, summaryParts, tallyText } from './data'
+import { changeMessage, countsOf, nextOpen, positionText, REVIEW_SAVE_MS, reviewContext, reviewDone, savedSet, setIdOf, STATE_LABEL, summaryParts, tallyText } from './data'
 import { wordCountChange, wordDiff } from './diff'
 import { useAgentSet } from './list'
 import { AgentPage, CallState, KeyHint, NotInChat, OpenInMailButton, RowMailbox, RowsLoading, useMailboxes, useModelContext, useOpenInMail } from './parts'
-import { pageTools, undoOf } from './tools'
+import { pageReads, pageTools, undoOf } from './tools'
 
 /**
  * `/agent/review`, the page of `draft_replies` in the chat ("Reply review"): the batch one conversation at a time. The
@@ -156,7 +156,7 @@ function ReviewItem({
   onEdited: (draft: string) => void
   onDone: (state: AgentSetItemState, undo?: string) => void
 }) {
-  const draftQuery = useData(() => (item.draft ? Promise.resolve(mail.draftOf(item.draft)) : Promise.resolve(undefined)), [item.draft])
+  const draftQuery = useData(() => (item.draft ? pageReads.draft(item.draft) : Promise.resolve(undefined)), [item.draft])
   const draft = draftQuery.data ?? undefined
   const [html, setHtml] = useState<string>()
   const [agentRevision, setAgentRevision] = useState<number>()
@@ -197,14 +197,17 @@ function ReviewItem({
     }
   }, [working, changing, draft?.id, onChanging])
 
+  /** The revision of the user's own last save here: each save adds one, and the editor shows that text. */
+  const ownSave = useRef<{ id: string; revision: number }>(undefined)
   const save = async (options?: { server?: boolean }) => {
     clearTimeout(timer.current)
     const { draft: d, html: h } = latest.current
     if (!d || (!dirty.current && !options?.server)) return
     dirty.current = false
-    await mail.saveDraft({ ...d, html: h ?? d.html, by: h != null && h !== d.html ? 'user' : d.by, previous: undefined }, options)
+    const saved = await mail.saveDraft({ ...d, html: h ?? d.html, by: h != null && h !== d.html ? 'user' : d.by, previous: undefined }, options)
+    ownSave.current = { id: saved.id, revision: saved.revision ?? 1 }
   }
-  // What was typed is kept when the page goes.
+  // A last try as the page goes (in a chat, refused once 5 s passed since a key): the save after typing keeps it.
   useEffect(
     () => () => {
       if (dirty.current) void save()
@@ -230,11 +233,19 @@ function ReviewItem({
   const sent = item.state === 'sent'
   const canAct = !readOnly && !sent && !!draft
 
+  // Sent as the review shows it: a revision changed since (the agent's new version) is refused, and shown.
   const send = () =>
     void run('send', async () => {
       if (!draft) return
       await save()
-      await pageTools.sendReviewed(setId, item.thread, draft.id)
+      // What the review shows: the draft as loaded, or the user's own text saved since.
+      const own = ownSave.current?.id === draft.id ? ownSave.current.revision : 0
+      try {
+        await pageTools.sendReviewed(setId, item.thread, draft.id, Math.max(draft.revision ?? 1, own))
+      } catch (err) {
+        draftQuery.reload()
+        throw err
+      }
       onDone('sent')
     })
   const step = (s: 'skip' | 'keep' | 'archive') =>
@@ -325,7 +336,7 @@ function ReviewItem({
                 dirty.current = true
                 onEdited(draft.id)
                 clearTimeout(timer.current)
-                timer.current = setTimeout(() => void save().catch(() => undefined), 1000)
+                timer.current = setTimeout(() => void save().catch(() => undefined), REVIEW_SAVE_MS)
               }}
             />
           </div>
@@ -478,10 +489,10 @@ function ChangeField({ onAsk, onClose }: { onAsk: (words: string) => void; onClo
 function FoldedEmail({ item, about }: { item: AgentSetItem; about?: number }) {
   const [open, setOpen] = useState(false)
   const place: Place = { box: 'inbox', account: item.account }
-  const conversation = useData(() => (open ? Promise.resolve(mail.conversation(item.thread, place)) : Promise.resolve(undefined)), [open, item.thread])
+  const conversation = useData(() => (open ? pageReads.conversation(item.thread, place) : Promise.resolve(undefined)), [open, item.thread])
   const messages = conversation.data?.messages ?? []
   const message = messages.find((m) => m.id === about) ?? [...messages].reverse().find((m) => !m.mine && !m.draft)
-  const body = useData(() => (message ? Promise.resolve(mail.body(message.id)) : Promise.resolve(undefined)), [message?.id])
+  const body = useData(() => (message ? pageReads.body(message.id) : Promise.resolve(undefined)), [message?.id])
   const Chevron = open ? ChevronUpIcon : ChevronDownIcon
   return (
     <div className="flex flex-col border-b">
@@ -521,9 +532,9 @@ function FoldedEmail({ item, about }: { item: AgentSetItem; about?: number }) {
 /** A reply sent from the review: read-only, as it went (the newest message of the user's in the conversation). */
 function SentReply({ item }: { item: AgentSetItem }) {
   const place: Place = { box: 'inbox', account: item.account }
-  const conversation = useData(() => Promise.resolve(mail.conversation(item.thread, place)), [item.thread])
+  const conversation = useData(() => pageReads.conversation(item.thread, place), [item.thread])
   const mine = [...(conversation.data?.messages ?? [])].reverse().find((m) => m.mine && !m.draft)
-  const body = useData(() => (mine ? Promise.resolve(mail.body(mine.id)) : Promise.resolve(undefined)), [mine?.id])
+  const body = useData(() => (mine ? pageReads.body(mine.id) : Promise.resolve(undefined)), [mine?.id])
   if (!mine || !body.data) return conversation.loading || body.loading ? <Spinner /> : <p className="text-muted-foreground">Sent.</p>
   return (
     <div className="opacity-80">

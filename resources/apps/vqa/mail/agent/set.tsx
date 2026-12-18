@@ -2,11 +2,11 @@ import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { setTitle, useData } from '@renshi/app'
 import { Button } from '@renshi/ui'
-import { mail } from '../calls'
 import { copyTime } from '../format'
 import { AgentSetBar } from '../list'
 import { queryPath } from './data'
 import { RowStatus, useRowActions } from './list'
+import { useReads } from './tools'
 import { AgentPage, RowActions, RowsLoading, SetRow, useMailboxes, useOpenInMail } from './parts'
 
 /**
@@ -19,9 +19,10 @@ export function AgentSetPage() {
   const navigate = useNavigate()
   const open = useOpenInMail()
   const mailboxes = useMailboxes()
-  const rows = useRowActions()
-  const found = useData(() => Promise.resolve(mail.agentSet(id)), [id])
+  const reads = useReads()
+  const found = useData(() => reads.set(id), [id])
   const set = found.data
+  const rows = useRowActions(set ?? undefined)
   useEffect(() => {
     if (set) setTitle(set.title || 'From the agent')
   }, [set])

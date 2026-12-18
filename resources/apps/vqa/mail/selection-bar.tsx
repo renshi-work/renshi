@@ -49,7 +49,9 @@ export function SelectionBar() {
   const canLabel = useCanLabel()
   const [forGood, setForGood] = useState(false)
   const remove = () => (s.trash ? setForGood(true) : s.act({ kind: 'delete' }))
-  const canAll = m.selection.mode === 'ids' && m.matches !== undefined && m.matches > m.count
+  // Past the ticked rows: the server's count when a search asked it, else a list with more than those ticked.
+  const canAll = m.selection.mode === 'ids' && (m.matches !== undefined ? m.matches > m.count : !!m.list.page && (m.list.page.more || m.list.page.rows.length > m.count))
+  const allWords = m.matches !== undefined ? `Select all ${countText(m.matches)} that match` : 'Select all that match'
 
   useCommands([
     {
@@ -69,7 +71,7 @@ export function SelectionBar() {
         s.spam
           ? { id: 'not-spam', label: 'Not spam', icon: 'inbox', run: () => s.act({ kind: 'notSpam' }) }
           : { id: 'spam', label: 'Report spam', icon: 'circle-alert', keys: '!', run: () => s.act({ kind: 'spam' }) },
-        ...(canAll ? [{ id: 'select-all-matching', label: `Select all ${countText(m.matches!)} that match`, icon: 'list-checks', run: s.selectAll }] : []),
+        ...(canAll ? [{ id: 'select-all-matching', label: allWords, icon: 'list-checks', run: s.selectAll }] : []),
         { id: 'only-selected', label: m.onlySelected ? 'Show all' : 'Show only selected', icon: 'list-checks', run: () => m.setOnlySelected(!m.onlySelected) },
         { id: 'clear-selection', label: 'Clear selection', icon: 'x', keys: 'esc', run: m.clearSelection }
       ]
@@ -85,7 +87,7 @@ export function SelectionBar() {
     <>
       {canAll && (
         <Button size="sm" variant="ghost" onClick={s.selectAll}>
-          {narrow ? `All ${countText(m.matches!)}` : `Select all ${countText(m.matches!)} that match`}
+          {narrow ? (m.matches !== undefined ? `All ${countText(m.matches)}` : 'All') : allWords}
         </Button>
       )}
       <Button size="sm" variant={m.onlySelected ? 'secondary' : 'ghost'} aria-pressed={m.onlySelected} onClick={() => m.setOnlySelected(!m.onlySelected)}>
@@ -228,7 +230,8 @@ function useSelectionActions() {
     act: (action: Action) => m.actOnSelection(action),
     ask: () => void askAgent({ item: m.selectionItem() }),
     attach: () => attachToChat(m.selectionItem()),
-    selectAll: () => m.matches !== undefined && m.setSelection(sel.all(m.query, m.matches))
+    // The count is the server's once it answers (`matchCount`, asked in this mode); the loaded rows' until then.
+    selectAll: () => m.setSelection(sel.all(m.query, m.matches ?? m.list.page?.rows.length ?? m.count))
   }
 }
 

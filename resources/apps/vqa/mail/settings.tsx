@@ -20,15 +20,16 @@ import {
   SelectTrigger,
   SelectValue,
   Skeleton,
+  Spinner,
   Textarea,
   ToggleGroup,
   ToggleGroupItem
 } from '@renshi/ui'
-import { CircleAlertIcon, KeyRoundIcon, MoreHorizontalIcon, PenLineIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react'
+import { CircleAlertIcon, KeyRoundIcon, MoreHorizontalIcon, PenLineIcon, PlusIcon, SendIcon, Trash2Icon, WifiOffIcon } from 'lucide-react'
 import { mail } from './calls'
-import { mailboxPatch } from './format'
+import { mailboxPatch, mailboxState } from './format'
 import { MailboxMark } from './parts'
-import { useMailboxes } from './shell'
+import { useMailboxList } from './shell'
 import { FIRST_ACCOUNT, type Account, type AccountId, type AccountView, type Prefs } from './types'
 
 /** Typing pauses this long before what was typed is saved (and as the page goes). */
@@ -42,13 +43,13 @@ const SAVE_MS = 400
  */
 export function MailSettings() {
   const saved = useQuery(() => mail.prefs())
-  const accounts = useMailboxes()
+  const { accounts, reload } = useMailboxList()
   const [editing, setEditing] = useState<AccountId>()
   const shown = accounts.find((a) => a.id === editing) ?? accounts[0]
   return (
     <div className="p-6">
       <FieldGroup className="max-w-xl">
-        <Mailboxes accounts={accounts} onEdit={setEditing} />
+        <Mailboxes accounts={accounts} onEdit={setEditing} onRetried={reload} />
         {saved.data ? (
           <PrefsFields saved={saved.data} accounts={accounts} account={shown} onAccount={setEditing} />
         ) : saved.error ? (
@@ -63,20 +64,19 @@ export function MailSettings() {
   )
 }
 
-/** What a mailbox's state says under its address. */
-function stateLine(a: AccountView): { text: string; trouble: boolean } {
-  if (a.state === 'refused') return { text: a.line ? `Password refused: ${a.line}` : 'Password refused', trouble: true }
-  if (a.state === 'missing') return { text: 'Not signed in', trouble: true }
-  if (a.problem?.kind === 'password') return { text: a.problem.text, trouble: true }
-  if (a.problem) return { text: a.problem.text, trouble: false }
-  if (a.progress !== undefined) return { text: `Syncing… ${Math.round(a.progress * 100)}%`, trouble: false }
-  if (a.state === 'unchecked') return { text: 'Not checked yet', trouble: false }
-  return { text: 'Connected', trouble: false }
-}
-
 /** Settings → Mailboxes: each one, its state and ⋯, and Add mailbox (Renshi's dialog, today's sign-in). */
-function Mailboxes({ accounts, onEdit }: { accounts: AccountView[]; onEdit: (id: AccountId) => void }) {
+function Mailboxes({ accounts, onEdit, onRetried }: { accounts: AccountView[]; onEdit: (id: AccountId) => void; onRetried: () => void }) {
   const several = accounts.length > 1
+  const [retrying, setRetrying] = useState<AccountId>()
+  const retry = async (account: AccountId) => {
+    setRetrying(account)
+    try {
+      await mail.sync({ box: 'inbox', account }).catch(() => undefined)
+    } finally {
+      setRetrying(undefined)
+      onRetried()
+    }
+  }
   return (
     <Field>
       <div className="flex items-start gap-3">
@@ -92,7 +92,7 @@ function Mailboxes({ accounts, onEdit }: { accounts: AccountView[]; onEdit: (id:
       {accounts.length > 0 && (
         <div className="flex flex-col rounded-lg border">
           {accounts.map((a, i) => {
-            const state = stateLine(a)
+            const state = mailboxState(a)
             return (
               <div key={a.id} className={i > 0 ? 'flex items-center gap-3 border-t py-3 pr-2 pl-3.5' : 'flex items-center gap-3 py-3 pr-2 pl-3.5'}>
                 <MailboxMark account={a} size="lg" />
@@ -102,13 +102,25 @@ function Mailboxes({ accounts, onEdit }: { accounts: AccountView[]; onEdit: (id:
                     {several && a.default && <Badge variant="secondary">Default</Badge>}
                   </div>
                   <span className={state.trouble ? 'flex items-center gap-1.5 text-xs font-medium text-destructive' : 'flex items-center gap-1.5 text-xs text-muted-foreground'}>
-                    {state.trouble ? <CircleAlertIcon className="size-3.5 shrink-0" /> : a.state === 'connected' && <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />}
+                    {state.trouble === 'offline' ? (
+                      <WifiOffIcon className="size-3.5 shrink-0" />
+                    ) : state.trouble ? (
+                      <CircleAlertIcon className="size-3.5 shrink-0" />
+                    ) : (
+                      a.state === 'connected' && <span aria-hidden className="size-2 shrink-0 rounded-full bg-success" />
+                    )}
                     <span className="min-w-0 break-words">{state.text}</span>
                   </span>
                 </div>
-                {state.trouble && (
+                {state.action === 'sign-in' && (
                   <Button variant="outline" size="sm" onClick={() => void openAccountDialog({ account: a.id })}>
                     Sign in again
+                  </Button>
+                )}
+                {state.action === 'retry' && (
+                  <Button variant="outline" size="sm" disabled={retrying === a.id} onClick={() => void retry(a.id)}>
+                    {retrying === a.id && <Spinner data-icon="inline-start" />}
+                    Try again
                   </Button>
                 )}
                 <DropdownMenu>

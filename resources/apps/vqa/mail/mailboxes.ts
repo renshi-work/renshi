@@ -4,7 +4,7 @@ import { accountPrefs, defaultAccount, prefs } from './compose'
 import { accountIds, dropImap, incomingServer, mailAccounts, myAddress, outgoingServer, problemOf } from './imap'
 import { folderOf, placeAccounts, placeFolders, pref, setPref } from './store'
 import { forgetAccount, syncFolder, syncFolders } from './sync'
-import type { Account, AccountId, AccountView, Place, Problem } from './types'
+import { FIRST_ACCOUNT, type Account, type AccountId, type AccountView, type Place, type Problem } from './types'
 
 /**
  * The installation's mailboxes (Renshi's accounts, `accounts()`): each synced on its own, a problem each, the colour of
@@ -142,7 +142,10 @@ export function forgetMailbox(account: AccountId) {
   forgetAccountItems(account)
   const all = prefs()
   const { [account]: _gone, ...others } = all.accounts ?? {}
-  setPref('prefs', { ...all, accounts: others, ...(all.defaultAccount === account && { defaultAccount: undefined }) })
+  // The first mailbox's name and signature are the top-level fields (`accountPrefs`): a mailbox added in its place
+  // would take them over.
+  const first = account === FIRST_ACCOUNT ? { name: '', signature: '' } : {}
+  setPref('prefs', { ...all, ...first, accounts: others, ...(all.defaultAccount === account && { defaultAccount: undefined }) })
   const kept = pref<Record<AccountId, number>>('colors', {})
   delete kept[account]
   setPref('colors', kept)

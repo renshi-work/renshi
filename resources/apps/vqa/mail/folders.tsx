@@ -11,7 +11,8 @@ import { BOX_NAMES, BOXES, placePath, type AccountView, type Box, type Folders, 
 /**
  * Where the mail is. One mailbox: the boxes with their counts (unread; Drafts its drafts), then the user's folders, as
  * v1. Several: All inboxes, Starred and Drafts of every mailbox, then each mailbox (its initial, its address; folds)
- * with its Inbox, Drafts, Sent, Archive and folders, the rest under More; Add mailbox last. A column from 1152 px
+ * with its Inbox, Drafts, Sent, Archive and folders, the rest under More. Add mailbox last in both; folders that cannot
+ * be read say why, with Try again (or Sign in again), in their place. A column from 1152 px
  * (`FolderNav`), a select in the list's toolbar below that (`FolderSelect`).
  */
 
@@ -72,6 +73,15 @@ export function FolderNav() {
   const [folded, setFolded] = useStored<string[]>('mail.foldedMailboxes', [])
   const [opened, setOpened] = useStored<string[]>('mail.moreOpen', [])
   const first = !m.folders || m.folders.first
+  // The folders could not be read, or the first sync failed: said here, with what helps, never a placeholder for ever.
+  const failed = m.foldersError ?? (first && m.problem ? m.problem.text : undefined)
+  const retry = () => void m.sync().finally(m.reloadFolders)
+  const addMailbox = (
+    <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={() => void openAccountDialog()}>
+      <PlusIcon data-icon="inline-start" />
+      Add mailbox
+    </Button>
+  )
   const item = (e: Entry) => {
     const on = e.key === entries.current
     return (
@@ -102,7 +112,24 @@ export function FolderNav() {
       {!entries.several ? (
         <>
           <div className="flex flex-col gap-px">{entries.boxes.map(item)}</div>
-          {first ? (
+          {failed && first ? (
+            <div role="alert" className="flex flex-col items-start gap-1.5 px-2 py-1 text-xs">
+              <span className="flex items-center gap-1.5 font-medium text-destructive">
+                <CircleAlertIcon className="size-3.5 shrink-0" />
+                Could not load the folders
+              </span>
+              <span className="break-words text-muted-foreground">{failed}</span>
+              {m.problem?.kind === 'password' ? (
+                <Button size="xs" variant="outline" onClick={() => void openAccountDialog({ account: m.accounts[0]?.id })}>
+                  Sign in again
+                </Button>
+              ) : (
+                <Button size="xs" variant="outline" onClick={retry}>
+                  Try again
+                </Button>
+              )}
+            </div>
+          ) : first ? (
             <div className="flex flex-col gap-2 px-2 py-1" aria-hidden>
               <Skeleton className="h-3 w-2/5" />
               <Skeleton className="h-3.5 w-3/4" />
@@ -116,6 +143,8 @@ export function FolderNav() {
               </div>
             )
           )}
+          <span className="flex-1" />
+          {addMailbox}
         </>
       ) : (
         <>
@@ -163,10 +192,7 @@ export function FolderNav() {
             )
           })}
           <span className="flex-1" />
-          <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={() => void openAccountDialog()}>
-            <PlusIcon data-icon="inline-start" />
-            Add mailbox
-          </Button>
+          {addMailbox}
         </>
       )}
     </nav>

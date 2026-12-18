@@ -77,6 +77,12 @@ export function tallyText(c: ReviewCounts): string {
 }
 
 /** The progress line's start: "4 of 8". */
+/**
+ * The review's editor saves this long after the last key: in a chat, a page's own write is refused more than 5 s after
+ * the user's last press or key, so the save never waits for the page to go.
+ */
+export const REVIEW_SAVE_MS = 1000
+
 export const positionText = (index: number, total: number) => `${Math.min(index + 1, total)} of ${total}`
 
 /** The next conversation still open from `from` (that one included), going round; -1 when none is. */

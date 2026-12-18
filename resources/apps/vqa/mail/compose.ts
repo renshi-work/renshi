@@ -6,7 +6,7 @@ import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
-import { decodeEntities, escapeHtml, forwardSubject, replySubject, textHtml } from './text'
+import { decodeEntities, escapeHtml, forwardSubject, mailHtml, replySubject, textHtml } from './text'
 import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
 
 /**
@@ -176,8 +176,8 @@ export async function draftKinds(about: number): Promise<Record<Exclude<DraftKin
 
 /**
  * Keeps a draft as the page has it; `server`: in the mailbox's Drafts too (now and then, and when it is closed). Its
- * `by` and `previous` are kept as given (the review's Keep sends no `previous`); its `revision` is the server's: only
- * the agent's change adds one (`writeDraft`).
+ * `by` and `previous` are kept as given (the review's Keep sends no `previous`); its `revision` is the server's: every
+ * save that changes it adds one, the user's too, so the agent's `update_draft` on the revision it read is refused.
  */
 export async function saveDraft(draft: Draft, { server = false } = {}): Promise<Draft> {
   const { id, savedAt: _savedAt, saved: _saved, revision: _revision, by, previous, ...rest } = draft
@@ -190,7 +190,8 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
   const attachments = [...kept, ...files.filter((f) => !kept.some((a) => a.id === f.id))]
   const account = rest.account && accountIds().includes(rest.account) ? rest.account : (before?.account ?? defaultAccount())
   db.run(
-    'INSERT INTO drafts (id, account, draft, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at',
+    `INSERT INTO drafts (id, account, draft, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET draft = excluded.draft, updated_at = excluded.updated_at, revision = drafts.revision + (drafts.draft IS NOT excluded.draft)`,
     [id, account, JSON.stringify({ ...rest, account, attachments }), now]
   )
   db.run('UPDATE drafts SET by = ?, previous = ? WHERE id = ?', [by ?? before?.by ?? 'user', previous ?? null, id])
@@ -199,23 +200,23 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
 }
 
 /**
- * A change of a draft's text or subject by the agent (`update_draft`: a new revision, kept with the text before, for
- * the review's diff and Revert) or the user (Revert: the same revision). `revision`: the one the agent's change was
- * made on; another one since refuses it.
+ * A change of a draft's text or subject, a new revision: by the agent (`update_draft`, kept with the text before, for
+ * the review's diff and Revert) or the user (Revert). `revision`: the one the change was made on; another one since
+ * (the user's edit, or the agent's) refuses it.
  */
 export async function writeDraft(id: string, change: { html?: string; subject?: string }, { by, revision, server = by === 'agent' }: { by: 'user' | 'agent'; revision?: number; server?: boolean }): Promise<Draft> {
   const record = draftRecord(id)
   if (!record) throw new Error('This draft is no longer here: it was sent or discarded.')
   if (revision !== undefined && revision !== record.revision) {
-    throw new Error(`This draft changed since revision ${revision} (it is at ${record.revision}): read it again with review_status before changing it.`)
+    const who = record.by === 'user' ? 'the user changed it' : 'it was changed'
+    throw new Error(`This draft changed since revision ${revision} (${who}; it is at ${record.revision}): read it again with review_status, then make the change on that text.`)
   }
   const draft = fromRecord(record)
   const { id: _id, savedAt: _s, saved: _v, revision: _r, by: _b, previous: _p, ...rest } = draft
   const next = { ...rest, ...(change.html !== undefined && { html: change.html }), ...(change.subject !== undefined && { subject: change.subject }) }
-  db.run('UPDATE drafts SET draft = ?, updated_at = ?, revision = revision + ?, by = ?, previous = ? WHERE id = ?', [
+  db.run('UPDATE drafts SET draft = ?, updated_at = ?, revision = revision + 1, by = ?, previous = ? WHERE id = ?', [
     JSON.stringify(next),
     Date.now(),
-    by === 'agent' ? 1 : 0,
     by,
     by === 'agent' ? draft.html : null,
     id
@@ -371,11 +372,36 @@ export function draftProblem(draft: Draft): string | undefined {
   return undefined
 }
 
-/** Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. */
-export async function sendDraft(id: string): Promise<{ said: string; thread?: string }> {
+/** What the one who sends a draft saw of it: its revision, and (the agent's `send_draft`) its recipients and subject. */
+export interface SeenDraft {
+  revision: number
+  /** Every recipient's address: To, Cc and Bcc. */
+  to?: string[]
+  subject?: string
+}
+
+/** Why a draft is not the one `seen` describes, else undefined. */
+export function notAsSeen(draft: Draft, seen: SeenDraft): string | undefined {
+  if ((draft.revision ?? 1) !== seen.revision) return `This draft changed since revision ${seen.revision} (it is at ${draft.revision ?? 1}): read it again.`
+  if (seen.to) {
+    const norm = (list: string[]) => [...new Set(list.map((a) => a.trim().toLowerCase()))].sort().join(',')
+    const has = [...draft.to, ...draft.cc, ...draft.bcc].map((p) => p.address)
+    if (norm(seen.to) !== norm(has)) return `This draft goes to ${has.join(', ') || 'nobody'}, not ${seen.to.join(', ') || 'nobody'}: read it again.`
+  }
+  if (seen.subject !== undefined && seen.subject !== draft.subject) return `This draft's subject is “${draft.subject}”, not “${seen.subject}”: read it again.`
+  return undefined
+}
+
+/**
+ * Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. `seen`: what the sender was
+ * shown of it (the review's revision, the agent's restated recipients and subject); a draft that differs is refused.
+ */
+export async function sendDraft(id: string, seen?: SeenDraft): Promise<{ said: string; thread?: string }> {
   const record = draftRecord(id)
   if (!record) throw new Error('This draft is no longer here.')
   const draft = fromRecord(record)
+  const differs = seen && notAsSeen(draft, seen)
+  if (differs) throw new Error(differs)
   const account = draft.account
   const refused = cannotSend(account)
   if (refused) throw new Error(refused)
@@ -434,9 +460,10 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
   if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
   const { name } = accountPrefs(draft.account)
   const about = draft.about != null ? messageRecord(draft.about) : undefined
-  // What goes is read by other mail programs: the editor's spacing written on each paragraph, quote and list (the
-  // quoted message stays as its sender wrote it). Drafts keep the editor's HTML, read back into it.
-  let html = forDrafts ? draft.html : emailHtml(draft.html)
+  // What goes is what the editor shows (`mailHtml`: its tags only), read by other mail programs: the editor's spacing
+  // written on each paragraph, quote and list (the quoted message stays as its sender wrote it). Drafts keep the
+  // editor's HTML, read back into it.
+  let html = forDrafts ? draft.html : emailHtml(mailHtml(draft.html))
   if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
   const attachments = []
   for (const a of draft.attachments) {
@@ -532,13 +559,26 @@ export function emailText(html: string): string {
   let depth = 0
   let link: { href: string; words: string } | undefined
   const prefix = () => '> '.repeat(depth)
-  const write = (text: string) => {
-    if (link) link.words += text
-    else lines[lines.length - 1] += text
-  }
   const last = () => lines[lines.length - 1]
   /** Nothing written on the line yet (but the quote's marks), or only a list item's mark. */
   const blank = (markOk = false) => (markOk ? /^(> ?)*\s*((\d+\.|-) )?$/ : /^(> ?)*\s*$/).test(last())
+  /** Text on the line as it comes (a link's words too, its address added at its end): spaces starting a line dropped. */
+  const write = (text: string) => {
+    const shown = blank(true) ? text.replace(/^[ \t\u00a0]+/, '') : text
+    lines[lines.length - 1] += shown
+    if (link) link.words += shown
+  }
+  /** A link's end (or the next link's start: one never closed loses no text): its address after its words. */
+  const endLink = () => {
+    if (!link) return
+    const { href, words } = link
+    link = undefined
+    const shown = href.replace(/^mailto:/i, '')
+    if (!href || !words.trim() || words.trim() === shown || words.trim() === href) return
+    // After its last words: a block that ended since left a fresh line.
+    const at = blank() && lines.length > 1 ? lines.length - 2 : lines.length - 1
+    lines[at] += ` (${shown})`
+  }
   const newLine = () => {
     if (blank()) lines[lines.length - 1] = prefix()
     else lines.push(prefix())
@@ -582,24 +622,22 @@ export function emailText(html: string): string {
         newLine()
         const list = lists.at(-1)
         const indent = '  '.repeat(Math.max(0, lists.length - 1))
-        write(list?.ordered ? `${indent}${++list.n}. ` : `${indent}- `)
+        lines[lines.length - 1] += list?.ordered ? `${indent}${++list.n}. ` : `${indent}- `
         break
       }
       case 'a':
+        endLink()
         if (!closing) {
           const href = /\shref\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs)
           link = { href: decodeEntities(href?.[2] ?? href?.[3] ?? '').trim(), words: '' }
-        } else if (link) {
-          const { href, words } = link
-          link = undefined
-          const shown = href.replace(/^mailto:/i, '')
-          write(!href || words.trim() === shown || words.trim() === href ? words : `${words} (${shown})`)
         }
         break
     }
   }
+  endLink()
+  // Spaces that start a line went as it was written (`write`): a nested item's indent stays.
   return lines
-    .map((line) => line.replace(/[ \t\u00a0]+$/, '').replace(/^((?:> )*) +/, '$1'))
+    .map((line) => line.replace(/[ \t\u00a0]+$/, ''))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

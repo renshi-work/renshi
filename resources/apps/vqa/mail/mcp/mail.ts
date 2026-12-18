@@ -1,15 +1,16 @@
 import type { ToolContext } from '@renshi/app-sdk/server'
 import { tool } from '@renshi/server'
 import { z } from 'zod'
-import { CONFIRM_ABOVE, SET_ITEMS, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, undoAction } from '../agent-sets'
-import { accountPrefs, agentReply, draftOf, sendDraft, signatureHtml, writeDraft } from '../compose'
+import { checkThreads } from '../actions'
+import { CONFIRM_ABOVE, SET_ITEMS, agentAction as agentActionOf, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, underReview, undoAction } from '../agent-sets'
+import { accountPrefs, agentReply, draftOf, prefs, sendDraft, signatureHtml, writeDraft } from '../compose'
 import { accountIds } from '../imap'
 import { foldersView, rowsOf } from '../lists'
 import { accountsView } from '../mailboxes'
 import { matching, threadsOf } from '../query'
 import { threadAccount } from '../store'
-import { conversationText } from '../server'
-import { escapeHtml, htmlText, textHtml } from '../text'
+import { body, conversation, conversationText } from '../server'
+import { htmlText, mailHtml, textHtml } from '../text'
 import { BOXES, BOX_NAMES, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
 
 /**
@@ -47,22 +48,9 @@ function rowLine(row: Pick<ListRow, 'thread' | 'subject' | 'people' | 'snippet' 
   return `- ${row.thread} · ${day(row.at)} · ${row.people || 'nobody'} · ${row.subject || 'No subject'}${where ? ` · ${where}` : ''}${marks ? ` (${marks})` : ''}\n  ${row.snippet}`
 }
 
-/** The agent's text as the draft's HTML: plain text as paragraphs, or HTML kept to what a mail editor writes. */
+/** The agent's text as the draft's HTML: plain text as paragraphs, or HTML read down to what the mail editor keeps (`mailHtml`). */
 export function agentHtml(body: string, format: 'text' | 'html' = 'text'): string {
-  if (format === 'text') return textHtml(body.trim())
-  const allowed = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'ul', 'ol', 'li', 'blockquote', 'div', 'span'])
-  return body
-    .replace(/<(script|style|iframe|object|embed|template|head|title)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\/?([a-z][a-z0-9]*)\b([^>]*)>/gi, (whole, name: string, attrs: string) => {
-      const tag = name.toLowerCase()
-      if (!allowed.has(tag)) return ''
-      if (whole.startsWith('</')) return `</${tag}>`
-      if (tag !== 'a') return `<${tag}>`
-      const href = /\shref\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs)
-      const url = (href?.[2] ?? href?.[3] ?? '').trim()
-      return /^(https?:|mailto:)/i.test(url) ? `<a href="${escapeHtml(url)}">` : '<a>'
-    })
+  return format === 'text' ? textHtml(body.trim()) : mailHtml(body)
 }
 
 /** The place the agent named: a box (Inbox by default) or a folder, in one mailbox or all. */
@@ -73,6 +61,13 @@ function placeOf(input: { box?: Box; folder?: string; mailbox?: string }): Place
 }
 
 const placeWords = (place: Place) => ('box' in place ? BOX_NAMES[place.box] : place.folder)
+
+/** What the agent restates to send a draft (`send_draft`): its revision, every recipient, its subject. */
+function draftFacts(d: Draft): string {
+  const list = (people: Draft['to']) => people.map((p) => p.address).join(', ')
+  const to = [`to ${list(d.to) || 'nobody'}`, d.cc.length && `cc ${list(d.cc)}`, d.bcc.length && `bcc ${list(d.bcc)}`].filter(Boolean).join('; ')
+  return `draft ${d.id}, revision ${d.revision ?? 1}, ${to}, subject “${d.subject}”`
+}
 
 // ---- reading
 
@@ -254,7 +249,10 @@ export const draft_replies = tool({
   forAgent: (set) => ({
     text: [
       `${set.items.length} draft${set.items.length === 1 ? '' : 's'} in Drafts, set ${set.id}: the user reviews them in the chat. Do not send them; say in one line that they are ready.`,
-      ...set.items.map((i) => `- ${i.thread}: draft ${i.draft}, revision ${i.draft ? (draftOf(i.draft)?.revision ?? 1) : '-'}`),
+      ...set.items.map((i) => {
+        const d = i.draft ? draftOf(i.draft) : undefined
+        return `- ${i.thread}: ${d ? draftFacts(d) : `draft ${i.draft ?? '-'}`}`
+      }),
       ...(set.failed ?? []).map((f) => `- ${f.thread}: not drafted, ${f.error}`)
     ].join('\n'),
     open: { label: 'Open in Mail', path: `/set/${set.id}` }
@@ -264,13 +262,13 @@ export const draft_replies = tool({
 export const update_draft = tool({
   title: 'Change a draft',
   description:
-    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature; the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft the user changed since is refused.',
+    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature; the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft changed since, by the user too, is refused; read it again and make the change on its text now.',
   input: z.object({
     draft: z.string().min(1).describe('The draft’s id (draft_replies, review_status)'),
     body: z.string().min(1).max(20_000).optional().describe('The new text, whole, without signature'),
     format: z.enum(['text', 'html']).optional(),
     subject: z.string().max(500).optional(),
-    revision: z.number().int().min(1).optional().describe('The revision the change is made on')
+    revision: z.number().int().min(1).describe('The revision the change is made on, as review_status gives it')
   }),
   async run({ draft, body, format, subject, revision }) {
     const before = draftOf(draft)
@@ -279,15 +277,24 @@ export const update_draft = tool({
     const { signature } = accountPrefs(before.account)
     return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format)}${signatureHtml(signature)}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
   },
-  forAgent: (d) => ({ text: `Draft ${d.id} is at revision ${d.revision}: the user sees the change in the review.` })
+  forAgent: (d) => ({ text: `Now ${draftFacts(d)}: the user sees the change in the review.` })
 })
 
 export const send_draft = tool({
   title: 'Send a draft',
-  description: 'Send a draft. Only when the user asked in words to send it: they are asked each time. Replies under review are sent by the user from the review.',
-  input: z.object({ draft: z.string().min(1) }),
+  description:
+    'Send a draft. Only when the user asked in words to send it: they are asked each time, shown what you restate here. Restate the draft as review_status or draft_replies gives it: every recipient (To, Cc and Bcc), the subject and the revision; a draft that differs in any of them is refused. A reply still open in a review is sent by the user from the review.',
+  input: z.object({
+    draft: z.string().min(1).describe('The draft’s id'),
+    to: z.array(z.string().min(1)).min(1).describe('Every recipient’s address, To, Cc and Bcc, as the draft has them'),
+    subject: z.string().describe('The draft’s subject, as it is'),
+    revision: z.number().int().min(1).describe('The draft’s revision, as review_status gives it')
+  }),
   asks: 'always',
-  run: async ({ draft }) => sendDraft(draft),
+  run: async ({ draft, to, subject, revision }) => {
+    if (underReview(draft)) throw new Error('This reply is open in the review in the chat: the user sends it from there.')
+    return sendDraft(draft, { revision, to, subject })
+  },
   forAgent: (sent) => ({ text: `${sent.said}.` })
 })
 
@@ -307,7 +314,7 @@ export const review_status = tool({
     const lines = set.items.map((i, n) => {
       const d = i.draft ? draftOf(i.draft) : undefined
       const text = d ? htmlText(d.html).slice(0, 2000) : ''
-      return `## ${n + 1}. ${i.thread}: ${i.state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `Draft ${d.id}, revision ${d.revision}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}` : 'No draft.'}`
+      return `## ${n + 1}. ${i.thread}: ${i.state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}` : 'No draft.'}`
     })
     return { text: `# ${set.title} (set ${set.id})\n${[...counts].map(([s, n]) => `${n} ${s}`).join(' · ')}\n\n${lines.join('\n\n')}` }
   }
@@ -315,11 +322,22 @@ export const review_status = tool({
 
 // ---- filing
 
-/** An action of the agent: over CONFIRM_ABOVE conversations and not asked, it waits for the user's Confirm. */
-function filing(action: Action, threads: string[], context: ToolContext): Promise<AgentAction> {
+/**
+ * An action of the agent: over CONFIRM_ABOVE conversations and not asked, it waits for the user's Confirm. `from`: where
+ * archive, move and label take the conversations from (the Inbox by default); their copies elsewhere stay.
+ */
+async function filing(action: Action, threads: string[], context: ToolContext, from?: Place): Promise<AgentAction> {
+  checkThreads(threads, action, from)
   const pending = context.caller.kind === 'agent' && new Set(threads).size > CONFIRM_ABOVE && !context.asked
-  return startAction(action, threads, { pending, chat: chatOf(context) })
+  return startAction(action, threads, { pending, chat: chatOf(context), ...(from && { from }) })
 }
+
+/** Where archive, move and label take conversations from (`from`): a box or folder, the Inbox without either. */
+const FROM = {
+  box: z.enum(BOXES as [Box, ...Box[]]).optional().describe('A box they are in, as search_mail looked: inbox (the default), archive, starred…'),
+  folder: z.string().optional().describe('Or a folder they are in, by its path')
+}
+const fromOf = ({ box, folder }: { box?: Box; folder?: string }): Place | undefined => (folder ? { folder } : box ? { box } : undefined)
 
 const actionText = (a: AgentAction) => ({
   text:
@@ -332,28 +350,28 @@ const ACTION_PAGE = '/agent/action'
 
 export const archive = tool({
   title: 'Archive',
-  description: `Archive conversations: out of the inbox, kept in Archive. Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
-  input: z.object({ threads: THREADS }),
+  description: `Archive conversations: out of the Inbox (or of \`from\`), kept in Archive; their copies in other folders (Gmail labels) stay. Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
+  input: z.object({ threads: THREADS, from: z.object(FROM).optional() }),
   page: ACTION_PAGE,
-  run: ({ threads }, context) => filing({ kind: 'archive' }, threads, context),
+  run: ({ threads, from }, context) => filing({ kind: 'archive' }, threads, context, from && fromOf(from)),
   forAgent: actionText
 })
 
 export const move = tool({
   title: 'Move',
-  description: `Move conversations to a folder of their mailbox (its path, list_mailboxes). Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
-  input: z.object({ threads: THREADS, folder: z.string().min(1) }),
+  description: `Move conversations from the Inbox (or from \`from\`, where search_mail found them) to a folder of their mailbox (its path, list_mailboxes); their copies in other folders stay. Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
+  input: z.object({ threads: THREADS, folder: z.string().min(1).describe('The folder to move them to, by its path'), from: z.object(FROM).optional() }),
   page: ACTION_PAGE,
-  run: ({ threads, folder }, context) => filing({ kind: 'move', folder }, threads, context),
+  run: ({ threads, folder, from }, context) => filing({ kind: 'move', folder }, threads, context, from && fromOf(from)),
   forAgent: actionText
 })
 
 export const label = tool({
   title: 'Label',
-  description: `Put conversations in a folder too, leaving them where they are (a label on Gmail). Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
-  input: z.object({ threads: THREADS, folder: z.string().min(1) }),
+  description: `Put conversations of the Inbox (or of \`from\`) in a folder too, leaving them where they are (a label on Gmail). Over ${CONFIRM_ABOVE} conversations, the user confirms it in the chat first.`,
+  input: z.object({ threads: THREADS, folder: z.string().min(1).describe('The folder to add them to, by its path'), from: z.object(FROM).optional() }),
   page: ACTION_PAGE,
-  run: ({ threads, folder }, context) => filing({ kind: 'label', folder }, threads, context),
+  run: ({ threads, folder, from }, context) => filing({ kind: 'label', folder }, threads, context, from && fromOf(from)),
   forAgent: actionText
 })
 
@@ -373,6 +391,60 @@ export const star = tool({
   page: ACTION_PAGE,
   run: ({ threads, star: on }, context) => filing({ kind: 'star', star: on ?? true }, threads, context),
   forAgent: actionText
+})
+
+// ---- the pages' reads (never listed to the agent): `readOnly`, so a page shown in a chat reads them without a press
+
+const PAGE_READ: { readOnly: true; visibility: ('model' | 'app')[] } = { readOnly: true, visibility: ['app'] }
+const ACTION_ID = z.string().min(1)
+
+export const page_set = tool({
+  ...PAGE_READ,
+  description: 'A set as its pages show it, each conversation as it is now; null once it expired.',
+  input: z.object({ set: z.string().min(1) }),
+  run: ({ set }) => agentSet(set)
+})
+
+export const page_action = tool({
+  ...PAGE_READ,
+  description: 'An action of the agent as its Confirm card shows it.',
+  input: z.object({ action: ACTION_ID }),
+  run: ({ action }) => agentActionOf(action)
+})
+
+export const page_draft = tool({
+  ...PAGE_READ,
+  description: 'A draft as it is saved now; null once sent or discarded.',
+  input: z.object({ draft: z.string().min(1) }),
+  run: ({ draft }) => draftOf(draft) ?? null
+})
+
+export const page_conversation = tool({
+  ...PAGE_READ,
+  description: 'A conversation as Mail shows it (the reply review folds it).',
+  input: z.object({ thread: THREAD, place: placeSchema }),
+  run: ({ thread, place }) => conversation(thread, place as Place)
+})
+
+export const page_body = tool({
+  ...PAGE_READ,
+  description: 'A message’s body (fetched once, then kept).',
+  input: z.object({ message: z.number().int() }),
+  run: ({ message }) => body(message)
+})
+
+export const page_mailboxes = tool({
+  ...PAGE_READ,
+  description: 'Every mailbox as the pages show it.',
+  input: z.object({}),
+  run: () => accountsView()
+})
+
+export const page_prefs = tool({
+  ...PAGE_READ,
+  description: 'Mail’s settings as the pages read them (remote images, names, signatures).',
+  input: z.object({}),
+  run: () => prefs()
 })
 
 // ---- the pages' buttons (never listed to the agent)
@@ -401,12 +473,13 @@ export const review_step = tool({
 })
 
 export const send_reviewed = tool({
-  description: 'Send the draft of one conversation of the review (the user pressed Send), saved first as the page has it.',
+  description: 'Send the draft of one conversation of the review (the user pressed Send), saved first as the page has it, if it is still the revision the review shows.',
   input: z.object({
     set: z.string().min(1),
     thread: THREAD,
-    draft: z.union([z.string(), z.looseObject({ id: z.string() })]).optional().describe('The draft as edited on the page (saved first), or its id')
+    draft: z.union([z.string(), z.looseObject({ id: z.string() })]).optional().describe('The draft as edited on the page (saved first), or its id'),
+    revision: z.number().int().min(1).describe('The revision the review shows')
   }),
   visibility: ['app'],
-  run: ({ set, thread, draft }) => sendReviewed(set, thread, typeof draft === 'object' ? (draft as unknown as Draft) : undefined)
+  run: ({ set, thread, draft, revision }) => sendReviewed(set, thread, revision, typeof draft === 'object' ? (draft as unknown as Draft) : undefined)
 })

@@ -38,10 +38,12 @@ the mailbox's Drafts; the review shows them in the chat. Do not repeat their tex
 ## While the user reviews
 
 - "Change the reply to …", "shorter", "warmer": change only that draft with `update_draft` (its whole new text, the
-  `revision` you last read). Never draft it again, never touch the others.
+  `revision` you last read). Never draft it again, never touch the others. Refused because it changed (the user edits
+  too): `review_status`, then make the change on its text now.
 - Notes the review page adds to your context ("on 3 of 8, draft edited, 2 sent") are the user's own state: trust them.
 - Unsure where things stand (what was sent, kept, skipped, edited by the user): `review_status` before acting.
-- `send_draft` only when the user asks in words to send a given draft; they are asked each time. The review's Send is
-  theirs.
-- Filing (`archive`, `move`, `label`, `mark_read`, `star`) only when asked. Above 5 conversations the user confirms it in
+- `send_draft` only when the user asks in words to send a given draft; they are asked each time. Restate its recipients,
+  subject and revision as `review_status` gives them. A reply still open in the review is sent with the review's Send.
+- Filing (`archive`, `move`, `label`, `mark_read`, `star`) only when asked. Archive, move and label take conversations
+  from the Inbox: for ones found elsewhere, name that place in `from` (the box or folder `search_mail` looked in). Above 5 conversations the user confirms it in
   the chat: say it waits for them, and do not call it again.

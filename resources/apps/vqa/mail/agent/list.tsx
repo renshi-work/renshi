@@ -7,7 +7,7 @@ import { said } from '../compose/context'
 import type { Action, AgentSet, AgentSetItem } from '../types'
 import { conversationsText, listContext, savedSet, setIdOf } from './data'
 import { AgentPage, CallState, NotInChat, OpenInMailButton, RowActions, RowsLoading, SetRow, useMailboxes, useModelContext, useOpenInMail } from './parts'
-import { undoOf } from './tools'
+import { pageReads, undoOf } from './tools'
 
 /**
  * `/agent/list`, the page of `search_mail` in the chat ("Conversations"): the conversations the agent found, compact,
@@ -24,7 +24,7 @@ export function AgentListPage() {
 
 /** The set as Mail has it now; the saved one when it expired (null) or while it loads. */
 export function useAgentSet(id: string, saved?: AgentSet) {
-  const live = useData(() => Promise.resolve(mail.agentSet(id)), [id])
+  const live = useData(() => pageReads.set(id), [id])
   return { set: live.data ?? saved, expired: live.data === null, loading: live.loading && !live.data && !saved, error: live.error }
 }
 
@@ -36,12 +36,16 @@ export interface RowDone {
   verb: string
 }
 
-/** A row's own actions, on the server at once (the user pressed them): their outcome by conversation. */
-export function useRowActions() {
+/**
+ * A row's own actions, on the server at once (the user pressed them): their outcome by conversation. Archive takes the
+ * conversation out of the place the set was searched in (the Inbox for a search everywhere or a review).
+ */
+export function useRowActions(set?: AgentSet) {
   const [done, setDone] = useState<Record<string, RowDone>>({})
+  const from = set?.query && !set.query.everywhere ? set.query.place : undefined
   const act = async (item: AgentSetItem, action: Action, verb: string) => {
     try {
-      const result = await mail.actOnConversations([item.thread], action)
+      const result = await mail.actOnConversations([item.thread], action, from)
       setDone((d) => ({ ...d, [item.thread]: { said: result.said, undo: undoOf(result), verb } }))
     } catch (err) {
       toast.error(said(err))
@@ -83,7 +87,7 @@ function ConversationsCard({ id, saved }: { id: string; saved?: AgentSet }) {
   const { set, expired, loading } = useAgentSet(id, saved)
   const mailboxes = useMailboxes()
   const open = useOpenInMail()
-  const rows = useRowActions()
+  const rows = useRowActions(set)
   const items = set?.items ?? []
   useModelContext(
     set &&

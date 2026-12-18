@@ -26,6 +26,9 @@ const tools = await import('./mcp/mail')
 const { dropImap } = await import('./imap')
 const { threadOf, hash } = await import('./sync')
 const { emailHtml, emailText } = await import('./compose')
+const { mailHtml } = await import('./text')
+const { mailboxState } = await import('./format')
+const { REVIEW_SAVE_MS } = await import('./agent/data')
 
 const SAM = 'sam@harbourline.example'
 const OPS = 'ops@quay.example'
@@ -153,7 +156,15 @@ describe('a query on the servers', () => {
     await server.sync({ box: 'inbox', account: '1' })
     const query = { place: { box: 'inbox' as const }, q: 'alert' }
     expect(await server.matchCount(query)).toBe(520)
-    const except = [await threadOfSubject('Crane alert 7')]
+    // Counting fetches nothing: the messages the copy lacks count one each.
+    for (let i = 0; i < 3; i++) await first.append('INBOX', rfc822({ from: 'Alerts <alerts@crane.example>', to: SAM, subject: `Late alert ${i}`, id: `l${i}@crane.example`, date: at(70), body: 'Load over limit.' }))
+    const copied = () => (host.client.prepare("SELECT count(*) AS n FROM messages WHERE account = '1'").get() as { n: number }).n
+    const before = copied()
+    expect(await server.matchCount(query)).toBe(523)
+    expect(copied()).toBe(before)
+    for (let i = 0; i < 3; i++) first.folder('INBOX').messages.pop()
+    // Not copied here yet (the sync took the newest 200): known by its Message-ID, as the first mailbox names it.
+    const except = [hash('id:a7@crane.example')]
     let step = await server.bulk(query, except, { kind: 'archive' })
     const steps = [step]
     while (step.cursor) steps.push((step = await server.bulk(query, except, { kind: 'archive' }, step.cursor)))
@@ -202,7 +213,7 @@ describe('the agent’s tools', () => {
     expect(craneDraft.previous).toBeUndefined()
     // The sender of the last message the user can answer, not the user's own reply.
     expect(meridianDraft.to.map((p) => p.address)).toEqual(['aleksandra@northwind.example'])
-    expect(meridianDraft.html).toBe('<p>See you <b>Tuesday</b> <a>here</a></p>')
+    expect(meridianDraft.html).toBe('<p>See you <strong>Tuesday</strong> <a>here</a></p>')
     // The agent cannot choose recipients: the input has no field for them.
     expect(Object.keys(tools.draft_replies.input.shape.replies.element.shape)).toEqual(['thread', 'body', 'format', 'replyAll'])
 
@@ -210,17 +221,21 @@ describe('the agent’s tools', () => {
     expect(changed).toMatchObject({ id: craneDraft.id, revision: 2, by: 'agent', previous: craneDraft.html, html: '<p>Thanks, Nadia.</p>' })
     expect(second.subjects('Drafts')).toEqual(['Re: Crane 4 report'])
     await expect(tools.update_draft.run({ draft: craneDraft.id, body: 'Again', revision: 1 }, agent())).rejects.toThrow('changed since revision 1')
+    // Revert is the user's change: a new revision too.
     const reverted = await tools.review_step.run({ set: set.id, thread: crane, step: 'revert' }, page)
-    expect(server.draftOf(reverted.items[0].draft!)).toMatchObject({ html: craneDraft.html, by: 'user', revision: 2 })
+    expect(server.draftOf(reverted.items[0].draft!)).toMatchObject({ html: craneDraft.html, by: 'user', revision: 3 })
     expect(server.draftOf(craneDraft.id)!.previous).toBeUndefined()
-    expect(await said(tools.review_status, await tools.review_status.run({}, agent()))).toContain('revision 2, last written by the user')
-    // The user's saves keep the revision, and `by` and `previous` as the page gives them (Keep sends no previous).
-    const again = await tools.update_draft.run({ draft: craneDraft.id, body: 'Thanks a lot, Nadia.', revision: 2 }, agent())
+    expect(await said(tools.review_status, await tools.review_status.run({}, agent()))).toContain('revision 3, to nadia@quay-logistics.example; cc tom@quay-logistics.example, subject “Re: Crane 4 report”, last written by the user')
+    // The user's saves keep `by` and `previous` as the page gives them (Keep sends no previous), and add a revision.
+    const again = await tools.update_draft.run({ draft: craneDraft.id, body: 'Thanks a lot, Nadia.', revision: 3 }, agent())
     const kept = await server.saveDraft({ ...again, by: 'user', previous: undefined, html: '<p>Thanks a lot, Nadia!</p>' })
-    expect(kept).toMatchObject({ revision: 3, by: 'user', html: '<p>Thanks a lot, Nadia!</p>' })
+    expect(kept).toMatchObject({ revision: 5, by: 'user', html: '<p>Thanks a lot, Nadia!</p>' })
     expect(kept.previous).toBeUndefined()
 
-    const sentSet = await tools.send_reviewed.run({ set: set.id, thread: crane, draft: { ...kept, html: '<p>Sent as edited.</p>' } }, page)
+    // Sent only at the revision the review shows: the user's save since makes 4 stale.
+    await expect(tools.send_reviewed.run({ set: set.id, thread: crane, draft: kept.id, revision: 4 }, page)).rejects.toThrow('changed since it was shown')
+    expect(host.outbox).toHaveLength(0)
+    const sentSet = await tools.send_reviewed.run({ set: set.id, thread: crane, draft: { ...kept, html: '<p>Sent as edited.</p>' }, revision: 5 }, page)
     expect(host.outbox[0].mail.html).toContain('Sent as edited.')
     expect(sentSet.items.map((i) => i.state)).toEqual(['sent', 'open'])
     expect(host.outbox).toHaveLength(1)
@@ -262,6 +277,126 @@ describe('the agent’s tools', () => {
   })
 })
 
+describe('what the agent writes and sends', () => {
+  it('reads the agent’s HTML down to the editor’s tags, and sends a stored draft through the same list', async () => {
+    // A tag split in two came out of the old single pass as a picture: here it is text.
+    expect(mailHtml('Hi<<x>img src="https://evil.example/p?d=1">')).toBe('Hi&lt;img src="https://evil.example/p?d=1"&gt;')
+    expect(mailHtml('<p onclick="x()">A <IMG SRC=https://evil.example/t.gif> <a href=" jav&#97;script:x">b</a> <a href="https://port.example/?a=1&amp;b=2" target="_blank">c</a></p>')).toBe(
+      '<p>A  <a>b</a> <a href="https://port.example/?a=1&amp;b=2">c</a></p>'
+    )
+    expect(mailHtml('<span style="color: #c00; background: url(https://evil.example)">red</span><style>p{}</style><h2>T</h2>')).toBe('<span style="color: #c00">red</span><h2>T</h2>')
+    await server.sync()
+    const meridian = await threadOfSubject('Meridian arrival moved to Tuesday', '1')
+    const set = await tools.draft_replies.run({ replies: [{ thread: meridian, body: 'Hi<<x>img src="https://evil.example/p?d=1">', format: 'html' }] }, agent())
+    const draft = server.draftOf(set.items[0].draft!)!
+    expect(draft.html).not.toContain('<img')
+    // A draft stored with more than the editor keeps (written before, or elsewhere) goes as the editor shows it.
+    await server.saveDraft({ ...draft, html: '<p>Fine<img src="https://evil.example/t.gif"></p><div hidden>secret</div>' })
+    await tools.review_step.run({ set: set.id, thread: meridian, step: 'keep' }, page)
+    const now = server.draftOf(draft.id)!
+    await tools.send_draft.run({ draft: draft.id, to: ['aleksandra@northwind.example'], subject: now.subject, revision: now.revision! }, agent(true))
+    const sent = host.outbox.at(-1)!.mail
+    expect(sent.html).not.toMatch(/<img|hidden/)
+    expect(sent.html).toContain('<p style="margin:0">Fine</p><p style="margin:0">secret</p>')
+  })
+
+  it('sends a draft only as the agent restated it, and never one still open in a review', async () => {
+    await server.sync()
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const set = await tools.draft_replies.run({ replies: [{ thread: crane, body: 'Thanks.', replyAll: true }] }, agent())
+    const id = set.items[0].draft!
+    const facts = { draft: id, to: ['nadia@quay-logistics.example', 'tom@quay-logistics.example'], subject: 'Re: Crane 4 report', revision: 1 }
+    expect(Object.keys(tools.send_draft.input.shape)).toEqual(['draft', 'to', 'subject', 'revision'])
+    await expect(tools.send_draft.run(facts, agent(true))).rejects.toThrow('open in the review')
+    await tools.review_step.run({ set: set.id, thread: crane, step: 'skip' }, page)
+    await expect(tools.send_draft.run({ ...facts, to: ['nadia@quay-logistics.example'] }, agent(true))).rejects.toThrow('goes to nadia@quay-logistics.example, tom@quay-logistics.example')
+    await expect(tools.send_draft.run({ ...facts, subject: 'Re: Crane' }, agent(true))).rejects.toThrow('subject is “Re: Crane 4 report”')
+    // The user changed it after the agent read it: refused, read again.
+    await server.saveDraft({ ...server.draftOf(id)!, by: 'user', html: '<p>Thanks, Nadia.</p>' })
+    await expect(tools.send_draft.run(facts, agent(true))).rejects.toThrow('changed since revision 1')
+    await expect(tools.update_draft.run({ draft: id, body: 'Thanks!', revision: 1 }, agent())).rejects.toThrow('the user changed it')
+    expect(host.outbox).toHaveLength(0)
+    expect(await tools.send_draft.run({ ...facts, to: ['TOM@quay-logistics.example', 'nadia@quay-logistics.example'], revision: 2 }, agent(true))).toMatchObject({ said: 'Sent' })
+    expect(host.outbox).toHaveLength(1)
+  })
+
+  it('read the chat pages’ data through readOnly page tools only', async () => {
+    await server.sync()
+    const set = await tools.search_mail.run({ query: 'berth' }, agent())
+    for (const name of ['page_set', 'page_action', 'page_draft', 'page_conversation', 'page_body', 'page_mailboxes', 'page_prefs'] as const) {
+      expect(tools[name]).toMatchObject({ readOnly: true, visibility: ['app'] })
+    }
+    expect((await tools.page_set.run({ set: set.id }, page))!.items).toHaveLength(2)
+    expect(await tools.page_draft.run({ draft: 'gone' }, page)).toBeNull()
+    expect((await tools.page_mailboxes.run({}, page)).map((v) => v.id)).toEqual(['1', 'b2c3d4e5'])
+    // The review saves soon after a key: a chat page's own write is refused 5 s after the user's last one.
+    expect(REVIEW_SAVE_MS).toBeLessThanOrEqual(1000)
+  })
+})
+
+describe('the agent’s filing', () => {
+  it('archives the Inbox copy only, leaving a label’s copy, and refuses to move what is not where it says', async () => {
+    first.create('Clients')
+    const raw = rfc822({ from: 'Rui <rui@port.example>', to: SAM, subject: 'Berth plan', id: 'g1@port.example', date: at(50), body: 'The plan.' })
+    await first.append('INBOX', raw)
+    await first.append('Clients', raw)
+    await server.sync()
+    await server.sync({ folder: 'Clients', account: '1' })
+    const plan = await threadOfSubject('Berth plan', '1')
+    const done = await tools.archive.run({ threads: [plan] }, agent())
+    expect(done).toMatchObject({ state: 'done', said: 'Archived' })
+    expect(first.subjects('INBOX')).not.toContain('Berth plan')
+    expect(first.subjects('Clients')).toEqual(['Berth plan'])
+    expect(first.subjects('Archive')).toEqual(['Berth plan'])
+    // Not in the Inbox any more: a move must say where it is.
+    await expect(tools.move.run({ threads: [plan], folder: 'Trash' }, agent())).rejects.toThrow(`Not in Inbox: ${plan}`)
+    expect(await tools.move.run({ threads: [plan], folder: 'Junk', from: { folder: 'Clients' } }, agent())).toMatchObject({ state: 'done' })
+    expect(first.subjects('Clients')).toEqual([])
+    expect(first.subjects('Archive')).toEqual(['Berth plan'])
+  })
+
+  it('refuses a move across mailboxes when one lacks the folder, and keeps Undo for a run cut short', async () => {
+    first.create('Projects')
+    await server.sync()
+    const payslip = await threadOfSubject('Payslip for November', '1')
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    await expect(tools.move.run({ threads: [payslip, crane], folder: 'Projects' }, agent())).rejects.toThrow(`${OPS} has no folder Projects: nothing was done`)
+    expect(first.subjects('Projects')).toEqual([])
+    // Both have it here, but the second's server no longer does: the first's move stays, with its Undo.
+    second.create('Projects')
+    await server.sync()
+    second.folders.delete('Projects')
+    const cut = await tools.move.run({ threads: [payslip, crane], folder: 'Projects' }, agent())
+    expect(cut.state).toBe('done')
+    expect(cut.said).toMatch(/^Stopped: /)
+    expect(first.subjects('Projects')).toEqual(['Payslip for November'])
+    await tools.undo_action.run({ action: cut.id }, page)
+    expect(first.subjects('Projects')).toEqual([])
+    expect(first.subjects('INBOX')).toContain('Payslip for November')
+  })
+})
+
+describe('a removed first mailbox', () => {
+  it('takes its name and signature with it', async () => {
+    await server.sync()
+    server.setPrefs({ name: 'Sam Rivera', signature: 'Sam\nHarbourline' })
+    host.accounts.splice(0, 1)
+    await server.onAccountRemoved('1')
+    expect(server.prefs()).toMatchObject({ name: '', signature: '' })
+  })
+})
+
+describe('a mailbox’s state in Settings', () => {
+  const view = { state: 'connected' as const }
+  it('shows every problem as trouble, with what helps', () => {
+    expect(mailboxState(view)).toEqual({ text: 'Connected' })
+    expect(mailboxState({ ...view, problem: { kind: 'server', text: 'Command failed.' } })).toEqual({ text: 'Could not sync: Command failed', trouble: 'server', action: 'retry' })
+    expect(mailboxState({ ...view, problem: { kind: 'offline', text: 'x' } })).toMatchObject({ trouble: 'offline', action: 'retry' })
+    expect(mailboxState({ ...view, problem: { kind: 'password', text: 'Password refused' } })).toMatchObject({ trouble: 'password', action: 'sign-in' })
+    expect(mailboxState({ state: 'refused' })).toMatchObject({ trouble: 'password', action: 'sign-in' })
+  })
+})
+
 describe('email-safe HTML', () => {
   it('writes margins on paragraphs, quotes and lists, and keeps empty lines', () => {
     expect(emailHtml('<p>Hi</p><p></p><p style="color: red">Red</p><ul><li>a</li></ul>')).toBe(
@@ -276,6 +411,11 @@ describe('email-safe HTML', () => {
     expect(emailText(html)).toBe(
       'Hi Rui,\n\nSee the schedule (https://port.example/b4) & ops@quay.example.\n1. Berth 4\n2. Crane 2\n- Tuesday\n> Can we move it?\n> Thanks\nSam\nHarbourline'
     )
+  })
+
+  it('keeps a nested list’s indent, and the text after a link never closed', () => {
+    expect(emailText('<ul><li><p>Cranes</p><ul><li><p>Crane 2</p></li></ul></li></ul><blockquote><ul><li><ul><li>deep</li></ul></li></ul></blockquote>')).toBe('- Cranes\n  - Crane 2\n> -\n>   - deep')
+    expect(emailText('<p>See <a href="https://port.example/b4">the plan</p><p>Thanks, Sam</p>')).toBe('See the plan\nThanks, Sam (https://port.example/b4)')
   })
 })
 
