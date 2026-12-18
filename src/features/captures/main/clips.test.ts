@@ -115,6 +115,7 @@ beforeEach(() => {
     giveBrowser,
     clipAdded: vi.fn(),
     clipFailed: vi.fn(),
+    focusWindow: vi.fn(),
     track: track as unknown as Track
   }
 })
@@ -141,6 +142,8 @@ describe('making a clip', () => {
     expect(readdirSync(clip!.dir).sort()).toEqual(['clip.json', 'picture-1.png'])
     expect(JSON.parse(readFileSync(join(clip!.dir, 'clip.json'), 'utf8')).id).toBe(clip!.id)
     expect(host.clipAdded).toHaveBeenCalledWith({ browserId: B1, chatId: C2, clipId: clip!.id, unread: 0 })
+    // The page had the keyboard: the window takes it, for the caret in the message box.
+    expect(host.focusWindow).toHaveBeenCalled()
     expect(track).toHaveBeenCalledWith('capture_added', { kind: 'clip', clip: 'image', pictures: 1, cut: false, target: 'on_screen' })
   })
 
@@ -148,6 +151,7 @@ describe('making a clip', () => {
     const captures = new SessionCaptures(host)
     await expect(captures.addClip(B1, { clip: 'image', srcURL: 'https://wiki.test/expired.png' })).resolves.toBeNull()
     expect(host.clipFailed).toHaveBeenCalledWith({ browserId: B1, reason: 'picture' })
+    expect(host.clipAdded).not.toHaveBeenCalled()
     expect(host.attachables.add).not.toHaveBeenCalled()
     expect(readdirSync(join(root, 'clip'))).toEqual([])
     expect(track).not.toHaveBeenCalled()
@@ -205,16 +209,23 @@ describe('giving the browser on send', () => {
 
   it('gives a browser nobody drives to the chat, before its notes are collected', () => {
     const captures = new SessionCaptures(host)
-    captures.beforeSend(C1, [clip(B1)])
+    const kept = clip(B1)
+    const message: { kind: string }[] = [kept]
+    captures.beforeSend(C1, message)
     expect(giveBrowser).toHaveBeenCalledWith(B1, C1)
     expect(sent()).toEqual(['given'])
+    // The message carries a copy marked given; the kept clip, attachable again, is not.
+    expect(message[0]).toEqual({ ...kept, given: true })
+    expect(kept.given).toBeUndefined()
   })
 
   it('gives each browser once, in order, and leaves the other attachables alone', () => {
     browsers.set(B2, { clip: { id: B2, name: 'Shop' }, tab: tab() })
     const captures = new SessionCaptures(host)
     const other = { kind: 'upload', id: 'up' }
-    captures.beforeSend(C1, [clip(B2), other, clip(B1), clip(B2, 'again')])
+    const message: { kind: string; given?: true }[] = [clip(B2), other, clip(B1), clip(B2, 'again')]
+    captures.beforeSend(C1, message)
+    expect(message.map((a) => a.given)).toEqual([true, undefined, true, true])
     expect(giveBrowser.mock.calls).toEqual([
       [B2, C1],
       [B1, C1]
@@ -231,7 +242,9 @@ describe('giving the browser on send', () => {
     captures.beforeSend(C1, [clip(B2)])
     browsers.get(B1)!.driver = undefined
     chats.set(C1, { slot: 1, running: false, hasBrowser: false })
-    captures.beforeSend(C1, [clip(B1)])
+    const message = [clip(B1)]
+    captures.beforeSend(C1, message)
+    expect(message[0].given).toBeUndefined()
     expect(giveBrowser).not.toHaveBeenCalled()
     expect(sent()).toEqual(['already', 'other_chat', 'closed', 'no_tools'])
   })

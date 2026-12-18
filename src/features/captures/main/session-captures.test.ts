@@ -75,6 +75,7 @@ beforeEach(() => {
     giveBrowser: vi.fn(),
     clipAdded: vi.fn(),
     clipFailed: vi.fn(),
+    focusWindow: vi.fn(),
     track: vi.fn()
   }
 })

@@ -87,6 +87,8 @@ export interface CapturesHost {
   clipAdded(event: CapturesEvents['clipAdded']): void
   /** "Add Image to Chat" made no clip: the picture could not be read. */
   clipFailed(event: CapturesEvents['clipFailed']): void
+  /** Gives the app window the keyboard (a clip made from the page's menu or ⌃⇧Q: the caret goes to the message box). */
+  focusWindow(): void
   track: Track
 }
 
@@ -356,6 +358,8 @@ export class SessionCaptures {
     }
     const chat = this.host.chatOnScreen()
     this.keep(clip, chat)
+    // The page had the keyboard (its menu, ⌃⇧Q): the renderer puts the caret after the new pill.
+    this.host.focusWindow()
     this.host.clipAdded({ browserId: id, chatId: chat, clipId: clip.id, unread: clip.unread ?? 0 })
     this.host.track('capture_added', { kind: 'clip', clip: clip.clip, pictures: clip.pictures.length, cut: !!clip.text?.cut, target: 'on_screen' })
     return clip
@@ -364,19 +368,24 @@ export class SessionCaptures {
   /**
    * A message goes out in `chatId` carrying these attachables: each clip's browser, once per browser and in order, is
    * given to the chat unless it was closed, the chat has no browser tools, or a chat (this one or another) drives it.
-   * Runs before the chat collects its notes, so the given browser's note goes with this message. Never throws: a
-   * refusal leaves the browser where it is.
+   * A clip whose browser was given goes out as a copy marked `given` (its sent pill's card says so; the kept clip, which
+   * can be attached again, stays unmarked). Runs before the chat collects its notes, so the given browser's note goes
+   * with this message. Never throws: a refusal leaves the browser where it is.
    */
-  beforeSend(chatId: ChatId, attachables: readonly { kind: string }[]) {
+  beforeSend(chatId: ChatId, attachables: { kind: string }[]) {
     const fates = new Map<BrowserId, ClipBrowserFate>()
-    for (const clip of attachables.filter(isClip)) {
+    attachables.forEach((clip, i) => {
+      if (!isClip(clip)) return
       let fate = fates.get(clip.browser.id)
       if (!fate) {
         fate = this.giveOnSend(clip, chatId)
         fates.set(clip.browser.id, fate)
       }
       this.host.track('clip_sent', { browser: fate })
-    }
+      if (fate !== 'given') return
+      const given: Clip = { ...clip, given: true }
+      attachables[i] = given
+    })
   }
 
   private giveOnSend(clip: Clip, chatId: ChatId): ClipBrowserFate {

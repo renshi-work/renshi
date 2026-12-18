@@ -274,6 +274,7 @@ export class Session {
       giveBrowser: (browserId, chatId) => this.browsers.setDriver(browserId, chatId),
       clipAdded: (event) => manager.events.captures.clipAdded(event),
       clipFailed: (event) => manager.events.captures.clipFailed(event),
+      focusWindow: () => manager.focusApp(),
       track,
       chatOnScreen: () => this.active.id,
       images: electronPngs,
