@@ -101,6 +101,8 @@ export interface PictureMediaHost {
    * keeping them name, null when none is needed (outside a chat); rejects when the parent saw no act of the user's.
    */
   press: (count: number) => Promise<string | null>
+  /** SDK 1.6, the app's `pictures.onRefused`: pictures refused, by name, for the app to say; without it they are `tell`'s. */
+  refused?: (refused: { name: string; reason: string }[]) => void
 }
 
 /** Whether an error, or one it wraps (`server.<name>: …`), is a refusal for want of the user's press. */
@@ -149,12 +151,12 @@ export function pictureMedia(
       host.tell(way === 'drop' ? DROP_NOT_TAKEN : files.length === 1 ? PICTURE_NOT_ADDED : 'These pictures could not be added.', 'refused')
       return []
     }
-    const refused: string[] = []
+    const refused: { name: string; reason: string }[] = []
     const taken: GivenMedia[] = []
     for (const file of files) {
       const refusal = pictureRefusal(file, accept, maxBytes)
       if (refusal) {
-        refused.push(refusal)
+        refused.push({ name: file.name || 'picture', reason: refusal })
         continue
       }
       const name = file.name || 'picture'
@@ -163,9 +165,14 @@ export function pictureMedia(
       if (grant) grants.set(media, grant)
       taken.push({ media, name, alt: altOf(file.name) })
     }
-    if (refused.length) host.tell(refusedWords(refused), 'refused')
+    if (refused.length) refuse(refused)
     return taken
   }
+
+  /** Said to the app (`onRefused`) or as a toast. */
+  const refuse = (refused: { name: string; reason: string }[]) => (host.refused ? host.refused(refused) : host.tell(refusedWords(refused.map((r) => r.reason)), 'refused'))
+  /** The app's rejections of `add`, by name, until the editor reports them (`onRefused`). */
+  let rejected: { name: string; reason: string }[] = []
 
   const media: NoteMedia = {
     read: (data, way) => {
@@ -181,13 +188,19 @@ export function pictureMedia(
         // The call keeping it is made in this task: it names the user's act (`withPressGrant`).
         ;({ src } = await withPressGrant(grants.get(picture), () => pictures.add({ name, type: types.get(picture) ?? '', data })))
       } catch (err) {
-        throw new Error(needsPress(err) ? PICTURE_NOT_ADDED : appWords(err), { cause: err })
+        const reason = needsPress(err) ? PICTURE_NOT_ADDED : appWords(err)
+        rejected.push({ name, reason })
+        throw new Error(reason, { cause: err })
       }
       if (typeof src !== 'string' || !src) throw new Error(PICTURE_NOT_ADDED)
       await host.shown(src)
       return { src }
     },
-    onRefused: (reasons) => host.tell(refusedWords(reasons), 'refused'),
+    onRefused: (reasons) => {
+      const named = rejected.length ? rejected : reasons.map((reason) => ({ name: 'picture', reason }))
+      rejected = []
+      refuse(named)
+    },
     onBrought: ({ lost }) => {
       if (lost) host.tell(lost === 1 ? '1 picture could not be pasted. Copy it by itself to add it.' : `${lost} pictures could not be pasted. Copy each one by itself to add it.`, 'note')
     },
