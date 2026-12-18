@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
+import type { AccountDialogOptions, AppAccountInfo, StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
 import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest, type WriteOutcome } from '../../shared'
 import type { FrameAsked, FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { PageCommands } from '../commands'
@@ -12,6 +12,7 @@ import { SharedQueryCache } from './shared-queries'
 import { setWriteOutcomes, type WriteUse } from './writes'
 
 const ignore = () => undefined
+const NO_ACCOUNTS: AppAccountInfo[] = []
 
 /** The frame's link, and Renshi's state as the page itself reads it (its theme, hidden). */
 export interface FrameLink extends PageLink {
@@ -120,6 +121,8 @@ export function frameLink(
     currentProject: () => state.currentProject,
     useSetting: (id: string) => useSyncExternalStore(subscribe, () => (Object.hasOwn(state.settings, id) ? state.settings[id] : undefined)),
     useSession: () => useField('session'),
+    // SDK 1.6: none until Renshi pushes them (a preview without keys has none).
+    useAccounts: () => useField('accounts') ?? NO_ACCOUNTS,
 
     // ---- calls
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
@@ -139,6 +142,8 @@ export function frameLink(
     openAppSettings: () => port.tell('openAppSettings', {}),
     write,
     writeOutcome,
+    openAccount: (options: AccountDialogOptions) =>
+      port.ask('openAccount', { ...(options.account !== undefined && { account: options.account }), ...(options.remove && { remove: true }) }) as Promise<string | null>,
     openVariables: (names: string[], environment?: string) => port.tell('openVariables', { names, ...(environment !== undefined && { environment }) }),
     openEnvironments: () => port.tell('openEnvironments', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),

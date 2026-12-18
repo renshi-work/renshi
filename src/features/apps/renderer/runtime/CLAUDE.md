@@ -54,3 +54,6 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   The kit's editor reports what the user did with it (`reportWriteOutcome`, `frame/runtime/writes.ts`): `app_write_outcome`.
 - `useScreenContext` and `askAgent` (B): `frame/screen.ts`; Ask agent opens only on the user's press (or ⌘J) in the
   page, as `askAgent`'s promise says where it went (null when closed).
+- Accounts (SDK 1.6): `useAccounts` reads `FrameState.accounts` (`../install/use-accounts.ts`, never a secret);
+  `openAccountDialog` is op `openAccount`, run only on the user's press (`../install/CLAUDE.md`); server.ts's
+  `accounts()` and `mailConnection({ account })`: `main/server/CLAUDE.md`.

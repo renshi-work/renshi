@@ -1,4 +1,4 @@
-import type { PageSession, StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
+import type { AccountDialogOptions, AppAccountInfo, PageSession, StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
 import type { AppFetchRequest, AppFetchResponse, AppFile, AppItemData, AppReport, AppSettingValue, AppSqlRequest, AppView, SessionAppItem, WriteOutcome } from '../../shared'
 import type { WriteUse } from './writes'
 import type { Project } from '../../../../shared/core/projects'
@@ -52,6 +52,8 @@ export interface PageLink {
   useSetting(id: string): AppSettingValue | undefined
   /** The session whose tab shows the page, for an app with `"session": true`. */
   useSession(): PageSession | undefined
+  /** SDK 1.6: the installation's accounts (manifest `accounts`), never a secret. */
+  useAccounts(): AppAccountInfo[]
 
   // ---- calls, made as the app
   fetch(request: AppFetchRequest): Promise<AppFetchResponse>
@@ -71,6 +73,8 @@ export interface PageLink {
   renameView(id: string, name: string, path?: string): Promise<void>
   removeView(id: string): Promise<void>
   openAppSettings(): void
+  /** SDK 1.6: Renshi's account dialog (only on the user's press): the account's id, null when cancelled. */
+  openAccount(options: AccountDialogOptions): Promise<string | null>
   openVariables(names: string[], environment?: string): void
   openEnvironments(): void
   openUrl(url: string): void

@@ -1,5 +1,6 @@
-import type { AppKeyCheck, AppManifest } from './apps'
-import { isSecretKey, parseHostPattern } from './keys'
+import type { AppAccountInfo } from '@renshi/app-sdk'
+import { holderById, isPreviewHolder, type AppHolder, type AppKeyCheck, type AppKeyDef, type AppManifest } from './apps'
+import { isSecretKey, keysComplete, parseHostPattern, refusedKeys, refusedLines } from './keys'
 import type { AppAccount } from './types'
 
 /**
@@ -91,4 +92,59 @@ export function accountsProblem(manifest: Pick<AppManifest, 'accounts' | 'keys'>
     }
   }
   return undefined
+}
+
+/** The keys of one account: the manifest's `accounts.keys`, or every key of an app without `accounts`. */
+export function accountKeyDefs(manifest: Pick<AppManifest, 'accounts' | 'keys'>): AppKeyDef[] {
+  const keys = manifest.keys ?? []
+  const set = manifest.accounts?.keys
+  return set ? keys.filter((def) => set.includes(def.name)) : keys
+}
+
+/**
+ * A holder's accounts as its pages and server.ts see them (`AppAccountInfo`, never a secret): the plain keys of the set,
+ * the label, the state of its last check. None for an app whose manifest has no `accounts`.
+ */
+export function accountInfos(holder: AccountsHolder, manifest: Pick<AppManifest, 'accounts' | 'keys'> | undefined): AppAccountInfo[] {
+  if (!manifest?.accounts) return []
+  const defs = accountKeyDefs(manifest)
+  const label = manifest.accounts.label
+  return accountsOf(holder).map((account) => accountInfo(account, defs, label))
+}
+
+function accountInfo(account: AppAccount, defs: AppKeyDef[], label: string): AppAccountInfo {
+  const names = new Set(defs.map((def) => def.name))
+  const values: Record<string, string> = {}
+  // Only plain keys: a secret never has a value in `keyValues`, and is never named here even if it had.
+  for (const def of defs) {
+    const value = account.keyValues?.[def.name]
+    if (!isSecretKey(def) && value !== undefined) values[def.name] = value
+  }
+  const checks = Object.fromEntries(Object.entries(account.keyChecks ?? {}).filter(([name]) => names.has(name)))
+  const refused = refusedKeys(checks)[0]
+  const line = refused === undefined ? undefined : refusedLines(checks)[refused]
+  const state: AppAccountInfo['state'] =
+    refused !== undefined ? 'refused' : !keysComplete(defs, account.keys) ? 'missing' : Object.values(checks).some((check) => check?.ok) ? 'connected' : 'unchecked'
+  return {
+    id: account.id,
+    ...(values[label] !== undefined && { label: values[label] }),
+    values,
+    state,
+    ...(line && { line }),
+    createdAt: account.createdAt
+  }
+}
+
+/**
+ * A holder by its id (`holderById`), or an installation's account after the first (`<installationId>~<account>`): a
+ * holder of its own, with its own keys, checks and hosts, its `installation` the one it belongs to, and no servers.
+ */
+export function holderOrAccount(settings: Parameters<typeof holderById>[0], id: string): AppHolder | undefined {
+  if (isPreviewHolder(id)) return holderById(settings, id)
+  const { holder: owner, account } = parseHolderId(id)
+  if (owner === id) return holderById(settings, id)
+  const found = settings.apps.find((a) => a.id === owner)
+  // The first account is the installation itself: `<id>~1` names nothing.
+  const own = isFirstAccount(account) ? undefined : found?.accounts?.find((a) => a.id === account)
+  return found && own && { id, installation: found, keys: own.keys, keyValues: own.keyValues, keyChecks: own.keyChecks, keyHosts: own.keyHosts }
 }

@@ -8,6 +8,7 @@ import type { RenshiSession } from '../../frame/runtime/page-link'
 import { composeSkill, type ComposeChat } from '../skills/compose-skill'
 import { applySettings, readSettings } from '@/hooks/use-settings'
 import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
+import { openAccountDialog } from '../install/AccountDialog'
 import { appsClient, changesClient } from '../client'
 import { sessionChannel } from '@/commands/session-channel'
 import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
@@ -192,6 +193,9 @@ export function appActions(source: AppSource, sessionId?: string, page: string =
       // Where its key is changed: the page, its Change key dialog open (SDK 1.4).
       if (installationId) appViewActions()?.settings(installationId, CHANGE_KEY_TARGET)
     },
+    /** SDK 1.6: Renshi's account dialog (`install/AccountDialog.tsx`), an installation's only: a preview has its keys alone. */
+    openAccount: (options: { account?: string; remove?: boolean }): Promise<string | null> =>
+      installationId ? openAccountDialog({ installationId, ...options }) : Promise.resolve(null),
     readFile: (path: string) => appsClient.readFile(place, path),
     /** In the Files tab of the session the page shows in. */
     showInFiles: async (path: string, line?: number) => {

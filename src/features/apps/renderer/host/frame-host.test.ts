@@ -64,6 +64,9 @@ vi.mock('../../../links/renderer', () => ({
   linksClient: { browsers: async () => [], defaultBrowser: async () => 'Safari', openIn: async () => {} }
 }))
 vi.mock('@/chat/use-attachable-chats', () => ({ useAttachableChats: () => [] }))
+// SDK 1.6: Renshi's account dialog, answered as if the user added "acct0001".
+const accountDialog = vi.hoisted(() => vi.fn(async (): Promise<string | null> => 'acct0001'))
+vi.mock('../install/AccountDialog', () => ({ openAccountDialog: accountDialog }))
 const storage = new Map<string, string>()
 vi.stubGlobal('localStorage', {
   get length() {
@@ -206,6 +209,33 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     expect(ui.onOpenVariables).toHaveBeenCalledTimes(1)
     expect(ui.onOpenVariables).toHaveBeenCalledWith(['BASE_URL'], 'staging')
     expect(ui.onOpenEnvironments).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens the account dialog only on the user's press, for the frame's own installation, never a preview", async () => {
+    let acted = false
+    const { link } = await frame(linear, { userActed: () => acted })
+    // On its own, the page opens nothing: it hears null, as if the user cancelled.
+    expect(await link.openAccount({})).toBeNull()
+    expect(accountDialog).not.toHaveBeenCalled()
+    acted = true
+    expect(await link.openAccount({})).toBe('acct0001')
+    expect(accountDialog).toHaveBeenLastCalledWith({ installationId: 'linear-1' })
+    await link.openAccount({ account: 'k3j9x2qa', remove: true })
+    expect(accountDialog).toHaveBeenLastCalledWith({ installationId: 'linear-1', account: 'k3j9x2qa', remove: true })
+    // A preview has its own keys alone: no account to add there.
+    const { link: previewPage } = await frame(preview, { userActed: () => true })
+    expect(await previewPage.openAccount({})).toBeNull()
+    expect(accountDialog).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives the page the accounts Renshi pushes, none before', async () => {
+    const { host, link, port } = await frame(linear)
+    const current = () => (link as unknown as { current(): FrameState }).current().accounts
+    expect(current()).toBeUndefined()
+    const seen = new Promise((resolve) => port.on('state', resolve))
+    host.push({ accounts: [{ id: '1', label: 'sam@example.com', values: { MAIL_ADDRESS: 'sam@example.com' }, state: 'connected', createdAt: 1 }] })
+    await seen
+    expect(current()?.map((a) => a.label)).toEqual(['sam@example.com'])
   })
 
   it("hands an item to Renshi with the frame's app as its source", async () => {

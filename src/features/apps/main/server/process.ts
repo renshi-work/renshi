@@ -213,8 +213,11 @@ const TOLD: readonly Refusal['power'][] = ['commands', 'workers', 'inspector', '
 /** Contexts of the latest calls kept for notifications sent after their call answered (a timer it started). */
 const KEPT_CONTEXTS = 64
 
-/** Mail connections one child may have open at once. */
+/** Mail connections one child may have open at once, with one account at most. */
 export const MAIL_CONNECTIONS = 8
+
+/** SDK 1.6: with several accounts (`ServerLists.accounts`), two each and four more, never fewer than `MAIL_CONNECTIONS`. */
+export const mailConnectionsFor = (accounts: number) => Math.max(MAIL_CONNECTIONS, 2 * accounts + 4)
 
 export function startServerHost(options: ServerHostOptions): ServerHost {
   const callTimeout = options.callTimeout ?? CALL_TIMEOUT
@@ -450,8 +453,9 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
         const id = message.id
         if (!options.mail) return post(to, { type: 'mail-opened', id, error: { message: 'No mail connection here.', code: 'MAIL_REFUSED' } })
         // Those still signing in count: a child opening many at once without waiting gets no more.
-        if (open.size + opening.size >= MAIL_CONNECTIONS || open.has(id) || opening.has(id)) {
-          return post(to, { type: 'mail-opened', id, error: { message: `At most ${MAIL_CONNECTIONS} mail connections at once.`, code: 'MAIL_REFUSED' } })
+        const most = mailConnectionsFor(options.lists().accounts?.length ?? 0)
+        if (open.size + opening.size >= most || open.has(id) || opening.has(id)) {
+          return post(to, { type: 'mail-opened', id, error: { message: `At most ${most} mail connections at once.`, code: 'MAIL_REFUSED' } })
         }
         opening.add(id)
         options.mail(message.req).then(

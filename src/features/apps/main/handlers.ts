@@ -2,7 +2,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { askAgent, type OwnPart } from './ask'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
+import { appServer, appSql, buildApp, callAppServer, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
@@ -12,7 +12,7 @@ import { appDataDir, appFolder, fetchScope } from './keys/holders'
 import { join } from 'node:path'
 import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files/handed-files'
 import { pageFiles } from './electron'
-import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
+import { addAccount, changeAppKeys, checkAppKeys, describeAppKeys, removeAccount } from './keys/keys'
 import {
   addRepository,
   appInstallStatus,
@@ -132,10 +132,12 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     openFile: (source, file) => openAppFile(file, join(appDataDir(source), OPENED_FOLDER), pageFiles),
     pageShown: (sessionId, page) => setShownPage(sessionId, page),
     // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
-    // wave 1: A accounts (`keys/keys.ts` `addAccount`)
-    addAccount: () => notBuilt('addAccount'),
-    // wave 1: A accounts (`keys/keys.ts` `removeAccount`)
-    removeAccount: () => notBuilt('removeAccount'),
+    // A: several accounts of one installation (`keys/keys.ts`).
+    addAccount: (installationId, typed) => addAccount(installationId, typed),
+    removeAccount: async (installationId, account) => {
+      removeAccount(installationId, account)
+      await tellAccountRemoved(installationId, account)
+    },
     // B Ask agent: the item kept in the session (not in the draft), then the message with it and the words.
     ask: (chatId, object, prompt) => askAgent(host, chatId, object, prompt),
     // D1 writing help: the agents write (`AppsHost.write`), the answer so far goes out as `writeText`.
@@ -152,8 +154,15 @@ const pageWriteHost = (): PageWriteHost => ({
   writeText: (event) => appsHost().writeText(event)
 })
 
-/** A call of the contract whose wave-1 task has not landed yet. */
-const notBuilt = (call: string): Promise<never> => Promise.reject(new Error(`apps.${call} is not built yet.`))
+/** A: the app drops what it kept of an account the user removed (`onAccountRemoved(account)` of its server.ts, if it has one). */
+async function tellAccountRemoved(installationId: string, account: string) {
+  const source = { kind: 'installation', installationId } as const
+  try {
+    if (typeof (await appServer(source))?.onAccountRemoved === 'function') await callAppServer(source, 'onAccountRemoved', [account])
+  } catch (err) {
+    console.warn(`onAccountRemoved of ${installationId}:`, err)
+  }
+}
 
 /**
  * The card's Save (or Skip, null) for the keys check_app waits on: refused by the app's own check, they leave the card

@@ -220,7 +220,14 @@ class MailStream extends Duplex {
 
 function mailConnection(options: MailConnectionOptions): Promise<Duplex> {
   const id = ++nextMail
-  const req: MailConnectionOptions = { protocol: options?.protocol, server: options?.server, user: options?.user, password: options?.password }
+  const req: MailConnectionOptions = {
+    protocol: options?.protocol,
+    server: options?.server,
+    user: options?.user,
+    password: options?.password,
+    // SDK 1.6: whose keys (main checks it is one of the holder's accounts).
+    ...(options?.account !== undefined && { account: options.account })
+  }
   return new Promise((resolve, reject) => {
     opening.set(id, { resolve, reject })
     send({ type: 'mail-open', id, req })
@@ -280,7 +287,7 @@ function load(config: HostConfig): { exports: unknown; tools: Record<string, Too
     },
     projects: () => lists.projects,
     sessions: () => lists.sessions,
-    // wave 1: A accounts (main fills `lists.accounts` from the installation).
+    // SDK 1.6: main fills them from the installation (`accountInfos`), never a secret.
     accounts: () => lists.accounts ?? [],
     setting: (id, project) => settingValue(lists.settings?.fields.find((f) => f.id === id), lists.settings?.values, project),
     tool: ownTool,
