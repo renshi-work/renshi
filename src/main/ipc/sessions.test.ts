@@ -27,7 +27,7 @@ function handlersWith(manager: Partial<SessionsManager> = {}, patch: Partial<Ses
   const deps: SessionsHandlersDeps = {
     manager: () => m,
     openPath: vi.fn(async () => ''),
-    telemetryProfile: (id) => (id?.startsWith('builtin:') ? id : 'custom'),
+    telemetryProfile: (id) => ({ profile_id: id ?? 'none', profile_created_by: id?.startsWith('builtin:') ? 'renshi' : 'user' }),
     track: vi.fn(),
     ...patch
   }
@@ -44,8 +44,8 @@ describe('sessionsHandlers', () => {
     vi.mocked(manager.quickStart).mockResolvedValueOnce({ meta: chatOf('s3', 'codex', 'mine'), created: true })
     await handlers.quickStart({ ...OPTS, provider: 'codex', profile: 'mine' })
     expect(vi.mocked(deps.track).mock.calls).toEqual([
-      ['session_created', { cli: 'claude', session_id: 's2', chat_id: 's2-c1', model: 'opus', profile: 'builtin:qa', by: 'user' }],
-      ['session_created', { cli: 'codex', session_id: 's3', chat_id: 's3-c1', model: 'opus', profile: 'custom', by: 'user', blank: true }]
+      ['session_created', { cli: 'claude', session_id: 's2', chat_id: 's2-c1', model: 'opus', profile_id: 'builtin:qa', profile_created_by: 'renshi', by: 'user' }],
+      ['session_created', { cli: 'codex', session_id: 's3', chat_id: 's3-c1', model: 'opus', profile_id: 'mine', profile_created_by: 'user', by: 'user', blank: true }]
     ])
   })
 

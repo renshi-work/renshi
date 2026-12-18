@@ -65,7 +65,7 @@ function handlersWith(patch: Partial<ChatsHandlersDeps<FakeChat>> = {}) {
   }
   const deps: ChatsHandlersDeps<FakeChat> = {
     manager: () => manager,
-    telemetryProfile: (id) => (id?.startsWith('builtin:') ? id : 'custom'),
+    telemetryProfile: (id) => ({ profile_id: id ?? 'none', profile_created_by: id?.startsWith('builtin:') ? 'renshi' : 'user' }),
     track: vi.fn(),
     ...patch
   }
@@ -134,14 +134,14 @@ describe('chatsHandlers', () => {
     expect(deps.track).not.toHaveBeenCalled()
     vi.mocked(chat(A).configure).mockReturnValueOnce(true)
     await handlers.configure(A, { profile: 'builtin:general' })
-    expect(deps.track).toHaveBeenCalledWith('chat_profile_changed', { cli: 'claude', session_id: 's1', chat_id: A, profile: 'builtin:general' })
+    expect(deps.track).toHaveBeenCalledWith('chat_profile_changed', { cli: 'claude', session_id: 's1', chat_id: A, profile_id: 'builtin:general', profile_created_by: 'renshi' })
   })
 
   it("opens a chat through its session, counting only a new one, and gives back the chat's meta", async () => {
     const { handlers, deps, owner, chat } = handlersWith()
     const options = { model: 'opus', profile: 'mine' } as NewChatOptions
     expect(await handlers.create('s1', options)).toEqual({ meta: chat(B).meta, created: true })
-    expect(deps.track).toHaveBeenCalledWith('chat_created', { cli: 'claude', session_id: 's1', chat_id: B, model: 'opus', profile: 'custom' })
+    expect(deps.track).toHaveBeenCalledWith('chat_created', { cli: 'claude', session_id: 's1', chat_id: B, model: 'opus', profile_id: 'mine', profile_created_by: 'user' })
     owner.newChat.mockReturnValueOnce({ chat: chat(A), created: false })
     await handlers.create('s1', options)
     expect(deps.track).toHaveBeenCalledTimes(1)

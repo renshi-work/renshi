@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as Sentry from '@sentry/electron/main'
@@ -7,6 +7,7 @@ import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
 import { keptBreadcrumb, scrubCrash, scrubEvent, scrubSpan } from './scrub'
+import { hiddenId } from './hidden-id'
 // The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
 import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
 import type { Track } from '../../shared/core/telemetry-events'
@@ -37,26 +38,34 @@ export const posthogOn = () => !!POSTHOG_KEY && telemetryActive()
 
 let posthog: PostHog | null = null
 let installId: string | null = null
+let hidingKey: string | null = null
 
-/** A random id per install, kept in userData: the user's id in Sentry and PostHog. */
-export function userId(): string {
-  if (installId) return installId
-  const file = join(app.getPath('userData'), 'install-id')
+/** A random value kept in userData under `name`, made at the first call (a new one next launch if it cannot be written). */
+function keptRandom(name: string, make: () => string): string {
+  const file = join(app.getPath('userData'), name)
+  let value = ''
   try {
-    installId = readFileSync(file, 'utf8').trim()
+    value = readFileSync(file, 'utf8').trim()
   } catch {
     /* first launch */
   }
-  if (!installId) {
-    installId = randomUUID()
-    try {
-      writeFileSync(file, installId)
-    } catch {
-      /* a new id next launch */
-    }
+  if (value) return value
+  value = make()
+  try {
+    writeFileSync(file, value)
+  } catch {
+    /* a new one next launch */
   }
-  return installId
+  return value
 }
+
+/** A random id per install, kept in userData: the user's id in Sentry and PostHog. */
+export function userId(): string {
+  return (installId ??= keptRandom('install-id', randomUUID))
+}
+
+/** The key `hiddenId` hashes under: random, kept in userData, never sent. */
+const hideKey = () => (hidingKey ??= keptRandom('telemetry-key', () => randomBytes(32).toString('hex')))
 
 /** The name the user gave, if any. */
 export const userName = (): string | undefined => getSettings().userName?.trim() || undefined
@@ -109,13 +118,20 @@ export function initTelemetry() {
   )
 }
 
-/** One usage event of `TelemetryEvents` (`src/shared/core/telemetry-events.ts`), with the app's version, build and OS. */
+/**
+ * One usage event of `TelemetryEvents` (`src/shared/core/telemetry-events.ts`), with the app's version, build and OS.
+ * A `profile_id` goes as `hiddenId`'s hash: the same profile, the same value, never which one.
+ */
 export const track: Track = (event, ...[properties]) => {
-  posthogClient()?.capture({
+  const client = posthogClient()
+  if (!client) return
+  const hidden = properties && 'profile_id' in properties ? { profile_id: hiddenId(hideKey(), properties.profile_id) } : undefined
+  client.capture({
     distinctId: userId(),
     event,
     properties: {
       ...properties,
+      ...hidden,
       app_version: app.getVersion(),
       build: buildKind(),
       $os: process.platform,

@@ -27,8 +27,15 @@ export type CaptureTarget = 'on_screen' | 'other' | 'new'
 /** How a CLI is reached (the agents feature's `ConnectionDef.kind`). */
 type ConnectionKind = 'cli' | 'api-key' | 'provider'
 
-/** A profile as events name it (`profileTelemetry`): `none`, a starter's id or `custom`. */
-type Profile = string
+/**
+ * A chat's profile as events name it (`profileTelemetry`): `profile_id`, the profile's id that `track` replaces with a
+ * hash under a key that never leaves the computer (the same profile, the same value; never which one), or `none`;
+ * `profile_created_by`: one Renshi ships (a starter, edited or not) or one the user made, unset for no profile.
+ */
+export interface ProfileProps {
+  profile_id: string
+  profile_created_by?: 'renshi' | 'user'
+}
 
 /** The events main sends where they happen. */
 interface MainEvents {
@@ -47,17 +54,16 @@ interface MainEvents {
   }
   message_retried: ChatIds
   /** A new chat tab (a session's first chat: `session_created`; a branch: `chat_branched`). */
-  chat_created: ChatIds & { model?: string; profile: Profile }
+  chat_created: ChatIds & ProfileProps & { model?: string }
   chat_branched: ChatIds & { edit: boolean; exact: boolean }
-  chat_profile_changed: ChatIds & { profile: Profile }
-  agent_turn_ended: ChatIds & {
+  chat_profile_changed: ChatIds & ProfileProps
+  agent_turn_ended: ChatIds & ProfileProps & {
     /** Whose message started it; `agent`: it began one by itself (background work ended). */
     by: CausedBy | 'agent'
     cli_version?: string
     model?: string
     effort?: string
     permissions: PermissionMode
-    profile: Profile
     connection: string
     connection_kind: ConnectionKind
     outcome: 'done' | 'error' | 'interrupted'
@@ -83,7 +89,7 @@ interface MainEvents {
 
   // ---- sessions and projects
   /** Once it exists; `blank`: a quick start ("Edit with the agent"). Its first chat's CLI, model and profile. */
-  session_created: ChatIds & { model?: string; profile: Profile; by: CausedBy; blank?: true }
+  session_created: ChatIds & ProfileProps & { model?: string; by: CausedBy; blank?: true }
   project_added: { source: 'folder' | 'github' }
   app_opened: Record<string, never>
 

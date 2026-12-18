@@ -398,7 +398,7 @@ function usedBefore(from: SessionManager): UsageFacts {
   }
 }
 
-/** A chat's profile for telemetry: 'none', a starter agent's id or 'custom', never a user profile's name or text. */
+/** A chat's profile for telemetry (`profileTelemetry`): its id, hashed by `track`, and who made it; never its name or text. */
 const telemetryProfile = (id: string | undefined) => profileTelemetry(resolveProfile(getSettings(), id ?? getSettings().defaultProfile))
 
 /** The notification whose banner was clicked while the window was closed (macOS): the new window asks for it. */

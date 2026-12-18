@@ -3,7 +3,7 @@ import type { CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Handlers } from '../../shared/ipc-contract'
 import { chatTelemetry } from '../../shared/core/telemetry'
-import type { Track } from '../../shared/core/telemetry-events'
+import type { ProfileProps, Track } from '../../shared/core/telemetry-events'
 
 /** One open session, as the `sessions` handlers use it (`Session`). */
 export interface SessionHandle {
@@ -40,8 +40,8 @@ export interface SessionsHandlersDeps {
   manager(): SessionsManager
   /** Opens a folder in the file manager; resolves with an error message, empty when it worked (Electron's `shell.openPath`). */
   openPath(path: string): Promise<string>
-  /** A profile id as telemetry may carry it ('none', a starter's id or 'custom'). */
-  telemetryProfile(id: string | undefined): string
+  /** A profile as telemetry names it (`profileTelemetry`): its id, hashed by `track`, and who made it. */
+  telemetryProfile(id: string | undefined): ProfileProps
   track: Track
 }
 
@@ -51,7 +51,7 @@ export function sessionsHandlers(deps: SessionsHandlersDeps): Handlers<SessionsC
   /** `session_created` once it exists: its first chat's CLI, model and profile, the ids; a person made it. */
   const created = (meta: SessionMeta, blank?: true) => {
     const chat = meta.chats.find((c) => c.id === meta.activeChat) ?? meta.chats[0]
-    if (chat) deps.track('session_created', { ...chatTelemetry(chat), model: chat.model, profile: deps.telemetryProfile(chat.profile), by: 'user', blank })
+    if (chat) deps.track('session_created', { ...chatTelemetry(chat), model: chat.model, ...deps.telemetryProfile(chat.profile), by: 'user', blank })
   }
   return {
     list: () => m().list(),

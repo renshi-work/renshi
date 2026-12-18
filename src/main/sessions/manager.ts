@@ -63,7 +63,7 @@ export interface SessionManagerHooks {
  * `sessions` handlers): its first chat's CLI, model and profile, the ids, and who made it.
  */
 function trackSessionCreated(chat: ChatMeta, by: CausedBy) {
-  track('session_created', { ...chatTelemetry(chat), model: chat.model, profile: profileTelemetry(resolveProfile(getSettings(), chat.profile)), by })
+  track('session_created', { ...chatTelemetry(chat), model: chat.model, ...profileTelemetry(resolveProfile(getSettings(), chat.profile)), by })
 }
 
 export class SessionManager {

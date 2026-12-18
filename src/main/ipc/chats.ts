@@ -7,7 +7,7 @@ import type { ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../../shared/core/sessions'
 import type { MessagePart } from '../../shared/core/transcript'
 import type { Handlers } from '../../shared/ipc-contract'
-import type { Track } from '../../shared/core/telemetry-events'
+import type { ProfileProps, Track } from '../../shared/core/telemetry-events'
 
 /** The session a chat belongs to, as the `chats` handlers use it (`Session`). `C` is the chat type (`Chat`). */
 export interface ChatOwner<C> {
@@ -58,8 +58,8 @@ export interface ChatsManager<C extends ChatHandle> {
 export interface ChatsHandlersDeps<C extends ChatHandle> {
   /** The session manager; throws while the window is closed. */
   manager(): ChatsManager<C>
-  /** A profile id as telemetry may carry it ('none', a starter's id or 'custom'). */
-  telemetryProfile(id: string | undefined): string
+  /** A profile as telemetry names it (`profileTelemetry`): its id, hashed by `track`, and who made it. */
+  telemetryProfile(id: string | undefined): ProfileProps
   track: Track
 }
 
@@ -79,7 +79,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
     interrupt: (chatId) => chat(chatId).interrupt(),
     configure(chatId, options) {
       const target = chat(chatId)
-      if (target.configure(options)) deps.track('chat_profile_changed', { ...chatTelemetry(target.meta), profile: deps.telemetryProfile(options.profile) })
+      if (target.configure(options)) deps.track('chat_profile_changed', { ...chatTelemetry(target.meta), ...deps.telemetryProfile(options.profile) })
     },
     commands: (chatId) => chat(chatId).commands(),
     context: (chatId) => chat(chatId).context(),
@@ -90,7 +90,7 @@ export function chatsHandlers<C extends ChatHandle>(deps: ChatsHandlersDeps<C>):
         deps.track('chat_created', {
           ...chatTelemetry(opened.meta),
           model: options.model,
-          profile: deps.telemetryProfile(options.profile)
+          ...deps.telemetryProfile(options.profile)
         })
       }
       return { meta: opened.meta, created }

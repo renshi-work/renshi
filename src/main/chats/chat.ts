@@ -930,7 +930,7 @@ export class Chat implements RunnerHost {
       model: meta.model,
       effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
-      profile: profileTelemetry(this.profile),
+      ...profileTelemetry(this.profile),
       connection: def.id,
       connection_kind: def.kind,
       outcome,
