@@ -863,6 +863,14 @@ describe('a message another client moved', () => {
     expect((await server.body(id)).text).toContain('Your payslip is ready.')
   })
 
+  it('forgets one moved to another folder once the Inbox syncs: a sync looks only in the archive', async () => {
+    first.create('Payroll')
+    const { thread } = await opened()
+    first.moveAway('INBOX', payslip, 'Payroll')
+    await server.sync()
+    expect((await server.conversation(thread, inbox)).gone).toBe(true)
+  })
+
   it('leaves gone what was moved to Trash or deleted', async () => {
     const { thread, id } = await opened()
     first.moveAway('INBOX', payslip, 'Trash')
@@ -893,6 +901,21 @@ describe('a message another client moved', () => {
     expect((await rows({ box: 'archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Crane 4 report'])
     await server.sync({ folder: 'Archive', account: 'b2c3d4e5' })
     expect((await rows({ folder: 'Archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Old berth plan'])
+  })
+
+  it('on Gmail, looks only in All Mail when it is opened, not in every label after it', async () => {
+    second.gmail = true
+    second.folders.delete('Archive')
+    second.create('[Gmail]/All Mail', '\\All')
+    second.create('Clients')
+    second.create('Projects')
+    await server.sync()
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const id = (await server.conversation(crane, inbox)).messages[0].id
+    second.moveAway('INBOX', 'Crane 4 report', 'Trash')
+    second.searches = []
+    await expect(server.body(id)).rejects.toThrow('This message is no longer on the server.')
+    expect(second.searches.map((s) => s.path)).toEqual(['[Gmail]/All Mail'])
   })
 
   it('on Gmail, moves the row onto All Mail’s copy already kept, leaving one row', async () => {

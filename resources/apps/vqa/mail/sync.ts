@@ -218,10 +218,15 @@ export async function relocate(
  */
 export async function findMoved(message: MessageRecord): Promise<MessageRecord | undefined> {
   if (!message.messageId || folderRecord(message.account, message.folder)?.role === 'drafts') return undefined
-  const archive = folderOf(message.account, 'archive')?.path
-  const others = allFolders(message.account)
-    .filter((f) => f.path !== archive && f.role !== 'trash' && f.role !== 'spam')
-    .map((f) => f.path)
+  const record = folderOf(message.account, 'archive')
+  const archive = record?.path
+  // Gmail's All Mail holds every message but Trash and Spam: its labels need no search after it.
+  const others =
+    record?.role === 'all'
+      ? []
+      : allFolders(message.account)
+          .filter((f) => f.path !== archive && f.role !== 'trash' && f.role !== 'spam')
+          .map((f) => f.path)
   const found = await relocate(message.account, [message], [...(archive ? [archive] : []), ...others])
   return found.has(message.id) ? messageRecord(message.id) : undefined
 }
