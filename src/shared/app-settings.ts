@@ -10,6 +10,7 @@ import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
 import type { EnvVar, ProjectEnvironment, ProjectSettings, ProjectTextField, VariableScope } from './core/projects'
 import type { NotificationSettings, NotificationSettingsAction, NotificationSound } from '../features/notifications/shared'
+import type { TracingSettings, TracingSettingsAction } from '../features/tracing/shared'
 
 export type Theme = 'dark' | 'light' | 'system'
 
@@ -129,6 +130,9 @@ export interface Settings {
   linksOpenIn: LinksOpenIn
   /** The first-launch onboarding was finished (or skipped by having a project already). */
   onboarded?: boolean
+  // Tracing
+  /** Where the user's own traces go and from which projects (features/tracing); keys are in the keychain. */
+  tracing: TracingSettings
 }
 
 /**
@@ -143,6 +147,7 @@ export type SettingsAction =
   | AgentAction
   | SkillAction
   | NotificationSettingsAction
+  | TracingSettingsAction
   | AppAction
   | { type: 'environment.save'; project: string; environment: Pick<ProjectEnvironment, 'id'> & Partial<Pick<ProjectEnvironment, 'name' | 'url' | 'branch'>>; makeDefault?: boolean }
   | { type: 'environment.remove'; project: string; id: string }

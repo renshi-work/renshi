@@ -32,6 +32,7 @@ import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
+import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
 import { addProject, cloneProject, detectAllProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
@@ -152,6 +153,8 @@ setToolOverrides((id) => getSettings().executables[id])
 // The keychain stores of the agents' and the apps' keys (features/agents, features/apps, features/vqa-import).
 const agentSecrets = secretStore('agent-secrets.json')
 const appSecrets = secretStore('app-secrets.json')
+// The keys of the user's tracing tool (features/tracing): its own store, apart from the agents' and the apps'.
+const tracingSecrets = secretStore('tracing-secrets.json')
 
 // The agents (features/agents): their runners, statuses and connections read the settings and keychain through this.
 configureAgents({
@@ -344,7 +347,8 @@ async function createWindow({ hidden = false } = {}) {
     closeTerminals: (id) => terminals.closeSession(id),
     deleted: (id) => void tellAppsSessionDeleted(id),
     routines,
-    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId })
+    chatGone: (sessionId, chatId) => resultPages.revokeOwned({ sessionId, chatId }),
+    tracer: tracing
   })
   await manager.start()
   win.on('closed', () => {
@@ -460,7 +464,8 @@ const events = {
   routines: emitter(CONTRACTS.routines, sendEvent),
   apps: emitter(CONTRACTS.apps, sendEvent),
   interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
-  vqaImport: emitter(CONTRACTS.vqaImport, sendEvent)
+  vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
+  tracing: emitter(CONTRACTS.tracing, sendEvent)
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -540,6 +545,20 @@ const vqaImport = createVqaImport(
   })
 )
 
+/** The user's own traces (features/tracing): off until they turn it on in Settings → Tracing. */
+const tracing = createTracing({
+  settings: getSettings,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  secrets: tracingSecrets,
+  appVersion: app.getVersion(),
+  changed: (state) => events.tracing.changed({ state }),
+  // The agents' keys never reach a trace, even when a tool's output quotes one.
+  heldKeys: () => agentSecrets.ids().flatMap((id) => agentSecrets.get(id) ?? [])
+})
+// What is ready leaves before Renshi quits, 2 s at most, once the quit is settled (will-quit: after the unsaved files).
+const tracesOnQuit = quitFlush(tracing, () => app.quit())
+app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
+
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
   packaged: app.isPackaged,
@@ -554,7 +573,7 @@ const updater = createUpdater({
   changed: (update) => events.updates.changed({ update }),
   track,
   mayQuit,
-  flush: () => flushTelemetry(),
+  flush: () => Promise.all([flushTelemetry(), tracesOnQuit.beforeUpdate()]),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   setInterval: (fn, ms) => setInterval(fn, ms)
 })
@@ -777,6 +796,7 @@ function registerIpc() {
       pages: resultPages
     })
   )
+  contracts.implement(CONTRACTS.tracing, tracingHandlers(tracing))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,

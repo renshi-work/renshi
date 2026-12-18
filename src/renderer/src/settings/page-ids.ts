@@ -19,6 +19,7 @@ export const STATIC_SETTINGS_PAGES = [
   'environment',
   'profiles',
   'skills',
+  'tracing',
   'advanced'
 ] as const
 

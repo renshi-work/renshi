@@ -53,6 +53,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       notify: (kind, text) => manager.notify(session, chat, kind, text),
       onScreen: () => manager.chatOnScreen(session, chat.id),
       activityChanged: () => manager.agentActivity(session),
+      tracer: manager.tracer,
       wentOn: (text) => {
         if (session.meta.routine && session.meta.chats[0]?.id === chat.id) manager.routines.notify(session.meta.id, 'finish', text)
       },
