@@ -32,6 +32,10 @@ export class FakeMailServer {
   refuse = false
   /** Every search asked, with the folder it was asked in. */
   searches: { path: string; criteria: Record<string, unknown> }[] = []
+  /** Called before each search (a test throws there, or changes things meanwhile). */
+  beforeSearch?: (path: string) => void
+  /** Says it is Gmail (X-GM-EXT-1). */
+  gmail = false
   constructor(readonly address: string) {
     for (const [path, specialUse] of [['INBOX'], ['Sent', '\\Sent'], ['Drafts', '\\Drafts'], ['Archive', '\\Archive'], ['Junk', '\\Junk'], ['Trash', '\\Trash']] as const) {
       this.create(path, specialUse)
@@ -125,6 +129,7 @@ export class FakeImapFlow {
     const server = registry.get(stream.account)
     if (!server) throw new Error('No server')
     this.server = server
+    if (server.gmail) this.capabilities.set('X-GM-EXT-1', true)
   }
 
   on() {
@@ -225,7 +230,19 @@ export class FakeImapFlow {
 
   async search(c: Criteria, _options?: { uid?: boolean }) {
     this.server.searches.push({ path: this.selected!.path, criteria: c })
+    this.server.beforeSearch?.(this.selected!.path)
     return this.selected!.messages.filter((m) => this.matches(m, c)).map((m) => m.uid)
+  }
+
+  /** A part's bytes: the whole message stands for any part. Nothing for a UID not there, as imapflow. */
+  async download(range: string, _part: string, options: { uid?: boolean } = {}) {
+    const m = this.pick(range, options.uid)[0]
+    if (!m) return {}
+    return {
+      content: (async function* () {
+        yield m.raw
+      })()
+    }
   }
 
   async messageFlagsAdd(range: string, flags: string[], options: { uid?: boolean } = {}) {

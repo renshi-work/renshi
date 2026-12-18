@@ -34,7 +34,8 @@ vi.mock('nodemailer', async (original) => {
 const server = await import('./server')
 const tools = await import('./mcp/mail')
 const { dropImap } = await import('./imap')
-const { threadOf, hash } = await import('./sync')
+const { threadOf, hash, RELOCATION } = await import('./sync')
+const { db } = await import('@renshi/server')
 const { emailHtml, emailText } = await import('./compose')
 const { htmlText, mailHtml } = await import('./text')
 const { cleanSignature, migrateSignatures, signatureBlockHtml, splitSignatureBlock } = await import('./signature')
@@ -876,6 +877,7 @@ describe('a message another client moved', () => {
 
   it('on Gmail, follows it to All Mail, a label named "Archive" being a plain folder', async () => {
     // Gmail flags All Mail (\\All) but no Archive: imapflow names an "Archive" label the archive from its name alone.
+    second.gmail = true
     second.folders.delete('Archive')
     second.create('Archive', '\\Archive', 'name')
     second.create('[Gmail]/All Mail', '\\All')
@@ -891,6 +893,38 @@ describe('a message another client moved', () => {
     expect((await rows({ box: 'archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Crane 4 report'])
     await server.sync({ folder: 'Archive', account: 'b2c3d4e5' })
     expect((await rows({ folder: 'Archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Old berth plan'])
+  })
+
+  it('on Gmail, moves the row onto All Mail’s copy already kept, leaving one row', async () => {
+    second.gmail = true
+    second.folders.delete('Archive')
+    second.create('[Gmail]/All Mail', '\\All')
+    // On Gmail an Inbox message is in All Mail too.
+    const raw = second.folder('INBOX').messages.find((m) => m.parsed.subject === 'Crane 4 report')!.raw
+    const allMailUid = await second.append('[Gmail]/All Mail', raw)
+    await server.sync()
+    await server.sync({ box: 'archive', account: 'b2c3d4e5' })
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const id = (await server.conversation(crane, inbox)).messages.find((m) => m.folder === 'Inbox')!.id
+    expect((await server.body(id)).text).toContain('The report is attached.')
+    // Archived in Gmail: out of the Inbox, still in All Mail.
+    second.folder('INBOX').messages = second.folder('INBOX').messages.filter((m) => m.parsed.subject !== 'Crane 4 report')
+    await server.sync()
+    const kept = db.query<{ id: number; folder: string; uid: number }>("SELECT id, folder, uid FROM messages WHERE message_id = 'c1@quay.example'")
+    expect(kept).toEqual([{ id, folder: '[Gmail]/All Mail', uid: allMailUid }])
+    expect((await server.conversation(crane, inbox)).messages).toMatchObject([{ id }])
+  })
+
+  it('keeps a folder named Archive as the archive on a server that is not Gmail, even with an All Mail', async () => {
+    second.folders.delete('Archive')
+    second.create('Archive', '\\Archive', 'name')
+    second.create('Virtual/All', '\\All')
+    await server.sync()
+    expect(server.folders('b2c3d4e5').own).toEqual([])
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    second.moveAway('INBOX', 'Crane 4 report', 'Archive')
+    await server.sync()
+    expect((await server.conversation(crane, inbox)).messages).toMatchObject([{ folder: 'Archive' }])
   })
 
   it('keeps a folder named Archive as the archive on a server with no All Mail', async () => {
@@ -918,6 +952,139 @@ describe('a message another client moved', () => {
     expect((await rows({ box: 'inbox', account: '1' })).filter((r) => r.subject.startsWith('Tide table'))).toEqual([])
     await server.sync({ box: 'archive', account: '1' })
     for (const thread of threads) expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ folder: 'Archive' }])
+  })
+})
+
+describe('a message another client moved, when a sync is cut short', () => {
+  afterEach(() => {
+    RELOCATION.max = 500
+    first.beforeSearch = undefined
+  })
+
+  /** 60 messages in the Inbox, synced, then archived elsewhere: their threads. */
+  async function archivedElsewhere() {
+    for (let i = 0; i < 60; i++) {
+      await first.append('INBOX', rfc822({ from: 'Tides <tides@port.example>', to: SAM, subject: `Tide table ${i}`, id: `t${i}@port.example`, date: at(i), body: `Table ${i}.` }))
+    }
+    await server.sync()
+    const threads = (await server.list({ box: 'inbox', account: '1' }, { limit: 100 })).rows.filter((r) => r.subject.startsWith('Tide table')).map((r) => r.thread)
+    for (let i = 0; i < 60; i++) first.moveAway('INBOX', `Tide table ${i}`, 'Archive')
+    return threads
+  }
+  const folders = async (threads: string[]) => Promise.all(threads.map(async (t) => (await server.conversation(t, inbox)).messages.map((m) => m.folder).join()))
+  const counted = (list: string[]) => list.reduce<Record<string, number>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})
+
+  it('forgets nothing when a search fails: what it moved stays moved, the rest is found at the next sync', async () => {
+    const threads = await archivedElsewhere()
+    let searches = 0
+    first.beforeSearch = (path) => {
+      if (path === 'Archive' && ++searches === 2) throw new Error('Connection closed')
+    }
+    await server.sync()
+    expect(counted(await folders(threads))).toEqual({ Archive: 50, Inbox: 10 })
+    first.beforeSearch = undefined
+    await server.sync()
+    expect(counted(await folders(threads))).toEqual({ Archive: 60 })
+  })
+
+  it('leaves the ones past the most looked for at one sync for the next', async () => {
+    RELOCATION.max = 30
+    const threads = await archivedElsewhere()
+    await server.sync()
+    expect(counted(await folders(threads))).toEqual({ Archive: 30, Inbox: 30 })
+    await server.sync()
+    expect(counted(await folders(threads))).toEqual({ Archive: 60 })
+  })
+
+  it('keeps a row moved elsewhere while it looked (the message opened meanwhile)', async () => {
+    first.create('Payroll')
+    await server.sync()
+    const thread = await threadOfSubject('Payslip for November', '1')
+    const id = (await server.conversation(thread, inbox)).messages[0].id
+    const uid = first.moveAway('INBOX', 'Payslip for November', 'Payroll')
+    first.beforeSearch = (path) => {
+      // What opening it does meanwhile (`findMoved`): its row follows it to Payroll.
+      if (path === 'Archive') db.run("UPDATE messages SET folder = 'Payroll', uid = ? WHERE id = ?", [uid, id])
+    }
+    await server.sync()
+    expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ id, folder: 'Payroll' }])
+  })
+
+  it('moves nothing into an archive the server renumbered: its next sync copies it again', async () => {
+    await server.sync()
+    await server.sync({ box: 'archive', account: '1' })
+    const thread = await threadOfSubject('Payslip for November', '1')
+    first.moveAway('INBOX', 'Payslip for November', 'Archive')
+    first.folder('Archive').validity = 2
+    await server.sync()
+    expect((await server.conversation(thread, inbox)).gone).toBe(true)
+    await server.sync({ box: 'archive', account: '1' })
+    expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ folder: 'Archive' }])
+  })
+})
+
+describe('what is read of a message another client moved', () => {
+  const withFile = [
+    `From: ${ALEKS}`,
+    `To: ${SAM}`,
+    'Subject: Berth schedule',
+    'Message-ID: <s1@northwind.example>',
+    `Date: ${at(5)}`,
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="b1"',
+    '',
+    '--b1',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    'The schedule is attached.',
+    '--b1',
+    'Content-Type: text/plain; name="schedule.txt"',
+    'Content-Disposition: attachment; filename="schedule.txt"',
+    '',
+    'Tuesday, berth 4.',
+    '--b1--',
+    ''
+  ].join('\r\n')
+
+  async function openedThenArchived() {
+    await first.append('INBOX', withFile)
+    await server.sync()
+    const thread = await threadOfSubject('Berth schedule', '1')
+    const id = (await server.conversation(thread, inbox)).messages[0].id
+    expect((await server.body(id)).attachments).toMatchObject([{ ref: 'w0', name: 'schedule.txt' }])
+    first.moveAway('INBOX', 'Berth schedule', 'Archive')
+    return id
+  }
+
+  it('gives its attachment, its body kept from before', async () => {
+    const id = await openedThenArchived()
+    expect(Buffer.from((await server.attachment(id, 'w0')).data, 'base64').toString()).toBe('Tuesday, berth 4.')
+  })
+
+  it('downloads a part of a large one from where it is now', async () => {
+    const id = await openedThenArchived()
+    db.run('UPDATE bodies SET body = ? WHERE message_id = ?', [JSON.stringify({ text: 'Large.', attachments: [{ ref: 'p2', name: 'schedule.txt', type: 'text/plain', size: 17 }], remote: false }), id])
+    expect(Buffer.from((await server.attachment(id, 'p2')).data, 'base64').toString()).toContain('Tuesday, berth 4.')
+    expect(db.query<{ folder: string }>('SELECT folder FROM messages WHERE id = ?', [id])[0].folder).toBe('Archive')
+  })
+
+  it('forwards its attachment', async () => {
+    const id = await openedThenArchived()
+    const draft = await server.startDraft('forward', id)
+    const saved = await server.saveDraft({ ...draft, to: [{ address: 'tom@quay-logistics.example' }] }, { server: true })
+    await server.sendDraft(saved.id)
+    await flush()
+    const sent = host.outbox.at(-1)!.mail as { attachments: { filename: string; content: Buffer }[] }
+    expect(sent.attachments.map((a) => [a.filename, a.content.toString()])).toEqual([['schedule.txt', 'Tuesday, berth 4.']])
+  })
+
+  it('does not follow a draft another client sent: it is no longer on the server', async () => {
+    await first.append('Drafts', rfc822({ from: SAM, to: ALEKS, subject: 'Berth question', id: 'd1@harbourline.example', date: at(6), body: 'Which berth?' }), ['\\Draft', '\\Seen'])
+    await server.sync({ box: 'drafts', account: '1' })
+    const row = db.query<{ id: number }>("SELECT id FROM messages WHERE message_id = 'd1@harbourline.example'")[0]
+    first.moveAway('Drafts', 'Berth question', 'Sent')
+    await expect(server.draftFromMessage(row.id)).rejects.toThrow('This message is no longer on the server.')
+    expect(db.query<{ folder: string }>('SELECT folder FROM messages WHERE id = ?', [row.id])[0].folder).toBe('Drafts')
   })
 })
 
