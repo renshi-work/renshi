@@ -19,10 +19,14 @@ export async function syncFolders(account: AccountId): Promise<void> {
   const flow = await imap(account)
   const list = await flow.list({ statusQuery: { unseen: true, messages: true } })
   const seen = new Set<string>()
+  // Gmail flags All Mail but never an Archive: a label named "Archive" (Outlook's) would get the role from its name
+  // alone, so Archive would be that label. With a server-flagged All Mail, it is a plain folder and Archive is All Mail.
+  const hasAll = list.some((box) => box.specialUse === '\\All' && !guessed(box.specialUseSource))
   for (const box of list) {
     if (box.flags.has('\\Noselect') || box.flags.has('\\NonExistent')) continue
     seen.add(box.path)
-    const role: Role | null = box.path.toUpperCase() === 'INBOX' ? 'inbox' : box.specialUse ? (ROLE_OF_USE[box.specialUse] ?? null) : null
+    const use = box.specialUse === '\\Archive' && hasAll && guessed(box.specialUseSource) ? undefined : box.specialUse
+    const role: Role | null = box.path.toUpperCase() === 'INBOX' ? 'inbox' : use ? (ROLE_OF_USE[use] ?? null) : null
     const name = box.path.toUpperCase() === 'INBOX' ? 'Inbox' : [...(box.parent ?? []).filter((p) => p.toUpperCase() !== '[GMAIL]' && p.toUpperCase() !== '[GOOGLE MAIL]'), box.name].join(' / ')
     db.run(
       `INSERT INTO folders (account, path, name, role, unread, total) VALUES (?, ?, ?, ?, ?, ?)
@@ -34,6 +38,9 @@ export async function syncFolders(account: AccountId): Promise<void> {
     if (!seen.has(folder.path)) forgetFolder(account, folder.path)
   }
 }
+
+/** A special use imapflow took from the folder's name, not from the server's flags. */
+const guessed = (source: string | undefined) => source === 'name' || source === 'name-guess'
 
 function forgetFolder(account: AccountId, path: string) {
   forgetFolderMessages(account, path)

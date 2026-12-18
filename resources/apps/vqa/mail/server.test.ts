@@ -874,6 +874,35 @@ describe('a message another client moved', () => {
     expect((await server.conversation(meridian, inbox)).messages.map((m) => m.folder)).toEqual(['Sent'])
   })
 
+  it('on Gmail, follows it to All Mail, a label named "Archive" being a plain folder', async () => {
+    // Gmail flags All Mail (\\All) but no Archive: imapflow names an "Archive" label the archive from its name alone.
+    second.folders.delete('Archive')
+    second.create('Archive', '\\Archive', 'name')
+    second.create('[Gmail]/All Mail', '\\All')
+    await second.append('Archive', rfc822({ from: 'Rui <rui@port.example>', to: OPS, subject: 'Old berth plan', id: 'o1@port.example', date: at(1), body: 'Filed by Outlook.' }))
+    await server.sync()
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const id = (await server.conversation(crane, inbox)).messages[0].id
+    expect(server.folders('b2c3d4e5').own.map((f) => f.name)).toEqual(['Archive'])
+    second.moveAway('INBOX', 'Crane 4 report', '[Gmail]/All Mail')
+    await server.sync()
+    expect((await server.conversation(crane, inbox)).messages).toMatchObject([{ id, folder: '[Gmail]/All Mail' }])
+    await server.sync({ box: 'archive', account: 'b2c3d4e5' })
+    expect((await rows({ box: 'archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Crane 4 report'])
+    await server.sync({ folder: 'Archive', account: 'b2c3d4e5' })
+    expect((await rows({ folder: 'Archive', account: 'b2c3d4e5' })).map((r) => r.subject)).toEqual(['Old berth plan'])
+  })
+
+  it('keeps a folder named Archive as the archive on a server with no All Mail', async () => {
+    first.folders.delete('Archive')
+    first.create('Archive', '\\Archive', 'name')
+    const { thread, id } = await opened()
+    expect(server.folders('1').own).toEqual([])
+    first.moveAway('INBOX', payslip, 'Archive')
+    await server.sync()
+    expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ id, folder: 'Archive' }])
+  })
+
   it('looks for many archived at once 50 Message-IDs a search', async () => {
     for (let i = 0; i < 60; i++) {
       await first.append('INBOX', rfc822({ from: 'Tides <tides@port.example>', to: SAM, subject: `Tide table ${i}`, id: `t${i}@port.example`, date: at(i), body: `Table ${i}.` }))

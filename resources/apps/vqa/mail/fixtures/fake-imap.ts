@@ -16,6 +16,8 @@ interface Stored {
 interface Folder {
   path: string
   specialUse?: string
+  /** Where imapflow took `specialUse` from: the server's flags (`extension`, the default) or the name (`name`). */
+  specialUseSource?: string
   validity: number
   uidNext: number
   messages: Stored[]
@@ -36,8 +38,8 @@ export class FakeMailServer {
     }
   }
 
-  create(path: string, specialUse?: string) {
-    if (!this.folders.has(path)) this.folders.set(path, { path, specialUse, validity: 1, uidNext: 1, messages: [] })
+  create(path: string, specialUse?: string, specialUseSource?: string) {
+    if (!this.folders.has(path)) this.folders.set(path, { path, specialUse, specialUseSource, validity: 1, uidNext: 1, messages: [] })
   }
 
   folder(path: string): Folder {
@@ -144,6 +146,7 @@ export class FakeImapFlow {
       parent: [],
       flags: new Set<string>(),
       specialUse: f.specialUse,
+      specialUseSource: f.specialUse ? (f.specialUseSource ?? 'extension') : undefined,
       status: { unseen: f.messages.filter((m) => !m.flags.has('\\Seen')).length, messages: f.messages.length }
     }))
   }
