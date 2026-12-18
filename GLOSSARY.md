@@ -165,6 +165,10 @@ A named set of sign-ins kept on this computer, shared by every project that uses
 **Driver**:
 The one **Chat** whose agent may act in a **Session browser**; a browser without one is the user's own.
 
+**Site view**:
+A page saved on a **Browser identity** as a shortcut of a project ("Add as a view"), listed with the apps' **View**s in the workspace. Each click opens a new **Session browser** on it. The UI says "view".
+_Avoid_: bookmark (a bookmark belongs to an identity, in every project), pinned site
+
 ### Tests
 
 **Test case**:

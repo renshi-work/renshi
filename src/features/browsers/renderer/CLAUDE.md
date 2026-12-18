@@ -67,6 +67,11 @@ registers the shown browser as the `workspace` find host (features/find).
 - The bookmarks bar shows while `Settings.bookmarksBar` is on and the browser has bookmarks; the star or ⌘D adds the
   page and opens `BookmarkCard`, saved when it closes. A new tab with no page lists environments, bookmarks (when the
   bar is hidden) and the five pages this browser visited last in the project.
+- Add as a view (`site-views.ts`, tested): on an identity's web page the address bar ends with its button (`siteViewOffer`:
+  Add as a view, or the project's view of the page, a click removing it), the same in ⋯ and the palette; a narrow panel
+  leaves it to ⋯ while recording. `site-view-actions.ts` runs `siteView.*`; `SiteViewRow` (under the toolbar like
+  `RecordingSavedRow`, kept per browser until dismissed, undone or another page) says what was done, with Undo. The
+  hook's `openView` opens a new browser named after a view; `renameView`, `removeView` serve the workspace's rows.
 - History (⌘Y): this browser's history by day, scoped to the project or every project for an identity; "Clear all…"
   asks inside the workspace.
 
@@ -82,5 +87,5 @@ bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Priv
 
 Project settings → Browser
 (`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
-identities…". `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
+identities…"; then its views (`ProjectSiteViews`), each with Rename and Remove. `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.
