@@ -197,8 +197,15 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
       })
   }
 
-  /** An archived one that newer activity came for keeps its state under another id, the live one takes its own. */
-  const rekeyed = (n: Stored): Stored => ({ ...n, id: `${n.id}~${n.at}`, of: n.id })
+  /**
+   * An archived one that newer activity came for keeps its state under another id, the live one takes its own. Its
+   * date may repeat (a service's row can fall back to an older date, and be archived again): a taken id gets a number.
+   */
+  function rekeyed(n: Stored, taken: (id: string) => boolean): Stored {
+    let id = `${n.id}~${n.at}`
+    for (let i = 2; taken(id); i++) id = `${n.id}~${n.at}~${i}`
+    return { ...n, id, of: n.id }
+  }
 
   function changed() {
     prune()
@@ -298,7 +305,7 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
           next.push(known)
           continue
         }
-        next.push(rekeyed(known))
+        next.push(rekeyed(known, (id) => before.has(id) || next.some((other) => other.id === id)))
         known = undefined
       } else if (!known && n.at <= (list.dismissed[n.id] ?? 0)) continue
       const news = !known || n.at > known.at
@@ -323,7 +330,7 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
     const n: Stored = { ...stored(found, one), sent: true }
     const known = list.items.find((other) => other.id === n.id)
     if (known?.archived && n.at <= known.at) return
-    const kept = known?.archived ? [rekeyed(known)] : []
+    const kept = known?.archived ? [rekeyed(known, (id) => list.items.some((other) => other.id === id))] : []
     list.items = [...list.items.filter((other) => other.id !== n.id), ...kept, n]
     changed()
     if (!n.read && !run.getStore()?.quiet) alert([n])

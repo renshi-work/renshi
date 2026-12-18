@@ -22,7 +22,7 @@ function setup(options: { alerts?: NotificationSettings['apps'][string]; focused
   /** How often the renderer was told the list changed. */
   const screen = { changed: 0 }
   const settingsListeners: (() => void)[] = []
-  const told: { read: [string, unknown][]; deleted: string[] } = { read: [], deleted: [] }
+  const told: { read: [string, unknown][]; deleted: string[]; actions: string[] } = { read: [], deleted: [], actions: [] }
   let source: NotificationSource = { id: 'i1', app: 'acme/app', name: 'Acme', signature: 'v1', ...(options.paused && { paused: true }) }
   const settings = { notifications: { apps: { 'acme/app': options.alerts ?? { banner: true, sound: true } }, views: [] }, notificationSound: 'Glass' as const }
   const exports = {
@@ -36,6 +36,7 @@ function setup(options: { alerts?: NotificationSettings['apps'][string]; focused
       }
     },
     notificationKinds: { mention: { label: 'Mentions' } } as Record<string, unknown>,
+    notificationActions: [{ id: 'snooze', label: 'Snooze', run: (n: SentNotification) => void told.actions.push(n.id) }],
     onNotification: {
       read: (n: SentNotification, read: unknown) => {
         if (n.id === 'stubborn') throw new Error('refused')
@@ -288,6 +289,53 @@ describe('the archive', () => {
     expect(await s.center.delete([copy])).toBe(0)
     expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:a'])
     expect(file(s).dismissed).toEqual({})
+  })
+
+  it('gives each frozen copy its own id, when an archived one comes back to the same date', async () => {
+    const s = await started({}, [n('a', { at: NOW - 2 * MINUTE })])
+    const again = async (at: number) => {
+      s.serve([n('a', { at })])
+      await pass(MINUTE)
+    }
+    await s.center.archive(['i1:a'], true)
+    await again(NOW - MINUTE)
+    // The service's row falls back to its older date, and is archived again; then newer activity once more.
+    await again(NOW - 2 * MINUTE)
+    await s.center.archive(['i1:a'], true)
+    await again(NOW)
+    const ids = s.center.state().items.map((x) => x.id)
+    expect(ids).toEqual(['i1:a', `i1:a~${NOW - 2 * MINUTE}`, `i1:a~${NOW - 2 * MINUTE}~2`])
+    // Both copies stay through the next checks.
+    await again(NOW)
+    expect(s.center.state().items.map((x) => x.id)).toEqual(ids)
+  })
+
+  it('one sent on its own and archived: sent again at the same date it stays; newer, it is a new one with a banner', async () => {
+    const s = await started()
+    const send = (over: Partial<SentNotification>) => s.center.serverNotifications('i1').send(n('a', over))
+    send({ at: NOW - MINUTE, read: true })
+    await s.center.archive(['i1:a'], true)
+    send({ at: NOW - MINUTE, text: 'Rewritten' })
+    expect(s.center.state().items).toEqual([expect.objectContaining({ id: 'i1:a', text: 'Maya mentioned you', read: true, archived: true })])
+    expect(s.banners).toEqual([])
+    send({ at: NOW, text: 'Sam replied' })
+    expect(s.center.state().items).toEqual([
+      expect.objectContaining({ id: 'i1:a', text: 'Sam replied', read: false }),
+      expect.objectContaining({ id: `i1:a~${NOW - MINUTE}`, text: 'Maya mentioned you', archived: true })
+    ])
+    expect(s.banners).toEqual(['Issue a'])
+  })
+
+  it('runs no app action on an archived one or a frozen copy', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE }), n('b', { at: NOW - MINUTE })])
+    expect(await s.center.runAction(['i1:b'], 'snooze')).toBe(0)
+    expect(s.told.actions).toEqual(['b'])
+    await s.center.archive(['i1:a'], true)
+    expect(await s.center.runAction(['i1:a'], 'snooze')).toBe(1)
+    s.serve([n('a', { at: NOW })])
+    await pass(MINUTE)
+    expect(await s.center.runAction([`i1:a~${NOW - MINUTE}`], 'snooze')).toBe(1)
+    expect(s.told.actions).toEqual(['b'])
   })
 
   it('keeps 500 archived and 200 live ones of an app, apart', async () => {
