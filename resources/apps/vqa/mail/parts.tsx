@@ -236,10 +236,17 @@ const MAILBOX_TONES = [
   'bg-project-6 text-project-6-foreground'
 ]
 
+/** The colours' names, in `MAILBOX_TONES`' order: the Colour swatches' labels on a mailbox's page. */
+export const MAILBOX_COLOR_NAMES = ['Blue', 'Green', 'Yellow', 'Purple', 'Teal', 'Orange', 'Lime', 'Pink']
+
+/** A mailbox colour's classes (`AccountView.color`), for its page's swatches. */
+export const mailboxTone = (color: number) => MAILBOX_TONES[color % MAILBOX_TONES.length]
+
 const MARK_SIZES = {
   sm: 'size-3.5 rounded-sm text-3xs',
   md: 'size-4 rounded-sm text-2xs',
-  lg: 'size-7 rounded-md text-xs'
+  lg: 'size-7 rounded-md text-xs',
+  xl: 'size-9 rounded-lg text-base'
 }
 
 /**

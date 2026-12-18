@@ -3,6 +3,7 @@ import { useData } from '@renshi/app'
 import { agentRoutes } from './agent/routes'
 import { NothingOpen, ConversationPage } from './conversation'
 import { MailSettings } from './settings'
+import { MailboxSettings } from './settings-mailbox'
 import { foldersOf, MailShell, useMailboxes } from './shell'
 import { BOXES, placePath, type Box } from './types'
 
@@ -14,7 +15,8 @@ import { BOXES, placePath, type Box } from './types'
  *   /m/<account>/<box>, /m/<account>/folder/<path>               one mailbox's box, or folder (its server path encoded)
  *   /folder/<path>                                               v1's folder: the first mailbox that has it
  *   …/<thread>                                                   a conversation opened there
- *   /settings                                                    the mailboxes, each one's name and signature, images
+ *   /settings                                                    the mailboxes, and what applies to all (images, Undo send)
+ *   /settings/m/<account>                                        a mailbox: its names, colour, signatures, servers, Remove
  *   /agent/list, /agent/review, /agent/action, /set/<id>         the agent's pages in the chat, Open in Mail (`agent/routes.tsx`)
  *
  * With one mailbox the paths are v1's (no /m/). Renshi's row has Back / Forward / Reload: the pages draw no back arrow
@@ -28,6 +30,7 @@ const conversations = [
 export const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/inbox" replace /> },
   { path: '/settings', element: <MailSettings /> },
+  { path: '/settings/m/:account', element: <MailboxSettings /> },
   // ---- M4: the agent's pages in the chat and Open in Mail (agent/routes.tsx)
   ...agentRoutes,
   { path: '/m/:account/folder/:folder', element: <MailShell />, children: conversations },

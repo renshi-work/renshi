@@ -35,23 +35,25 @@ import {
   RichTextToolbar,
   Separator,
   Spinner,
+  toast,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   type RichTextAsk,
   type RichTextEditorHandle,
-  type RichTextPictures
+  type RichTextPictures,
+  type RichTextSignatures
 } from '@renshi/ui'
 import type { WriteRequest } from '@renshi/app-sdk'
 import { ownReads, useReads, type pageReads } from '../agent/tools'
 import { mail } from '../calls'
 import { MailboxMark } from '../parts'
 import { useMailboxes } from '../shell'
-import { MAX_PICTURE_BYTES, PICTURE_TYPES, personLine, type Draft, type DraftKind, type Place } from '../types'
-import { signatureOf, writeContext } from './ask'
-import { fromChoices, swapSignature } from './from'
+import { MAX_PICTURE_BYTES, PICTURE_TYPES, personLine, type AccountView, type Draft, type DraftKind, type Place } from '../types'
+import { writeContext } from './ask'
+import { defaultSignatureOf, fromChoices, signatureChoices } from './from'
 import { AttachmentChips, AttachmentRows } from './attachments'
-import { useWriter, type Writing } from './context'
+import { said, useWriter, type Writing } from './context'
 import { firstName, mentionsAttachment, ROWS, type Row } from './people'
 import { RecipientRow } from './recipients'
 
@@ -85,8 +87,8 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
   const [rowFocus, setRowFocus] = useState<Record<Row, number>>({ to: 0, cc: 0, bcc: 0 })
   const editor = useRef<RichTextEditorHandle | null>(null)
   const [handle, setHandle] = useState<RichTextEditorHandle | null>(null)
-  /** Bumped when the text changes from outside the editor (another From's signature): the editor starts again. */
-  const [restart, setRestart] = useState(0)
+  const accounts = useMailboxes()
+  const signatures = useDraftSignatures(draft, accounts)
   const wantsEditor = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -200,9 +202,12 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
         {draft.kind === 'new' && (
           <FromRow
             draft={draft}
-            onFrom={(account, html) => {
-              w.change(id, { account, html })
-              setRestart((n) => n + 1)
+            onFrom={async (account) => {
+              w.change(id, { account })
+              // The server reads the signature of the draft's mailbox: the new one is kept first.
+              await w.saveNow(id)
+              const signature = defaultSignatureOf(accounts.find((a) => a.id === account)) ?? null
+              await editor.current?.setSignature(signature).catch((err: unknown) => void toast.error(said(err)))
             }}
           />
         )}
@@ -235,8 +240,8 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
         className={cn('flex flex-col gap-3 p-3 text-sm', inline ? 'min-h-24' : 'min-h-38 flex-1 overflow-y-auto', quiet && 'opacity-60')}
       >
         <MailEditor
-          key={restart}
           draft={draft}
+          signatures={signatures}
           placeholder={draft.kind === 'forward' ? 'Add a note' : ''}
           onChange={(html) => w.change(id, { html })}
           onReady={(ready) => {
@@ -298,7 +303,7 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
           }}
         />
         <Separator orientation="vertical" className="my-1.5" />
-        <RichTextToolbar editor={handle} picture className="min-w-0 flex-1" />
+        <RichTextToolbar editor={handle} picture signature className="min-w-0 flex-1" />
 
         {item.edited && draft.savedAt != null && !sending && <span className="flex-none text-xs text-muted-foreground">Saved {format(draft.savedAt, 'HH:mm')}</span>}
         <Tooltip>
@@ -316,7 +321,6 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
 
 /** What the writing help knows of a draft besides the user's words (`compose/ask.ts`): asked when the user asks. */
 async function draftContext(draft: Draft, reads: typeof pageReads): Promise<WriteRequest['context']> {
-  const prefs = await reads.prefs().catch(() => undefined)
   let answered: Parameters<typeof writeContext>[0]['answered']
   if (draft.about != null && draft.kind !== 'new') {
     try {
@@ -328,7 +332,7 @@ async function draftContext(draft: Draft, reads: typeof pageReads): Promise<Writ
       // Offline and not kept: the agent writes from the subject and the reply.
     }
   }
-  return writeContext({ subject: draft.subject, answered, reply: draft.html, signature: prefs && signatureOf(prefs, draft.account) }, (at) => format(at, 'd MMM yyyy, HH:mm'))
+  return writeContext({ subject: draft.subject, answered, reply: draft.html }, (at) => format(at, 'd MMM yyyy, HH:mm'))
 }
 
 /**
@@ -341,19 +345,47 @@ export async function writeForDraft(draft: Draft, request: WriteRequest, options
 }
 
 /**
+ * A draft's signature in Mail's writer (`RichTextSignatures`, read once by the editor): the signatures of the mailbox it
+ * is written from as it is when the menu opens, a block from the server (`signatureBlock`, its pictures copied into the
+ * draft's files), and Edit signatures… opening that mailbox's page in Mail's settings. A chat's review has none.
+ */
+function useDraftSignatures(draft: Draft, accounts: AccountView[]): RichTextSignatures {
+  const navigate = useNavigate()
+  const latest = useRef({ draft, accounts, navigate })
+  latest.current = { draft, accounts, navigate }
+  return useMemo<RichTextSignatures>(() => {
+    const mailbox = () => {
+      const { draft: d, accounts: all } = latest.current
+      return all.find((a) => a.id === d.account) ?? all.find((a) => a.default) ?? all[0]
+    }
+    return {
+      choices: () => signatureChoices(mailbox()),
+      block: (id) => mail.signatureBlock(latest.current.draft.id, id),
+      edit: () => {
+        const account = mailbox()?.id
+        latest.current.navigate(account ? `/settings/m/${encodeURIComponent(account)}` : '/settings')
+      }
+    }
+  }, [])
+}
+
+/**
  * A draft's text in Renshi's editor, as an email holds it (`mode="mail"`): Ask agent ✦ on a selection (Shorter,
  * Clearer, Friendlier, Fix, Translate, or the user's words) and ⌘J at the caret, written by the agent picked in Mail's
  * settings. Pictures pasted, dropped or picked are kept in the draft's files (`addPicture`) and written `cid:…`, shown
- * from there (`picture`); a remote picture never loads. `value` is read once: a new `key` starts it again.
+ * from there (`picture`); a remote picture never loads. `signatures`: the block at the text's end and its menu (Mail's
+ * writer; a chat's review has none). `value` is read once: a new `key` starts it again.
  */
 export function MailEditor({
   draft,
+  signatures,
   placeholder,
   onChange,
   onReady,
   className
 }: {
   draft: Draft
+  signatures?: RichTextSignatures
   placeholder?: string
   onChange: (html: string) => void
   onReady?: (handle: RichTextEditorHandle) => void
@@ -390,6 +422,7 @@ export function MailEditor({
       mode="mail"
       ask={ask}
       pictures={pictures}
+      signatures={signatures}
       imageSrc={imageSrc}
       placeholder={placeholder}
       blockHandle={false}
@@ -401,15 +434,13 @@ export function MailEditor({
 }
 
 /** A new message's From, when there are several mailboxes: a refused one is listed, not choosable. */
-function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, html: string) => void }) {
+function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string) => Promise<void> }) {
   const navigate = useNavigate()
   const choices = fromChoices(useMailboxes())
   if (!choices.length) return null
   const current = choices.find((c) => c.id === draft.account) ?? choices[0]
-  const pick = async (account: string) => {
-    if (account === draft.account) return
-    const prefs = await mail.prefs()
-    onFrom(account, swapSignature(draft.html, signatureOf(prefs, draft.account), signatureOf(prefs, account)))
+  const pick = (account: string) => {
+    if (account !== draft.account) void onFrom(account)
   }
   return (
     <div className="flex min-h-9 items-center gap-2 border-b px-3">
@@ -424,7 +455,7 @@ function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, ht
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-100">
-          <DropdownMenuRadioGroup value={current.id} onValueChange={(account) => void pick(account)}>
+          <DropdownMenuRadioGroup value={current.id} onValueChange={pick}>
             {choices.map((c) => (
               <DropdownMenuRadioItem key={c.id} value={c.id} disabled={c.disabled}>
                 <MailboxMark account={c} />

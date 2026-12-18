@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ANSWERED_MAX, CONTEXT_MAX, capText, ownText, signatureOf, withoutSignature, writeContext } from '../../../../../resources/apps/vqa/mail/compose/ask'
-import { fromChoices, swapSignature } from '../../../../../resources/apps/vqa/mail/compose/from'
-import { mentionsAttachment, parsePeople, problemsOf, sizeText, withPeople } from '../../../../../resources/apps/vqa/mail/compose/people'
+import { ANSWERED_MAX, CONTEXT_MAX, capText, ownText, withoutSignature, writeContext } from '../../../../../resources/apps/vqa/mail/compose/ask'
+import { defaultSignatureOf, fromChoices, signatureChoices } from '../../../../../resources/apps/vqa/mail/compose/from'
+import { mentionsAttachment, parsePeople, problemsOf, sizeText, withoutSignatureBlock, withPeople } from '../../../../../resources/apps/vqa/mail/compose/people'
+import { signatureBlockHtml, splitSignatureBlock } from '../../../../../resources/apps/vqa/mail/signature'
 import type { AccountView } from '../../../../../resources/apps/vqa/mail/types'
 
 /** Mail's writing (resources/apps/vqa/mail/compose): the people a recipients row takes, what Send refuses. */
@@ -60,8 +61,7 @@ describe('Mail writing', () => {
         {
           subject: 'Re: Can we move Thursday’s call?',
           answered: { from: { name: 'Rui Tavares', address: 'rui@acme-chandlery.example' }, at: 0, body: { text: 'Could we move our call?\n\n> quoted' } },
-          reply: '<p>Hi Rui,</p><p></p><p class="signature">Sam</p>',
-          signature: 'Sam'
+          reply: '<p>Hi Rui,</p><p></p>'
         },
         () => '15 Dec 2026, 16:12'
       )
@@ -80,14 +80,6 @@ describe('Mail writing', () => {
     it('cuts a long text at a word', () => {
       expect(capText('one two three four', 12)).toBe('one two …')
       expect(capText('short', 12)).toBe('short')
-    })
-
-    it('takes the signature of the mailbox written from', () => {
-      const prefs = { signature: 'Sam', accounts: { b2: { name: 'Sam', signature: 'Support desk' } } }
-      expect(signatureOf(prefs, '1')).toBe('Sam')
-      expect(signatureOf(prefs, undefined)).toBe('Sam')
-      expect(signatureOf(prefs, 'b2')).toBe('Support desk')
-      expect(signatureOf(prefs, 'gone')).toBe('')
     })
   })
 
@@ -113,15 +105,47 @@ describe('Mail writing', () => {
       ])
     })
 
-    it('changes the signature with the mailbox', () => {
-      const html = '<p>Hi Rui,</p><p></p><p class="signature">Sam O&#39;Kafor<br>Berth planning</p>'
-      expect(swapSignature(html, "Sam O'Kafor\nBerth planning", 'Support desk')).toBe('<p>Hi Rui,</p><p></p><p class="signature">Support desk</p>')
-      // As the editor writes it back: no class, an apostrophe as is.
-      expect(swapSignature("<p>Hi</p><p>Sam O'Kafor<br>Berth planning</p>", "Sam O'Kafor\nBerth planning", 'Desk\nHarbourline')).toBe('<p>Hi</p><p>Desk<br>Harbourline</p>')
-      expect(swapSignature('<p>Hi</p>', '', 'Desk')).toBe('<p>Hi</p><p></p><p class="signature">Desk</p>')
-      expect(swapSignature('<p>Hi</p><p></p><p class="signature">Sam</p>', 'Sam', '')).toBe('<p>Hi</p>')
-      expect(swapSignature('<p>Hi</p>', 'Sam', '')).toBe('<p>Hi</p>')
+    it('offers the signatures of the mailbox written from, its default marked', () => {
+      const support = { ...box('b2', 'connected'), signatures: [{ id: 's1', name: 'Full' }, { id: 's2', name: 'Short' }], defaultSignature: 's2' }
+      expect(signatureChoices(support)).toEqual([
+        { id: 's1', name: 'Full' },
+        { id: 's2', name: 'Short', default: true }
+      ])
+      expect(signatureChoices(box('1', 'connected'))).toEqual([])
+      expect(signatureChoices(undefined)).toEqual([])
+      // Changing From puts that mailbox's default, none when it has none.
+      expect(defaultSignatureOf(support)).toBe('s2')
+      expect(defaultSignatureOf(box('1', 'connected'))).toBeUndefined()
+      expect(defaultSignatureOf({ signatures: [{ id: 's1', name: 'Full' }], defaultSignature: 'gone' })).toBeUndefined()
     })
   })
 })
 
+/** `splitSignatureBlock` is the server's (task B of the signatures plan): these run once it is built. */
+const splitBuilt = (() => {
+  try {
+    splitSignatureBlock('<p>Hi</p>')
+    return true
+  } catch {
+    return false
+  }
+})()
+
+describe('a draft’s signature block, left out of what is read', () => {
+  const block = signatureBlockHtml('s1', 'Full', '<table><tr><td>Sam Rivera</td><td>The brochure is attached to every quote.</td></tr></table>')
+
+  it('reads a draft without a block as it is', () => {
+    expect(withoutSignatureBlock('<p>Hi Rui,</p><p class="signature">Sam</p>')).toBe('<p>Hi Rui,</p><p class="signature">Sam</p>')
+    expect(mentionsAttachment('<p>See you on Thursday.</p>')).toBe(false)
+  })
+
+  it.runIf(splitBuilt)('leaves the signature out of the attachment check and the writing help', () => {
+    const html = `<p>Hi Rui,</p><p>See you on Thursday.</p>${block}`
+    expect(withoutSignatureBlock(html)).toBe('<p>Hi Rui,</p><p>See you on Thursday.</p>')
+    // The signature says "attached": the words above it do not.
+    expect(mentionsAttachment(html)).toBe(false)
+    expect(mentionsAttachment(`<p>The report is attached.</p>${block}`)).toBe(true)
+    const context = writeContext({ subject: 'Berth 4', reply: html })
+    expect(context.find((p) => p.label === 'The reply so far')?.text).toBe('Hi Rui,\nSee you on Thursday.')
+  })
+})

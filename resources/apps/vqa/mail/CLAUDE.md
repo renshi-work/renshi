@@ -58,11 +58,11 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
   (`askAgent` with the set item).
 - Move to (V) and Add to folder (L, a label: only the mailbox's own folders) are one `MoveMenu` (`parts.tsx`), beside
   each other in the selection bar and the conversation's toolbar.
-- `settings.tsx` (`/settings`, in Settings, Apps): the mailboxes (`format.ts` `mailboxState`: any problem in red with
-  Try again or Sign in again, "Syncing… 40%", Default, ⋯ and Add mailbox open Renshi's `openAccountDialog`), a mailbox's
-  name in Mail, the user's name and signature (the first one's are v1's top fields, `mailboxPatch`) and remote images
-  saved as typed (`setPrefs`, after 400 ms and as the page goes), the servers, the writing agent. The pages and texts
-  name a mailbox `mailboxLabel` (its name, else its address), with the address where there is room (`mailboxTitle`).
+- `settings.tsx` (`/settings`, in Settings, Apps): the mailboxes (`format.ts` `mailboxState`), Add mailbox (Renshi's
+  `openAccountDialog`, then its page), General. `settings-mailbox.tsx` (`/settings/m/<account>`): names saved as typed
+  (`mailboxPatch`), Colour, the default, servers, Remove; `settings-signatures.tsx` its signatures, Write
+  (`mode="signature"`) | HTML (`sourceOf`), saved as typed. A mailbox is named `mailboxLabel` (its name, else its
+  address), with the address where there is room (`mailboxTitle`).
 - `folders.tsx` (All inboxes, then each mailbox with its folders and its first sync's percent; Add mailbox; folders that
   fail say why with Try again; else a select in the list's toolbar), `list.tsx` (toolbar, search, notes over the rows,
   states, "More", `AgentSetBar`), `row.tsx` (a mailbox's coloured initial before the time in All inboxes),

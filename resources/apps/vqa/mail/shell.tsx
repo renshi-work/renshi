@@ -165,14 +165,18 @@ export function useMailboxes(): AccountView[] {
   return useMailboxList().accounts
 }
 
-/** `useMailboxes`, and a way to read them again (Settings' Try again, after a sync). */
-export function useMailboxList(): { accounts: AccountView[]; reload: () => void } {
+/**
+ * `useMailboxes`, a way to read them again (Settings' Try again, after a sync, a colour changed), and whether they are
+ * still being read with none known yet (Settings' skeleton rows, rather than "No mailbox yet").
+ */
+export function useMailboxList(): { accounts: AccountView[]; reload: () => void; loading: boolean } {
   const infos = useAccounts()
   const key = JSON.stringify(infos.map((a) => [a.id, a.state, a.label, a.line]))
   const reads = useReads()
   const views = useData(() => reads.mailboxes(), [key])
   const fallback = useMemo(() => accountViewsOf(infos), [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { accounts: views.data && views.data.length ? views.data : fallback, reload: views.reload }
+  const accounts = views.data && views.data.length ? views.data : fallback
+  return { accounts, reload: views.reload, loading: !accounts.length && views.data === undefined && !views.error }
 }
 
 export function MailShell() {

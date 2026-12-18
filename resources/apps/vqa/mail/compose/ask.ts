@@ -1,6 +1,7 @@
 import { splitQuotedText } from '../safe-html'
 import { htmlText } from '../text'
-import { FIRST_ACCOUNT, personLine, type Person, type Prefs } from '../types'
+import { personLine, type Person } from '../types'
+import { withoutSignatureBlock } from './people'
 
 /**
  * What the writing help (`write`, SDK 1.6) is told besides the user's words: the subject, the message answered and the
@@ -66,28 +67,19 @@ export function capText(text: string, max: number): string {
   return `${space > 0 ? cut.slice(0, space) : cut} …`
 }
 
-/** The signature a draft of this mailbox gets (the first mailbox's in `prefs`, the others' in `prefs.accounts`). */
-export function signatureOf(prefs: Pick<Prefs, 'signature' | 'accounts'>, account: string | undefined): string {
-  // STUB (mail-signatures plan, task C): v1's text until the block replaces it.
-  if (!account || account === FIRST_ACCOUNT) return prefs.signature ?? ''
-  return prefs.accounts?.[account]?.signature ?? ''
-}
-
 export interface WriteContextInput {
   subject: string
   /** The message answered (none for a new message). */
   answered?: { from?: Person; at?: number; body: { html?: string; text?: string } }
-  /** The draft's HTML as it is now. */
+  /** The draft's HTML as it is now: its signature block is left out. */
   reply?: string
-  /** The user's signature, left out of the reply. */
-  signature?: string
 }
 
 /**
  * `WriteRequest.context`: the subject, the message answered (its own words, ≤20,000 characters) and the reply so far
- * (without the signature), under 40,000 characters in all.
+ * (without its signature block), under 40,000 characters in all.
  */
-export function writeContext({ subject, answered, reply, signature }: WriteContextInput, when: (at: number) => string = (at) => new Date(at).toUTCString()): { label: string; text: string }[] {
+export function writeContext({ subject, answered, reply }: WriteContextInput, when: (at: number) => string = (at) => new Date(at).toUTCString()): { label: string; text: string }[] {
   const parts: { label: string; text: string }[] = []
   if (subject.trim()) parts.push({ label: 'Subject', text: capText(subject.trim(), 1_000) })
   if (answered) {
@@ -98,7 +90,7 @@ export function writeContext({ subject, answered, reply, signature }: WriteConte
     }
   }
   if (reply) {
-    const words = withoutSignature(htmlText(reply), signature)
+    const words = withoutSignature(htmlText(withoutSignatureBlock(reply)))
     if (words) parts.push({ label: 'The reply so far', text: capText(words, REPLY_MAX) })
   }
   // Within the limit whatever the labels: the last parts give way first.

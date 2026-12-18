@@ -43,6 +43,8 @@ export interface Writer {
   /** The draft the "This message" commands act on: the last one focused or opened. */
   active?: Writing
   change(id: string, patch: Partial<Draft>): void
+  /** Keeps the draft here now, its changes so far included (the server then reads its mailbox): false when it failed. */
+  saveNow(id: string): Promise<boolean>
   send(id: string): void
   /** Esc or ×: kept as a draft (in the mailbox's Drafts too). */
   close(id: string): void

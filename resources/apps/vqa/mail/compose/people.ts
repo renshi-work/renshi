@@ -1,4 +1,5 @@
-import { personName, type Draft, type Person } from '../types'
+import { splitSignatureBlock } from '../signature'
+import { personName, SIGNATURE_BLOCK_ATTRIBUTE, type Draft, type Person } from '../types'
 
 /**
  * Writing's pure parts: the people typed or pasted in a recipients row, what Send refuses, the attachment a text
@@ -84,9 +85,19 @@ export function wordsOf(html: string): string {
     .trim()
 }
 
-/** The text says something is attached ("the report is attached", "see the attachment"). */
+/**
+ * A draft's HTML without its signature block (`signature.ts` `splitSignatureBlock`): the user's own words, and the
+ * quote's, around it. As it is when it holds none.
+ */
+export function withoutSignatureBlock(html: string): string {
+  if (!html.includes(SIGNATURE_BLOCK_ATTRIBUTE)) return html
+  const { before, after, block } = splitSignatureBlock(html)
+  return block ? before + after : html
+}
+
+/** The text says something is attached ("the report is attached", "see the attachment"); its signature is not read. */
 export function mentionsAttachment(html: string): boolean {
-  return /\b(attached|attaching|attachments?|enclosed)\b/i.test(wordsOf(html))
+  return /\b(attached|attaching|attachments?|enclosed)\b/i.test(wordsOf(withoutSignatureBlock(html)))
 }
 
 /** "1.2 MB", "340 KB". */

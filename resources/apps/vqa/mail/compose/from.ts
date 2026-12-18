@@ -1,8 +1,8 @@
-import { escapeHtml } from '../text'
+import type { RichTextSignatureChoice } from '@renshi/app-sdk'
 import { mailboxLabel, type AccountId, type AccountView } from '../types'
 
 /**
- * A new message's From (several mailboxes): the menu's choices, and the signature that follows the mailbox picked. Pure,
+ * A new message's From (several mailboxes): the menu's choices, and the signatures that follow the mailbox picked. Pure,
  * so `mail-compose.test.ts` reads it.
  */
 
@@ -35,35 +35,13 @@ export function fromChoices(accounts: AccountView[]): FromChoice[] {
   }))
 }
 
-/** A character as the editor or the server may have written it in HTML. */
-const CHAR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '(?:"|&quot;|&#34;)', "'": "(?:'|&#39;|&apos;|&#x27;)" }
-
-/** A signature as it is found in a draft's HTML: its lines joined by `<br>`, however the editor escaped it. */
-function signaturePattern(signature: string): RegExp {
-  const lines = signature
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => [...line].map((c) => CHAR[c] ?? c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(''))
-  return new RegExp(lines.join('\\s*<br\\s*/?>\\s*'), 'g')
+/** The signatures a message from this mailbox offers (`RichTextSignatures.choices`), its default marked. */
+export function signatureChoices(account: Pick<AccountView, 'signatures' | 'defaultSignature'> | undefined): RichTextSignatureChoice[] {
+  return (account?.signatures ?? []).map(({ id, name }) => ({ id, name, ...(id === account?.defaultSignature && { default: true }) }))
 }
 
-/** A signature as the server writes it at a draft's start. */
-const signatureHtml = (signature: string) => `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>`
-
-/**
- * The draft's HTML with the old mailbox's signature (its last occurrence) changed to the new one's. Without the old one
- * in it, the new one is added at the end; an empty new one removes the old.
- */
-export function swapSignature(html: string, from: string, to: string): string {
-  const next = to.trim() ? escapeHtml(to.trim()).replace(/\n/g, '<br>') : ''
-  if (from.trim()) {
-    const matches = [...html.matchAll(signaturePattern(from))]
-    const last = matches.at(-1)
-    if (last?.index != null) {
-      const out = html.slice(0, last.index) + next + html.slice(last.index + last[0].length)
-      // An emptied paragraph goes with it.
-      return next ? out : out.replace(/<p(?:\s[^>]*)?>\s*<\/p>\s*$/, '').replace(/<p><\/p>\s*$/, '')
-    }
-  }
-  return next ? html + signatureHtml(to) : html
+/** The signature a message from this mailbox starts with: its default, else none. */
+export function defaultSignatureOf(account: Pick<AccountView, 'signatures' | 'defaultSignature'> | undefined): string | undefined {
+  const id = account?.defaultSignature
+  return id && account.signatures.some((s) => s.id === id) ? id : undefined
 }
