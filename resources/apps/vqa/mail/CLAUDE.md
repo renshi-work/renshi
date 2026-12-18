@@ -31,11 +31,11 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 - `query.ts`: a `ListQuery` on the servers by UID SEARCH, no limit (`matching`); `matchCount` by UID SEARCH alone
   (nothing fetched); `bulk` (500 messages a call, copying only those, a cursor, one Undo, `stopped`).
 - `compose.ts`: drafts here at each change and in their mailbox's Drafts now and then (the agent's at once); a reply's
-  mailbox is its message's, a new one's the place's, else `defaultAccount`. `revision`, `by`, `previous`: see
-  `compose/CLAUDE.md`. A refused mailbox cannot send (`cannotSend`). What goes: the HTML read down to the editor's tags
-  (`text.ts` `mailHtml`, the agent's too), then `emailHtml` (inline margins; the quote after it, untouched) and a text
-  part from `emailText` (list marks, links' addresses, "> " quotes). Attachments in the database (`draft_files`): Mail
-  runs `confined`.
+  mailbox is its message's, a new one's the place's, else `defaultAccount`. `revision`, `by`, `previous`, Send held for
+  Undo: see `compose/CLAUDE.md`. A refused mailbox cannot send (`cannotSend`). What goes: the HTML read down to the
+  editor's tags (`text.ts` `mailHtml`, the agent's too), then `emailHtml` (inline margins; the quote after it,
+  untouched) and a text part from `emailText` (list marks, links' addresses, "> " quotes). Attachments in the database
+  (`draft_files`): Mail runs `confined`.
 - `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused), `checkKeys`.
 - `mcp/mail.ts` and `agent-sets.ts`: the agent's tools, sets and actions (`agent/CLAUDE.md`).
 - `server.ts`: the pages' calls, `background` (each minute every inbox, their unread conversations as one list of

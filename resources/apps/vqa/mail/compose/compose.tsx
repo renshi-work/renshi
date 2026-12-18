@@ -6,6 +6,7 @@ import { useMail } from '../shell'
 import { MAX_ATTACHMENTS_BYTES, type Draft, type DraftKind, type Person } from '../types'
 import { said, useWriter, WriterContext, type Upload, type Writer, type Writing } from './context'
 import { Dock } from './dock'
+import { SendingToast } from './held'
 import { problemsOf, wordsOf } from './people'
 import { WritingBox } from './writer'
 
@@ -15,7 +16,8 @@ import { WritingBox } from './writer'
  *
  * Each change is kept on this computer a second after it (`mail.saveDraft`), in the mailbox's Drafts after 30 s of
  * changes and when it closes. The windows open are remembered (`useStored`), so they come back after a reload; a reply
- * kept as a draft shows under its message again when its conversation opens.
+ * kept as a draft shows under its message again when its conversation opens. Send holds it for Undo (the toast, the
+ * conversation's "Sending in 8 s · Undo"), then says Sent, or opens it again with why it was not sent.
  */
 export interface Compose {
   /** New message, in a docked window. */
@@ -26,6 +28,10 @@ export interface Compose {
   editDraft(message: number): void
   /** The reply being written under a conversation, if any. */
   replyIn(thread: string): Draft | undefined
+  /** A reply of a conversation being sent (held for Undo), if any. */
+  heldIn(thread: string): Draft | undefined
+  /** Undo of a message being sent: it opens again as it was. */
+  undoSend(id: string): void
 }
 
 const ComposeContext = createContext<Compose | null>(null)
@@ -56,6 +62,16 @@ interface Saver {
 const fingerprint = (d: Draft) => JSON.stringify([d.kind, wordsOf(d.html), d.to, d.cc, d.bcc, d.subject, d.attachments.map((a) => a.id)])
 
 const isReply = (d: Draft) => d.kind !== 'new' && !!d.thread
+const isHeld = (d: Draft) => d.sendAt != null
+/** "reply", "forward", "message": what Not sent says is kept. */
+const whatOf = (d: Draft) => (d.kind === 'new' ? 'message' : d.kind === 'forward' ? 'forward' : 'reply')
+/** The toast once it went. */
+const sentWord = (d: Draft) => (d.kind === 'new' ? 'Sent' : d.kind === 'forward' ? 'Forwarded' : 'Reply sent')
+/** The toast of a message being sent, replaced by Sent or Not sent. */
+const toastOf = (id: string) => `send:${id}`
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** After its time, how long it may take to go before the page stops asking (a slow server). */
+const SENDING_TRIES = 90
 
 export function ComposeProvider({ children }: { children: ReactNode }) {
   const { thread, sync } = useMail()
@@ -180,9 +196,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
       // One window open at a time: the others go down to their bars.
       const others = place === 'window' && !min ? list.map((w) => (w.place === 'window' && w.draft.id !== draft.id ? { ...w, min: true } : w)) : list
       const was = others.find((w) => w.draft.id === draft.id)
+      // A send that failed in the background (`sendError`) opens saying why, as one that failed here.
+      const failed = draft.sendError ? { status: 'failed' as const, error: `${draft.sendError} Your ${whatOf(draft)} is kept in Drafts.` } : { status: 'writing' as const }
       const w: Writing = was
         ? { ...was, place, min, back: was.back && back, focus: was.focus + (focus ? 1 : 0) }
-        : { draft, place, min, status: 'writing', uploads: [], edited: !fresh, back, start: fingerprint(draft), fresh, focus: focus ? 1 : 0 }
+        : { draft, place, min, ...failed, uploads: [], edited: !fresh, back, start: fingerprint(draft), fresh, focus: focus ? 1 : 0 }
       return [...others.filter((x) => x.draft.id !== draft.id), w]
     })
     if (focus) setActiveId(draft.id)
@@ -214,7 +232,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (restored || !storedLoaded || !local.data) return
     setRestored(true)
-    const back = local.data.filter((d) => stored[d.id])
+    const back = local.data.filter((d) => stored[d.id] && !isHeld(d))
     // The latest open stays open; the others are bars.
     const up = back.find((d) => !stored[d.id].min)
     for (const d of [...back].reverse()) open(d, 'window', { focus: false, min: d !== up })
@@ -247,7 +265,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!thread || !local.data) return
     if (ref.current.some((w) => isReply(w.draft) && w.draft.thread === thread)) return
-    const kept = local.data.find((d) => isReply(d) && d.thread === thread && !gone.current.has(d.id) && !dismissed.current.has(d.id))
+    const kept = local.data.find((d) => isReply(d) && d.thread === thread && !isHeld(d) && !gone.current.has(d.id) && !dismissed.current.has(d.id))
     if (kept) open(kept, 'inline', { focus: false, back: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [thread, local.data])
@@ -369,16 +387,21 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
       const problems = problemsOf(w.draft)
       if (problems) return patch(id, (x) => ({ ...x, problems, focus: x.focus + 1 }))
       patch(id, (x) => ({ ...x, status: 'sending', error: undefined, problems: undefined }))
-      const what = w.draft.kind === 'new' ? 'message' : w.draft.kind === 'forward' ? 'forward' : 'reply'
+      const what = whatOf(w.draft)
       try {
         saverOf(id).dirty = true
         await save(id)
-        await mail.sendDraft(id)
+        const held = await mail.sendDraft(id)
+        const draft = { ...(get(id)?.draft ?? w.draft), sendAt: held.sendAt }
         gone.current.add(id)
         forgetSaver(id)
         remove(id)
-        toast.success(w.draft.kind === 'new' ? 'Sent' : w.draft.kind === 'forward' ? 'Forwarded' : 'Reply sent')
-        void latest.current.sync()
+        // Held for Undo: the toast counts down, then says Sent (`watch`).
+        settled.current.delete(id)
+        wasAt.current.set(id, w.place)
+        toasted.current.add(id)
+        setSendingHere((all) => ({ ...all, [id]: draft }))
+        toast(<SendingToast sendAt={held.sendAt} />, { id: toastOf(id), duration: Infinity, action: { label: 'Undo', onClick: () => undoSend(id) } })
       } catch (err) {
         const why = said(err)
         const kept = await mail.saveDraft(get(id)?.draft ?? w.draft, { server: true }).then(
@@ -387,6 +410,89 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         )
         patch(id, (x) => ({ ...x, status: 'failed', error: kept ? `${why} Your ${what} is kept in Drafts.` : why }))
       }
+    })
+
+  // ---- held for Undo ----
+
+  /** Being sent, as this page sent them (the list of drafts may not say it yet). */
+  const [sendingHere, setSendingHere] = useState<Record<string, Draft>>({})
+  /** Sent, back, or undone: never shown held again from a list read before. */
+  const settled = useRef(new Set<string>())
+  /** Where each was written, to open it there again. */
+  const wasAt = useRef(new Map<string, Writing['place']>())
+  /** Sent from this page: its toast says how it went. */
+  const toasted = useRef(new Set<string>())
+  const watching = useRef(new Set<string>())
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  // Every draft being sent: sent here, or found held (the agent's, the review's, before a reload).
+  const heldMap = new Map<string, Draft>()
+  for (const d of local.data ?? []) if (isHeld(d) && !settled.current.has(d.id)) heldMap.set(d.id, d)
+  for (const d of Object.values(sendingHere)) if (!settled.current.has(d.id)) heldMap.set(d.id, d)
+  const held = [...heldMap.values()]
+
+  const settle = (id: string) => {
+    settled.current.add(id)
+    setSendingHere(({ [id]: _, ...rest }) => rest)
+  }
+
+  /** Opens a draft back from sending where it was written: under its message when that conversation is open. */
+  const reopen = (back: Draft) => {
+    const inline = isReply(back) && back.thread === latest.current.thread && wasAt.current.get(back.id) !== 'window'
+    open(back, inline ? 'inline' : 'window')
+  }
+
+  /** Asks after a draft being sent once its time came, until it went (Sent), came back (Not sent) or was undone elsewhere. */
+  const watch = async (d: Draft) => {
+    let sendAt = d.sendAt!
+    await wait(Math.max(0, sendAt - Date.now()) + 800)
+    for (let tries = 0; tries < SENDING_TRIES && alive.current && !settled.current.has(d.id); tries++) {
+      const now = await mail.draftOf(d.id).catch(() => 'unknown' as const)
+      if (now == null) {
+        settle(d.id)
+        if (toasted.current.has(d.id)) toast.success(sentWord(d), { id: toastOf(d.id), duration: 4000 })
+        void latest.current.sync()
+        local.reload()
+        break
+      }
+      if (now !== 'unknown' && now.sendAt == null) {
+        settle(d.id)
+        if (now.sendError) {
+          toast.error('Not sent', { id: toastOf(d.id), duration: 8000, description: now.sendError })
+          if (toasted.current.has(d.id)) reopen(now)
+        } else toast.dismiss(toastOf(d.id))
+        local.reload()
+        break
+      }
+      // Undone and sent again elsewhere: its new time.
+      if (now !== 'unknown' && now.sendAt != null && now.sendAt !== sendAt) {
+        sendAt = now.sendAt
+        await wait(Math.max(0, sendAt - Date.now()) + 800)
+      } else await wait(1000)
+    }
+    watching.current.delete(d.id)
+  }
+  useEffect(() => {
+    for (const d of held) {
+      if (watching.current.has(d.id)) continue
+      watching.current.add(d.id)
+      void watch(d)
+    }
+  })
+
+  const undoSend = (id: string) =>
+    void once(`undo-send:${id}`, async () => {
+      const back = await mail.undoSend(id)
+      settle(id)
+      toast.dismiss(toastOf(id))
+      reopen(back)
+      local.reload()
     })
 
   // ---- the writer's parts ----
@@ -440,7 +546,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     reply: (kind, message, inThread) =>
       void once(`reply:${inThread}`, async () => {
         const here = ref.current.find((w) => isReply(w.draft) && w.draft.thread === inThread)
-        const kept = here?.draft ?? local.data?.find((d) => isReply(d) && d.thread === inThread && !gone.current.has(d.id))
+        const kept = here?.draft ?? local.data?.find((d) => isReply(d) && d.thread === inThread && !isHeld(d) && !gone.current.has(d.id))
         if (kept) {
           if (here?.place === 'window') minimise(kept.id, false)
           else open(here?.draft ?? kept, 'inline')
@@ -452,11 +558,14 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     editDraft: (message) =>
       void once(`edit:${message}`, async () => {
         const draft = await mail.draftFromMessage(message)
+        if (isHeld(draft)) return void toast('This message is being sent: undo it first.')
         const here = get(draft.id)
         if (here?.place === 'inline' && here.draft.thread === latest.current.thread) open(here.draft, 'inline')
         else open(here?.draft ?? draft, 'window')
       }),
-    replyIn: (t) => items.find((w) => w.place === 'inline' && isReply(w.draft) && w.draft.thread === t)?.draft
+    replyIn: (t) => items.find((w) => w.place === 'inline' && isReply(w.draft) && w.draft.thread === t)?.draft,
+    heldIn: (t) => held.find((d) => isReply(d) && d.thread === t),
+    undoSend
   }
 
   return (
@@ -498,7 +607,9 @@ const OUTSIDE: Compose = {
   newMessage: () => toast('Open Mail to write a new message'),
   reply: () => toast('Open Mail to reply'),
   editDraft: () => toast('Open Mail to go on with this draft'),
-  replyIn: () => undefined
+  replyIn: () => undefined,
+  heldIn: () => undefined,
+  undoSend: () => toast('Open Mail to undo it')
 }
 
 /** For the parts of Mail's pages that start writing (`reading.tsx`'s links), in a page without `ComposeProvider`. */

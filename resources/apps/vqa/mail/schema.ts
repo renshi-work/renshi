@@ -95,7 +95,11 @@ export const drafts = sqliteTable('drafts', {
   /** Who wrote this version: `user` or `agent`. */
   by: text('by').notNull().default('user'),
   /** The HTML before the agent's last change (the review's diff, Revert). */
-  previous: text('previous')
+  previous: text('previous'),
+  /** Sent: held until then (ms), locked, Undo taking it back (`compose.ts` `sendDraft`); null while it is written. */
+  sendAt: integer('send_at'),
+  /** Why its last send failed (it came back to Drafts), until it is saved or sent again. */
+  sendError: text('send_error')
 })
 
 /** A draft's attachments. */

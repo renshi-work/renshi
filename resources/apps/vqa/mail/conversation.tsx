@@ -44,6 +44,7 @@ import {
 } from 'lucide-react'
 import { mail } from './calls'
 import { InlineReply, useCompose } from './compose/compose'
+import { SendingLine } from './compose/held'
 import { messagesText, replyAllUseful } from './format'
 import { conversationItem } from './items'
 import { Fold, MessageLine, OpenMessage } from './message'
@@ -231,6 +232,8 @@ function Loaded({
   const shown = useMemo(() => shownMessages(messages, open, unfolded), [messages, open, unfolded])
   const lastShown = [...shown].reverse().find((s): s is Extract<Shown, { kind: 'message' }> => s.kind === 'message' && open.has(s.message.id))
   const writing = compose.replyIn(thread)
+  // A reply being sent shows in its place, with Undo, until it went.
+  const held = writing ? undefined : compose.heldIn(thread)
   const allUseful = !!last && replyAllUseful(last, me)
 
   // What is on screen for the agent: this conversation (`useScreenContext`, in the shell).
@@ -313,7 +316,15 @@ function Loaded({
             thread={thread}
             subject={conversation.subject}
             me={me}
-            below={s === lastShown ? writing ? <InlineReply thread={thread} /> : replyRow : undefined}
+            below={
+              s !== lastShown ? undefined : writing ? (
+                <InlineReply thread={thread} />
+              ) : held?.sendAt != null ? (
+                <SendingLine className="pt-1" sendAt={held.sendAt} onUndo={() => compose.undoSend(held.id)} />
+              ) : (
+                replyRow
+              )
+            }
           />
         ) : (
           <MessageLine key={s.message.id} message={s.message} onOpen={() => setOpen(new Set([...open, s.message.id]))} />

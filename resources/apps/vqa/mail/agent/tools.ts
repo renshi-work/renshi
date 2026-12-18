@@ -21,7 +21,9 @@ export const pageTools = {
   /** The user's answer to a pending action: Confirm (`true`) or Cancel. */
   confirmAction: (action: string, confirm: boolean) => mcp.mail.confirm_action({ action, confirm }),
   /** Undo of a done action. */
-  undoAction: (action: string) => mcp.mail.undo_action({ action })
+  undoAction: (action: string) => mcp.mail.undo_action({ action }),
+  /** Undo of a reply of a review being sent: its draft back, open again. */
+  undoSend: (set: string, thread: string) => mcp.mail.undo_send({ set, thread })
 }
 
 /**

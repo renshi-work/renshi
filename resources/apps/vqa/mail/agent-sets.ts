@@ -1,7 +1,7 @@
 import { db } from '@renshi/server'
 import { randomBytes } from 'node:crypto'
 import { Stopped, actOnThreads, canUndo, undo as runUndo } from './actions'
-import { draftOf, revertDraft, saveDraft, sendDraft } from './compose'
+import { draftOf, revertDraft, saveDraft, sendDraft, undoSend } from './compose'
 import { rowsOf } from './lists'
 import { marks } from './store'
 import type { AccountId, Action, Draft, AgentAction, AgentActionState, AgentSet, AgentSetItem, AgentSetItemState, ListQuery, ListRow, Place, ReviewStep } from './types'
@@ -103,7 +103,8 @@ export function agentSet(id: string): AgentSet | null {
     items: items.map((i): AgentSetItem => {
       const row = rows.get(i.thread)
       // A draft sent or discarded elsewhere: the item says so by its state, or loses it.
-      const draft = i.draft && draftOf(i.draft) ? i.draft : undefined
+      const found = i.draft ? draftOf(i.draft) : undefined
+      const draft = found ? i.draft! : undefined
       return {
         thread: i.thread,
         account: i.account,
@@ -114,7 +115,8 @@ export function agentSet(id: string): AgentSet | null {
         unread: row?.unread ?? false,
         ...(draft && { draft }),
         state: i.state,
-        ...(!row && { gone: true })
+        ...(!row && { gone: true }),
+        ...(found?.sendAt != null && { sendAt: found.sendAt })
       }
     }),
     createdAt: record.createdAt,
@@ -177,8 +179,8 @@ export async function reviewStep(set: string, thread: string, step: ReviewStep):
 
 /**
  * Sends the draft of one conversation of the review (the page's Send: the user's press), saved first as the page has
- * it. `revision`: the one the review shows; a draft changed since (the agent's new version) is refused, and the page
- * shows it again.
+ * it: held for Undo (`sendAt` on its item), `sent` once it went. `revision`: the one the review shows; a draft changed
+ * since (the agent's new version) is refused, and the page shows it again.
  */
 export async function sendReviewed(set: string, thread: string, revision: number, edited?: Draft): Promise<AgentSet> {
   const item = itemOf(set, thread)
@@ -191,6 +193,14 @@ export async function sendReviewed(set: string, thread: string, revision: number
     seen = (await saveDraft(edited)).revision ?? seen
   }
   await sendDraft(item.draft, { revision: seen })
+  return agentSet(set)!
+}
+
+/** Undo of a reply of the review being sent (the page's Undo: the user's press): its draft back, open again. */
+export function undoSendReviewed(set: string, thread: string): AgentSet {
+  const item = itemOf(set, thread)
+  if (!item.draft || item.state === 'sent') throw new Error('It was already sent.')
+  undoSend(item.draft)
   return agentSet(set)!
 }
 

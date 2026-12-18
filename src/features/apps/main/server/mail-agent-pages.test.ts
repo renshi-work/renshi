@@ -85,6 +85,8 @@ describe('Mail’s pages in the chat', () => {
     expect(reviewContext({ items, index: 3, edited: ['d_4'] })).toBe('on 4 of 4 (draft d_4) · sent 2 · kept 1 · the user edited draft d_4')
     expect(reviewContext({ items, index: 3, changing: 'd_4' })).toBe('on 4 of 4 (draft d_4) · sent 2 · kept 1 · waiting for your change to draft d_4')
     expect(reviewContext({ items: [item('t1', 'sent'), item('t2', 'skipped')], index: 1 })).toBe('review done (2) · sent 1 · skipped 1')
+    // Held for Undo: not sent yet.
+    expect(reviewContext({ items: [{ ...item('t1', 'sent'), sendAt: 1 }, item('t2', 'sent')], index: 1 })).toBe('review done (2) · sent 1 · sending 1 (the user can still undo)')
   })
 
   it('writes Change… as the user’s message', () => {

@@ -13,6 +13,7 @@ import {
   recipientsLine,
   replyAllUseful,
   scopeOf,
+  sendingText,
   sizeText
 } from '../../../../../resources/apps/vqa/mail/format'
 import { MAIL_SERVER, REST_TOOL, setItem } from '../../../../../resources/apps/vqa/mail/items'
@@ -281,6 +282,14 @@ describe('format', () => {
     expect(listTime(Date.UTC(2025, 11, 15, 9, 0), now)).toBe('15 Dec 2025')
     expect(messageTime(Date.UTC(2026, 11, 15, 14, 8), now)).toBe('Tue 15 Dec, 14:08')
     expect(copyTime(Date.UTC(2026, 11, 16, 14, 2), now)).toBe('14:02')
+  })
+
+  it('counts down a message being sent', () => {
+    expect(sendingText(now + 10_000, now)).toBe('Sending in 10 s')
+    expect(sendingText(now + 7_400, now)).toBe('Sending in 8 s')
+    expect(sendingText(now + 1, now)).toBe('Sending in 1 s')
+    expect(sendingText(now, now)).toBe('Sending…')
+    expect(sendingText(now - 2000, now)).toBe('Sending…')
   })
 
   it('writes sizes', () => {

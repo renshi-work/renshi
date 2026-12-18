@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { migrate } from 'drizzle-orm/node-sqlite/migrator'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rfc822, type FakeMailServer } from './fixtures/fake-imap'
 import { MIGRATIONS, addMailbox, host, resetHost } from './fixtures/host'
 
@@ -17,7 +17,15 @@ vi.mock('nodemailer', async (original) => {
   return {
     ...real,
     createTransport: (options: Record<string, unknown>) =>
-      options.getSocket ? { sendMail: async (mail: Record<string, unknown>) => void state.outbox.push({ mail }), close: () => undefined } : real.createTransport(options as never)
+      options.getSocket
+        ? {
+            sendMail: async (mail: Record<string, unknown>) => {
+              if (state.smtpError) throw new Error(state.smtpError)
+              state.outbox.push({ mail })
+            },
+            close: () => undefined
+          }
+        : real.createTransport(options as never)
   }
 })
 
@@ -39,6 +47,8 @@ const agent = (asked = false) => ({ caller: { kind: 'agent' as const, chat: 'cha
 const page = { caller: { kind: 'page' as const }, signal: new AbortController().signal }
 // What the agent reads of a tool's answer.
 const said = async <R>(def: { forAgent?: (r: R) => { text: string } | Promise<{ text: string }> }, result: R) => (await def.forAgent!(result)).text
+// Every send is held for Undo: what is held goes now, as if its time came.
+const flush = () => server.sendDue(Number.MAX_SAFE_INTEGER)
 
 let first: FakeMailServer
 let second: FakeMailServer
@@ -124,6 +134,8 @@ describe('several mailboxes', () => {
     expect((await server.startDraft('new', undefined, '1')).account).toBe('1')
     await server.saveDraft({ ...reply, html: '<p>Thanks.</p><p></p><blockquote><p>Earlier</p></blockquote>' })
     await server.sendDraft(reply.id)
+    expect(host.outbox).toHaveLength(0)
+    await flush()
     const sent = host.outbox.at(-1)!.mail
     expect(sent.from).toBe(OPS)
     expect(sent.html).toContain('<p style="margin:0">Thanks.</p><p style="margin:0"><br></p><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">')
@@ -235,9 +247,13 @@ describe('the agent’s tools', () => {
     // Sent only at the revision the review shows: the user's save since makes 4 stale.
     await expect(tools.send_reviewed.run({ set: set.id, thread: crane, draft: kept.id, revision: 4 }, page)).rejects.toThrow('changed since it was shown')
     expect(host.outbox).toHaveLength(0)
-    const sentSet = await tools.send_reviewed.run({ set: set.id, thread: crane, draft: { ...kept, html: '<p>Sent as edited.</p>' }, revision: 5 }, page)
+    const heldSet = await tools.send_reviewed.run({ set: set.id, thread: crane, draft: { ...kept, html: '<p>Sent as edited.</p>' }, revision: 5 }, page)
+    expect(heldSet.items[0]).toMatchObject({ state: 'open', sendAt: expect.any(Number) })
+    await flush()
     expect(host.outbox[0].mail.html).toContain('Sent as edited.')
+    const sentSet = server.agentSet(set.id)!
     expect(sentSet.items.map((i) => i.state)).toEqual(['sent', 'open'])
+    expect(sentSet.items[0].sendAt).toBeUndefined()
     expect(host.outbox).toHaveLength(1)
     expect(second.subjects('Drafts')).toEqual([])
     expect((await tools.review_step.run({ set: set.id, thread: meridian, step: 'skip' }, page)).items[1].state).toBe('skipped')
@@ -272,7 +288,7 @@ describe('the agent’s tools', () => {
 
   it('send only when the user is asked each time, and keep the pages’ buttons from the agent', () => {
     expect(tools.send_draft.asks).toBe('always')
-    for (const name of ['confirm_action', 'undo_action', 'review_step', 'send_reviewed'] as const) expect(tools[name].visibility).toEqual(['app'])
+    for (const name of ['confirm_action', 'undo_action', 'review_step', 'send_reviewed', 'undo_send'] as const) expect(tools[name].visibility).toEqual(['app'])
     expect(tools.read_conversation.untrusted).toBe(true)
   })
 })
@@ -295,6 +311,7 @@ describe('what the agent writes and sends', () => {
     await tools.review_step.run({ set: set.id, thread: meridian, step: 'keep' }, page)
     const now = server.draftOf(draft.id)!
     await tools.send_draft.run({ draft: draft.id, to: ['aleksandra@northwind.example'], subject: now.subject, revision: now.revision! }, agent(true))
+    await flush()
     const sent = host.outbox.at(-1)!.mail
     expect(sent.html).not.toMatch(/<img|hidden/)
     expect(sent.html).toContain('<p style="margin:0">Fine</p><p style="margin:0">secret</p>')
@@ -316,7 +333,8 @@ describe('what the agent writes and sends', () => {
     await expect(tools.send_draft.run(facts, agent(true))).rejects.toThrow('changed since revision 1')
     await expect(tools.update_draft.run({ draft: id, body: 'Thanks!', revision: 1 }, agent())).rejects.toThrow('the user changed it')
     expect(host.outbox).toHaveLength(0)
-    expect(await tools.send_draft.run({ ...facts, to: ['TOM@quay-logistics.example', 'nadia@quay-logistics.example'], revision: 2 }, agent(true))).toMatchObject({ said: 'Sent' })
+    expect(await tools.send_draft.run({ ...facts, to: ['TOM@quay-logistics.example', 'nadia@quay-logistics.example'], revision: 2 }, agent(true))).toMatchObject({ said: 'Sending', seconds: 10 })
+    await flush()
     expect(host.outbox).toHaveLength(1)
   })
 
@@ -331,6 +349,149 @@ describe('what the agent writes and sends', () => {
     expect((await tools.page_mailboxes.run({}, page)).map((v) => v.id)).toEqual(['1', 'b2c3d4e5'])
     // The review saves soon after a key: a chat page's own write is refused 5 s after the user's last one.
     expect(REVIEW_SAVE_MS).toBeLessThanOrEqual(1000)
+  })
+})
+
+describe('undo after Send', () => {
+  afterEach(() => vi.useRealTimers())
+  // Only the timers and the clock: the fake mail servers' own waits stay real.
+  const fakeTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+
+  /** A reply to Nadia from the second mailbox, written and kept in its Drafts. */
+  async function written(html = '<p>Thanks, Nadia.</p>') {
+    await server.sync()
+    const crane = await server.conversation(await threadOfSubject('Crane 4 report', 'b2c3d4e5'), inbox)
+    const draft = await server.startDraft('reply', crane.last!)
+    return server.saveDraft({ ...draft, html }, { server: true })
+  }
+
+  it('holds it for the chosen delay, locked, and sends it when the time comes', async () => {
+    server.setPrefs({ undoSend: 5 })
+    const draft = await written()
+    fakeTime()
+    const held = await server.sendDraft(draft.id)
+    expect(held).toMatchObject({ said: 'Sending', draft: draft.id, seconds: 5, sendAt: Date.now() + 5000, thread: draft.thread })
+    expect(server.draftOf(draft.id)!.sendAt).toBe(held.sendAt)
+    // Every change is refused while it waits, whoever asks.
+    const lock = 'This message is being sent: undo it first.'
+    await expect(server.saveDraft({ ...draft, html: '<p>Later.</p>' })).rejects.toThrow(lock)
+    await expect(server.sendDraft(draft.id)).rejects.toThrow(lock)
+    await expect(server.discardDraft(draft.id)).rejects.toThrow(lock)
+    expect(() => server.addAttachment(draft.id, 'a.txt', 'text/plain', 'YQ==')).toThrow(lock)
+    await expect(tools.update_draft.run({ draft: draft.id, body: 'Changed.', revision: draft.revision! }, agent())).rejects.toThrow(lock)
+    // Its copy in Drafts says so, in the list and in its conversation.
+    const row = (await rows({ box: 'drafts', account: 'b2c3d4e5' }))[0]
+    expect(row).toMatchObject({ draft: true, sending: true })
+    expect((await server.conversation(row.thread, inbox)).messages.find((m) => m.draft)).toMatchObject({ sending: true })
+
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(host.outbox).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    // The timer's send, as it runs.
+    await server.sendDue()
+    expect(host.outbox).toHaveLength(1)
+    expect(host.outbox[0].mail.html).toContain('Thanks, Nadia.')
+    expect(server.draftOf(draft.id)).toBeUndefined()
+    expect(second.subjects('Drafts')).toEqual([])
+    expect(second.subjects('Sent')).toEqual(['Re: Crane 4 report'])
+    expect(() => server.undoSend(draft.id)).toThrow('It was already sent.')
+  })
+
+  it('takes it back with Undo, unchanged and unlocked, and sends nothing', async () => {
+    const draft = await written()
+    fakeTime()
+    const held = await server.sendDraft(draft.id)
+    expect(held.seconds).toBe(10)
+    const back = server.undoSend(draft.id)
+    expect(back).toMatchObject({ id: draft.id, html: draft.html, revision: draft.revision, to: draft.to })
+    expect(back.sendAt).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await server.sendDue()
+    expect(host.outbox).toHaveLength(0)
+    expect((await server.saveDraft({ ...back, html: '<p>Thanks a lot.</p>' })).html).toBe('<p>Thanks a lot.</p>')
+    // Sent again, it waits again.
+    await server.sendDraft(draft.id)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await server.sendDue()
+    expect(host.outbox[0].mail.html).toContain('Thanks a lot.')
+  })
+
+  it('sends at the next start what was held when the app quit, and times the others', async () => {
+    const overdue = await written()
+    const crane = await server.conversation(overdue.thread!, inbox)
+    const later = await server.saveDraft({ ...(await server.startDraft('new', undefined, '1')), to: [{ address: 'rui@port.example' }], subject: 'Berth plan', html: '<p>Plan.</p>' })
+    expect(crane.messages.length).toBeGreaterThan(0)
+    // Held by a process gone since: no timer of this one knows them.
+    fakeTime()
+    const hold = host.client.prepare('UPDATE drafts SET send_at = ? WHERE id = ?')
+    hold.run(Date.now() - 60_000, overdue.id)
+    hold.run(Date.now() + 3000, later.id)
+    await server.background.run()
+    expect(host.outbox.map((o) => o.mail.subject)).toEqual(['Re: Crane 4 report'])
+    expect(server.draftOf(later.id)!.sendAt).toBeDefined()
+    await vi.advanceTimersByTimeAsync(3000)
+    await server.sendDue()
+    expect(host.outbox.map((o) => o.mail.subject)).toEqual(['Re: Crane 4 report', 'Berth plan'])
+  })
+
+  it('brings a send that failed back to Drafts, unlocked, saying why', async () => {
+    const draft = await written()
+    host.smtpError = 'smtp.b2c3d4e5.example refused the message: 552 Mailbox full'
+    await server.sendDraft(draft.id)
+    await flush()
+    expect(host.outbox).toHaveLength(0)
+    const back = server.draftOf(draft.id)!
+    expect(back.sendAt).toBeUndefined()
+    expect(back.sendError).toBe(host.smtpError)
+    expect(second.subjects('Drafts')).toEqual(['Re: Crane 4 report'])
+    expect(host.sent.at(-1)).toMatchObject({ id: `unsent:${draft.id}`, kind: 'unsent', title: 'Not sent', page: `/inbox/${draft.thread}` })
+    expect(host.sent.at(-1)!.text).toContain('Re: Crane 4 report: smtp.b2c3d4e5.example refused the message')
+    expect(server.notificationKinds.unsent).toBeDefined()
+    // Changed, the error goes; sent again, it goes.
+    host.smtpError = undefined
+    expect((await server.saveDraft({ ...back, html: '<p>Again.</p>' })).sendError).toBeUndefined()
+    await server.sendDraft(draft.id)
+    await flush()
+    expect(host.outbox).toHaveLength(1)
+    // A mailbox refused in the delay: not sent either.
+    const another = await server.saveDraft({ ...(await server.startDraft('new', undefined, '1')), to: [{ address: 'rui@port.example' }], subject: 'Plan', html: '<p>Plan.</p>' })
+    await server.sendDraft(another.id)
+    host.accounts[0].state = 'refused'
+    await flush()
+    expect(server.draftOf(another.id)!.sendError).toContain(`The password of ${SAM} was refused`)
+    expect(host.sent.at(-1)).toMatchObject({ id: `unsent:${another.id}`, page: '/drafts' })
+  })
+
+  it('tells the agent it is held, and lets only the user undo it from the review', async () => {
+    await server.sync()
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const set = await tools.draft_replies.run({ replies: [{ thread: crane, body: 'Thanks.', replyAll: true }] }, agent())
+    const id = set.items[0].draft!
+    await tools.review_step.run({ set: set.id, thread: crane, step: 'skip' }, page)
+    const facts = { draft: id, to: ['nadia@quay-logistics.example', 'tom@quay-logistics.example'], subject: 'Re: Crane 4 report', revision: 1 }
+    const held = await tools.send_draft.run(facts, agent(true))
+    const told = await said(tools.send_draft, held)
+    expect(told).toContain(`Held for 10 s: it goes at ${new Date(held.sendAt).toISOString().slice(0, 19).replace('T', ' ')} UTC unless the user undoes it in Mail`)
+    expect(told).toContain('You cannot undo it')
+    const status = await said(tools.review_status, await tools.review_status.run({ set: set.id }, agent()))
+    expect(status).toContain(`${crane}: sending`)
+    expect(status).toContain('being sent: it goes at')
+    // No tool of the agent's takes it back: Undo is the pages' only.
+    expect(Object.entries(tools).filter(([name, t]) => /undo/.test(name) && !(t as { visibility?: string[] }).visibility?.includes('model'))).toHaveLength(2)
+    server.undoSend(id)
+
+    // The review's Send, then its Undo (the user's press): open again; then sent.
+    await tools.review_step.run({ set: set.id, thread: crane, step: 'reopen' }, page)
+    const sending = await tools.send_reviewed.run({ set: set.id, thread: crane, draft: id, revision: 1 }, page)
+    expect(sending.items[0]).toMatchObject({ state: 'open', sendAt: expect.any(Number) })
+    const undone = await tools.undo_send.run({ set: set.id, thread: crane }, page)
+    expect(undone.items[0].state).toBe('open')
+    expect(undone.items[0].sendAt).toBeUndefined()
+    await tools.send_reviewed.run({ set: set.id, thread: crane, draft: id, revision: 1 }, page)
+    await flush()
+    expect(server.agentSet(set.id)!.items[0].state).toBe('sent')
+    await expect(tools.undo_send.run({ set: set.id, thread: crane }, page)).rejects.toThrow('It was already sent.')
+    expect(host.outbox).toHaveLength(1)
   })
 })
 

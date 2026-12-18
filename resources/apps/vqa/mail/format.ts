@@ -14,6 +14,12 @@ export function listTime(at: number, now = Date.now()): string {
   return format(d, isSameYear(d, today) ? 'd MMM' : 'd MMM yyyy')
 }
 
+/** A message being sent, held for Undo: "Sending in 8 s", then "Sending…" once its time came. */
+export function sendingText(sendAt: number, now = Date.now()): string {
+  const left = Math.ceil((sendAt - now) / 1000)
+  return left > 0 ? `Sending in ${left} s` : 'Sending…'
+}
+
 /** A message's time in a conversation: today "11:08", this year "Tue 15 Dec, 14:08", before "15 Dec 2025, 14:08". */
 export function messageTime(at: number, now = Date.now()): string {
   const d = new Date(at)

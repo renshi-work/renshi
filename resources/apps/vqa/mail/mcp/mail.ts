@@ -2,7 +2,7 @@ import type { ToolContext } from '@renshi/app-sdk/server'
 import { tool } from '@renshi/server'
 import { z } from 'zod'
 import { checkThreads } from '../actions'
-import { CONFIRM_ABOVE, SET_ITEMS, agentAction as agentActionOf, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, underReview, undoAction } from '../agent-sets'
+import { CONFIRM_ABOVE, SET_ITEMS, agentAction as agentActionOf, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, underReview, undoAction, undoSendReviewed } from '../agent-sets'
 import { accountPrefs, agentReply, draftOf, prefs, sendDraft, signatureHtml, writeDraft } from '../compose'
 import { accountIds } from '../imap'
 import { foldersView, rowsOf } from '../lists'
@@ -41,6 +41,11 @@ function addresses(): Map<AccountId, string> {
 }
 
 const day = (at: number) => (at ? new Date(at).toISOString().slice(0, 16).replace('T', ' ') : '')
+/** A moment to the second, as the agent reads it: "2026-12-18 14:02:31 UTC". */
+const moment = (at: number) => `${new Date(at).toISOString().slice(0, 19).replace('T', ' ')} UTC`
+
+/** What the agent is told of a draft being sent: it goes at its time unless the user undoes it in Mail. */
+const heldText = (sendAt: number) => `being sent: it goes at ${moment(sendAt)} unless the user undoes it in Mail (you cannot undo it)`
 
 function rowLine(row: Pick<ListRow, 'thread' | 'subject' | 'people' | 'snippet' | 'at' | 'unread'> & { account?: AccountId; draft?: boolean | string }, named: Map<AccountId, string>): string {
   const where = (row.account && named.get(row.account)) || ''
@@ -66,7 +71,8 @@ const placeWords = (place: Place) => ('box' in place ? BOX_NAMES[place.box] : pl
 function draftFacts(d: Draft): string {
   const list = (people: Draft['to']) => people.map((p) => p.address).join(', ')
   const to = [`to ${list(d.to) || 'nobody'}`, d.cc.length && `cc ${list(d.cc)}`, d.bcc.length && `bcc ${list(d.bcc)}`].filter(Boolean).join('; ')
-  return `draft ${d.id}, revision ${d.revision ?? 1}, ${to}, subject “${d.subject}”`
+  const state = d.sendAt != null ? `; ${heldText(d.sendAt)}` : d.sendError ? `; its last send failed: ${d.sendError}` : ''
+  return `draft ${d.id}, revision ${d.revision ?? 1}, ${to}, subject “${d.subject}”${state}`
 }
 
 // ---- reading
@@ -283,7 +289,7 @@ export const update_draft = tool({
 export const send_draft = tool({
   title: 'Send a draft',
   description:
-    'Send a draft. Only when the user asked in words to send it: they are asked each time, shown what you restate here. Restate the draft as review_status or draft_replies gives it: every recipient (To, Cc and Bcc), the subject and the revision; a draft that differs in any of them is refused. A reply still open in a review is sent by the user from the review.',
+    'Send a draft. Only when the user asked in words to send it: they are asked each time, shown what you restate here. Restate the draft as review_status or draft_replies gives it: every recipient (To, Cc and Bcc), the subject and the revision; a draft that differs in any of them is refused. A reply still open in a review is sent by the user from the review. It is held a few seconds before it goes, for the user to undo it in Mail; you cannot undo it.',
   input: z.object({
     draft: z.string().min(1).describe('The draft’s id'),
     to: z.array(z.string().min(1)).min(1).describe('Every recipient’s address, To, Cc and Bcc, as the draft has them'),
@@ -295,12 +301,12 @@ export const send_draft = tool({
     if (underReview(draft)) throw new Error('This reply is open in the review in the chat: the user sends it from there.')
     return sendDraft(draft, { revision, to, subject })
   },
-  forAgent: (sent) => ({ text: `${sent.said}.` })
+  forAgent: (held) => ({ text: `Held for ${held.seconds} s: it goes at ${moment(held.sendAt)} unless the user undoes it in Mail. You cannot undo it; review_status says when it went.` })
 })
 
 export const review_status = tool({
   title: 'Where the review is',
-  description: 'Where a reply review stands (the chat’s latest without a set): each conversation sent, kept, skipped, archived or open, with its draft, revision, who wrote it last, and its text now.',
+  description: 'Where a reply review stands (the chat’s latest without a set): each conversation sent, sending (held for the user’s Undo), kept, skipped, archived or open, with its draft, revision, who wrote it last, and its text now.',
   input: z.object({ set: z.string().optional() }),
   readOnly: true,
   run: ({ set }, context): AgentSet => {
@@ -314,7 +320,8 @@ export const review_status = tool({
     const lines = set.items.map((i, n) => {
       const d = i.draft ? draftOf(i.draft) : undefined
       const text = d ? htmlText(d.html).slice(0, 2000) : ''
-      return `## ${n + 1}. ${i.thread}: ${i.state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}` : 'No draft.'}`
+      const state = i.state !== 'sent' && i.sendAt != null ? 'sending' : i.state
+      return `## ${n + 1}. ${i.thread}: ${state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}` : 'No draft.'}`
     })
     return { text: `# ${set.title} (set ${set.id})\n${[...counts].map(([s, n]) => `${n} ${s}`).join(' · ')}\n\n${lines.join('\n\n')}` }
   }
@@ -482,4 +489,11 @@ export const send_reviewed = tool({
   }),
   visibility: ['app'],
   run: ({ set, thread, draft, revision }) => sendReviewed(set, thread, revision, typeof draft === 'object' ? (draft as unknown as Draft) : undefined)
+})
+
+export const undo_send = tool({
+  description: 'Undo of a reply of the review being sent (the user pressed Undo): its draft back as it was, open again.',
+  input: z.object({ set: z.string().min(1), thread: THREAD }),
+  visibility: ['app'],
+  run: async ({ set, thread }) => undoSendReviewed(set, thread)
 })

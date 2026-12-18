@@ -95,7 +95,8 @@ export function pageOf(listed: MessageRecord[], place: Place, limit: number): Li
   }
   const drafts = draftFolders()
   const sent = 'box' in place && place.box === 'sent'
-  const rows = shown.map((thread) => rowOf(thread, inPlace.get(thread)!, whole.get(thread) ?? inPlace.get(thread)!, { drafts, sent }))
+  const held = heldCopies()
+  const rows = shown.map((thread) => rowOf(thread, inPlace.get(thread)!, whole.get(thread) ?? inPlace.get(thread)!, { drafts, sent, held }))
   return { rows, more: threads.length > limit }
 }
 
@@ -106,7 +107,15 @@ function draftFolders(): Set<string> {
 
 const inDrafts = (drafts: Set<string>, m: MessageRecord) => drafts.has(`${m.account}\u0000${m.folder}`)
 
-function rowOf(thread: string, here: MessageRecord[], all: MessageRecord[], { drafts, sent }: { drafts: Set<string>; sent: boolean }): ListRow {
+/** The copies in Drafts of the drafts being sent (held for Undo), as `account folder uid` keys (`isHeld`). */
+function heldCopies(): Set<string> {
+  const held = db.query<{ account: string; folder: string; uid: number }>('SELECT account, folder, uid FROM drafts WHERE send_at IS NOT NULL AND uid IS NOT NULL')
+  return new Set(held.map((h) => `${h.account}\u0000${h.folder}\u0000${h.uid}`))
+}
+
+const isHeld = (held: Set<string>, m: MessageRecord) => held.size > 0 && held.has(`${m.account}\u0000${m.folder}\u0000${m.uid}`)
+
+function rowOf(thread: string, here: MessageRecord[], all: MessageRecord[], { drafts, sent, held }: { drafts: Set<string>; sent: boolean; held: Set<string> }): ListRow {
   // The same message in two folders (Gmail's labels) counts once.
   const unique = dedupe(all)
   const latest = [...unique].sort((a, b) => b.date - a.date)
@@ -132,7 +141,8 @@ function rowOf(thread: string, here: MessageRecord[], all: MessageRecord[], { dr
     draft,
     snippet: (draft && lastDraft && lastDraft === latest[0] ? lastDraft.snippet : last.snippet) || '',
     at: Math.max(...here.map((m) => m.date)),
-    account: here[0].account
+    account: here[0].account,
+    ...(unique.some((m) => isHeld(held, m)) && { sending: true })
   }
 }
 
@@ -153,7 +163,7 @@ export function placeName(place: Place): string {
   return placeFolders(place)[0]?.name ?? place.folder
 }
 
-export function messageView(m: MessageRecord, me?: string): MessageView {
+export function messageView(m: MessageRecord, me?: string, held = new Set<string>()): MessageView {
   const from = person(m.from)
   return {
     id: m.id,
@@ -169,7 +179,8 @@ export function messageView(m: MessageRecord, me?: string): MessageView {
     starred: !!m.flagged,
     draft: !!m.draft || m.folder === folderOf(m.account, 'drafts')?.path,
     attachments: !!m.attachments,
-    folder: folderRecord(m.account, m.folder)?.name ?? m.folder
+    folder: folderRecord(m.account, m.folder)?.name ?? m.folder,
+    ...(isHeld(held, m) && { sending: true })
   }
 }
 
@@ -177,9 +188,10 @@ export function messageView(m: MessageRecord, me?: string): MessageView {
 export function conversationView(thread: string, place: Place, me?: string): Conversation {
   const hidden = outsideHidden(place)
   const rows = db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE thread = ?${hidden.sql} ORDER BY date, id`, [thread, ...hidden.params])
+  const held = heldCopies()
   const messages = dedupe(rows)
     .sort((a, b) => a.date - b.date)
-    .map((m) => messageView(m, me))
+    .map((m) => messageView(m, me, held))
   if (!messages.length) return { thread, subject: '', where: placeName(place), messages: [], gone: true }
   const answerable = [...messages].reverse().find((m) => !m.draft)
   return {
