@@ -42,7 +42,16 @@ const { CATALOGS } = vi.hoisted(() => {
   ]
   return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [], defaultModel: 'claude-opus-4-6' }, codex: loading, copilot: loading, deepseek: loading } }
 })
-vi.mock('../../features/agents/main', async (original) => ({ ...(await original<object>()), agentCatalogs: () => CATALOGS }))
+/** The agents a chat waited for the list of, and what that read does. */
+const { awaited } = vi.hoisted(() => ({ awaited: { providers: [] as string[], read: (): void => {} } }))
+vi.mock('../../features/agents/main', async (original) => ({
+  ...(await original<object>()),
+  agentCatalogs: () => CATALOGS,
+  awaitCatalog: async (provider: string) => {
+    awaited.providers.push(provider)
+    awaited.read()
+  }
+}))
 // The context folder: what is written of each briefing is kept here, nothing on disk.
 const written: string[] = []
 let diskFull = false
@@ -1070,6 +1079,37 @@ describe('a chat’s model, options and permissions', () => {
     await t.chat.send([{ text: 'First' }])
     expect(t.runners).toHaveLength(0)
     expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
+  })
+
+  describe('a picked model no list describes', () => {
+    const codex = CATALOGS.codex
+    const set = (catalog: object) => Object.assign(CATALOGS, { codex: { ...codex, ...catalog } })
+    const start = async () => {
+      awaited.providers = []
+      const t = open({ chat: { provider: 'codex', model: 'my-deployment', effort: 'high' } })
+      await t.chat.send([{ text: 'First' }])
+      return t
+    }
+    afterEach(() => {
+      Object.assign(CATALOGS, { codex })
+      awaited.read = () => {}
+    })
+
+    it('waits for its agent’s list while it loads, then starts', async () => {
+      set({ state: 'loading' })
+      awaited.read = () => set({ state: 'live', models: [{ id: 'my-deployment', label: 'Mine', efforts: ['low', 'high'], fast: false, auto: false }] })
+      const t = await start()
+      expect(awaited.providers).toEqual(['codex'])
+      expect(t.runners).toHaveLength(1)
+    })
+    it('does not wait on a list read without it, nor on one that failed: it starts at once', async () => {
+      for (const state of ['live', 'failed']) {
+        set({ state, models: [] })
+        const t = await start()
+        expect(awaited.providers).toEqual([])
+        expect(t.runners).toHaveLength(1)
+      }
+    })
   })
 
   it('the agent’s own words on a failed read reach the window, never the app log', async () => {

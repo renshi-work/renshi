@@ -302,6 +302,19 @@ export async function refreshCatalog(provider: ProviderId, force = false): Promi
 }
 
 /**
+ * For a chat about to start on a model no list describes while its agent's list is loading: that read, which keeps its
+ * own limit (`READ_TIMEOUT_MS`). The first look at the agents (Copilot's takes seconds) holds it up `FIRST_LOOK_MS` at
+ * most: an agent still not looked at then is not waited for.
+ */
+export async function awaitCatalog(provider: ProviderId): Promise<void> {
+  if (!probes?.[provider]) return
+  const state = states[provider]
+  if (!state.agent && !looked) await Promise.race([providerStatuses().catch(() => {}), wait(FIRST_LOOK_MS, undefined, { ref: false })])
+  if (!state.agent) return
+  await refreshCatalog(provider)
+}
+
+/**
  * The agent's list when it names every model the agent runs, for a chat about to start on `model`: read again when it is
  * old, and before saying it lacks `model`. Undefined when the agent cannot say.
  */

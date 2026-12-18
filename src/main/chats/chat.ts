@@ -16,7 +16,7 @@ import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
 import { sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
-import { ASK_TOOLS, agentCatalogs, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
+import { ASK_TOOLS, agentCatalogs, awaitCatalog, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
 import { savedConnectors } from '../../features/apps/shared'
 import { ChatMcpServers } from '../../features/mcp-servers/main'
@@ -1484,8 +1484,9 @@ export class Chat implements RunnerHost {
     const { provider } = this.meta
     if (MODELS_FROM_CHATS[provider]) return
     const picked = chatModel(getSettings(), this.meta)
-    // A model no list describes yet: its agent's list says what it takes before it starts (none: no effort or Fast).
-    if (picked && agentCatalogs()[provider].state !== 'live' && !modelKnown(agentCatalogs(), provider, picked)) await refreshCatalog(provider).catch(() => {})
+    // A model no list describes while its agent's list is loading: that list says what it takes before it starts. A
+    // failed or read list is the answer already (undescribed: no effort or Fast).
+    if (picked && agentCatalogs()[provider].state === 'loading' && !modelKnown(agentCatalogs(), provider, picked)) await awaitCatalog(provider)
     if (picked) return
     await refreshCatalog(provider)
     const catalog = agentCatalogs()[provider]

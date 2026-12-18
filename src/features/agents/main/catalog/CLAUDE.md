@@ -19,7 +19,7 @@
   (`accountCatalog`); `codexModelChoice` replaces a model the account lacks.
 - `saved.ts` `FORMAT` 2 keeps those words; format 1 is still read.
 - A model no list describes (a gateway's, a deployment, a typed id) is offered, shown and sent no effort or Fast
-  (`launchOptions`); what was saved stays for the next model. A chat on one waits for its agent's list first. A turn
+  (`launchOptions`); what was saved stays for the next model. A chat on one waits while its agent's list loads (`awaitCatalog`). A turn
   that cannot read the CLI's default logs no words of it (`Chat`'s `ModelsUnread`).
 - `newSince`: in this live list, not in the last one of the same connection.
 - Import from `../catalog`, never `./probes`, which imports the runners.
