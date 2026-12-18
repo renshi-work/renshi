@@ -252,7 +252,8 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     jobs,
     lists: () => ({
       projects: listProjects(),
-      sessions: listSessions(),
+      // The folders sessions work in only for an app that works in sessions (`jobs`: `"session": true`).
+      sessions: jobs ? listSessions() : listSessions().map(({ id, title, project }) => ({ id, title, project })),
       ...(fields?.length && { settings: { fields, values: holder && settingsOf(holder) } })
     }),
     refusedPorts: renshiPorts,

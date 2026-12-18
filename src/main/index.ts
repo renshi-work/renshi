@@ -483,7 +483,7 @@ configureApps({
   secrets: appSecrets,
   projects: () => listProjects(),
   // Apps' sessions belong to a project (`ServerSession.project` is its path): No-project ones are left out.
-  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project }) => ({ id, title, project })),
+  sessions: () => (manager?.list() ?? []).filter((s) => !isNoProject(s.project)).map(({ id, title, project, cwd }) => ({ id, title, project, folder: cwd })),
   session: (id) => {
     if (manager?.drafts.has(id)) return 'draft'
     const session = manager?.find(id)
@@ -819,7 +819,6 @@ function registerIpc() {
     testsHandlers({
       tests: (id) => sessions().session(id).tests,
       chatTests: (chatId) => sessions().chatSession(chatId).tests,
-      detect: (path) => sessions().detectTests(path),
       showInFolder: (path) => shell.showItemInFolder(path),
       track
     })
