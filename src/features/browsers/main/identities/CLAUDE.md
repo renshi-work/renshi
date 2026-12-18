@@ -32,6 +32,12 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
 - A saved address is trimmed, given a scheme and never holds a user name or password (`checkBookmarkUrl`). The
   description is for the agent.
 
+## Extensions
+
+`extensions.ts`: the `extension.*` actions. `extension.set` (the user's switches) refuses turning on one whose update
+waits; `extension.save` and `extension.remove` are main's installer's alone (`../extensions/CLAUDE.md`), and a record
+whose update waits is always off.
+
 ## What the agent may change
 
 Field by field in `src/main/tools/settings-server/access.ts`, each change asked: through `set_browser_identity` it

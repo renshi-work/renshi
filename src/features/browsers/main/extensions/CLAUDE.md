@@ -45,6 +45,33 @@ tabs' first page waits for `ready`, each tab is told to the library, `setControl
 - The namespace workaround: `src/preload/extensions/browser-namespace.ts` (its test runs the function as
   `executeInMainWorld` does).
 
+## Adding, updating, removing (`install.ts`)
+
+- Files: `<data>/browser-extensions/<identity>/<id>/<version>/` (a store one's, its manifest given the CRX's `key` so
+  Electron gives it its store id); an unpacked one stays in the user's folder (id from its `key`, else Chrome's id of
+  its real path) and is never deleted. A download goes to a fresh folder under `.staging/` (dropped on cancel, failure
+  and at the next launch) and moves to its version folder only once added.
+- Every download is untrusted data until Electron loads it (`crx.ts`): a CRX3 whose `crx_id` is the id asked for,
+  signed by the RSA key that id hashes from; unzipped entry by entry (no name outside the folder, at most 300 MB
+  inflated and 20 000 files, sizes and CRCs checked, plain files). Nothing in it is run here.
+- `manifest.ts` computes, never stores: name (`__MSG_`), icon (a data URL, a path inside the folder), `can` (Chrome's
+  warnings in our words; every site implies tabs), `gaps` and `support` (`known.ts` first: 1Password, Bitwarden, Loom;
+  store ids checked), the refusal (not manifest version 3). Settings keep `granted` (permissions, sites, content
+  scripts' sites; not optional ones).
+- One question before adding: what is added may not ask for more than the consent showed. A store link is downloaded
+  by `prepare` (its row shows bytes, `nameFromLink` until the manifest is read); the store's button by `install`.
+  Failed: `failed` with `retry` (network) and the same token tries again; a refused one is never added.
+- The store's button (`store.ts`): `beforeInstall` emits `consent` and waits for `install`/`cancel`; we answer `allow`
+  only once added and loaded, and the library's own install finds it loaded. Its `chrome.management.uninstall` (the
+  store page's "Remove from Chrome") deletes the files without the record: the row then says `missing`.
+- Updates (`updates.ts`): at `setUpStore` (an identity's first browser of the launch) and every 5 h; nothing new asked
+  → unload, save, load, old folder gone; more asked → kept beside, the extension off with `pendingUpdate` until
+  `review` + `install`. `RENSHI_EXTENSION_STORE` (loopback only) points both at
+  `scripts/fixtures/browser-extensions/fake-store.cjs` for try checks.
+- Removing: unloaded, its origin's storage and `chrome.storage` (`Local Extension Settings/<id>`, which
+  `clearStorageData` leaves) cleared, a store one's folder deleted, then the record. The runtime reports load errors
+  through `ExtensionInstaller.loaded` (Settings shows `failed`).
+
 ## Rules a change keeps
 
 - An extension belongs to one identity (`BrowserIdentity.extensions`). Private and legacy browsers have none: an
