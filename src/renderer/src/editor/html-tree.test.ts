@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanStyle, htmlTree, sameLayout, signatureInput, signatureOutput } from './html-tree'
+import { cleanStyle, htmlTree, sameLayout, signatureInput, signatureOutput, withoutDroppedContent } from './html-tree'
 
 describe('cleanStyle', () => {
   it('keeps the signature list and drops what loads, runs or is not on it', () => {
@@ -32,6 +32,11 @@ describe('cleanStyle', () => {
       'font-family: url(https://t.example/f.woff)'
     ]
     for (const style of loads) expect(cleanStyle(`color: red; ${style}`), style).toBe('color: red')
+    // The font shorthand's quoted family, as real signatures write it, but no function, address, escape or comment in it.
+    for (const style of ['font: 12px url(x.woff)', 'font: 12px "Segoe UI" url(x)', 'font: 12px "a\\62 c"', 'font: 12px /* x */ "Segoe UI"', "font: 12px 'x', image-set('a.png' 1x)", 'font: "Segoe UI"'])
+      expect(cleanStyle(`color: red; ${style}`), style).toBe('color: red')
+    expect(cleanStyle('font: 12px "Segoe UI"; color: red')).toBe('font: 12px "Segoe UI"; color: red')
+    expect(cleanStyle("font: italic bold 12px/1.4 'Helvetica Neue', \"Segoe UI\", Arial, sans-serif")).toBe("font: italic bold 12px/1.4 'Helvetica Neue', \"Segoe UI\", Arial, sans-serif")
     // What loads nothing stays: colours in functions, grid repeats, a font's quoted names.
     expect(cleanStyle('COLOR: RGB(1, 2, 3); grid-template-columns: repeat(2, minmax(0, 1fr)); font-family: "Segoe UI", \'Helvetica Neue\', Arial; border-top: 1px solid #ccc')).toBe(
       'color: RGB(1, 2, 3); grid-template-columns: repeat(2, minmax(0, 1fr)); font-family: "Segoe UI", \'Helvetica Neue\', Arial; border-top: 1px solid #ccc'
@@ -57,6 +62,22 @@ describe('signatureInput and signatureOutput', () => {
   it('reads an empty line as empty and writes it back with its <br>', () => {
     expect(signatureInput('<div>Ann</div><div><br></div><div>Acme</div>')).toBe('<div>Ann</div><div></div><div>Acme</div>')
     expect(signatureOutput('<div>Ann</div><div></div><div>Acme</div>')).toBe('<div>Ann</div><div><br></div><div>Acme</div>')
+  })
+
+  it('drops a pasted form with its fields, labels and button words, and scripts, as the cleaner does', () => {
+    const pasted =
+      '<table><tbody><tr><td><b>Sam Okafor</b></td></tr></tbody></table><script>alert("x")</script>' +
+      '<form action="https://forms.example/s"><label for="e">Your email</label><input name="email" placeholder="Subscribe"><button>Subscribe</button></form>' +
+      '<p>Ops <BUTTON type="button">Call</BUTTON><input type="hidden" value="t"> desk</p><select><option>One</option></select><textarea>Note</textarea>'
+    const read = signatureInput(pasted)
+    expect(read).toBe('<table><tbody><tr><td><b>Sam Okafor</b></td></tr></tbody></table><p>Ops  desk</p>')
+    // Mail's server.test.ts holds the words kept to the cleaner's (`cleanSignature`).
+  })
+
+  it('leaves what a signature holds as written, and a form never closed takes the rest with it', () => {
+    const kept = '<div style="color: #333">Sam <a href="https://harbourline.example">site</a><br><img src="cid:a@renshi" alt="Logo"></div><!-- note -->'
+    expect(withoutDroppedContent(kept)).toBe(kept)
+    expect(withoutDroppedContent('<p>Sam</p><form><button>Go')).toBe('<p>Sam</p>')
   })
 
   it('drops the empty lines the editor keeps at the end', () => {

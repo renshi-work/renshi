@@ -148,14 +148,16 @@ const DISPLAY = /^(block|inline|inline-block|table|inline-table|table-row|table-
 const CSS_UNSAFE = /[\\<>{}@;]|\/\*|javascript:/i
 /** The only functions a kept value may call: none of them loads anything (`url`, `image-set`, `cross-fade`… do). */
 const CSS_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'calc', 'repeat', 'minmax'])
-/** A font family list, its names bare or quoted: the one value that may hold a quoted string. */
+/** A font family list, its names bare or quoted: with `font`'s, the only values that may hold a quoted string. */
 const FONT_FAMILIES = /^\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
+/** `font`'s shorthand: its bare words (style, weight, size, `/` line height), then a family list as `FONT_FAMILIES`. */
+const FONT_SHORTHAND = /^\s*(?:[a-z0-9.%/+-]+\s+)+(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
 
-/** Whether a kept property's value loads nothing: no function but `CSS_FUNCTIONS`, no quoted string but a font's names. */
+/** Whether a kept property's value loads nothing: no function but `CSS_FUNCTIONS`, no quoted string but a font's names (`font-family`, `font`). */
 export function safeCssValue(property: string, value: string): boolean {
   if (CSS_UNSAFE.test(value)) return false
   for (const [, name] of value.matchAll(/([a-z0-9_-]*)\s*\(/gi)) if (!CSS_FUNCTIONS.has(name.toLowerCase())) return false
-  if (/["']/.test(value)) return property === 'font-family' && FONT_FAMILIES.test(value)
+  if (/["']/.test(value)) return (property === 'font-family' && FONT_FAMILIES.test(value)) || (property === 'font' && FONT_SHORTHAND.test(value))
   return true
 }
 

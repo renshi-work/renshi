@@ -83,7 +83,7 @@ Pure, read tag by tag like `mailHtml` (never a pattern replaced in place), its o
   inline, inline-block, table values, flex, grid, none), `grid-template-columns`, `column-gap`, `gap`,
   `list-style-type`. A value goes when it calls any function but `rgb[a]`, `hsl[a]`, `calc`, `repeat`, `minmax` (so
   `url(`, `image-set(`, `-webkit-image-set(`, `cross-fade(`, `image(`, `element(`, `paint(`, `var(`…), holds a quoted
-  string (but `font-family`'s names), a `\`, a comment, `@`, `<`, `>`, `{`, `}` or `javascript:`. The editor's
+  string (but a font's names, in `font-family` or after `font`'s bare words), a `\`, a comment, `@`, `<`, `>`, `{`, `}` or `javascript:`. The editor's
   `cleanStyle` (`html-tree.ts`) keeps the same list.
 - Pictures: `save`: `cid:` of the mailbox's kept, `http(s):` kept (a web picture not fetched yet: never sent), `data:`
   made the mailbox's (`own`) else its alt; `send`: only `cid:` of the draft's.

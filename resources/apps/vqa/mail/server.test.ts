@@ -8,6 +8,7 @@ import { migrate } from 'drizzle-orm/node-sqlite/migrator'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rfc822, type FakeMailServer } from './fixtures/fake-imap'
 import { MIGRATIONS, addMailbox, host, resetHost } from './fixtures/host'
+import { htmlTree, signatureInput, type HtmlNode } from '../../../../src/renderer/src/editor/html-tree'
 
 // Renshi's module, Mail's IMAP client and Nodemailer's sending, as fakes: the rest of server.ts runs as it is.
 vi.mock('@renshi/server', async () => (await import('./fixtures/host')).serverModule)
@@ -903,6 +904,31 @@ describe('signatures', () => {
       // What loads nothing stays: colours in functions, grid repeats, a font's quoted names.
       const kept = 'color: rgb(1, 2, 3); grid-template-columns: repeat(2, 1fr); font-family: &quot;Segoe UI&quot;, Arial; border-top: 1px solid #ccc'
       expect(cleanSignature(`<div style="${kept}">a</div>`, save).html).toBe(`<div style="${kept}">a</div>`)
+    })
+
+    it('keeps the words the signature editor keeps of a pasted form: none (its paste drops what the cleaner drops)', () => {
+      const pasted =
+        '<table><tbody><tr><td><b>Sam Okafor</b></td></tr></tbody></table><script>alert("x")</script>' +
+        '<form action="https://forms.example/s"><label for="e">Your email</label><input name="email" placeholder="Subscribe"><button>Subscribe</button></form>' +
+        '<p>Ops <BUTTON type="button">Call</BUTTON><input type="hidden" value="t"> desk</p><select><option>One</option></select><textarea>Note</textarea>'
+      const words = (html: string) => {
+        const text = (n: HtmlNode): string => (typeof n === 'string' ? n : n.children.map(text).join(' '))
+        return text(htmlTree(html)).replace(/\s+/g, ' ').trim()
+      }
+      const cleaned = cleanSignature(pasted, save)
+      expect(words(signatureInput(pasted))).toBe(words(cleaned.html))
+      expect(words(cleaned.html)).toBe('Sam Okafor Ops desk')
+      expect(cleaned.removed).toContain('a form with a “Subscribe” field')
+    })
+
+    it('keeps the font shorthand with a quoted family, as real signatures write it, never with a function, escape or comment', () => {
+      for (const font of ['12px &quot;Segoe UI&quot;', 'bold 12px/1.4 &quot;Segoe UI&quot;, Arial, sans-serif', 'italic 11px &#39;Helvetica Neue&#39;']) {
+        const html = `<p style="font: ${font}; color: red">a</p>`
+        expect(cleanSignature(html, save).html, font).toBe(html)
+        expect(cleanSignature(html, { for: 'send', pictures: new Set() }).html, font).toBe(html)
+      }
+      for (const font of ['12px url(x.woff)', '12px &quot;Segoe UI&quot; url(x)', '12px &quot;a\\62 c&quot;', '12px /* x */ &quot;Segoe UI&quot;', "12px 'x', image-set('a.png' 1x)", '&quot;Segoe UI&quot;'])
+        expect(cleanSignature(`<p style="font: ${font}; color: red">a</p>`, save).html, font).toBe('<p style="color: red">a</p>')
     })
 
     it('keeps a picture as the mailbox’s or the draft’s, never one from the web when sending', () => {

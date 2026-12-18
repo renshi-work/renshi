@@ -172,14 +172,16 @@ const DISPLAYS = /^(?:block|inline|inline-block|table|inline-table|table-row|tab
 const UNSAFE_VALUE = /[\\<>{}@;]|\/\*|javascript:/i
 /** The only functions a value may call: none of them loads anything (`url`, `image-set`, `cross-fade`… do). */
 const SAFE_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'calc', 'repeat', 'minmax'])
-/** A font family list, its names bare or quoted: the one value that may hold a quoted string. */
+/** A font family list, its names bare or quoted: with `font`'s, the only values that may hold a quoted string. */
 const FONT_FAMILIES = /^\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
+/** `font`'s shorthand: its bare words (style, weight, size, `/` line height), then a family list as `FONT_FAMILIES`. */
+const FONT_SHORTHAND = /^\s*(?:[a-z0-9.%/+-]+\s+)+(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
 
-/** Whether a value loads nothing: no function but `SAFE_FUNCTIONS`, no quoted string but a font's names. */
+/** Whether a value loads nothing: no function but `SAFE_FUNCTIONS`, no quoted string but a font's names (`font-family`, `font`). */
 function safeValue(property: string, value: string): boolean {
   if (UNSAFE_VALUE.test(value)) return false
   for (const [, name] of value.matchAll(/([a-z0-9_-]*)\s*\(/gi)) if (!SAFE_FUNCTIONS.has(name.toLowerCase())) return false
-  if (/["']/.test(value)) return property === 'font-family' && FONT_FAMILIES.test(value)
+  if (/["']/.test(value)) return (property === 'font-family' && FONT_FAMILIES.test(value)) || (property === 'font' && FONT_SHORTHAND.test(value))
   return true
 }
 /** A background as a colour only. */
@@ -250,13 +252,45 @@ function fontStyle(attrs: Map<string, string>): string {
 }
 
 /**
- * A signature's HTML with the tags the editor has no node for made what they mean (as the cleaner makes them): `font` a
- * `span` with its colour, face and size as style, `center` a centred `div`; and a line that is only a `<br>`
- * (`<div><br></div>`, mail programs' empty line) empty, as the editor holds it (`signatureOutput` writes it back).
- * Everything else is left as written.
+ * Dropped with all they hold, as Mail's cleaner drops them (`resources/apps/vqa/mail/signature.ts` `WITH_CONTENT`): a
+ * form's fields, labels and button words, scripts, style sheets, frames… The editor would keep their text as lines.
+ */
+const DROPPED_WITH_CONTENT = new Set(['script', 'style', 'title', 'iframe', 'object', 'applet', 'frameset', 'form', 'noscript', 'template', 'svg', 'math', 'select', 'textarea', 'button'])
+/** Dropped, holding nothing. */
+const DROPPED_EMPTY = new Set(['input', 'frame', 'embed', 'link', 'meta', 'base'])
+
+/**
+ * HTML without what a signature never holds (`DROPPED_WITH_CONTENT`, each up to its first end tag, as the cleaner reads
+ * it, and `DROPPED_EMPTY`); the rest as written.
+ */
+export function withoutDroppedContent(html: string): string {
+  let out = ''
+  TOKEN.lastIndex = 0
+  for (let match = TOKEN.exec(html); match; match = TOKEN.exec(html)) {
+    const [token, closing, opening] = match
+    const tag = (opening ?? closing)?.toLowerCase()
+    if (tag && (DROPPED_EMPTY.has(tag) || (closing && DROPPED_WITH_CONTENT.has(tag)))) continue
+    if (opening && DROPPED_WITH_CONTENT.has(tag!)) {
+      const end = new RegExp(`</${tag}\\s*>`, 'ig')
+      end.lastIndex = TOKEN.lastIndex
+      const found = end.exec(html)
+      TOKEN.lastIndex = found ? end.lastIndex : html.length
+      continue
+    }
+    out += token
+  }
+  return out
+}
+
+/**
+ * A signature's HTML with what it never holds dropped (`withoutDroppedContent`: a pasted form leaves no words behind),
+ * the tags the editor has no node for made what they mean (as the cleaner makes them): `font` a `span` with its
+ * colour, face and size as style, `center` a centred `div`; and a line that is only a `<br>` (`<div><br></div>`, mail
+ * programs' empty line) empty, as the editor holds it (`signatureOutput` writes it back). Everything else is left as
+ * written.
  */
 export function signatureInput(html: string): string {
-  return html
+  return withoutDroppedContent(html)
     .replace(TOKEN, (token, closing?: string, opening?: string, attrs?: string) => {
       const tag = (closing ?? opening)?.toLowerCase()
       if (tag !== 'font' && tag !== 'center') return token
