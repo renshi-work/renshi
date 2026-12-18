@@ -4,9 +4,12 @@ import { registerFindHost, type FindCommand } from '../../find/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import type { BrowserTool, WorkspaceRequest } from '@/lib/workspace'
-import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type SessionBrowser, type SiteView } from '../shared'
+import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type ExtensionId, type SessionBrowser, type SiteView } from '../shared'
 import type { AddressFocus, BrowserPanel } from './BrowserPanel'
+import type { PanelExtensions } from './extensions/ToolbarExtensions'
+import { projectIdentities } from './identities'
 import { BrowserMenuItems } from './BrowserMenuItems'
+import { consentAnswered, consentsIn, queueConsent, type HeldConsent } from './extensions/consent-queue'
 import {
   browserTabValue,
   inIdentityOrder,
@@ -16,7 +19,7 @@ import {
   type BrowserChat,
   type WorkspaceBrowser as WorkspaceBrowserOf
 } from './browsers'
-import { browsersClient } from './client'
+import { browserExtensionsClient, browsersClient } from './client'
 import {
   browserCommandEffect,
   browserFindEffect,
@@ -105,7 +108,7 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     promise.catch((err) => setError(errorMessage(err)))
   }
   /** Opens a browser of the user's own (on `url` when given; named `name`, made unique; from site view `view`) and shows it. */
-  const openNew = async (options: { kind: BrowserKind; identity?: string; url?: string; name?: string; view?: string }) => {
+  const openNew = async (options: { kind: BrowserKind; identity?: string; url?: string; name?: string; view?: string }): Promise<BrowserId> => {
     const id = await browsersClient.open(meta.id, options)
     show(id)
     return id
@@ -142,6 +145,59 @@ export function useWorkspaceBrowsers<C extends StripChat>({
       onClose={() => requestClose(browser)}
     />
   )
+  // Extensions: the store's "Add to Chrome" pressed in one of this session's browsers asks here (2b), and Remove… from
+  // the toolbar's menus (4j); both inside the workspace.
+  // One at a time, the others waiting behind it (`consent-queue.ts`): each is answered, none replaced.
+  const [consents, setConsents] = useState<HeldConsent[]>([])
+  const [removing, setRemoving] = useState<{ identity: { id: string; name: string }; extension: { id: ExtensionId; name: string } } | null>(null)
+  const ours = useRef(new Set<BrowserId>())
+  useEffect(() => {
+    ours.current = new Set(list.map((b) => b.id))
+  })
+  const ask = (held: HeldConsent) => setConsents((queue) => queueConsent(queue, held))
+  useEffect(
+    () => browserExtensionsClient.on('consent', (held) => ours.current.has(held.browserId) && setConsents((queue) => queueConsent(queue, { ...held, storePage: true }))),
+    []
+  )
+  // One pressed while this session was not on screen: main held it, asked once its browser is here. One of a browser
+  // closed meanwhile leaves the queue (main refused it).
+  const browserIds = list.map((b) => b.id).join(' ')
+  useEffect(() => {
+    let gone = false
+    setConsents((queue) => consentsIn(queue, ours.current))
+    void browserExtensionsClient.consents().then((held) => {
+      if (!gone)
+        setConsents((queue) =>
+          held
+            .filter((c) => ours.current.has(c.browserId))
+            .map((c): HeldConsent => ({ ...c, storePage: true }))
+            .reduce(queueConsent, queue)
+        )
+    }, () => {})
+    return () => {
+      gone = true
+    }
+  }, [browserIds])
+  const consenting = consents.find((c) => list.some((b) => b.id === c.browserId))?.prepared ?? null
+  /** What the shown browser's panel needs of its identity's extensions (none on a Private one: it says why). */
+  const extensionsOf = (browser: WorkspaceBrowser): PanelExtensions => {
+    const found = browser.kind === 'identity' && !browser.meta.legacyPartition ? settings.browserIdentities.find((i) => i.id === browser.meta.identity) : undefined
+    const identity = found ? { id: found.id, name: found.name } : null
+    return {
+      identity,
+      driver: browser.driver && { id: browser.driver.id, slot: browser.driver.slot },
+      onTakeBack: () => act(browsersClient.setDriver(browser.id, null)),
+      onShowChat,
+      onManage: () => onSettings('browser', `identity:${identity?.id ?? ''}`),
+      onRemove: (extension) => identity && setRemoving({ identity, extension }),
+      onConsent: (prepared) => ask({ browserId: browser.id, prepared }),
+      openIn: {
+        project: meta.project,
+        identities: projectIdentities(settings, meta.project).map(({ identity }) => ({ id: identity.id, name: identity.name })),
+        onOpen: (identity, url) => act(openNew({ kind: 'identity', identity, url }))
+      }
+    }
+  }
   const [focusAddress, setFocusAddress] = useState<AddressFocus>({ count: 0 })
   /** The browser find in page was asked for (⌘F, ⌘G with no search, the palette), until its panel opens it. */
   const [findFor, setFindFor] = useState<BrowserId | null>(null)
@@ -271,7 +327,8 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     onBookmarkRequestHandled: () => setBookmarkFor(null),
     identity: (shown.kind === 'identity' && shown.meta.identity) || undefined,
     siteViewRequested: siteViewFor === shown.id,
-    onSiteViewRequestHandled: () => setSiteViewFor(null)
+    onSiteViewRequestHandled: () => setSiteViewFor(null),
+    extensions: extensionsOf(shown)
   }
 
   return {
@@ -303,6 +360,13 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     stopClosing: () => setClosing(null),
     clearing,
     stopClearing: () => setClearing(null),
+    consenting,
+    stopConsenting: () => {
+      const token = consenting?.token
+      if (token) setConsents((queue) => consentAnswered(queue, token))
+    },
+    removing,
+    stopRemoving: () => setRemoving(null),
     error,
     dismissError: () => setError('')
   }

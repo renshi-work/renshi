@@ -20,5 +20,12 @@ export const browserSettingRows: SettingEntry[] = [
     keywords: 'links link chat click open main default external browser private identity url'
   },
   { id: 'bookmarks-bar', page: 'browser', label: 'Bookmarks bar', keywords: 'browser bookmarks bar favorites show hide toolbar' },
+  {
+    id: 'identity-extensions',
+    page: 'browser',
+    label: 'Extensions',
+    keywords:
+      'browser extensions extension add-on addon plugin chrome web store 1password password manager bitwarden dark reader react devtools unpacked pin toolbar agents can use it'
+  },
   { id: 'private-bookmarks', page: 'browser', label: "Private browsers' bookmarks", keywords: 'browser bookmarks favorites pages links private star mailbox' }
 ]

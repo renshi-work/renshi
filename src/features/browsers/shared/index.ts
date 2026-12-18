@@ -4,6 +4,18 @@ import type { Rect } from '../../../shared/core/workspace'
 import type { BrowserKind, BrowserState, HistoryDeletion, HistoryPage, HistoryScope, HistoryVisit, LinkBrowser, ViewportPreset, ZoomDirection } from './types'
 
 export type * from './types'
+export type * from './extensions'
+export {
+  browserExtensionsContract,
+  CHROME_WEB_STORE_URL,
+  EXTENSION_ASK_ANSWERS,
+  EXTENSION_ID,
+  hiddenFromAgents,
+  isExtensionAsk,
+  MAIN_ONLY_EXTENSION_ACTIONS,
+  storeExtensionId
+} from './extensions'
+export { agentAccessWarning, extensionAgentWords, nameList as extensionNameList, PASSWORD_MANAGERS } from './extension-copy'
 export {
   bookmarksOf,
   browserBaseName,
@@ -55,6 +67,11 @@ export interface BrowsersCalls {
   setDriver(browserId: BrowserId, chatId: ChatId | null): Promise<void>
   /** Signs a browser identity out everywhere: its stored sign-ins go and its open browsers reload. */
   clearIdentity(identityId: string): Promise<void>
+  /**
+   * The sign-in hand-off's card (`SessionBrowser.handOff`, 5c–5e) is done: `goOn` gives the browser back to the chat
+   * that asked and tells its agent to go on; else the card goes and the browser stays as it is.
+   */
+  handOffDone(browserId: BrowserId, goOn: boolean): Promise<void>
   /** The browser the workspace shows now (null: none); its active tab's view goes on top. */
   show(browserId: BrowserId | null): void
   /** Where the page sits in the window (CSS px; null while no browser panel is mounted). */
@@ -114,6 +131,7 @@ export const browsersContract = defineContract<BrowsersCalls, BrowsersEvents>('b
     rename: 'invoke',
     setDriver: 'invoke',
     clearIdentity: 'invoke',
+    handOffDone: 'invoke',
     show: 'send',
     setBounds: 'send',
     setHidden: 'send',

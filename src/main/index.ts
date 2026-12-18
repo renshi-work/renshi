@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
-import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -419,10 +419,13 @@ function openNotification(id: string) {
   events.system.command({ command: { type: 'open-notification', id } })
 }
 
-/** The app window's renderer: the only sender contract calls are answered for. */
+/**
+ * The app window's renderer: the only sender contract calls are answered for. The window with no parent: an extension's
+ * popup (main/extensions in the browsers feature) is a window of its own, a child of the app's.
+ */
 function appContents() {
-  const [win] = BrowserWindow.getAllWindows()
-  return win && !win.isDestroyed() ? win.webContents : null
+  const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.getParentWindow())
+  return win ? win.webContents : null
 }
 
 /** The app window, for the dialogs main opens over it. */
@@ -1030,6 +1033,13 @@ function registerIpc() {
     })
   )
   contracts.implement(
+    CONTRACTS.browserExtensions,
+    browserExtensionsHandlers({
+      extensions: () => manager?.browsers.extensions ?? null,
+      browser: (id) => manager?.browserSession(id)?.browsers.get(id)
+    })
+  )
+  contracts.implement(
     CONTRACTS.captures,
     capturesHandlers({
       browserCaptures: (id) => manager?.browserSession(id)?.captures,
@@ -1119,7 +1129,7 @@ app.whenReady().then(async () => {
   serveAppFrames()
   serveResultPages(resultPages)
   const chatArrows = createChatArrows({
-    ours: () => BrowserWindow.getAllWindows()[0]?.webContents,
+    ours: () => appContents() ?? undefined,
     send: (command) => events.system.command({ command })
   })
   if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
@@ -1127,7 +1137,7 @@ app.whenReady().then(async () => {
     (command) => {
       // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.
       // (Only when it is elsewhere: focusing the window again puts the caret back where it was, after the field asked for.)
-      const ours = BrowserWindow.getAllWindows()[0]?.webContents
+      const ours = appContents()
       const focused = webContents.getFocusedWebContents()
       const inPage = !!ours && !!focused && focused !== ours
       // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
@@ -1145,7 +1155,7 @@ app.whenReady().then(async () => {
       // A page, its DevTools or the app's own DevTools: their undo, as the role did. The app window asks the
       // renderer first, which hands it to the find row, an editor, or back here (edit:history).
       const focused = webContents.getFocusedWebContents()
-      const ours = BrowserWindow.getAllWindows()[0]?.webContents
+      const ours = appContents()
       if (focused && focused !== ours) return void (action === 'undo' ? focused.undo() : focused.redo())
       events.system.command({ command: { type: 'edit-history', action } })
     },

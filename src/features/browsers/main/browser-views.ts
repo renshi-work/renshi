@@ -28,8 +28,15 @@ export class BrowserViews {
       sources(): Iterable<ViewSource>
       /** A session is shown (otherwise every view is hidden). */
       anyActive(): boolean
+      /** The views were placed again (shown, hidden, raised, moved): what floats over a page follows (an extension's popup). */
+      laidOut?(): void
     }
   ) {}
+
+  /** The app window the views are in: an extension's popups belong to it (main/extensions). */
+  get window(): BrowserWindow {
+    return this.win
+  }
 
   /** A new tab's view goes under everything; `raise` brings the active one up. */
   attach(view: WebContentsView) {
@@ -93,6 +100,7 @@ export class BrowserViews {
         }
       }
     }
+    this.host.laidOut?.()
   }
 
   setBounds(rect: Rect | null) {

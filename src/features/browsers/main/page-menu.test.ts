@@ -1,8 +1,8 @@
-import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
+import type { ContextMenuParams, MenuItem, MenuItemConstructorOptions } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import { isMac } from '../../../main/platform'
 import type { BrowserController } from './browser'
-import type { PageMenuActions } from './page-menu'
+import type { PageMenuActions, PageMenuItem } from './page-menu'
 
 vi.mock('electron', () => ({ clipboard: { writeText: vi.fn() }, shell: { openExternal: vi.fn() }, Menu: {} }))
 
@@ -39,8 +39,8 @@ const actions = (): PageMenuActions => ({
 })
 
 /** The menu as its labels, a separator as "—". */
-const labels = (items: MenuItemConstructorOptions[]) => items.map((i) => (i.type === 'separator' ? '—' : i.label))
-const item = (items: MenuItemConstructorOptions[], label: string) => items.find((i) => i.label === label)!
+const labels = (items: PageMenuItem[]) => items.map((i) => (i.type === 'separator' ? '—' : i.label))
+const item = (items: PageMenuItem[], label: string) => items.find((i) => i.label === label) as MenuItemConstructorOptions
 
 const IMAGE = 'https://shop.test/plan.png'
 
@@ -133,5 +133,27 @@ describe('the page menu', () => {
     const menu = pageMenu(tab(true), params({ mediaType: 'image', srcURL: IMAGE }), actions())
     expect(item(menu, 'Add Image to Chat').enabled).not.toBe(false)
     expect(item(menu, 'Comment on This Element').enabled).toBe(false)
+  })
+
+  it('puts the extensions’ items in a group of their own, before Inspect', () => {
+    const extensionItems = [{ label: 'Fill with Vault' }, { label: 'Save to Vault' }] as MenuItem[]
+    expect(labels(pageMenu(tab(), params(), { ...actions(), extensionItems })).slice(-6)).toEqual([
+      'Print…',
+      '—',
+      'Fill with Vault',
+      'Save to Vault',
+      '—',
+      'Inspect'
+    ])
+  })
+
+  it('puts them after Add Selection to Chat and Comment on This Element', () => {
+    const extensionItems = [{ label: 'Save to Vault' }] as MenuItem[]
+    const menu = pageMenu(tab(), params({ selectionText: 'Free shipping' }), { ...actions(), extensionItems })
+    expect(labels(menu)).toEqual(['Copy', '—', 'Add Selection to Chat', 'Comment on This Element', '—', 'Save to Vault', '—', 'Inspect'])
+  })
+
+  it('has no extension group without items', () => {
+    expect(labels(pageMenu(tab(), params(), { ...actions(), extensionItems: [] })).slice(-3)).toEqual(['Print…', '—', 'Inspect'])
   })
 })

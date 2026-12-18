@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ContextMenuParams, WebContents, WebContentsView, WebContentsViewConstructorOptions } from 'electron'
 import type { BrowserState, IdentityPageSettings } from '../shared'
 import { BrowserController } from './browser'
+import type { TabExtensions } from './extensions/types'
 
 /** What a chat's tabs need from the chat and the window. */
 export interface BrowserTabsHost {
@@ -25,6 +26,8 @@ export interface BrowserTabsHost {
   onVisit(visit: { url: string; title: string; typed: boolean }): string | null
   onVisitTitle(id: string, title: string): void
   onFavicon(pageUrl: string, dataUrl: string): void
+  /** Its identity's Chrome extensions (main/extensions); none on a Private or legacy browser. */
+  readonly extensions?: TabExtensions | null
 }
 
 /**
@@ -41,12 +44,18 @@ export class BrowserTabs {
   private swapping = false
   /** The agent is using the browser (see ChatBrowsers.using). */
   private agent = false
+  /** A chat controls the browser (it has a driver): its extensions without agent access are walled off in every tab. */
+  private controlled = false
+  private offExtensions: () => void
 
   constructor(
     /** Electron partition of the chat's browser, e.g. `persist:vqa-<session>-<chat>` (saved by vQA, the name kept). */
     private partition: string,
     private host: BrowserTabsHost
-  ) {}
+  ) {
+    // The toolbar's extensions changed (an icon, a badge, the popup, one loaded or pinned).
+    this.offExtensions = host.extensions?.onChange(() => this.emit()) ?? (() => {})
+  }
 
   get all(): readonly BrowserController[] {
     return this.tabs
@@ -104,7 +113,16 @@ export class BrowserTabs {
     // A view that never loaded anything is not reported as a page over CDP, so
     // Playwright MCP could not find it: always give it a document. Adopted
     // contents are already loading the popup's URL.
-    if (!opts.adopt) void (opts.typed ? tab.navigateTyped(url) : tab.navigate(url)).catch(() => {})
+    if (!opts.adopt) {
+      const go = () => void (opts.typed ? tab.navigateTyped(url) : tab.navigate(url)).catch(() => {})
+      // The first page waits for the identity's extensions, so their document_start scripts reach it; unless something
+      // (the user, the agent) navigated the tab meanwhile.
+      const ready = this.host.extensions?.ready
+      if (ready) void ready.then(() => !tab.view.webContents.isDestroyed() && !tab.view.webContents.getURL() && go())
+      else go()
+    }
+    this.host.extensions?.tabOpened(tab.view.webContents, () => this.select(tab.id))
+    if (this.controlled) this.host.extensions?.controlled(tab.view.webContents, true)
     if (opts.background && this.active) this.emit()
     else this.select(tab.id)
     this.host.onTabOpened(tab)
@@ -125,6 +143,18 @@ export class BrowserTabs {
       this.activeId = id
     }
     this.host.raise(tab.view)
+    this.host.extensions?.tabSelected(tab.view.webContents)
+    this.emit()
+  }
+
+  /**
+   * A chat controls the browser now (it was given one), or no longer: in every tab, new ones too, its extensions
+   * without agent access are hidden and cut off (main/extensions/walls.ts).
+   */
+  setControlled(on: boolean) {
+    if (this.controlled === on) return
+    this.controlled = on
+    for (const tab of this.tabs) this.host.extensions?.controlled(tab.view.webContents, on)
     this.emit()
   }
 
@@ -183,7 +213,8 @@ export class BrowserTabs {
       ...active?.state(),
       tabs: this.tabs.map((t) => t.tab()),
       activeTab: active?.id ?? null,
-      agent: this.agent || undefined
+      agent: this.agent || undefined,
+      extensions: this.host.extensions?.state(active?.view.webContents ?? null, this.controlled)
     }
   }
 
@@ -193,6 +224,7 @@ export class BrowserTabs {
 
   dispose() {
     this.disposed = true
+    this.offExtensions()
     for (const tab of this.tabs) {
       this.host.detach(tab.view)
       tab.dispose()

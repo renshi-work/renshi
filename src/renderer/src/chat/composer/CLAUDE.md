@@ -5,8 +5,8 @@ The bottom of each `Chat` (`../Chat.tsx`): what sits above the message box, the 
 
 ## Above the message box
 
-In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the card.
-Nothing there takes the keyboard from a message being typed.
+In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, `HandOffCard`, then `QueueTray` inside the top of
+the card. Nothing there takes the keyboard from a message being typed.
 
 ## Under the message box
 
@@ -30,29 +30,30 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## AskCard
 
-- The one card for all the agent waits on, in every permission mode. It takes the focus only when the message
-  box is empty, and gives it back after an answer.
+- The one card for all the agent waits on, in every mode. It takes the focus only when the message box is empty,
+  and gives it back after an answer.
 - Permission: Deny `Esc` / Allow for this chat `mod+↵` / Allow once `↵` (`ask-keys.ts`, the user's keys:
   `userKey`): in the card, empty box or the chat shown, not in fields (a focused button keeps ↵). In a routine's run the 2nd
-  reads "Allow for this routine" (`ofRoutine`). A routine tool's request: features/routines' `RoutineAskBody`.
-- Questions (`PermissionRequest.questions`: 2–4 options, multiple choice, freeform), one at a time ("1 of 3"), the
+  reads "Allow for this routine" (`ofRoutine`). Own cards: a routine tool's (`RoutineAskBody`), an extension ask
+  (`ExtensionAskBody`: one question, `input` an `ExtensionAsk`).
+- Questions (`PermissionRequest.questions`: 2–4 options, multiple choice, freeform), one at a time ("1 of 3"),
   headers as steps: 1–9 pick (tick on multiple choice), Space picks or ticks the focused option, Enter goes on once
   something is picked, arrows move; typing a letter starts "Something else" (not when freeform is off; Esc there
   returns to the options); Skip / Esc (the agent hears it was skipped), Back, Next / Send. One single-choice question
   answers on click.
 - Per agent: Claude Code's `AskUserQuestion` (`canUseTool`); Copilot's `interaction.onUserInputRequest` (one
   question); Codex, Renshi's `ask_user` on the `settings` server (so none with "No profile"). Main: `Chat.askQuestions`,
-  the same pending map, waiting state and notification as a permission.
+  with a permission's pending map, waiting state and notification.
 
 ## Background work
 
-- `BackgroundStrip`: up to two lines that only count: "3 subagents running" (the live turn's foreground subagents plus
-  subagent tasks sent to the background) and "1 process running in the background" (the other tasks; it stays after
-  the turn), each with a popover of names, times and Stop (background tasks: agents in `BACKGROUND_STOP`; a foreground
-  subagent: agents in `SUBAGENT_STOP`).
+- `BackgroundStrip`: up to two counting lines: "3 subagents running" (the live turn's foreground subagents plus
+  subagent tasks in the background) and "1 process running in the background" (the other tasks; it stays after the
+  turn), each with a popover of names, times and Stop (background tasks: `BACKGROUND_STOP`; a foreground subagent:
+  `SUBAGENT_STOP`).
 - Tasks that outlive their call are live only (`RunnerHost.setBackground`): Claude's (Stop spares them,
-  `perTaskStopAffordance`), Copilot's. A task ending between turns adds a quiet notice; if the agent then speaks by
-  itself, the chat works again without a user message.
+  `perTaskStopAffordance`), Copilot's. A task ending between turns adds a quiet notice; if the agent then speaks,
+  the chat works again with no user message.
 
 ## The message box
 
@@ -62,8 +63,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
   empty box; pills read as U+FFFC for the "/" menu; `replaceText` changes the words and keeps the pills; sending leaves
   no undo history.
 - Pills sit where they were pasted, dropped (`useFileAttach` gives the drop point) or picked (the paperclip, at the
-  caret); a pending one spins while main copies an upload. Things attached from outside the composer (a comment,
-  recording, download, "Attach" in a tab, an artifact comment) land at the end.
+  caret); a pending one spins while main copies an upload. Things attached from elsewhere (a comment, recording,
+  download, "Attach" in a tab, an artifact comment) land at the end.
 - Clipboard: copy / cut / paste move pills like words (ProseMirror's own clipboard; a pill's HTML is
   `span[data-attachment]` holding its `[title]`, which other apps read). A pill the field does not take (`pastable`
   is false for a sent test-case selection or artifact ref, or another chat's pill) becomes its `[title]`; duplicates go; a pasted
@@ -109,4 +110,4 @@ its url. Attach to chat leaves the caret after it (`focus-chat`). Drop hint:
 ## Context ring
 
 `ContextUsage` draws `ChatMeta.contextUsage` (set by the runners: `src/features/agents/CLAUDE.md`), `warning` from
-80 %, `destructive` from 95 %. It reads it itself (`useContextUsage`): the meta screens get leaves it out.
+80 %, `destructive` from 95 %, read by itself (`useContextUsage`): the screens' meta leaves it out.

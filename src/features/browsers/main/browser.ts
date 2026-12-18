@@ -1,6 +1,6 @@
 import { nativeTheme, WebContentsView, type ContextMenuParams, type WebContents, type WebContentsViewConstructorOptions } from 'electron'
 import { normalizeUrl } from '../../../shared/core/links'
-import { acceptLanguage, type BrowserFind, type BrowserState, type BrowserTab, type IdentityPageSettings, type ViewportPreset, type ZoomDirection } from '../shared'
+import { acceptLanguage, identityPartition, type BrowserFind, type BrowserState, type BrowserTab, type IdentityPageSettings, type ViewportPreset, type ZoomDirection } from '../shared'
 import { TabCaptures } from '../../captures/main'
 import { debuggerLease, type DebuggerLease } from './debugger-lease'
 import { agentOverlayCommand, withoutAgentOverlay, type AgentOverlayCommand, type AgentPoint } from './agent-overlay'
@@ -99,6 +99,7 @@ export class BrowserController {
   ) {
     // A persistent partition per chat keeps logins between runs, is shared
     // by the chat's tabs and isolates chats from each other.
+    const subFramePreloads = partition.startsWith(identityPartition(''))
     this.view = new WebContentsView(
       adopt ?? {
         webPreferences: {
@@ -106,6 +107,10 @@ export class BrowserController {
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
+          // An identity's extensions: the session's preloads (the walls first) run in their sub-frames too, an inline
+          // menu in a page or a frame of their own page; without it an extension frame's `chrome` is unwrapped
+          // (extensions/walls-electron.ts refuses such a frame where this is not set). No Node.js: sandboxed.
+          nodeIntegrationInSubFrames: subFramePreloads,
           // The page stays hidden while another tab (Changes, Files) is shown; the
           // agent keeps driving it and recordings keep capturing frames.
           backgroundThrottling: false
@@ -129,6 +134,8 @@ export class BrowserController {
     wc.setWindowOpenHandler(({ disposition }) => ({
       action: 'allow',
       outlivesOpener: true,
+      // A page it opens gets the same (Electron's child windows do not inherit it).
+      ...(subFramePreloads && { overrideBrowserWindowOptions: { webPreferences: { nodeIntegrationInSubFrames: true } } }),
       createWindow: (options) => this.host.openTab(options as WebContentsViewConstructorOptions, disposition === 'background-tab')
     }))
     wc.once('destroyed', () => {

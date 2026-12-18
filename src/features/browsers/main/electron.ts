@@ -1,4 +1,4 @@
-import { app, Menu, session as electronSession, webContents, type MenuItemConstructorOptions, type WebContents } from 'electron'
+import { app, Menu, session as electronSession, webContents, type MenuItem, type MenuItemConstructorOptions, type WebContents } from 'electron'
 
 /**
  * The few calls the browsers make on Electron's sessions and menus outside their tabs, in one place so the rest of the
@@ -24,8 +24,8 @@ export function setSpellcheckLanguage(partition: string, language: string | unde
   if (found && ses.getSpellCheckerLanguages().join() !== found) ses.setSpellCheckerLanguages([found])
 }
 
-/** Shows a native menu where the pointer is (the page's right-click menu). */
-export function popupMenu(template: MenuItemConstructorOptions[]) {
+/** Shows a native menu where the pointer is (the page's right-click menu; extensions' items come built). */
+export function popupMenu(template: (MenuItemConstructorOptions | MenuItem)[]) {
   Menu.buildFromTemplate(template).popup()
 }
 

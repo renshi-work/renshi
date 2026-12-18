@@ -23,7 +23,19 @@ const settings: Settings = {
   userName: 'Ada',
   env: [{ key: 'GLOBAL_TOKEN', value: 'g-secret', description: 'Token for the shared test service' }],
   browserIdentities: [
-    { id: 'id-admin', name: 'Admin', createdAt: 0, description: 'Signed in as the shop admin.', bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }] },
+    {
+      id: 'id-admin',
+      name: 'Admin',
+      createdAt: 0,
+      description: 'Signed in as the shop admin.',
+      bookmarks: [{ id: 'b1', name: 'Orders', url: 'https://staging.shop.test/admin/orders', description: 'Back office' }],
+      // What the agent meets: one it may use, one hidden from it, one off (not said).
+      extensions: [
+        { id: 'fmkadmapgofadopljbjfkapdkoienihi', name: 'React DevTools', version: '7.0.1', source: { kind: 'store' }, addedAt: 0, granted: [], agents: true },
+        { id: 'aeblfdkhhhdcdjpifhhbdiojplfjncoa', name: '1Password', version: '8.11.0', source: { kind: 'store' }, addedAt: 0, granted: [] },
+        { id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.99', source: { kind: 'store' }, addedAt: 0, granted: [], off: true }
+      ]
+    },
     { id: 'id-customer', name: 'Customer', createdAt: 0 },
     { id: 'id-root', name: 'Root', createdAt: 0 }
   ],
@@ -291,6 +303,9 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
       ['a variable', () => (project().env = [{ key: 'API_BASE', value: 'https://b.shop.test', secret: false }]), ['variables'], ['variables']],
       ['a bookmark', () => (settings.privateBookmarks = []), ['browsers'], ['browsers']],
       ['a bookmark of an identity the project was not given', () => (settings.browserIdentities[2].bookmarks = [{ id: 'b3', name: 'Root', url: 'https://root.test' }]), [], []],
+      ['an extension agents may use now', () => (settings.browserIdentities[0].extensions![1].agents = true), ['browsers'], ['browsers']],
+      ['an extension turned on', () => delete settings.browserIdentities[0].extensions![2].off, ['browsers'], ['browsers']],
+      ['an extension of an identity the project was not given', () => (settings.browserIdentities[2].extensions = settings.browserIdentities[0].extensions), [], []],
       ["a secret's value", () => (settings.env = [{ ...settings.env[0], value: 'other' }]), [], []],
       ["the environment's branch, which a worktree never says", () => (staging().branch = 'main'), [], []],
       ["a user's skill", () => (settings.skills = [{ id: 's', name: 'log-in', description: 'Sign in', body: 'x' }]), ['skills'], ['skills']],

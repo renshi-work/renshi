@@ -14,6 +14,9 @@ export const WEB_PAGE = 'web page'
 /** The source of a browser's name: the user's, the agent's, or a site view's page title. */
 export const BROWSER_NAME = 'browser name'
 
+/** The source of a Chrome extension's name: its manifest or the Chrome Web Store, written by its publisher. */
+export const EXTENSION_NAME = 'extension name'
+
 const OPENING = '<untrusted source="'
 
 /**

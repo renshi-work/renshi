@@ -21,11 +21,14 @@ import {
   moveBookmark,
   openLinksIn,
   removeBookmark,
+  removeExtension,
   removeIdentity,
   removeSiteView,
   renameIdentity,
   renameSiteView,
+  saveExtension,
   setBookmark,
+  setExtension,
   useIdentity
 } from '../../features/browsers/main'
 import { getSettings, writeSettings } from './store'
@@ -107,6 +110,9 @@ const HANDLERS: Handlers = {
   'bookmark.set': (s, a) => setBookmark(s, a.owner, a.bookmark),
   'bookmark.remove': (s, a) => removeBookmark(s, a.owner, a.id),
   'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side),
+  'extension.set': (s, a) => setExtension(s, a.identity, a.id, a.change),
+  'extension.save': (s, a) => saveExtension(s, a.identity, a.extension),
+  'extension.remove': (s, a) => removeExtension(s, a.identity, a.id),
   'siteView.add': (s, a) => addSiteView(s, a.project, a.view, a.index),
   'siteView.rename': (s, a) => renameSiteView(s, a.project, a.id, a.name),
   'siteView.remove': (s, a) => removeSiteView(s, a.project, a.id)

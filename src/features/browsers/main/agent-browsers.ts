@@ -1,5 +1,7 @@
+import { BROWSER_NAME, untrusted } from '../../../shared/core/untrusted'
 import { browserBaseName } from '../shared'
 import type { ChatBrowsers, ChatBrowsersHost } from './chat-browsers'
+import { requestBrowserExtension, type ExtensionRequest } from './extension-asks'
 import { identityGiven, projectIdentities } from './identities/settings'
 import type { WorkspaceBrowser } from './workspace-browser'
 
@@ -18,7 +20,10 @@ export interface BrowserRequest {
 export class AgentBrowsers {
   constructor(
     private chat: ChatBrowsers,
-    private chatHost: Pick<ChatBrowsersHost, 'session' | 'project' | 'startUrl' | 'permissionMode' | 'settings' | 'requestPermission'>
+    private chatHost: Pick<
+      ChatBrowsersHost,
+      'session' | 'project' | 'startUrl' | 'permissionMode' | 'settings' | 'requestPermission' | 'extensions' | 'askCard' | 'signInHandOff'
+    >
   ) {}
 
   private get session() {
@@ -148,5 +153,50 @@ export class AgentBrowsers {
     }
     this.session.close(browser.id, { keepStorage: !!browser.meta.legacyPartition })
     return `Closed "${browser.name}".`
+  }
+
+  /**
+   * request_browser_extension: asks the user to add a store extension to one of the project's identities, or to let
+   * agents use one already there (`extension-asks.ts`). Only the user's answer in the card changes anything.
+   */
+  requestExtension(request: ExtensionRequest, signal: AbortSignal): Promise<string> {
+    const host = this.chatHost
+    return requestBrowserExtension(
+      {
+        settings: () => host.settings(),
+        project: () => host.project(),
+        extensions: () => host.extensions(),
+        askCard: async (input, question, signal) => (await host.askCard('mcp__qa__request_browser_extension', input, [question], signal))?.[0]?.[0] ?? null
+      },
+      request,
+      signal
+    )
+  }
+
+  /**
+   * ask_user_to_sign_in: the agent stopped at a sign-in in its current browser and hands it to the user (5c). Returns at
+   * once: the card in the chat's composer lets the user take the browser, sign in and give it back, which sends the
+   * chat "Signed in … Go on." No call is held open meanwhile.
+   */
+  askSignIn(site: string | undefined): string {
+    const browser = this.chat.current()
+    if (!browser) throw new Error('You have no browser to hand over. Open the sign-in page in one first (open_browser, or any browser tool).')
+    const host = siteHost(site) ?? siteHost(browser.tabsIfOpen?.active?.state().url)
+    this.session.askSignIn(browser.id, this.chat.chatId, host)
+    this.chatHost.signInHandOff('asked')
+    return `Asked: the user sees a card in this chat to take ${untrusted(BROWSER_NAME, browser.name)} back, sign in${host ? ` to ${host}` : ''} and give it back. End your turn now with one short sentence saying what to sign in to and why. Make no other browser call: when they are done, their next message says "Signed in … Go on.", and the browser is yours again.`
+  }
+}
+
+/** The host a site or address names ("github.com"), or undefined: what the hand-off card shows, never a path or query. */
+function siteHost(site: string | undefined): string | undefined {
+  const text = site?.trim()
+  if (!text) return undefined
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
+    return url.hostname || undefined
+  } catch {
+    return undefined
   }
 }

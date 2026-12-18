@@ -22,7 +22,8 @@ export function Settings({
   providers,
   onRefreshProviders,
   onRemoveProject,
-  onNavigate
+  onNavigate,
+  leaveForSession
 }: {
   page: SettingsPageId
   /**
@@ -35,6 +36,8 @@ export function Settings({
   onRemoveProject: (path: string) => void
   /** Pages link to each other, e.g. a project's skills to the Skills page. */
   onNavigate: (page: SettingsPageId, target?: string) => void
+  /** `SettingsPageProps.leaveForSession`. */
+  leaveForSession?: () => string | null
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const group = settingsPageGroup(page)
@@ -77,7 +80,7 @@ export function Settings({
       </header>
       <ScrollArea ref={scroller} className="min-h-0 flex-1">
         {isStaticSettingsPage(page) ? (
-          <StaticPage key={page} page={page} target={target} providers={providers} onRefreshProviders={onRefreshProviders} onNavigate={onNavigate} />
+          <StaticPage key={page} page={page} target={target} providers={providers} onRefreshProviders={onRefreshProviders} onNavigate={onNavigate} leaveForSession={leaveForSession} />
         ) : group ? (
           <group.Page page={page} target={target} onNavigate={onNavigate} />
         ) : (

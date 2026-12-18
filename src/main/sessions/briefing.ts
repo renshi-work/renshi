@@ -15,7 +15,7 @@ import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { ContextSkill, ContextVariable } from '../../shared/core/context'
 import { isMac, isWindows, osName } from '../platform'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
-import { browserBriefing, projectIdentities } from '../../features/browsers/main'
+import { browserBriefing, identityExtensionFacts, projectIdentities } from '../../features/browsers/main'
 import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
 import { serverTitle } from '../../features/apps/shared'
 import { appPagesBriefing, builtInTestsReason, connectorBriefing, hasPreviewSkills, testingConfigOf } from '../../features/apps/main'
@@ -351,7 +351,10 @@ function browserFacts(meta: SessionMeta): SectionFacts['browsers'] {
   const settings = getSettings()
   const bookmarks = (owner: BookmarkOwner) => bookmarksOf(settings, owner).map(({ name, url, description }) => ({ name, url, description: description?.trim() || undefined }))
   return {
-    identities: projectIdentities(settings, meta.project).map((i) => ({ name: i.name, description: i.description?.trim() || undefined, bookmarks: bookmarks(i.identity) })),
+    identities: projectIdentities(settings, meta.project).map((i) => {
+      const extensions = identityExtensionFacts(settings, i.identity)
+      return { name: i.name, description: i.description?.trim() || undefined, bookmarks: bookmarks(i.identity), ...(extensions && { extensions }) }
+    }),
     privateBookmarks: bookmarks(PRIVATE_BOOKMARKS)
   }
 }
