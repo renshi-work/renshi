@@ -9,11 +9,15 @@ import {
   nextOpen,
   positionText,
   queryPath,
+  recipientsLine,
+  repliesText,
   reviewContext,
   reviewDone,
   savedAction,
   savedSet,
+  savedText,
   setIdOf,
+  STATE_LABEL,
   summaryParts,
   tallyText
 } from '../../../../../resources/apps/vqa/mail/agent/data'
@@ -58,9 +62,10 @@ describe('Mail’s pages in the chat', () => {
   it('says where a review stands', () => {
     const items = [item('t1', 'sent'), item('t2', 'sent'), item('t3', 'kept'), item('t4', 'open'), item('t5', 'open'), item('t6', 'skipped')]
     const counts = countsOf(items)
-    expect(counts).toEqual({ total: 6, open: 2, sent: 2, kept: 1, skipped: 1, archived: 0 })
+    expect(counts).toEqual({ total: 6, open: 2, sent: 2, sending: 0, kept: 1, skipped: 1, archived: 0 })
     expect(positionText(3, counts.total)).toBe('4 of 6')
-    expect(tallyText(counts)).toBe('2 sent · 1 kept · 1 skipped')
+    // Kept (a page opened before Skip kept the draft) and skipped are both in Drafts.
+    expect(tallyText(counts)).toBe('2 sent · 2 in Drafts')
     expect(tallyText(countsOf([item('t1', 'open')]))).toBe('')
     expect(nextOpen(items)).toBe(3)
     expect(nextOpen(items, 4)).toBe(4)
@@ -71,13 +76,39 @@ describe('Mail’s pages in the chat', () => {
     expect(reviewDone([])).toBe(false)
   })
 
-  it('sums a finished review up', () => {
-    const counts = countsOf([item('a', 'sent'), item('b', 'sent'), item('c', 'kept'), item('d', 'skipped')])
+  it('sums a finished review up in one line of words', () => {
+    // Held for Undo: sending, whatever its state says, until it went.
+    const items = [item('a', 'sent'), item('b', 'sent'), { ...item('c', 'open'), sendAt: 1 }, item('d', 'skipped'), item('e', 'archived')]
+    const counts = countsOf(items)
+    expect(counts).toMatchObject({ total: 5, sent: 2, sending: 1, skipped: 1, archived: 1, open: 0 })
     expect(summaryParts(counts)).toEqual([
       { count: 2, word: 'sent' },
-      { count: 1, word: 'saved as a draft' },
-      { count: 1, word: 'skipped' }
+      { count: 1, word: 'sending' },
+      { count: 1, word: 'in Drafts' },
+      { count: 1, word: 'archived' }
     ])
+    expect(tallyText(counts)).toBe('2 sent · 1 sending · 1 in Drafts · 1 archived')
+    expect(repliesText(5)).toBe('5 replies')
+    expect(repliesText(1)).toBe('1 reply')
+    expect(STATE_LABEL.skipped).toBe('In Drafts')
+    expect(STATE_LABEL.kept).toBe('In Drafts')
+  })
+
+  it('says who a reply goes to only when it is more than the one who wrote', () => {
+    const rui = { name: 'Rui Tavares', address: 'rui@acme.example' }
+    const dana = { name: 'Dana Whitlock', address: 'dana@acme.example' }
+    const quay = { name: '', address: 'quay-ops@harbourline.example' }
+    expect(recipientsLine({ to: [rui], cc: [] })).toBe('')
+    expect(recipientsLine({ to: [rui], cc: [dana, quay] })).toBe('To Rui Tavares · Cc Dana Whitlock, quay-ops@harbourline.example')
+    expect(recipientsLine({ to: [rui, dana], cc: [] })).toBe('To Rui Tavares, Dana Whitlock')
+  })
+
+  it('says where the draft stands, in the buttons’ row', () => {
+    const at = new Date(2026, 11, 18, 15, 49).getTime()
+    expect(savedText(at, false)).toBe('Saved in Drafts 15:49')
+    expect(savedText(at, true)).toBe('Edited · saved in Drafts 15:49')
+    expect(savedText(undefined, true)).toBe('Edited')
+    expect(savedText(undefined, false)).toBe('')
   })
 
   it('tells the agent the review’s state in a few words', () => {
@@ -89,7 +120,7 @@ describe('Mail’s pages in the chat', () => {
     expect(reviewContext({ items: [{ ...item('t1', 'sent'), sendAt: 1 }, item('t2', 'sent')], index: 1 })).toBe('review done (2) · sent 1 · sending 1 (the user can still undo)')
   })
 
-  it('writes Change… as the user’s message', () => {
+  it('writes Ask for changes as the user’s message', () => {
     expect(changeMessage('Can we move Thursday’s call?', 'd_4', ' shorter, and propose Friday 10:00 ')).toBe(
       'Change the reply for “Can we move Thursday’s call?” (draft d_4): shorter, and propose Friday 10:00'
     )

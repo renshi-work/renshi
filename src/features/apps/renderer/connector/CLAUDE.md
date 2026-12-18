@@ -18,6 +18,7 @@ gave the person (pictures and videos small, served by `appToolFile`, others name
 view's pill in the session moves to the page, else an item's tab opens).
 
 `AppResult` (SDK 1.6), in core's `ResultFrames` for an installed app's own tool that names a `page`: Renshi's header and
-border ("Mail · Reply review", the page's `setTitle` after the app's name), then the app's page embedded in its own frame
-(`AppHostProps.result`), up to `APP_RESULT_MAX_HEIGHT` tall, its saved height kept. Only those near the visible area
+border ("Mail · Draft replies": the tool's title, what was asked on hover, the page's `setTitle` after it; or the turn's
+tabs), the tool answer's button at its end once the call ended ("Open in Mail", `AgentAnswer.open`, an installation's
+only), then the app's page embedded in its own frame (`AppHostProps.result`), up to `APP_RESULT_MAX_HEIGHT` tall, its saved height kept. Only those near the visible area
 run, `LIVE_RESULTS` a chat (`live-results.ts`); the others wait with Show. An app gone or a route not found: the call's row.

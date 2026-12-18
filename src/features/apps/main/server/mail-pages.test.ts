@@ -13,6 +13,7 @@ import {
   recipientsLine,
   replyAllUseful,
   scopeOf,
+  heldFor,
   sendingText,
   sizeText
 } from '../../../../../resources/apps/vqa/mail/format'
@@ -290,6 +291,14 @@ describe('format', () => {
     expect(sendingText(now + 1, now)).toBe('Sending in 1 s')
     expect(sendingText(now, now)).toBe('Sending…')
     expect(sendingText(now - 2000, now)).toBe('Sending…')
+    // The review's: to whom.
+    expect(sendingText(now + 8_000, now, 'Rui Tavares')).toBe('Sending to Rui Tavares in 8 s')
+    expect(sendingText(now, now, 'Rui Tavares')).toBe('Sending to Rui Tavares…')
+    // Its bar's whole: the least Undo send that holds what is left.
+    expect(heldFor(8_000)).toBe(10_000)
+    expect(heldFor(5_000)).toBe(5_000)
+    expect(heldFor(29_000)).toBe(30_000)
+    expect(heldFor(45_000)).toBe(30_000)
   })
 
   it('writes sizes', () => {

@@ -1,4 +1,5 @@
-import { placePath, type Action, type AgentAction, type AgentSet, type AgentSetItem, type AgentSetItemState, type ListQuery } from '../types'
+import { format } from 'date-fns'
+import { personName, placePath, type Action, type AgentAction, type AgentSet, type AgentSetItem, type AgentSetItemState, type Draft, type ListQuery } from '../types'
 
 /**
  * The chat's pages' logic without a screen (`/agent/list`, `/agent/review`, `/agent/action`): what a tool's saved data
@@ -54,27 +55,42 @@ export const conversationsText = (n: number) => `${n.toLocaleString('en-GB')} ${
 export interface ReviewCounts {
   total: number
   open: number
+  /** Gone (a reply being sent is `sending` until it went). */
   sent: number
+  /** Held for Undo (`sendAt`), whatever its state says. */
+  sending: number
+  /** Saved as a draft (the `keep` step of pages opened before Skip kept the draft). */
   kept: number
+  /** Left in Drafts. */
   skipped: number
   archived: number
 }
 
-export function countsOf(items: Pick<AgentSetItem, 'state'>[]): ReviewCounts {
-  const c: ReviewCounts = { total: items.length, open: 0, sent: 0, kept: 0, skipped: 0, archived: 0 }
-  for (const item of items) c[item.state] += 1
+export function countsOf(items: Pick<AgentSetItem, 'state' | 'sendAt'>[]): ReviewCounts {
+  const c: ReviewCounts = { total: items.length, open: 0, sent: 0, sending: 0, kept: 0, skipped: 0, archived: 0 }
+  for (const item of items) {
+    if (item.sendAt != null) c.sending += 1
+    else c[item.state] += 1
+  }
   return c
 }
 
-/** "2 sent · 1 kept", what is done so far (nothing: ''). */
-export function tallyText(c: ReviewCounts): string {
-  const parts: string[] = []
-  if (c.sent) parts.push(`${c.sent} sent`)
-  if (c.kept) parts.push(`${c.kept} kept`)
-  if (c.skipped) parts.push(`${c.skipped} skipped`)
-  if (c.archived) parts.push(`${c.archived} archived`)
-  return parts.join(' · ')
+/** What became of the replies, in the order said: "2 sent · 1 sending · 1 in Drafts · 1 archived". */
+export function summaryParts(c: ReviewCounts): { count: number; word: string }[] {
+  const parts = [
+    { count: c.sent, word: 'sent' },
+    { count: c.sending, word: 'sending' },
+    { count: c.kept + c.skipped, word: 'in Drafts' },
+    { count: c.archived, word: 'archived' }
+  ]
+  return parts.filter((p) => p.count > 0)
 }
+
+/** The summary's line of words (nothing done yet: ''). */
+export const tallyText = (c: ReviewCounts): string => summaryParts(c).map((p) => `${p.count} ${p.word}`).join(' · ')
+
+/** The summary's head: "5 replies". */
+export const repliesText = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'reply' : 'replies'}`
 
 /** The progress line's start: "4 of 8". */
 /**
@@ -97,24 +113,28 @@ export function nextOpen(items: Pick<AgentSetItem, 'state'>[], from = 0): number
 /** Every conversation was answered, kept, skipped or archived: the review shows its summary. */
 export const reviewDone = (items: Pick<AgentSetItem, 'state'>[]) => items.length > 0 && items.every((i) => i.state !== 'open')
 
-/** The summary's numbers, in the order said: "5 sent · 2 saved as drafts · 1 skipped". */
-export function summaryParts(c: ReviewCounts): { count: number; word: string }[] {
-  const parts = [
-    { count: c.sent, word: 'sent' },
-    { count: c.kept, word: c.kept === 1 ? 'saved as a draft' : 'saved as drafts' },
-    { count: c.skipped, word: 'skipped' },
-    { count: c.archived, word: 'archived' }
-  ]
-  return parts.filter((p) => p.count > 0)
-}
-
 /** A conversation's state as the summary says it. */
 export const STATE_LABEL: Record<AgentSetItemState, string> = {
   open: 'Not answered',
   sent: 'Sent',
-  kept: 'Saved as draft',
-  skipped: 'Skipped',
+  kept: 'In Drafts',
+  skipped: 'In Drafts',
   archived: 'Archived'
+}
+
+/**
+ * Who a reply goes to, said only when it goes to more people than the one who wrote (the email's line says them):
+ * "To Rui Tavares · Cc Dana Whitlock, quay-ops@harbourline.example"; else ''.
+ */
+export function recipientsLine({ to, cc }: Pick<Draft, 'to' | 'cc'>): string {
+  if (to.length + cc.length < 2) return ''
+  return [to.length ? `To ${to.map(personName).join(', ')}` : '', cc.length ? `Cc ${cc.map(personName).join(', ')}` : ''].filter(Boolean).join(' · ')
+}
+
+/** Where the draft stands, in the buttons' row: "Saved in Drafts 15:49", "Edited · saved in Drafts 15:52", "Edited". */
+export function savedText(savedAt: number | undefined, edited: boolean): string {
+  if (savedAt == null) return edited ? 'Edited' : ''
+  return `${edited ? 'Edited · saved' : 'Saved'} in Drafts ${format(savedAt, 'HH:mm')}`
 }
 
 /** What the review page tells the agent: "on 4 of 8 · sent 2 · kept 1 · the user edited draft d_4". */
@@ -138,10 +158,9 @@ export function reviewContext({
     const on = items[index]
     parts.push(`on ${positionText(index, c.total)}${on?.draft ? ` (draft ${on.draft})` : ''}`)
   }
-  // Being sent: shown as sent, but the user can still undo it.
-  const sending = items.filter((i) => i.sendAt != null).length
-  if (c.sent > sending) parts.push(`sent ${c.sent - sending}`)
-  if (sending) parts.push(`sending ${sending} (the user can still undo)`)
+  // Being sent: the user can still undo it.
+  if (c.sent) parts.push(`sent ${c.sent}`)
+  if (c.sending) parts.push(`sending ${c.sending} (the user can still undo)`)
   if (c.kept) parts.push(`kept ${c.kept}`)
   if (c.skipped) parts.push(`skipped ${c.skipped}`)
   if (c.archived) parts.push(`archived ${c.archived}`)
@@ -150,7 +169,7 @@ export function reviewContext({
   return parts.join(' · ')
 }
 
-/** The message Change… sends to the chat, as the user's. */
+/** The message Ask for changes sends to the chat, as the user's. */
 export function changeMessage(subject: string, draft: string | undefined, words: string): string {
   const title = subject.trim() || 'No subject'
   return `Change the reply for “${title}”${draft ? ` (draft ${draft})` : ''}: ${words.trim()}`

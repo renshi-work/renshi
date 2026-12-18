@@ -37,3 +37,20 @@ export function toolSummary(name: string, input: unknown): string {
   const json = JSON.stringify(input)
   return json === '{}' ? '' : json
 }
+
+/** A tool by its own name, as a result's tab says it: the title its server gives, else its name in words ("Search mail"). */
+export function toolTitle(name: string, title?: string): string {
+  if (title?.trim()) return title.trim()
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
+  const words = (mcp ? mcp[2].replace(/_/g, ' ') : toolLabel(name)).trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * The tabs of a result's frame, one a call: each named by its tool; two that would share a name are told apart by what
+ * the agent gave the call (its short title, or the one input that says what it does).
+ */
+export function tabNames(calls: readonly { name: string; input: unknown; page?: { title?: string } }[]): string[] {
+  const names = calls.map((call) => toolTitle(call.name, call.page?.title))
+  return names.map((name, i) => (names.filter((n) => n === name).length > 1 ? toolSummary(calls[i].name, calls[i].input) || name : name))
+}

@@ -1,5 +1,5 @@
 import { format, isSameDay, isSameYear } from 'date-fns'
-import { FIRST_ACCOUNT, mailboxLabel, personName, type AccountId, type AccountView, type Action, type Box, type MailboxPrefs, type MessageView, type Person, type Place, type Prefs } from './types'
+import { FIRST_ACCOUNT, mailboxLabel, personName, UNDO_SEND_SECONDS, type AccountId, type AccountView, type Action, type Box, type MailboxPrefs, type MessageView, type Person, type Place, type Prefs } from './types'
 
 /**
  * How the pages write times, sizes and people. Pure (date-fns only), so the tests read it: every function takes `now`
@@ -14,10 +14,17 @@ export function listTime(at: number, now = Date.now()): string {
   return format(d, isSameYear(d, today) ? 'd MMM' : 'd MMM yyyy')
 }
 
-/** A message being sent, held for Undo: "Sending in 8 s", then "Sending…" once its time came. */
-export function sendingText(sendAt: number, now = Date.now()): string {
+/** A message being sent, held for Undo: "Sending in 8 s" ("Sending to Rui Tavares in 8 s"), then "Sending…" once its time came. */
+export function sendingText(sendAt: number, now = Date.now(), to?: string): string {
   const left = Math.ceil((sendAt - now) / 1000)
-  return left > 0 ? `Sending in ${left} s` : 'Sending…'
+  const whom = to?.trim() ? ` to ${to.trim()}` : ''
+  return left > 0 ? `Sending${whom} in ${left} s` : `Sending${whom}…`
+}
+
+/** How long a message whose `left` ms remain was held in all (its bar's whole): the least Undo send that holds it. */
+export function heldFor(left: number): number {
+  const seconds = UNDO_SEND_SECONDS.find((s) => s * 1000 >= left) ?? UNDO_SEND_SECONDS[UNDO_SEND_SECONDS.length - 1]
+  return seconds * 1000
 }
 
 /** A message's time in a conversation: today "11:08", this year "Tue 15 Dec, 14:08", before "15 Dec 2025, 14:08". */

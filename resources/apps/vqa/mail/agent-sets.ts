@@ -2,7 +2,7 @@ import { db } from '@renshi/server'
 import { randomBytes } from 'node:crypto'
 import { Stopped, actOnThreads, canUndo, undo as runUndo } from './actions'
 import { draftOf, revertDraft, saveDraft, sendDraft, undoSend } from './compose'
-import { rowsOf } from './lists'
+import { receivedOf, rowsOf } from './lists'
 import { marks } from './store'
 import type { AccountId, Action, Draft, AgentAction, AgentActionState, AgentSet, AgentSetItem, AgentSetItemState, ListQuery, ListRow, Place, ReviewStep } from './types'
 
@@ -67,8 +67,9 @@ export function createSet(set: { kind: 'list' | 'review'; title: string; query?:
     now + SET_DAYS * 24 * 60 * 60_000
   ])
   const rows = rowsOf(set.items.filter((i) => !i.row).map((i) => i.thread))
+  const received = set.kind === 'review' ? receivedOf(set.items.map((i) => i.thread)) : undefined
   set.items.slice(0, SET_ITEMS).forEach((item, position) => {
-    const row = item.row ?? rows.get(item.thread)
+    const row = shown(item.row ?? rows.get(item.thread), received?.get(item.thread))
     db.run('INSERT INTO agent_set_items (set_id, position, account, thread, subject, people, snippet, at, draft) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
       id,
       position,
@@ -94,6 +95,7 @@ export function agentSet(id: string): AgentSet | null {
   }
   const items = db.query<ItemRecord>('SELECT position, account, thread, subject, people, snippet, at, draft, state FROM agent_set_items WHERE set_id = ? ORDER BY position', [id])
   const rows = rowsOf(items.map((i) => i.thread))
+  const received = record.kind === 'review' ? receivedOf(items.map((i) => i.thread)) : undefined
   return {
     id: record.id,
     kind: record.kind,
@@ -101,7 +103,7 @@ export function agentSet(id: string): AgentSet | null {
     ...(record.query && { query: JSON.parse(record.query) as ListQuery }),
     count: record.count,
     items: items.map((i): AgentSetItem => {
-      const row = rows.get(i.thread)
+      const row = shown(rows.get(i.thread), received?.get(i.thread))
       // A draft sent or discarded elsewhere: the item says so by its state, or loses it.
       const found = i.draft ? draftOf(i.draft) : undefined
       const draft = found ? i.draft! : undefined
@@ -122,6 +124,14 @@ export function agentSet(id: string): AgentSet | null {
     createdAt: record.createdAt,
     expiresAt: record.expiresAt
   }
+}
+
+/**
+ * A review's conversation is shown by what was received (`receivedOf`): who wrote, and the email answered, never the
+ * user's own draft or sent reply, nor their own address among the people.
+ */
+function shown(row: ListRow | undefined, received: { people: string; snippet: string; at: number } | undefined): ListRow | undefined {
+  return row && received ? { ...row, ...received } : row
 }
 
 function forgetSet(id: string) {
