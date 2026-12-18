@@ -16,3 +16,4 @@ export {
   type TracingToolField
 } from './tools'
 export { isTraced } from './traced'
+export { tracingContract, type TracingCalls, type TracingEvents } from './contract'
