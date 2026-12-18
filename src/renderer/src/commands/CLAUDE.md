@@ -10,6 +10,8 @@ App is the only subscriber to main's `command` event. The setup gate holds the m
 Edit › Undo / Redo; the palette is not gated.
 Edit › Undo / Redo goes to the find row, then the app page holding the focus (`appEditHistory`), then the focused
 editor, else main.
+Toggle Sidebar and Toggle Terminal from the menu go first to the app page whose editor claimed ⌘B / ⌘J (`appEditorKey`;
+`src/main/shell/CLAUDE.md`).
 
 What a command asks of the session's screen is a **Session request**
 (`SessionRequest` in `lib/workspace.ts`), posted to the active session: `commands/session-channel.ts`

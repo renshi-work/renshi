@@ -112,6 +112,17 @@ interface MainEvents {
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }
+  /** An app's writing help (`write`, SDK 1.6) answered or failed: `result` is `ok` or its error code; lengths, never the text. */
+  app_write: {
+    cli: ProviderId | 'none'
+    model: string
+    kind: 'selection' | 'caret'
+    preset: string
+    result: string
+    ms: number
+    input_chars: number
+    output_chars: number
+  }
   report_exported: Record<string, never>
 
   // ---- routines

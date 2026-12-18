@@ -7,6 +7,7 @@ import { Markdown } from '@tiptap/markdown'
 import { DOMParser, type ParseOptions } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import { StarterKit } from '@tiptap/starter-kit'
+import { Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
 import { MarkdownImage, MarkdownParagraph } from './markdown-image'
 import { MarkdownLink } from './markdown-link'
 import type { ResolveSrc } from './media-view'
@@ -51,14 +52,18 @@ const SoftLineBreaks = Extension.create({
   }
 })
 
+/** What an editor is for: a note or document (`notes`), or an email (`mail`: no code, table or to-do; size and colour). */
+export type NoteMode = 'notes' | 'mail'
+
 /** The blocks and marks of NoteEditor: what a note's JSON, a markdown file and an app's HTML can hold. */
-export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?: ResolveSrc): Extensions {
+export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?: ResolveSrc, mode: NoteMode = 'notes'): Extensions {
   const markdown = contentType === 'markdown'
+  const mail = mode === 'mail'
   return [
     StarterKit.configure({
       paragraph: false,
       codeBlock: false,
-      ...(markdown && { code: false }),
+      ...((markdown || mail) && { code: false }),
       // All of markdown's, though the "/" menu and the shortcuts shown offer three.
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: false,
@@ -66,15 +71,20 @@ export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?:
     }),
     MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
     MarkdownParagraph,
-    MarkdownCodeBlock,
-    TaskList,
-    TaskItem.configure({ nested: true }),
-    // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column takes
-    // what is left, so a table never grows past the page.
-    Table.configure({ resizable: !markdown, lastColumnResizable: false }),
-    TableRow,
-    TableHeader,
-    TableCell,
+    ...(mail
+      ? // An email's text: its size and colour as inline styles (`<span style>`), which every mail reader shows.
+        [TextStyle, Color, FontSize]
+      : [
+          MarkdownCodeBlock,
+          TaskList,
+          TaskItem.configure({ nested: true }),
+          // Widths only where they are kept (a note's JSON, an app's HTML), never in a markdown file. The last column
+          // takes what is left, so a table never grows past the page.
+          Table.configure({ resizable: !markdown, lastColumnResizable: false }),
+          TableRow,
+          TableHeader,
+          TableCell
+        ]),
     ...(markdown ? [MarkdownCode, SoftLineBreaks, Markdown.configure({ markedOptions: { gfm: true } })] : []),
     ...(contentType === 'json' ? [] : [MarkdownImage.configure({ resolveSrc: imageSrc })])
   ]

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, cn, toast } from '@renshi/ui'
 import { openUrl, saveFile, useData } from '@renshi/app'
 import { ImageIcon, MoreHorizontalIcon } from 'lucide-react'
+import { useReads } from './agent/tools'
 import { mail } from './calls'
 import { useCompose } from './compose/compose'
 import { ProblemAlert } from './parts'
@@ -197,7 +198,8 @@ function TextBody({ text }: { text: string }) {
 
 /** The body of an open message, with "Remote images are not loaded" over it when something waits. */
 export function BodyView({ id, body, sender }: { id: number; body: MessageBody; sender: string }) {
-  const prefs = useData(() => mail.prefs(), [])
+  const reads = useReads()
+  const prefs = useData(() => reads.prefs(), [])
   const [shown, setShown] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
   const from = sender.toLowerCase()

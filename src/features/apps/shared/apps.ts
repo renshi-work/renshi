@@ -110,6 +110,13 @@ export interface AppManifest {
   /** That page must be filled before the app can work: an installation first opens there. */
   setup?: boolean
   /**
+   * SDK 1.6: the keys that make one account (a mailbox), so an installation may hold several (`AppInstallation.accounts`,
+   * `./accounts.ts`).
+   */
+  accounts?: AppAccountsDef
+  /** SDK 1.6: its pages may ask the user's agent to write (`write` of `@renshi/app`); Renshi adds the `renshi.writingAgent` setting. */
+  write?: boolean
+  /**
    * Its MCP servers, each under its own name: what gives the agents tools. One server alone may be written without a
    * name (`"mcp": { "url": … }`): it is read as `default`, the one that takes the installation's name.
    */
@@ -120,6 +127,18 @@ export interface AppManifest {
    * they did not, so it runs as the preview did (confined), whatever its code names. Never published.
    */
   system?: boolean
+}
+
+/** The keys of one account (`renshi.accounts`, SDK 1.6). */
+export interface AppAccountsDef {
+  /** The manifest's keys that make an account: `MAIL_ADDRESS`, `IMAP_SERVER`, `SMTP_SERVER`, `MAIL_PASSWORD`. */
+  keys: string[]
+  /** The plain key of the set that names an account: `MAIL_ADDRESS`. */
+  label: string
+  /** What one is called: "mailbox" ("account" without). */
+  noun?: string
+  /** Several, as a heading: "Mailboxes" ("Accounts" without). */
+  plural?: string
 }
 
 /** A view an app brings (`renshi.views`). */
@@ -798,10 +817,17 @@ export interface ConnectorTool {
   asks?: ToolAsks
   /** It appeared after the first listing: "New" until the Tools tab was opened after that. */
   addedAt?: number
+  /** SDK 1.6: an app's own tool whose call shows in the chat as this page of the app (`ToolDef.page`). */
+  page?: `/${string}`
+  /** SDK 1.6: an app's own tool only its pages call (`visibility: ['app']`): never the agent's. */
+  pageOnly?: true
 }
 
-/** When an app's own tool asks the user before an agent's call: never, each time, or for the project's code it runs. */
-export type ToolAsks = 'never' | 'each' | 'command'
+/**
+ * When an app's own tool asks the user before an agent's call: never, each time, for the project's code it runs, or
+ * `always` (SDK 1.6: each call, even in Full access, and the user cannot set it to Allow: sending an email).
+ */
+export type ToolAsks = 'never' | 'each' | 'command' | 'always'
 
 /** Which server to a service an agent uses in its Renshi chats: its own (configured in the agent), or this installation's. */
 export type ConnectorUse = 'own' | 'ours'
@@ -835,7 +861,11 @@ export const defaultAccess = (tool: Pick<ConnectorTool, 'readOnly' | 'asks'>): C
 export const toolGroup = (tool: Pick<ConnectorTool, 'readOnly' | 'asks'>): 'read' | 'command' | 'write' =>
   tool.readOnly ? 'read' : tool.asks === 'command' ? 'command' : 'write'
 
-export const toolAccess = (state: AppConnectorState | undefined, tool: ConnectorTool): ConnectorAccess => state?.access?.[tool.name] ?? defaultAccess(tool)
+/** A tool's access now: the user's choice, else its default. An `always` tool may be Off, never Allow. */
+export const toolAccess = (state: AppConnectorState | undefined, tool: ConnectorTool): ConnectorAccess => {
+  const chosen = state?.access?.[tool.name] ?? defaultAccess(tool)
+  return tool.asks === 'always' && chosen === 'allow' ? 'ask' : chosen
+}
 
 /** A tool's name as people read it: its title, else its name in plain words ("Save issue" for save_issue). */
 export function connectorToolLabel(tool: Pick<ConnectorTool, 'name' | 'title'>): string {
@@ -848,7 +878,8 @@ export function connectorToolLabel(tool: Pick<ConnectorTool, 'name' | 'title'>):
  * freely", "35 of 36 reads allowed · asks before 1 read and 30 changes · 2 off", "All 23 tools off".
  */
 export function connectorSummary(state: AppConnectorState | undefined): string {
-  const all = state?.tools ?? []
+  // A tool only the app's pages call is no choice of the user's.
+  const all = (state?.tools ?? []).filter((t) => !t.pageOnly)
   if (!all.length) return ''
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
   const off = all.filter((t) => toolAccess(state, t) === 'off').length

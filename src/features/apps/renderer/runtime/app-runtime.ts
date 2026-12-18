@@ -8,6 +8,7 @@ import type { RenshiSession } from '../../frame/runtime/page-link'
 import { composeSkill, type ComposeChat } from '../skills/compose-skill'
 import { applySettings, readSettings } from '@/hooks/use-settings'
 import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
+import { openAccountDialog } from '../install/AccountDialog'
 import { appsClient, changesClient } from '../client'
 import { sessionChannel } from '@/commands/session-channel'
 import { homeDir, projectsClient, sessionsClient, settingsClient, systemClient } from '@/lib/clients'
@@ -87,7 +88,7 @@ export const renshiProjects = { subscribe: (listener: () => void) => subscribePr
  * page shows in, `sessionId`, never the page). A file's name, type and bytes only: main makes it an upload (SDK 1.4).
  */
 export function appObject(item: AppItemData, source: AppSource, sessionId?: string): AppObject {
-  const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
+  const { title, id, key, kind, meta, text, url, path, files, image, problems, file, set } = item
   return {
     title,
     text,
@@ -101,6 +102,8 @@ export function appObject(item: AppItemData, source: AppSource, sessionId?: stri
     ...(image && { image }),
     ...(problemCount(problems) && { problems: problemCount(problems) }),
     ...(file && { file: fileOf(file) }),
+    // SDK 1.6: a selection or a search (checked by `shared/frame.ts` when it came from a page).
+    ...(set && { set }),
     source,
     ...(sessionId && { sessionId })
   }
@@ -190,6 +193,9 @@ export function appActions(source: AppSource, sessionId?: string, page: string =
       // Where its key is changed: the page, its Change key dialog open (SDK 1.4).
       if (installationId) appViewActions()?.settings(installationId, CHANGE_KEY_TARGET)
     },
+    /** SDK 1.6: Renshi's account dialog (`install/AccountDialog.tsx`), an installation's only: a preview has its keys alone. */
+    openAccount: (options: { account?: string; remove?: boolean }): Promise<string | null> =>
+      installationId ? openAccountDialog({ installationId, ...options }) : Promise.resolve(null),
     readFile: (path: string) => appsClient.readFile(place, path),
     /** In the Files tab of the session the page shows in. */
     showInFiles: async (path: string, line?: number) => {

@@ -4,6 +4,7 @@ import type { ChatId } from '../../../../shared/core/ids'
 import type { ResultFailure } from '../../../../features/interactive-results/shared'
 import { callRequests, InteractiveResult, ResultLoading, serverName, useCallPage } from '../../../../features/interactive-results/renderer'
 import { useOpenChatLink } from '../../../../features/links/renderer'
+import { AppResult } from '../../../../features/apps/renderer'
 import { putPageDraft } from '@/chat/chats'
 import { toolLabel, toolSummary } from '@/chat/transcript/tool-labels'
 import { callImages, type PageGroup } from '@/chat/transcript/tool-images'
@@ -11,6 +12,7 @@ import { ToolCallRow } from '@/chat/transcript/ToolCallRow'
 import { ToolThumbnails } from '@/chat/transcript/ToolImages'
 import type { ToolItem } from '@/chat/transcript/transcript'
 import { cn } from '@/lib/utils'
+import { useChatRunning } from '@/store/sessions/hooks'
 
 /** Why a page did not show that a later try may change: the saved images take its place meanwhile, with "Try again". */
 const OFFLINE: ReadonlySet<ResultFailure | 'missing'> = new Set(['timeout', 'load', 'crashed', 'offline'])
@@ -52,6 +54,7 @@ export const ResultFrames = memo(function ResultFrames({ chatId, sessionId, cwd,
       {selected && (
         <CallFrame
           chatId={chatId}
+          sessionId={sessionId}
           call={selected}
           server={server}
           tabs={tabs}
@@ -71,6 +74,7 @@ export const ResultFrames = memo(function ResultFrames({ chatId, sessionId, cwd,
 
 function CallFrame({
   chatId,
+  sessionId,
   call,
   server,
   tabs,
@@ -80,6 +84,7 @@ function CallFrame({
   onFailed
 }: {
   chatId: ChatId
+  sessionId: string
   call: ToolItem
   server: string
   tabs?: React.ReactNode
@@ -90,6 +95,7 @@ function CallFrame({
 }) {
   const { page, outcome } = useCallPage(chatId, call.id, { status: call.status, stopped: call.stopped }, attempt)
   const openLink = useOpenChatLink()
+  const working = useChatRunning(chatId)
   const requests = callRequests(chatId, call.id)
   const asked = tabs ? undefined : toolSummary(call.name, call.input) || undefined
   const failedToOpen = useEffectEvent((reason: ResultFailure | 'missing') => onFailed(reason))
@@ -98,6 +104,22 @@ function CallFrame({
   }, [page])
   if (page.state === 'failed') return null
   if (page.state === 'opening') return <ResultLoading server={server} asked={asked} below={tabs} height={tallest} />
+  // SDK 1.6: an installed app's own tool that names a page, drawn by the app's own frame.
+  if (page.state === 'app')
+    return (
+      <AppResult
+        chatId={chatId}
+        sessionId={sessionId}
+        callId={call.id}
+        opened={page.opened}
+        status={call.status === 'running' ? 'running' : call.status === 'error' ? 'error' : 'done'}
+        working={working}
+        asked={asked}
+        tabs={tabs}
+        onDraft={(text) => putPageDraft(chatId, text, server)}
+        onFailed={() => onFailed('missing')}
+      />
+    )
   const { opened } = page
   return (
     <InteractiveResult

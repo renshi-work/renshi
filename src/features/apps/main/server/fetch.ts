@@ -31,6 +31,11 @@ export interface FetchScope {
    * a name resolving there or by a redirect. Hears where, so check_app can ask the user.
    */
   refuseLocal?: (where: string) => void
+  /**
+   * SDK 1.6: the keys of one of the holder's accounts (`mailConnection`'s `account`), each with its own frozen hosts;
+   * none named = the first. Undefined for an account the holder does not have. A scope without it has only `1`.
+   */
+  account?: (id: string | undefined) => FetchScope | undefined
 }
 
 const PLACEHOLDER = /\{\{(?:basic:([A-Za-z_]\w*):)?([A-Za-z_]\w*)\}\}/g

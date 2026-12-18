@@ -1,18 +1,7 @@
-import { tmpdir } from 'node:os'
-import { query, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { Codex, type CodexOptions, type ModelReasoningEffort, type ThreadOptions } from '@openai/codex-sdk'
-import type { CreateSessionOptions } from '@microsoft/copilot-sdk'
 import type { ProviderId } from '../../../shared/core/agents'
-import { AGENT_NAMES, PROVIDER_IDS, connectionModel, launchOptions, providerUsable } from '../shared'
-import { claudeEnv, claudeLaunch } from './claude'
-import { agentCatalogs } from './catalog'
-import { codexExecutable, codexSpeed, withPathDirs } from './codex'
-import { codexFree } from './codex-workspaces/turns'
-import { claudeConnection, codexConnection } from './connections'
-import { copilotClient, stopCopilotClient } from './copilot-cli'
+import { AGENT_NAMES, PROVIDER_IDS, connectionModel } from '../shared'
 import { agentsHost } from './host'
-import { writeKeyFile } from './key-file'
-import { providerPath, providerStatuses } from './status'
+import { QUIET_ASKERS, type QuietAsker } from './quiet-turn'
 
 /** How long a session's title may take before the first message's words stay its name. */
 export const TITLE_TIMEOUT_MS = 45_000
@@ -44,10 +33,8 @@ const TITLE_SYSTEM = [
   'Examples: "Jira bug ticket for domains", "Checkout guest payment tests", "Fix login redirect loop".'
 ].join('\n')
 
-const quoted = (message: string) => `<message>\n${message}\n</message>`
-
-/** The instructions and the message in one prompt, for an agent whose own system prompt stays. */
-const titlePrompt = (message: string) => `${TITLE_SYSTEM}\n\nName this message:\n${quoted(message)}`
+/** The message to name, quoted (the instructions are the quiet turn's system prompt). */
+const titlePrompt = (message: string) => `Name this message:\n<message>\n${message}\n</message>`
 
 /** Quote marks dropped anywhere; apostrophes inside words stay. */
 const QUOTES = /["“”„«»`]/g
@@ -123,158 +110,24 @@ export async function titleFromMessage(
   }
 }
 
-const usableNow = async (id: ProviderId) => providerUsable(await providerStatuses(), id)
-
-/** The environment of an agent started for no project: the global variables only. */
-const globalEnv = () => agentsHost().agentEnv('', undefined, undefined)
-
 const titleModel = (id: ProviderId) => connectionModel(agentsHost().settings().connections, id, TITLE_MODELS[id] ?? '')
 
-/** Claude Code's options for a title: one turn, no tools, thinking, settings, plugins or MCP servers, nothing saved. */
-export function claudeTitleOptions(model: string): Options {
+/** A title asked as one quiet turn (`quiet-turn.ts`) of the agent's quick model, low effort. */
+export function titleAsker(id: ProviderId, quiet: QuietAsker | null): TitleAsker | null {
+  if (!quiet) return null
   return {
-    // Nothing of a project: a folder the CLI only starts in.
-    cwd: tmpdir(),
-    model,
-    systemPrompt: TITLE_SYSTEM,
-    tools: [],
-    maxTurns: 1,
-    thinking: { type: 'disabled' },
-    persistSession: false,
-    // No hooks, plugins, skills or MCP servers of the user's: one plain answer.
-    settingSources: [],
-    strictMcpConfig: true
-  }
-}
-
-/** The user's installed Claude Code, on the connection picked in Settings → Agents. */
-const claudeTitleAsker: TitleAsker = {
-  usable: () => usableNow('claude'),
-  async ask(message, signal) {
-    const executable = await providerPath('claude')
-    if (!executable) throw new Error('Claude Code is not installed.')
-    const controller = new AbortController()
-    signal.addEventListener('abort', () => controller.abort(), { once: true })
-    // The connection's key through an apiKeyHelper, as a chat's runner does: never in Claude Code's env.
-    const connection = claudeConnection(globalEnv())
-    const keyFile = connection.key ? writeKeyFile(agentsHost().keysFolder, 'claude-key', connection.key) : undefined
-    try {
-      const options: Options = {
-        ...claudeLaunch(executable),
-        ...claudeTitleOptions(titleModel('claude')),
-        ...(keyFile && { settings: { apiKeyHelper: keyFile.command } }),
-        env: await claudeEnv(connection.env),
-        abortController: controller
-      }
-      for await (const m of query({ prompt: quoted(message), options })) {
-        if (m.type !== 'result') continue
-        if (m.subtype === 'success') return m.result
-        throw new Error(`Claude Code ended with ${m.subtype}`)
-      }
-      throw new Error('Claude Code gave no answer.')
-    } finally {
-      keyFile?.dispose()
-    }
+    usable: () => quiet.usable(),
+    ask: (message, signal) => quiet.ask({ system: TITLE_SYSTEM, prompt: titlePrompt(message), model: titleModel(id), effort: 'low', signal })
   }
 }
 
 /**
- * Codex's thread for a title: read-only sandbox, never asks, no web search, low `effort`, outside any project. The SDK
- * has no `--ephemeral`: Codex keeps the thread in its own history like any `codex exec`.
- */
-export function codexTitleThread(model: string, effort: string | undefined): ThreadOptions {
-  return {
-    model,
-    modelReasoningEffort: effort as ModelReasoningEffort | undefined,
-    sandboxMode: 'read-only',
-    approvalPolicy: 'never',
-    webSearchMode: 'disabled',
-    workingDirectory: tmpdir(),
-    skipGitRepoCheck: true
-  }
-}
-
-/** The `config` overrides of a title's `codex exec`: the connection's provider, no Fast, and none of the user's MCP servers. */
-export function codexTitleConfig(connection: ReturnType<typeof codexConnection>): NonNullable<CodexOptions['config']> {
-  // An empty table goes out as `-c mcp_servers={}`, which replaces the user's own for this run.
-  return { ...(connection.config as NonNullable<CodexOptions['config']> | undefined), ...codexSpeed(false), mcp_servers: {} }
-}
-
-/** The user's installed Codex CLI, on the connection picked in Settings → Agents, as its runner starts it. */
-const codexTitleAsker: TitleAsker = {
-  usable: () => usableNow('codex'),
-  async ask(message, signal) {
-    const installed = await providerPath('codex')
-    if (!installed) throw new Error('Codex is not installed.')
-    const { executable, pathDirs } = codexExecutable(installed)
-    await codexFree(signal)
-    const connection = codexConnection()
-    const codex = new Codex({
-      codexPathOverride: executable,
-      apiKey: connection.apiKey,
-      baseUrl: connection.baseUrl,
-      env: withPathDirs({ ...globalEnv(), ...connection.env }, pathDirs),
-      config: codexTitleConfig(connection)
-    })
-    // Low, or the closest the model has (a provider's own).
-    const { model, effort } = launchOptions(agentsHost().settings(), agentCatalogs(), { provider: 'codex', model: titleModel('codex'), effort: 'low' })
-    const turn = await codex.startThread(codexTitleThread(model, effort)).run(titlePrompt(message), { signal })
-    return turn.finalResponse
-  }
-}
-
-/**
- * Copilot's session for a title: the title instructions as its whole system prompt, no tools, no custom instructions,
- * config discovery, memory or compaction, any permission refused, outside any project. Deleted after the answer.
- */
-export function copilotTitleSession(model: string): CreateSessionOptions {
-  return {
-    clientName: 'Renshi',
-    workingDirectory: tmpdir(),
-    model,
-    enableConfigDiscovery: false,
-    systemMessage: { mode: 'replace', content: TITLE_SYSTEM },
-    tools: { availableTools: [] },
-    instructions: { skipCustomInstructions: true },
-    state: { infiniteSessions: { enabled: false }, memory: { enabled: false } },
-    permissions: { onRequest: async () => ({ kind: 'reject', feedback: 'Naming a session needs no tools.' }) }
-  }
-}
-
-/** The user's installed Copilot CLI, signed in as its runner is: its own process for one session, stopped after. */
-const copilotTitleAsker: TitleAsker = {
-  usable: () => usableNow('copilot'),
-  async ask(message, signal) {
-    const path = await providerPath('copilot')
-    if (!path) throw new Error('Copilot is not installed.')
-    const client = copilotClient(path, globalEnv(), tmpdir())
-    const stop = () => void stopCopilotClient(client)
-    signal.addEventListener('abort', stop, { once: true })
-    try {
-      await client.start()
-      const session = await client.createSession(copilotTitleSession(titleModel('copilot')))
-      try {
-        const reply = await session.sendAndWait({ prompt: quoted(message) }, TITLE_TIMEOUT_MS)
-        if (!reply) throw new Error('Copilot gave no answer.')
-        return reply.data.content
-      } finally {
-        await client.deleteSession(session.sessionId).catch(() => {})
-      }
-    } finally {
-      signal.removeEventListener('abort', stop)
-      await stopCopilotClient(client)
-    }
-  }
-}
-
-/**
- * How each agent is asked for a title. DeepSeek has no one-shot: its CLI runs only as an ACP agent (a version check,
- * launch files, a process, a handshake and a saved session for one line), so a DeepSeek chat's title is asked of
- * another usable agent, else the words stay.
+ * How each agent is asked for a title: its quiet turn. DeepSeek has none (`QUIET_ASKERS`), so a DeepSeek chat's title is
+ * asked of another usable agent, else the words stay.
  */
 export const TITLE_ASKERS: Record<ProviderId, TitleAsker | null> = {
-  claude: claudeTitleAsker,
-  codex: codexTitleAsker,
-  copilot: copilotTitleAsker,
-  deepseek: null
+  claude: titleAsker('claude', QUIET_ASKERS.claude),
+  codex: titleAsker('codex', QUIET_ASKERS.codex),
+  copilot: titleAsker('copilot', QUIET_ASKERS.copilot),
+  deepseek: titleAsker('deepseek', QUIET_ASKERS.deepseek)
 }

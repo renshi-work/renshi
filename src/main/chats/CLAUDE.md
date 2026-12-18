@@ -1,8 +1,7 @@
 # Chats (main)
 
-`Chat` (`chat.ts`): one conversation of a session with one agent. It owns the runner (agents feature), the
-permission queue, the message queue, the transcript and the chat's per-request tool context, and it is the runners'
-`RunnerHost`. The session model it lives in: `src/main/sessions/CLAUDE.md`. The queue, `AskCard`, subagents and
+`Chat` (`chat.ts`): one conversation of a session with one agent. It owns the runner, the permission and message
+queues, the transcript, the per-request tool context; it is the runners' `RunnerHost`. The session model it lives in: `src/main/sessions/CLAUDE.md`. The queue, `AskCard`, subagents and
 background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 
 ## ChatHost
@@ -10,7 +9,7 @@ background work: `src/renderer/src/chat/composer/CLAUDE.md`.
 `Chat` reaches its session and the app only through `ChatHost` (`host.ts`, also `StoredChat`): `session` (`folder()`:
 its branch and peers), `ledger`, `app`, `agent` (`createRunner`, `connectors()`: the apps'
 connectors, for the runner and the briefing…) and `emit`. The real one is `sessions/chat-host.ts`. Settings, telemetry,
-the briefing and `getProject` are read from their modules on purpose.
+the briefing and `getProject` are read from their modules.
 `chat.test.ts` drives Chat with `fakeChatHost` / `fakeRunner` (`test-host.ts`).
 `Chat.toolEnded`: the session keeps the call's images (not a read file's: `toolImagePlace`), the
 row their files and sizes. `Chat.mcp`: MCP. In a routine's run `Chat.requestPermission` skips what
@@ -29,8 +28,9 @@ ones until the app quits. Auto and Full access never ask.
 The Outgoing message (GLOSSARY.md) is built by the pure `outgoing.ts` (`outgoingMessage`, `variablesSetNote`,
 `resumeNote`); its snapshots (`outgoing.test.ts`) change only when the agent should read new text. `Chat.deliver`
 keeps the side effects in order (beforeSend → opening item → markSent → changed → sweep). Notes: what changed
-(below), then the session slices' (`SessionSlice.note`); after the words when they start with a command, none with
-the CLI's own (`/compact`…). A throw before that item gives the message back: a queued one
+(below), then the apps' pages' (`ChatApps.contextNote`), then the session slices' (`SessionSlice.note`); after the
+words when they start with a command, none with the CLI's own (`/compact`…). A page sends as the user
+(`Chat.sendFromPage`: "via Mail"). A throw before that item gives the message back: a queued one
 goes first again (the error pauses the queue), a direct one rejects, so the composer keeps the draft.
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
@@ -43,12 +43,11 @@ enforces nothing, the tools' gating does.
 The chat keeps copies on its meta: `waitingFor` (the first pending request: questions or an app's keys are a question),
 `turnStartedAt`, `queued` / `queuePaused` (saved, not bumped). A message sent, the agent asking or stopping moves the
 session's `activityAt` (`ChatSessionHost.activity`; a message also unsettles it); streaming and showing a chat never
-do. Settling, the 14-day rule and the pull request read at turn end: `Session.setSettled`, `shouldAutoSettle`,
-`Session.pullRequestSeen`.
+do. Settling and the pull request at turn end: `Session.setSettled`, `shouldAutoSettle`, `Session.pullRequestSeen`.
 
 ## Retry and branches
 
-- `Chat.retry(itemId)` sends a user message of the transcript again with its own attachments (`deliver`'s `own`: the
+- `Chat.retry(itemId)` sends a user message again with its own attachments (`deliver`'s `own`: the
   draft's stay), queued while the agent runs.
 - "New chat from here" / Edit: `Session.branchChat(source, itemId, 'after' | 'before')` opens a chat tab with the
   items up to the cut (`ChatMeta.branch`: source, name, count, for the dimmed turns and the marker), the source's
@@ -64,20 +63,19 @@ docs/adr/0010: a conversation's start is never rewritten; a change goes with the
 
 - `StoredChat.knowledge` (each field: `host.ts`): `Chat.deliver` tells `briefingChanges(known, now)`, saves, rewrites
   `chat-<slot>.md`. A failed send, or a turn ended with no sign of the agent, puts the former back, its sections
-  `unsure`. After a compaction the notes count from `left`. Older chats: `ChatMeta.briefingHash`, else
-  `newBriefingNote`.
-- Secret values are in no note, `knowledge` or `Chat.context()` (the Context tab; its `context` event says to read it
+  `unsure`, and the pages' words (`ChatApps.takeBackContext`). After a compaction the notes count from `left`. Older
+  chats: `ChatMeta.briefingHash`, else `newBriefingNote`.
+- Secret values are in no note, `knowledge` or `Chat.context()` (the Context tab; its `context` event: read it
   again). A new value is told by name (`variablesSetNote`).
 - A new process (`needsNewProcess()`) is only for what a process takes: variables, connectors, skills, the app
-  repository, the connection. A connector that waits for background work is told once a process has it. `Chat.continueWithVariables`: the turn after the user enters variables (`resumeNote`).
+  repository, the connection. A connector waiting for background work is told once a process has it. `Chat.continueWithVariables`: the turn after the user enters variables (`resumeNote`).
 
 ## Agent profiles
 
 What a chat's agent is for: `AgentProfile` (`shared/core/profiles.ts`). Rules in `src/shared/profiles.ts`, settings
 actions in `src/main/settings/profiles.ts`.
 
-- None is built in: every profile lives in `Settings.profiles`. A new install starts with
-  `STARTER_PROFILES` (the ids `builtin:qa` / `builtin:general` are historical).
+- None is built in: every profile lives in `Settings.profiles`. A new install starts with `STARTER_PROFILES`;
   `storedProfiles` seeds them for an old file, never once deleted, and adds a later starter once
   (`Settings.starterProfiles`).
 - "No profile" (`NO_PROFILE_ID` = `'none'`) runs the CLI with nothing of ours (less the vendors' own browsers):

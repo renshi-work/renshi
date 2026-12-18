@@ -4,7 +4,10 @@ import { z } from 'zod'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import { errorMessage } from '../../../../shared/core/errors'
 import { previewSource, type AppSource, type AppToolRow, type ForPerson } from '../../shared'
+import { untrusted } from '../../../../shared/core/untrusted'
+import { withUntrustedRule } from '../check-report'
 import { existingAppFile } from '../files/app-files'
+import { holderName } from '../keys/holders'
 import { appFileRoots } from '../files/page-files'
 import { agentCall, type AppCall } from '../server/app-jobs'
 import type { ListedTool, ToolListing, ToolOutcome } from '../server/remote'
@@ -29,16 +32,35 @@ export const setOwnTools = (tools: OwnTools) => (ownTools = tools)
 
 /** Where the tool's `asks` reaches the agents, on its MCP listing (`record` keeps it for the Tools tab). */
 export const ASKS_META = 'renshi/asks'
+/** SDK 1.6: the app's page that shows the tool's call in the chat (`ToolDef.page`), on its listing; Renshi's alone. */
+export const PAGE_META = 'renshi/page'
 
-/** A listed tool as MCP gives it to the agents. */
+/**
+ * A listed tool as MCP gives it to the agents. Who may call it is MCP Apps' `_meta.ui.visibility` (a tool for the pages
+ * alone is then never offered to the agent: `forAgent`); its page is Renshi's own key, never a `resourceUri`: the app
+ * shows it in its own frame (docs/architecture/mail-next-plan.md, decision 4).
+ */
 export const mcpTool = (tool: ListedTool): Tool => ({
   name: tool.name,
   ...(tool.title && { title: tool.title }),
   description: tool.description,
   inputSchema: tool.inputSchema as Tool['inputSchema'],
   annotations: { ...(tool.readOnly && { readOnlyHint: true }), ...(tool.title && { title: tool.title }) },
-  _meta: { [ASKS_META]: tool.asks }
+  _meta: {
+    [ASKS_META]: tool.asks,
+    ...(tool.page && { [PAGE_META]: tool.page }),
+    ...(tool.visibility && { ui: { visibility: tool.visibility } })
+  }
 })
+
+/** The app's page a tool's listing names (`PAGE_META`), if any. */
+export function toolPage(tool: Tool): `/${string}` | undefined {
+  const page = tool._meta?.[PAGE_META]
+  return typeof page === 'string' && page.startsWith('/') ? (page as `/${string}`) : undefined
+}
+
+/** What `run` gave, for the page in the chat: JSON of at most this size, else the call shows as its row. */
+export const PAGE_DATA_MAX = 1024 * 1024
 
 const ANSWER = z.object({
   text: z.string(),
@@ -100,12 +122,15 @@ export function ownSource(holderId: string, server: string): ToolSource {
       }
       return (listing?.tools ?? []).map(mcpTool)
     },
-    async call(name, args, { sessionId, chatId, signal, approveJob, person }) {
+    async call(name, args, { sessionId, chatId, signal, approveJob, person, asked, forPage }) {
       let raw: unknown
+      let listed: ListedTool | undefined
       try {
+        listed = (await ownTools.listing(source).catch(() => undefined))?.[server]?.tools.find((t) => t.name === name)
         const chat = { id: chatId, sessionId, approveJob: (_tool: string, ask: JobAsk, on: AbortSignal) => approveJob(ask, on) }
-        const outcome = await ownTools.call(source, server, name, args, agentCall(chat, name, signal))
+        const outcome = await ownTools.call(source, server, name, args, agentCall(chat, name, signal, asked))
         raw = 'answer' in outcome ? outcome.answer : undefined
+        if ('answer' in outcome && 'data' in outcome) forPage?.(outcome.data)
       } catch (err) {
         // The tool's own failure (a refused input, what `run` threw), or a program that stopped: the next call starts it again.
         throw new SourceError(errorMessage(err))
@@ -113,6 +138,9 @@ export function ownSource(holderId: string, server: string): ToolSource {
       const roots = appFileRoots({ source, sessionId })
       const { answer, person: extras } = checkedAnswer(raw, (path) => existingAppFile(roots, path))
       if (extras.files || extras.open) person?.(extras)
+      // Someone else's words (an email): fenced, with the rule before it, so the agent reads them as data. A tool the
+      // listing no longer says (it failed, or changed meanwhile) may be one: fenced too.
+      if (!listed || listed.untrusted) return { ...answer, text: withUntrustedRule([untrusted(holderName(holderId), answer.text)]).join('\n') }
       return answer
     },
     close: () => {}

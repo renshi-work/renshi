@@ -513,7 +513,8 @@ export async function uninstallApp(installationId: string) {
   const found = installation(installationId)
   if (found && holderManifest(installationId)?.single && existsSync(data)) writeJsonAtomic(keptFile(installationId), { app: found.app })
   else rmSync(data, { recursive: true, force: true })
-  keyStore.prune((id) => !id.startsWith(`${installationId}:`))
+  // Its accounts' too (SDK 1.6: `<id>~<account>:<NAME>`).
+  keyStore.prune((id) => !id.startsWith(`${installationId}:`) && !id.startsWith(`${installationId}~`))
   applySettingsAction({ type: 'app.remove', id: installationId })
 }
 

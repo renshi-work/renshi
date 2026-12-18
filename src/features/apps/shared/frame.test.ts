@@ -73,6 +73,7 @@ describe('parseFrameOp', () => {
       saveFile: { file: { name: 'a.pdf', type: 'application/pdf', data: 'JVBERi0=' } },
       saveFiles: { files: [{ name: 'a.pdf', data: 'JVBERi0=' }] },
       filePress: {},
+      picturePress: { count: 2 },
       openFile: { file: { name: 'a.pdf', data: 'JVBERi0=' } },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },
@@ -103,7 +104,18 @@ describe('parseFrameOp', () => {
       dragLeave: {},
       drop: { x: 1, y: 2 },
       dragEnd: {},
-      dragInEffect: { effect: 'copy' }
+      dragInEffect: { effect: 'copy' },
+      openAccount: { account: 'k3j9x2qa', remove: true },
+      screen: { context: { kind: 'search', label: 'Search in Inbox', count: 248, query: 'invoice', scope: 'Inbox', ids: ['t1'] } },
+      screenItem: { request: 3, item: { title: '12 selected', text: 'x', set: { of: 'selection', count: 12, at: 1, rows: [{ id: 't1', title: 'Hi' }] } } },
+      ask: { item: { title: 't', text: 'x' }, prompt: 'Draft replies' },
+      toolCall: {},
+      chatMessage: { text: 'Make the reply to Mara shorter' },
+      modelContext: { text: '4 of 8 · 2 sent' },
+      write: { request: { instruction: 'Shorter', text: '<p>Hello</p>', context: [{ label: 'Subject', text: 'Q3' }], format: 'html', preset: 'shorter' }, stream: true },
+      writeCancel: { write: 7 },
+      writeOutcome: { write: 7, outcome: 'accepted' },
+      editorKeys: { keys: ['bold', 'ask'] }
     }
     for (const [op, payload] of Object.entries(samples)) {
       const parsed = parseFrameOp({ op, ...(ASKING_OPS.has(op as keyof typeof FRAME_OPS) && { id: 7 }), ...payload })
@@ -124,6 +136,27 @@ describe('parseFrameOp', () => {
     expect(parseFrameOp({ op: 'saveFile', id: 3, file: { name: 'a.pdf', data: 'not base64!' } }).ok).toBe(false)
     expect(parseFrameOp({ op: 'saveFile', id: 3, file: { name: 'a.pdf' } }).ok).toBe(false)
     expect(parseFrameOp({ op: 'saveFiles', id: 4, files: [] }).ok).toBe(false)
+  })
+
+  it("holds SDK 1.6's ops to their limits", () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `${i}` }))
+    const set = (extra: object) => ({ op: 'ask', id: 1, item: { title: 's', text: 'x', set: { of: 'search', count: 9_000, at: 1, rows: rows(50), ...extra } } })
+    expect(parseFrameOp(set({})).ok).toBe(true)
+    expect(parseFrameOp(set({ rows: rows(51) })).ok).toBe(false)
+    expect(parseFrameOp(set({ ids: Array.from({ length: 10_001 }, (_, i) => `${i}`) })).ok).toBe(false)
+    expect(parseFrameOp({ op: 'screen', context: { kind: 'selection', label: 'x', ids: Array.from({ length: 51 }, (_, i) => `${i}`) } }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'screen', context: null }).ok).toBe(true)
+    expect(parseFrameOp({ op: 'chatMessage', id: 1, text: 'x'.repeat(4_001) }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'chatMessage', id: 1, text: '  ' }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'modelContext', text: 'x'.repeat(2_001) }).ok).toBe(false)
+    const write = (request: object) => parseFrameOp({ op: 'write', id: 1, stream: false, request: { instruction: 'Shorter', format: 'html', ...request } })
+    expect(write({}).ok).toBe(true)
+    expect(write({ instruction: 'x'.repeat(2_001) }).ok).toBe(false)
+    expect(write({ text: 'x'.repeat(20_001) }).ok).toBe(false)
+    expect(write({ context: [{ label: 'a', text: 'x'.repeat(30_000) }, { label: 'b', text: 'x'.repeat(10_000) }] }).ok).toBe(false)
+    expect(write({ format: 'markdown' }).ok).toBe(false)
+    expect(parseFrameOp({ op: 'editorKeys', keys: ['italic'] }).ok).toBe(false)
+    for (const op of ['openAccount', 'ask', 'toolCall', 'chatMessage', 'write']) expect(ASKING_OPS.has(op as keyof typeof FRAME_OPS), op).toBe(true)
   })
 
   it('refuses a file over 50 MB, and files over 200 MB in all', () => {

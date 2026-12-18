@@ -1,29 +1,69 @@
 import { db, notifications, sessions } from '@renshi/server'
-import { actOnMessage, act as runAction, undo as runUndo } from './actions'
+import { actOnMessage, actOnThreads, act as runAction, undo as runUndo } from './actions'
+import { agentAction as readAgentAction, agentSet as readAgentSet, forgetExpired } from './agent-sets'
 import { attachmentOf, bodyOf, plainOf, sourceOf } from './body'
-import { dropImap, imap, incomingServer, myAddress, outgoingServer, problemOf, withFolder } from './imap'
+import { accountIds, firstAccount, myAddress } from './imap'
 import { conversationView, foldersView, listPage, pageOf, placeName, type ListOptions } from './lists'
-import { MESSAGE_COLUMNS, allFolders, folderOf, hiddenFolders, marks, messageRecord, placeFolder, setPref, type MessageRecord } from './store'
-import { copyMessages, syncFolder, syncFolders, syncOlder } from './sync'
-import { personLine, type Account, type Action, type ConversationText, type Place, type Prefs, type Problem } from './types'
+import { accountServers, accountsView as readAccountsView, forgetMailbox, placeProblem, setDefaultAccount as chooseDefault, syncPlace } from './mailboxes'
+import { bulk as runBulk, matchCount as countMatches, matching } from './query'
+import { folderRecord, marks, messageRecord, outsideHidden, placeFolders, setPref, threadAccount } from './store'
+import { syncOlder } from './sync'
+import {
+  personLine,
+  type Account,
+  type AccountId,
+  type Action,
+  type AgentAction,
+  type AgentSet,
+  type AccountView,
+  type BulkStep,
+  type ConversationText,
+  type ListQuery,
+  type Place,
+  type Prefs,
+  type Problem
+} from './types'
 
-export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, startDraft } from './compose'
+export {
+  addAttachment,
+  addPicture,
+  contactsLike as contacts,
+  discardDraft,
+  draftFromMessage,
+  draftKinds,
+  draftOf,
+  openDrafts,
+  pictureOf as picture,
+  removeAttachment,
+  saveDraft,
+  sendDraft,
+  sendDue,
+  startDraft,
+  undoSend
+} from './compose'
 export { checkKeys, describeKeys } from './sign-in'
-import { DEFAULT_PREFS, prefs as readPrefs } from './compose'
+import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs, sendDue } from './compose'
 
 /**
- * Mail's server.ts: the pages read the local copy (`folders`, `list`, `conversation`) and ask for the server's news
- * (`sync`), which writes the copy, so their `useData` reads again. Every connection is Renshi's (`imap.ts`).
+ * Mail's server.ts: the pages read the local copy (`folders`, `list`, `conversation`) and ask for the servers' news
+ * (`sync`), which writes the copy, so their `useData` reads again. Every connection is Renshi's (`imap.ts`), one per
+ * mailbox; a place without a mailbox (`/inbox`) covers every one.
  */
+
+// Messages held for Undo when this process last stopped (the app quit during the delay) go now, the others at their
+// time. Once loaded: the database may not be open yet as the module loads.
+setTimeout(() => void sendDue().catch(() => undefined), 0).unref?.()
 
 // ---- reading ----
 
-export const folders = () => foldersView()
+/** One mailbox's folders and counts, else every one's together. */
+export const folders = (account?: AccountId) => foldersView(account)
 
 export const list = (place: Place, options: ListOptions = {}) => listPage(place, options)
 
 export async function conversation(thread: string, place: Place) {
-  return conversationView(thread, place, await myAddress())
+  const account = threadAccount(thread) ?? place.account ?? firstAccount()
+  return conversationView(thread, place, await myAddress(account))
 }
 
 /** A message's body: fetched once, then kept. */
@@ -35,78 +75,35 @@ export const attachment = (id: number, ref: string) => attachmentOf(id, ref)
 export async function messageSource(id: number): Promise<{ name: string; type: string; data: string }> {
   const message = messageRecord(id)
   if (!message) throw new Error('This message is no longer here.')
-  const source = await sourceOf(message.folder, message.uid)
+  const source = await sourceOf(message.account, message.folder, message.uid)
   const name = (message.subject.trim() || 'message').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'message'
   return { name: `${name}.eml`, type: 'message/rfc822', data: Buffer.from(source).toString('base64') }
 }
 
-/** What a page shows when the server is not reached, or null. Kept from the last sync. */
-let lastProblem: Problem | null = null
-export const problem = () => lastProblem
+/** What a page shows when a server is not reached, or null: the place's mailboxes' last sync. */
+export const problem = (place?: Place): Problem | null => placeProblem(place)
 
 /**
- * The server's news for a place: the folders, then its folder (and the Inbox's, for the counts). Answers the problem
- * when the server was not reached, the local copy staying on screen.
+ * The servers' news for a place: each mailbox it covers (all of them without one), at once. Answers the first problem
+ * (its `account` named), the local copy staying on screen.
  */
-export async function sync(place?: Place): Promise<Problem | null> {
-  try {
-    await syncFolders()
-    const paths = new Set<string>()
-    const inbox = folderOf('inbox')
-    if (inbox) paths.add(inbox.path)
-    const folder = place && placeFolder(place)
-    if (folder) paths.add(folder.path)
-    if (place && 'box' in place && place.box === 'starred' && !folder) {
-      for (const role of ['sent', 'archive'] as const) {
-        const f = folderOf(role)
-        if (f) paths.add(f.path)
-      }
-    }
-    // Sent too: a conversation shows the user's replies.
-    const sent = folderOf('sent')
-    if (sent) paths.add(sent.path)
-    for (const path of paths) await syncFolder(path)
-    lastProblem = null
-  } catch (err) {
-    lastProblem = problemOf(err)
-    if (lastProblem.kind === 'password') dropImap()
-  }
-  return lastProblem
-}
+export const sync = (place?: Place): Promise<Problem | null> => syncPlace(place)
 
 /** Older conversations of a place ("more" at the list's end). */
 export async function more(place: Place) {
-  const folder = placeFolder(place)
-  if (folder) await syncOlder(folder.path)
+  await Promise.allSettled(placeFolders(place).map((f) => syncOlder(f.account, f.path)))
 }
 
-/** A search on the server, in the place's folder or (`everywhere`) in every folder but Trash and Spam. */
+/** A search on the servers, in the place's folder or (`everywhere`) in every folder but Trash and Spam, of one mailbox or all. */
 export async function search(place: Place, q: string, everywhere = false) {
   const words = q.trim()
   if (!words) return listPage(place)
-  const targets = everywhere
-    ? allFolders().filter((f) => f.role !== 'trash' && f.role !== 'spam' && f.role !== 'all' && f.role !== 'starred' && f.role !== 'important')
-    : [placeFolder(place)].filter((f) => !!f)
-  const found: MessageRecord[] = []
-  const flow = await imap()
-  const gmail = flow.capabilities.has('X-GM-EXT-1')
-  for (const folder of targets) {
-    await withFolder(folder.path, async (f) => {
-      const uids = ((await f.search(gmail ? { gmraw: words } : { text: words }, { uid: true })) || []).sort((a, b) => b - a).slice(0, 100)
-      if (!uids.length) return
-      const known = new Set(db.query<{ uid: number }>(`SELECT uid FROM messages WHERE folder = ? AND uid IN (${marks(uids.length)})`, [folder.path, ...uids]).map((r) => r.uid))
-      const missing = uids.filter((uid) => !known.has(uid))
-      if (missing.length) await copyMessages(f, folder.path, missing.join(','), true, (await myAddress())?.toLowerCase())
-      found.push(...db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE folder = ? AND uid IN (${marks(uids.length)})`, [folder.path, ...uids]))
-    })
-  }
-  found.sort((a, b) => b.date - a.date)
-  const page = pageOf(found, place, 100)
+  const { messages } = await matching({ place, q: words, everywhere }, { copy: 100 })
+  const page = pageOf(messages, place, 100)
   if (everywhere) {
-    const names = new Map(allFolders().map((f) => [f.path, f.name]))
     for (const row of page.rows) {
-      const folder = found.find((m) => m.thread === row.thread)?.folder
-      if (folder) row.where = names.get(folder) ?? folder
+      const found = messages.find((m) => m.thread === row.thread)
+      if (found) row.where = folderRecord(found.account, found.folder)?.name ?? found.folder
     }
   }
   return { ...page, searched: true }
@@ -115,6 +112,9 @@ export async function search(place: Place, q: string, everywhere = false) {
 // ---- handling ----
 
 export const act = (place: Place, threads: string[], action: Action) => runAction(place, threads, action)
+
+/** An action on conversations by thread id (the chat's pages' rows), from `from`, the place their set was searched in (else the Inbox). */
+export const actOnConversations = (threads: string[], action: Action, from?: Place) => actOnThreads(threads, action, { ...(from && { from }) })
 export const undo = (token: string) => runUndo(token)
 
 /** One message's ⋯: "Mark as unread from here", "Delete this message". */
@@ -126,32 +126,47 @@ export async function read(place: Place, thread: string) {
   if (unread) await runAction(place, [thread], { kind: 'read', read: true })
 }
 
-// ---- settings ----
+/** How many conversations a query matches on the servers (UID SEARCH, no limit). */
+export const matchCount = (query: ListQuery): Promise<number> => countMatches(query)
+
+/** An action on every conversation a query matches but `except`, 500 messages a call: again with `cursor` until none. */
+export const bulk = (query: ListQuery, except: string[], action: Action, cursor?: string): Promise<BulkStep> => runBulk(query, except, action, cursor)
+
+// ---- mailboxes and settings ----
+
+/** Every mailbox, the first first: address, its name in Mail, the user's name, signature, state, default, colour, last problem. */
+export const accountsView = (): AccountView[] => readAccountsView()
+
+/** Where a new message goes from outside a mailbox's place. */
+export const setDefaultAccount = (account: AccountId) => chooseDefault(account)
 
 export const prefs = (): Prefs => readPrefs()
 export function setPrefs(change: Partial<Prefs>) {
   setPref('prefs', { ...DEFAULT_PREFS, ...readPrefs(), ...change })
 }
 
-/** The settings page's Servers: where the mailbox is, as Renshi names the servers it signed in to (no key read here). */
-export async function account(): Promise<Account> {
-  const [address, incoming, outgoing] = await Promise.all([myAddress(), incomingServer(), outgoingServer()])
-  return { address, imap: incoming, smtp: outgoing }
-}
+/** The settings page's Servers: where a mailbox is (the first without one), as Renshi names the servers it signed in to. */
+export const account = (id?: AccountId): Promise<Account> => accountServers(id ?? firstAccount())
+
+/** Renshi: the user removed a mailbox. */
+export const onAccountRemoved = (removed: AccountId) => forgetMailbox(removed)
 
 // ---- the agent ----
 
+/** An agent's set (`/set/:set`), null once expired. */
+export const agentSet = (id: string): AgentSet | null => readAgentSet(id)
+
+/** An agent's action (its Confirm card), null once gone. */
+export const agentAction = (id: string): AgentAction | null => readAgentAction(id)
+
 /** A conversation as the agent gets it: every message's text (fetched now when it was not yet). */
 export async function conversationText(thread: string, place: Place): Promise<ConversationText> {
-  const view = conversationView(thread, place, await myAddress())
+  const view = conversationView(thread, place, await myAddress(threadAccount(thread) ?? firstAccount()))
   const parts: string[] = []
   for (const m of view.messages) {
-    let text = plainOf(m.id)
-    if (text === undefined) {
-      await bodyOf(m.id).catch(() => undefined)
-      text = plainOf(m.id) ?? m.snippet
-    }
+    // Fetched once, then kept: its text and its attachments' names.
     const body = await bodyOf(m.id).catch(() => undefined)
+    const text = plainOf(m.id) ?? m.snippet
     const lines = [
       `From: ${personLine(m.from)}`,
       m.to.length ? `To: ${m.to.map(personLine).join(', ')}` : '',
@@ -163,7 +178,8 @@ export async function conversationText(thread: string, place: Place): Promise<Co
     parts.push(`${lines.join('\n')}\n\n${text}`)
   }
   const n = view.messages.length
-  const meta = `${n} message${n === 1 ? '' : 's'} · ${view.where}`
+  const mailbox = accountIds().length > 1 && view.account ? ` · ${mailboxLabelOf(view.account) ?? (await myAddress(view.account))}` : ''
+  const meta = `${n} message${n === 1 ? '' : 's'} · ${view.where}${mailbox}`
   return {
     title: view.subject || 'No subject',
     meta,
@@ -178,7 +194,7 @@ export function sessionLinks() {
 }
 
 export function linkSession(thread: string, sessionId: string) {
-  db.run('INSERT INTO thread_sessions (thread, session_id, linked_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', [thread, sessionId, Date.now()])
+  db.run('INSERT INTO thread_sessions (account, thread, session_id, linked_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING', [threadAccount(thread) ?? firstAccount(), thread, sessionId, Date.now()])
   const alive = sessions().map((s) => s.id)
   if (alive.length) db.run(`DELETE FROM thread_sessions WHERE session_id NOT IN (${marks(alive.length)})`, alive)
 }
@@ -196,43 +212,64 @@ export const onSession = (item: { id?: string; kind?: string }, session: { id: s
 
 export const notificationKinds = {
   mail: { label: 'New mail in the inbox', icon: 'mail', banner: false, sound: false },
-  password: { label: 'The password is no longer accepted', icon: 'triangle-alert', sound: false, quick: [] }
+  password: { label: 'The password is no longer accepted', icon: 'triangle-alert', sound: false, quick: [] },
+  unsent: { label: 'A message could not be sent', icon: 'triangle-alert', sound: false, quick: [] }
 }
 export const notificationQuick = ['attach-to-chat']
 
-/** Each minute: the Inbox's news, and its unread conversations as the list. */
-export const background = { every: '1m', run: checkInbox }
+/** Each minute: the messages held whose time came (a timer lost), every inbox's news, their unread conversations as one list. */
+export const background = { every: '1m', run: checkInboxes }
 
-async function checkInbox() {
+async function checkInboxes() {
+  // Not awaited: a delivery going (its copy in Sent may take long) keeps no check waiting, nor the inboxes.
+  void sendDue().catch(() => undefined)
   const inbox = { box: 'inbox' } as const
-  const problem = await sync(inbox)
-  if (problem?.kind === 'password') {
-    notifications.send({ id: 'password', kind: 'password', title: 'Mail', text: 'The password is no longer accepted. Change it in Settings, Mail.', page: '/settings' })
+  const ids = accountIds()
+  await syncPlace(inbox)
+  const several = ids.length > 1
+  const failed: Problem[] = []
+  for (const id of ids) {
+    const p = placeProblem({ ...inbox, account: id })
+    if (!p) continue
+    failed.push(p)
+    if (p.kind === 'password') {
+      const address = mailboxLabelOf(id) ?? (await myAddress(id))
+      notifications.send({
+        id: `password:${id}`,
+        kind: 'password',
+        title: 'Mail',
+        text: several && address ? `The password of ${address} is no longer accepted. Change it in Settings, Mail.` : 'The password is no longer accepted. Change it in Settings, Mail.',
+        page: '/settings'
+      })
+    }
   }
-  if (problem) throw new Error(problem.text)
-  const page = listPage(inbox, { limit: 40 })
-  const hidden = hiddenFolders(inbox)
+  forgetExpired()
+  // Every mailbox's unread conversations in one list: a sync with one inbox's alone would take the others' away.
+  const page = listPage(inbox, { limit: 40 * ids.length })
+  const hidden = outsideHidden(inbox)
+  const addresses = new Map<string, string | undefined>()
+  for (const id of ids) addresses.set(id, several ? (mailboxLabelOf(id) ?? (await myAddress(id))) : undefined)
   notifications.sync(
     page.rows
       .filter((row) => row.unread)
       .map((row) => {
-        const last = db.query<{ from: string; snippet: string }>(
-          `SELECT from_json AS "from", snippet FROM messages WHERE thread = ?${hidden.length ? ` AND folder NOT IN (${marks(hidden.length)})` : ''} ORDER BY date DESC LIMIT 1`,
-          [row.thread, ...hidden]
-        )[0]
+        const last = db.query<{ from: string; snippet: string }>(`SELECT from_json AS "from", snippet FROM messages WHERE thread = ?${hidden.sql} ORDER BY date DESC LIMIT 1`, [row.thread, ...hidden.params])[0]
         const from = last ? (JSON.parse(last.from) as { name?: string; address: string }) : undefined
+        const where = (row.account && addresses.get(row.account)) || 'Inbox'
         return {
           id: row.thread,
           kind: 'mail',
           title: row.subject || 'No subject',
           text: `${from?.name || from?.address || row.people}: ${last?.snippet ?? row.snippet}`,
           page: `/inbox/${row.thread}`,
-          item: { title: row.subject || 'No subject', id: row.thread, kind: 'Email', meta: `${row.people} · Inbox`, text: `Email conversation: ${row.subject || 'No subject'}\nFrom ${row.people}\n\n${row.snippet}`, path: `/inbox/${row.thread}` },
+          item: { title: row.subject || 'No subject', id: row.thread, kind: 'Email', meta: `${row.people} · ${where}`, text: `Email conversation: ${row.subject || 'No subject'}\nFrom ${row.people}\n\n${row.snippet}`, path: `/inbox/${row.thread}` },
           at: row.at,
           read: false
         }
       })
   )
+  // Every mailbox failed: the run failed. One alone failing still lists the others' news.
+  if (failed.length === ids.length && failed.length) throw new Error(failed[0].text)
 }
 
 export const onNotification = {
@@ -245,3 +282,4 @@ export const notificationActions = [
 
 /** The place a page's path names, for the item's place line. */
 export const nameOf = (place: Place) => placeName(place)
+

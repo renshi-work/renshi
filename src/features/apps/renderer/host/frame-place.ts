@@ -287,9 +287,12 @@ export class FramePlace implements DragPlace {
     systemClient.editHistory(action)
   }
 
+  /** SDK 1.6: a page in a chat (`AppHostProps.result`) hears none of Renshi's keys. */
+  keysOff = false
+
   /** Visible to the user, and not where the keyboard already is. */
   private hearsRenshiKeys() {
-    return this.shown && !!this.host && document.activeElement !== this.frame && this.frame.checkVisibility()
+    return !this.keysOff && this.shown && !!this.host && document.activeElement !== this.frame && this.frame.checkVisibility()
   }
 
   dispose() {

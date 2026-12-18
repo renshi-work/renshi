@@ -321,7 +321,7 @@ describe("a draft's first message", () => {
     git(app, 'commit', '-m', 'Tests')
     rmSync(join(app, 'envs'), { recursive: true })
     const d = await written(app)
-    await d.chat.send(d.parts)
+    await d.chat.send(d.parts, BOX)
     expect(d.meta.cwd).not.toBe(app)
     expect(d.meta.tests).toEqual({ framework: 'playwright', configs: [deep] })
     // Sent after them (the briefing names the config while the built-in tests stand in for the Testing app).

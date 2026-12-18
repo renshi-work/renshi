@@ -689,6 +689,12 @@ describe('approvals', () => {
       expect(await other).toBe('deny')
     })
 
+    it("what the routine was allowed is not told to an app's tool as the user's answer (`ToolContext.asked`)", async () => {
+      const t = open({ allowance: () => 'given' })
+      expect(await t.chat.apps.approveTool('mcp__mail_mail__archive', { threads: ['t1'] }, signal)).toBe('allowed')
+      expect(t.callsOf('emit.permission')).toEqual([])
+    })
+
     it('what can only be allowed once is always asked', async () => {
       const t = open({ allowance: () => 'given' })
       const asked = t.chat.requestPermission('create_routine', {}, false, signal)
@@ -1132,14 +1138,14 @@ describe('a new agent process', () => {
 describe('a chat’s model, options and permissions', () => {
   it('a chat on the agent’s default takes the CLI’s once its list is read, before the agent starts', async () => {
     const t = open({ chat: { model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect([t.meta.model, t.meta.effort]).toEqual(['claude-opus-4-6', 'medium'])
     expect(t.runners).toHaveLength(1)
   })
 
   it('a chat on the agent’s default whose list cannot be read ends its turn saying so, with no agent started', async () => {
     const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect(t.runners).toHaveLength(0)
     expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
   })
@@ -1150,7 +1156,7 @@ describe('a chat’s model, options and permissions', () => {
     const start = async () => {
       awaited.providers = []
       const t = open({ chat: { provider: 'codex', model: 'my-deployment', effort: 'high' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       return t
     }
     afterEach(() => {
@@ -1181,7 +1187,7 @@ describe('a chat’s model, options and permissions', () => {
     try {
       logged.length = 0
       const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models: token for me@example.com expired')
       expect(logged.join('\n')).toContain('Could not read Codex’s models.')
       expect(logged.join('\n')).not.toContain('me@example.com')
@@ -1198,7 +1204,7 @@ describe('a chat’s model, options and permissions', () => {
       t.chat.configure({ effort: 'xhigh' })
       t.chat.configure({ fast: true })
       expect([t.meta.effort, t.meta.fast]).toEqual(['xhigh', true])
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-opus-5-5', 'xhigh', true])
     } finally {
       Object.assign(CATALOGS, { claude })
@@ -1496,6 +1502,31 @@ describe('retry', () => {
   })
 })
 
+describe('sendOwn (an app’s Ask agent)', () => {
+  it('sends only its own words and attachments: the draft’s stay in the draft', async () => {
+    const t = open({ attachables: [unsentUpload('u1'), unsentUpload('u2')] })
+    t.chat.attached = ['u2']
+    await t.chat.sendOwn([{ artifactId: 'u1' }, { text: ' Which are unpaid?' }])
+    expect(t.items('user')[0]).toMatchObject({ text: expect.stringContaining('Which are unpaid?'), artifacts: [{ id: 'u1' }] })
+    expect(t.chat.attached).toEqual(['u2'])
+    expect(t.meta.status).toBe('running')
+  })
+
+  it('queues it while the agent works, the draft untouched', async () => {
+    const t = open({ attachables: [unsentUpload('u1')] })
+    await t.chat.send([{ text: 'First' }], BOX)
+    t.chat.attached = ['u1']
+    await t.chat.sendOwn([{ text: 'Draft replies' }])
+    expect(t.chat.queue.map((m) => m.parts)).toEqual([[{ text: 'Draft replies' }]])
+    expect(t.chat.attached).toEqual(['u1'])
+  })
+
+  it('refuses nothing to send', async () => {
+    const t = open()
+    await expect(t.chat.sendOwn([{ text: '  ' }, { artifactId: 'gone' }])).rejects.toThrow('Write a message')
+  })
+})
+
 describe('branches', () => {
   it('a turn’s end keeps where the agent’s conversation was (Claude Code), for a branch to copy up to', async () => {
     const t = open()
@@ -1774,6 +1805,29 @@ describe('what the agent knows (docs/adr/0010)', () => {
     const prompt = await turn(t, 'Third')
     expect(prompt).toContain('Use the staging API.')
     expect(prompt).toContain('Set since your last message: API_TOKEN')
+  })
+
+  it.each([
+    ['the message cannot be sent', (t: ReturnType<typeof open>, runner: FakeRunnerOptions) => ((runner.onSend = () => { throw new Error('EPIPE') }), t.chat.send([{ text: 'Second' }], BOX))],
+    ['a Stop before the agent did anything', async (t: ReturnType<typeof open>) => (await t.chat.send([{ text: 'Second' }], BOX), await t.chat.interrupt())]
+  ])("%s: what the apps' pages said goes with the next message again", async (_, fails) => {
+    const runner: FakeRunnerOptions = {}
+    const t = await begun({ runner })
+    const words = [{ callId: 'call-1', holder: 'mail-1', tool: 'Reply review', text: '2 of 8 sent', at: Date.now() }]
+    let pending = words
+    vi.spyOn(t.chat.results, 'pendingContexts').mockImplementation(() => pending)
+    vi.spyOn(t.chat.results, 'told').mockImplementation(() => ((pending = []), [{ callId: 'call-1', context: { pending: { text: '2 of 8 sent', at: 1 } } }]))
+    const untold = vi.spyOn(t.chat.results, 'untold').mockImplementation(() => void (pending = words))
+    await fails(t, runner)
+    runner.onSend = undefined
+    await flush()
+    expect(untold).toHaveBeenCalledOnce()
+    expect(await turn(t, 'Third')).toContain('2 of 8 sent')
+    // That one reached the agent: a later failed message puts nothing back.
+    await t.chat.send([{ text: 'Fourth' }], BOX)
+    await t.chat.interrupt()
+    await flush()
+    expect(untold).toHaveBeenCalledOnce()
   })
 
   it('a change put back after a Stop is said as it is now: the agent may have read the message', async () => {

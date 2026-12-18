@@ -1,5 +1,5 @@
 {
-  "sdk": "1.5.0",
+  "sdk": "1.6.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },
@@ -264,6 +264,7 @@
       "ResizablePanel",
       "ResizablePanelGroup",
       "RichTextEditor",
+      "RichTextToolbar",
       "ScrollArea",
       "ScrollBar",
       "Select",
@@ -370,7 +371,9 @@
       "AttachToChatMenuItem",
       "addAppView",
       "api",
+      "askAgent",
       "attachToChat",
+      "chat",
       "composeSkill",
       "currentProject",
       "db",
@@ -379,6 +382,7 @@
       "fetchDataUrl",
       "fileUrl",
       "mcp",
+      "openAccountDialog",
       "openAppSettings",
       "openEnvironments",
       "openFile",
@@ -396,8 +400,10 @@
       "showInFiles",
       "showInFolder",
       "startSession",
+      "useAccounts",
       "useAppViews",
       "useChatOnScreen",
+      "useChatWorking",
       "useCommands",
       "useData",
       "useEmbedded",
@@ -405,14 +411,18 @@
       "useProjects",
       "useQuery",
       "useRefresh",
+      "useScreenContext",
       "useSession",
       "useSessions",
       "useSetting",
       "useSql",
       "useStored",
-      "useViewState"
+      "useToolCall",
+      "useViewState",
+      "write"
     ],
     "@renshi/server": [
+      "accounts",
       "dataDir",
       "db",
       "dir",

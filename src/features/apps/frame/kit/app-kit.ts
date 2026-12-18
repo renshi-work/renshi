@@ -365,3 +365,4 @@ export {
 } from '@/components/ViewLayout'
 export { AppToolbar, AppToolbarSpacer } from './AppToolbar'
 export { RichTextEditor } from './RichTextEditor'
+export { RichTextToolbar } from './RichTextToolbar'

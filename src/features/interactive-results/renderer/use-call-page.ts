@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ChatId } from '../../../shared/core/ids'
-import type { OpenedCall, ResultContent, ResultFailure, ResultOutcome } from '../shared'
+import type { OpenedAppCall, OpenedCall, ResultContent, ResultFailure, ResultOutcome } from '../shared'
 import type { ResultActions } from './requests'
 import { interactiveResultsClient } from './client'
 
@@ -8,7 +8,13 @@ import { interactiveResultsClient } from './client'
 export type CallPage =
   | { state: 'opening' }
   | { state: 'open'; opened: Extract<OpenedCall, { page: unknown }> }
+  /** SDK 1.6: an app's own tool's call, which the app's own page shows (features/apps' `AppResult`). */
+  | { state: 'app'; opened: OpenedAppCall }
   | { state: 'failed'; reason: ResultFailure | 'missing' }
+
+/** What `open` answered, as the window keeps it. */
+const pageOf = (opened: OpenedCall): CallPage =>
+  'page' in opened ? { state: 'open', opened } : 'app' in opened ? { state: 'app', opened } : { state: 'failed', reason: opened.failed }
 
 /** How the call stands, as its row says. */
 export interface CallState {
@@ -34,7 +40,7 @@ export function useCallPage(chatId: ChatId, callId: string, call: CallState, att
       .then((opened) => {
         if ('page' in opened) url = opened.page.url
         if (gone) return url && interactiveResultsClient.close(url)
-        setOpened({ key, page: 'page' in opened ? { state: 'open', opened } : { state: 'failed', reason: opened.failed } })
+        setOpened({ key, page: pageOf(opened) })
         if ('page' in opened && opened.result) setResult({ callId, result: opened.result })
       })
       .catch(() => !gone && setOpened({ key, page: { state: 'failed', reason: 'missing' } }))
@@ -64,6 +70,26 @@ export function useCallPage(chatId: ChatId, callId: string, call: CallState, att
       gone = true
     }
   }, [chatId, callId, ended, known, call.stopped, page.state])
+
+  // An app's call: opened again once its row ended, until main kept its end (what `run` gave comes with it).
+  const appWaiting = page.state === 'app' && ended && !page.opened.ended && !call.stopped
+  useEffect(() => {
+    if (!appWaiting) return
+    let gone = false
+    const ask = (left: number) =>
+      interactiveResultsClient
+        .open({ chatId, callId })
+        .then((found) => {
+          if (gone) return
+          if ('app' in found && found.ended) setOpened({ key, page: pageOf(found) })
+          else if (left > 0) setTimeout(() => ask(left - 1), 250)
+        })
+        .catch(() => {})
+    ask(8)
+    return () => {
+      gone = true
+    }
+  }, [chatId, callId, key, appWaiting])
 
   const outcome: ResultOutcome | undefined = call.stopped ? { cancelled: 'The call was stopped.' } : result && known ? { result: result.result } : undefined
   return { page, outcome }

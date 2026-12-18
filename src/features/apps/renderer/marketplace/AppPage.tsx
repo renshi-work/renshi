@@ -23,7 +23,9 @@ import { useSourceSkills } from '../skills/use-source-skills'
 import { ChangeAppKeyDialog } from '../install/ChangeAppKeyDialog'
 import { useAppUpdate } from '../sharing/use-app-update'
 import { useApps } from '../use-apps'
-import { holderById, runningServers } from '../../shared'
+import { accountsOf, appFields, holderById, runningServers } from '../../shared'
+import { AppAccounts, accountsLine, accountState } from './AppAccounts'
+import { accountNoun, openAccountDialog } from '../install/AccountDialog'
 import { useSettings } from '@/hooks/use-settings'
 import { UPDATING_LINE, updateFailedLine } from '../sharing/app-updates'
 import { appViewActions, CHANGE_KEY_TARGET } from '../views/app-views'
@@ -107,18 +109,25 @@ export function AppPage({
   const { refused, refusedLine, missing, connected } = appKeyState(keys, installation ?? {})
   // A key saved by vQA that Renshi cannot read (features/vqa-import): entered again, or brought over on macOS.
   const again = !!installation && enterAgain.app(installation.id)
+  // SDK 1.6: an app with several accounts says how many, each one's state in its section below.
+  const withAccounts = installation && app?.manifest.accounts ? app.manifest : undefined
+  const accounts = withAccounts && installation ? accountsOf(installation) : []
   const keyLine = again
     ? 'Enter the key again'
-    : refused
-      ? (refusedLine ?? keyRefusedLine(refused, true, keys))
-      : missing
-        ? 'No key yet'
-        : connected && keyConnectedLine(connected)
-  const badKey = again || refused || missing
+    : withAccounts
+      ? accountsLine(withAccounts, accounts.length)
+      : refused
+        ? (refusedLine ?? keyRefusedLine(refused, true, keys))
+        : missing
+          ? 'No key yet'
+          : connected && keyConnectedLine(connected)
+  const badKey = again || (withAccounts ? !accounts.length || accounts.some((a) => accountState(withAccounts, a).bad) : refused || missing)
+  /** The header's button beside a bad key: an app with accounts adds its first (a refused one shows in its section). */
+  const fixKey = () => (withAccounts && installation ? void openAccountDialog({ installationId: installation.id }) : setChanging(true))
   const tabs: AppTab[] = [
     ...(app ? (['about'] as const) : []),
     ...(installation ? (['views'] as const) : []),
-    ...(installation && (app?.manifest.settings || app?.manifest.fields?.length) ? (['settings'] as const) : []),
+    ...(installation && (app?.manifest.settings || appFields(app?.manifest).length) ? (['settings'] as const) : []),
     ...(installation && runningServers(app?.manifest).length ? (['tools'] as const) : []),
     ...(brought ? (['skills'] as const) : []),
     ...(app?.history.length ? (['history'] as const) : [])
@@ -155,9 +164,9 @@ export function AppPage({
             <p className="flex items-center gap-1.5 text-sm">
               <span aria-hidden className={cn('size-2 shrink-0 rounded-full', badKey ? 'bg-warning' : 'bg-success')} />
               <span className="truncate">{keyLine}</span>
-              {badKey && (
-                <Button variant="outline" size="xs" className="ml-1" onClick={() => setChanging(true)}>
-                  {again ? 'Enter again' : 'Change key'}
+              {badKey && (!withAccounts || again || !accounts.length) && (
+                <Button variant="outline" size="xs" className="ml-1" onClick={again ? () => setChanging(true) : fixKey}>
+                  {again ? 'Enter again' : withAccounts ? `Add ${accountNoun(withAccounts)}` : 'Change key'}
                 </Button>
               )}
               {again && <BringOverFromVqa size="xs" />}
@@ -204,6 +213,8 @@ export function AppPage({
         </Alert>
       )}
 
+      {withAccounts && installation && <AppAccounts installation={installation} manifest={withAccounts} />}
+
       <Tabs value={shown} onValueChange={(value) => pickTab(value as AppTab)} className="gap-4">
         {tabs.length > 1 && (
           <TabsList variant="line">
@@ -231,14 +242,16 @@ export function AppPage({
             <TabsContent value="views">
               <AppViewsTab installation={installation} manifest={app?.manifest} icon={app?.icon} onAdd={open} />
             </TabsContent>
-            <TabsContent value="settings">
-              {app?.manifest.fields?.length ? (
+            <TabsContent value="settings" className="flex flex-col gap-4">
+              {/* Renshi's cards (the app's own fields, "Writing help"), then an app's own settings page. */}
+              {app && appFields(app.manifest).length > 0 && (
                 <AppSettingsCards
                   manifest={app.manifest}
                   of={{ source: { kind: 'installation', installationId: installation.id }, holderId: installation.id, values: installation.settings }}
                   target={target}
                 />
-              ) : (
+              )}
+              {!app?.manifest.fields?.length && (
               <Card padding="none">
                 <AppHost source={{ kind: 'installation', installationId: installation.id }} version={installation.updatedAt ?? 0} path="/settings" bar={{ hidden: true }} inScroller onLeave={(to) => appViewActions()?.open(installation.id, to, appPage(installation.id))} />
               </Card>

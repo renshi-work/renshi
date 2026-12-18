@@ -6,10 +6,11 @@ import { cn } from '@/lib/utils'
 import { AppLogo } from './AppLogo'
 import { AppPage } from './marketplace/AppPage'
 import { AppsSettings } from './marketplace/AppsSettings'
-import { useAppIcons, useAppKeyNames } from './use-app-icons'
+import { useAppIcons } from './use-app-icons'
 import { settingTarget } from './app-settings/AppSettingsCards'
 import { appListing, useApps } from './use-apps'
 import { useEnterAgain } from '../../vqa-import/renderer'
+import { appFields, installationKeysProblem } from '../shared'
 
 /** Settings → Apps: the Marketplace (`apps`, an app not installed `marketplace:<id>`), then one page per installation (`app:<id>`). */
 export const appsSettingsGroup: SettingsPageGroupEntry = {
@@ -21,8 +22,8 @@ export const appsSettingsGroup: SettingsPageGroupEntry = {
       const listing = appListing(a.app)
       return [
         { id: 'app-page', page: appPage(a.id), label: a.name, keywords: 'app installed' },
-        // The settings Renshi draws for it, each by its own name.
-        ...(listing?.manifest.fields ?? []).map((field) => ({
+        // The settings Renshi draws for it, each by its own name ("Writing help" too, for an app with `write`).
+        ...appFields(listing?.manifest).map((field) => ({
           id: settingTarget(field.id),
           page: appPage(a.id),
           pageName: a.name,
@@ -35,7 +36,6 @@ export const appsSettingsGroup: SettingsPageGroupEntry = {
   Items: function AppsSettingsItems({ page, item }) {
     const settings = useSettings()
     const appIcons = useAppIcons()
-    const appKeyNames = useAppKeyNames()
     const apps = useApps()
     const enterAgain = useEnterAgain()
     // One that does not work here says so on the app's page: nothing to take until the next.
@@ -49,23 +49,25 @@ export const appsSettingsGroup: SettingsPageGroupEntry = {
           badge: outdated.size > 0 && <StatusMark label="An update is available" className="bg-info" />,
           active: page === 'apps' || page.startsWith('marketplace:')
         })}
-        {settings.apps.map((a) =>
-          item({
+        {settings.apps.map((a) => {
+          // A key the service no longer accepts, or one the app asks for since an update, on any of its accounts (a
+          // mailbox after the first too); else an update to take.
+          const problem = installationKeysProblem(a, apps?.find((app) => app.id === a.app)?.manifest)
+          return item({
             id: appPage(a.id),
             label: a.name,
             icon: <AppLogo icon={appIcons[a.app]} name={a.name} />,
-            // A key the service no longer accepts, or one the app asks for since an update; else an update to take.
             badge: enterAgain.app(a.id) ? (
               <StatusMark label="A key to enter again" className="bg-warning" />
-            ) : Object.values(a.keyChecks ?? {}).some((c) => !c.ok) ? (
+            ) : problem === 'refused' ? (
               <StatusMark label="A key is not accepted" className="bg-warning" />
-            ) : (appKeyNames[a.app] ?? []).some((k) => !a.keys?.includes(k)) ? (
+            ) : problem === 'missing' ? (
               <StatusMark label="A key is missing" className="bg-warning" />
             ) : (
               outdated.has(a.app) && <StatusMark label="An update is available" className="bg-info" />
             )
           })
-        )}
+        })}
       </>
     )
   },

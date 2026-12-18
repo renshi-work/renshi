@@ -1,9 +1,32 @@
-import type { AppFile, AppModule, AttachToChatButtonProps, LinkedSession, PageCommandGroup, QueryOptions, StartSessionOptions, ViewSession } from '@renshi/app-sdk'
+import type {
+  AccountDialogOptions,
+  AppAccountInfo,
+  AskAgentOptions,
+  AskAgentResult,
+  AppFile,
+  AppModule,
+  AttachToChatButtonProps,
+  LinkedSession,
+  PageChat,
+  PageCommandGroup,
+  PageToolCall,
+  QueryOptions,
+  ScreenContext,
+  StartSessionOptions,
+  ViewSession,
+  WriteError,
+  WriteErrorCode,
+  WriteOptions,
+  WriteRequest,
+  WriteResult
+} from '@renshi/app-sdk'
 import { createElement, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
-import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest } from '../../shared'
+import type { AppItemData, AppReport, AppSettingValue, AppSqlRequest, WriteOutcome } from '../../shared'
+import { WRITE_CONTEXT_MAX, WRITE_INSTRUCTION_MAX, WRITE_TEXT_MAX } from '../../shared/frame'
 import { errorMessage } from '@/lib/errors'
 import { toast } from 'sonner'
 import { AttachToChatButton, AttachToChatItems } from './AttachToChat'
+import { clippedSet } from '../screen'
 import { EmbeddedContext } from './embedded'
 import { legacyApi } from './legacy-api'
 import type { PageLink, RenshiSession, ViewDraft } from './page-link'
@@ -455,7 +478,7 @@ function moduleOf(runtime: AppRuntime) {
 
   /** The item as the app gave it: Renshi adds where it comes from (the app and installation). */
   const itemOf = (item: AppItemData): AppItemData => {
-    const { title, id, key, kind, meta, text, url, path, files, image, problems, file } = item
+    const { title, id, key, kind, meta, text, url, path, files, image, problems, file, set } = item
     return {
       title,
       text,
@@ -469,7 +492,9 @@ function moduleOf(runtime: AppRuntime) {
       ...(image && { image }),
       // Checked by the parent (`frame.ts`): a count.
       ...(typeof problems === 'number' && problems > 0 && { problems }),
-      ...(file && { file: fileOf(file) })
+      ...(file && { file: fileOf(file) }),
+      // SDK 1.6: a selection or a search, cut to its limits (the parent checks the rest, `frame.ts`).
+      ...(set && { set: clippedSet(set) })
     }
   }
   /**
@@ -522,6 +547,41 @@ function moduleOf(runtime: AppRuntime) {
       )
     })
     useEffect(() => () => commands.drop(slot), [commands, slot])
+  }
+
+  /**
+   * What the page shows now (SDK 1.6): one per page, the last mounted that says something wins (`frame/screen.ts`).
+   * Declared again each render; its `item` is asked only when the user takes it. Unmounted or hidden, it goes.
+   */
+  function useScreenContext(context: ScreenContext | null) {
+    const screen = link.screen
+    const [slot] = useState(() => screen.slot())
+    useEffect(() => {
+      screen.set(
+        slot,
+        context && {
+          ...context,
+          item: async () => {
+            try {
+              return await context.item()
+            } catch (err) {
+              runtime.error(`useScreenContext: ${errorMessage(err)}`)
+              throw err
+            }
+          }
+        }
+      )
+    })
+    useEffect(() => () => screen.drop(slot), [screen, slot])
+  }
+
+  /**
+   * Renshi's Ask agent box over the page (SDK 1.6), from the user's press: the item given, else what is on screen (Renshi
+   * asks the page for it), with the words. The chat it went to, null when the user closed it.
+   */
+  const askAgent = async (options: AskAgentOptions = {}): Promise<AskAgentResult | null> => {
+    const asked = await link.ask(options.item ? itemOf(options.item) : undefined, options.prompt)
+    return asked && { session: asked.session, chat: asked.chat }
   }
 
   /**
@@ -616,6 +676,23 @@ function moduleOf(runtime: AppRuntime) {
     useStored,
     server,
     mcp,
+    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md).
+    // A: the installation's accounts, pushed in `FrameState` (`accountInfos`: never a secret).
+    useAccounts: (): AppAccountInfo[] => link.useAccounts(),
+    /** Renshi's dialog for an account: add (none named), change, or remove; only from the user's press (else null). */
+    openAccountDialog: (options: AccountDialogOptions = {}): Promise<string | null> => link.openAccount(options),
+    // B screen context (ops `screen` / `screenItem`, `frame/screen.ts`)
+    useScreenContext,
+    // B Ask agent (op `ask`, on the user's press)
+    askAgent,
+    // C own-tool pages (op `toolCall`, down `toolCall`: `tool-call.ts`)
+    useToolCall: <Data = unknown>(): PageToolCall<Data> | undefined => (link.chatPage ?? NO_CHAT_PAGE).useToolCall() as PageToolCall<Data> | undefined,
+    // C own-tool pages (ops `chatMessage`, `modelContext`)
+    chat: link.chatPage ? { send: link.chatPage.send, setContext: link.chatPage.setContext } : NO_CHAT,
+    // C own-tool pages (`FrameState.chatWorking`)
+    useChatWorking: () => (link.chatPage ?? NO_CHAT_PAGE).useWorking(),
+    // D1 writing help (ops `write`, `writeCancel`, down `writeText`)
+    write: (request: WriteRequest, options?: WriteOptions) => pageWrite(link, request, options),
     /**
      * Deprecated (SDK 1): every name it had, only the reads answering (`legacyApi`); says so once.
      */
@@ -627,6 +704,52 @@ function moduleOf(runtime: AppRuntime) {
       return (hostApi ??= legacyApi(link.legacy((message) => runtime.error(message))))
     }
   } satisfies AppModule
+}
+
+/** A link without a chat's page (Renshi's window, tests): no call, never working. */
+const NO_CHAT_PAGE = { useToolCall: () => undefined, useWorking: () => false }
+
+/** A link without a chat's page: nothing to send, nothing to tell (in a frame the parent refuses them outside a chat). */
+const NO_CHAT: PageChat = {
+  send: () => Promise.reject(new Error('chat.send works only in a page that shows in a chat.')),
+  setContext: () => {}
+}
+
+/** `write`'s rejection: an Error with its `WriteErrorCode`. */
+export const writeError = (code: WriteErrorCode, message: string): WriteError => Object.assign(new Error(message), { code })
+
+/** Why `write` cannot ask this (SDK 1.6 limits, `shared/frame.ts`), as its rejection; undefined when it can. */
+export function writeRequestProblem(request: WriteRequest): WriteError | undefined {
+  if (!request || typeof request.instruction !== 'string' || !request.instruction.trim()) return writeError('failed', 'write() needs an instruction: what to write.')
+  if (request.format !== 'html') return writeError('failed', "write() writes HTML only: give format: 'html'.")
+  const context = (request.context ?? []).reduce((sum, part) => sum + (part?.label?.length ?? 0) + (part?.text?.length ?? 0), 0)
+  if (request.instruction.length > WRITE_INSTRUCTION_MAX) return writeError('too-long', `The instruction is over ${WRITE_INSTRUCTION_MAX} characters.`)
+  if ((request.text?.length ?? 0) > WRITE_TEXT_MAX) return writeError('too-long', `The text is over ${WRITE_TEXT_MAX} characters.`)
+  if (context > WRITE_CONTEXT_MAX) return writeError('too-long', `The context is over ${WRITE_CONTEXT_MAX} characters in all.`)
+  return undefined
+}
+
+/**
+ * `write` of `@renshi/app` (SDK 1.6): the limits checked here, then Renshi asks the user's agent (only on the user's
+ * press or key, only for an app with `write`: the parent and main decide). A refusal rejects with its `WriteErrorCode`.
+ */
+export async function pageWrite(link: Pick<PageLink, 'write'>, request: WriteRequest, options: WriteOptions = {}): Promise<WriteResult> {
+  const { signal, onText } = options
+  if (signal?.aborted) throw writeError('canceled', 'Stopped.')
+  const problem = writeRequestProblem(request)
+  if (problem) throw problem
+  const { instruction, text, context, format, preset } = request
+  let outcome: WriteOutcome
+  try {
+    outcome = await link.write(
+      { instruction, format, ...(text !== undefined && { text }), ...(context && { context: context.map(({ label, text: part }) => ({ label, text: part })) }), ...(preset && { preset }) },
+      { signal, ...(onText && { onText }) }
+    )
+  } catch (err) {
+    throw writeError('failed', errorMessage(err))
+  }
+  if (!outcome.ok) throw writeError(outcome.code, outcome.message)
+  return { html: outcome.html, agent: outcome.agent }
 }
 
 /** A page's file, its own fields only, the bytes as given (main checks them). */

@@ -44,3 +44,22 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   with `NOT_OPENABLE` ("Save it to open it"). The copy goes in the app's data folder, `opened/<time>-<random>/`,
   swept after a day (each `openFile`; an uninstall takes the folder). `openAppSettings()` opens the installation's
   page with its Change key dialog (`CHANGE_KEY_TARGET`).
+- SDK 1.6 (`docs/architecture/mail-next-plan.md`): `useAccounts`, `openAccountDialog`, `useScreenContext`, `askAgent`,
+  `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar`, `RichTextEditor`'s `pictures` (`frame/CLAUDE.md`)
+  and server.ts's `accounts()`, their ops in
+  `shared/frame.ts`. `useToolCall`, `chat` and `useChatWorking`: `PageLink.chatPage` (`frame/runtime/tool-call.ts`),
+  only in a page shown in a chat.
+- A page in a chat draws what the agent wrote (its call's input), so there what may act beyond the app's own database
+  runs only on the user's press in it (`AppFrameHost`, `host/CLAUDE.md`): server.ts's functions (`server`, op `call`:
+  nothing says one only reads), a tool not `readOnly` (`mcp`) and a fetch other than GET/HEAD; `chat.send` sends one
+  message a press. It reads freely: `readOnly` tools (`useData` over `mcp`), `db` / `useSql` /
+  `useStored`, fetch's GET. An app's chat pages read through `readOnly` tools, not server.ts.
+- `write` (SDK 1.6, apps with `renshi.write`): `pageWrite` checks the limits, the frame's op `write` (its id names
+  `writeText` down and `writeCancel`) goes only on the user's press or a menu key the page claimed, one write each
+  (`AppFrameHost`), main checks the manifest and runs 2 writes a page, 4 in all (`main/page-write.ts`), and the agents write (`writeText` of `src/features/agents/main/write.ts`).
+  The kit's editor reports what the user did with it (`reportWriteOutcome`, `frame/runtime/writes.ts`): `app_write_outcome`.
+- `useScreenContext` and `askAgent` (B): `frame/screen.ts`; Ask agent opens only on the user's press (or ⌘J) in the
+  page, as `askAgent`'s promise says where it went (null when closed).
+- Accounts (SDK 1.6): `useAccounts` reads `FrameState.accounts` (`../install/use-accounts.ts`, never a secret);
+  `openAccountDialog` is op `openAccount`, run only on the user's press (`../install/CLAUDE.md`); server.ts's
+  `accounts()` and `mailConnection({ account })`: `main/server/CLAUDE.md`.

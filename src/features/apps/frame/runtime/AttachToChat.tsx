@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -37,7 +38,8 @@ export function attachChoice(chats: readonly FrameChat[]): AttachChoice {
 /** "Start a session with this issue": the item's `kind`, else "item". */
 export const startTooltip = (kind: string | undefined) => `Start a session with this ${kind?.trim().toLowerCase() || 'item'}`
 
-const DOT: Record<FrameChat['status'], string> = {
+/** A chat's dot, by its state (`ChatChoices`, Ask agent's target). */
+export const DOT: Record<FrameChat['status'], string> = {
   running: 'bg-info',
   waiting: 'bg-warning',
   error: 'bg-destructive',
@@ -45,7 +47,7 @@ const DOT: Record<FrameChat['status'], string> = {
   idle: 'bg-muted-foreground/40'
 }
 
-const STATUS_WORDS: Record<FrameChat['status'], string> = {
+export const STATUS_WORDS: Record<FrameChat['status'], string> = {
   running: 'Working',
   waiting: 'Waiting for you',
   error: 'Stopped with an error',
@@ -53,13 +55,14 @@ const STATUS_WORDS: Record<FrameChat['status'], string> = {
   idle: 'Idle'
 }
 
-/** "New session", then the chats in progress: dot, name, project in grey. */
-function ChatChoices({ chats, onAttach }: { chats: readonly FrameChat[]; onAttach: Attach }) {
+/** "New session", then the chats in progress: dot, name, project in grey. `newKeys`: the key that sends to a new session. */
+export function ChatChoices({ chats, onAttach, newKeys }: { chats: readonly FrameChat[]; onAttach: Attach; newKeys?: string }) {
   return (
     <>
       <DropdownMenuItem onSelect={() => onAttach('new')}>
         <PlusIcon />
         New session
+        {newKeys && <DropdownMenuShortcut>{newKeys}</DropdownMenuShortcut>}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>

@@ -20,6 +20,26 @@ describe('checkManifest', () => {
     expect(problemsOf({ keys: [{ name: 'basic' }] })).toEqual([expect.stringMatching(/basic/)])
   })
 
+  it('takes the keys of one account (SDK 1.6) when they hold where their secrets go, and `write`', () => {
+    const keys = [
+      { name: 'MAIL_ADDRESS', secret: false },
+      { name: 'IMAP_SERVER', secret: false },
+      { name: 'MAIL_PASSWORD', hosts: ['imaps://{{IMAP_SERVER}}'] }
+    ]
+    const accounts = { keys: ['MAIL_ADDRESS', 'IMAP_SERVER', 'MAIL_PASSWORD'], label: 'MAIL_ADDRESS', noun: 'mailbox', plural: 'Mailboxes' }
+    const { manifest, problems } = check({ keys, accounts, write: true })
+    expect(problems).toEqual([])
+    expect(manifest).toMatchObject({ accounts, write: true })
+    expect(problemsOf({ keys, accounts: { ...accounts, keys: ['MAIL_ADDRESS', 'MAIL_PASSWORD'] } })).toEqual([expect.stringMatching(/^renshi\.accounts\.keys: MAIL_PASSWORD may go to \{\{IMAP_SERVER\}\}/)])
+    expect(check({ keys, accounts: { ...accounts, label: 'MAIL_PASSWORD' } }).manifest.accounts).toBeUndefined()
+    expect(problemsOf({ keys, accounts: { keys: [] } })).not.toEqual([])
+    expect(problemsOf({ write: 'yes' })).toEqual(['renshi.write: true or false'])
+  })
+
+  it("refuses an app setting named as Renshi's own (`renshi.…`)", () => {
+    expect(problemsOf({ settings: [{ id: 'renshi.writingAgent', label: 'Agent', type: 'text' }] })).toContainEqual(expect.stringMatching(/is Renshi's own/))
+  })
+
   it('keeps renshi.system only when it is true or false', () => {
     expect(check({ system: true }).manifest.system).toBe(true)
     expect(check({ system: false }).manifest.system).toBe(false)

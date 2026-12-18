@@ -8,7 +8,8 @@ export const UI_EVENTS: { [E in UiEvent as E['event']]: Values<E> } = {
   onboarding_step_completed: { step: ['name', 'computer', 'project'], returning: [true, false] },
   onboarding_setup_choice: { choice: ['start', 'skip'] },
   setup_blocked: { missing: ['git', 'agent', 'git_and_agent'] },
-  star_prompt: { action: ['star', 'dismiss'] }
+  star_prompt: { action: ['star', 'dismiss'] },
+  app_write_outcome: { outcome: ['accepted', 'discarded', 'retried'] }
 }
 
 /** The event as main sends it, or null when it is not one `UI_EVENTS` allows. */

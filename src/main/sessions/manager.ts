@@ -15,6 +15,7 @@ import { closedChats, openChats, sessionMovable, shouldAutoSettle } from '../../
 import { defaultEnvironment, findEnvironment } from '../../shared/core/environments'
 import { contextDir, filesDir } from './briefing'
 import { endSessionServers } from '../../features/apps/main'
+import type { EditorKey } from '../../features/apps/shared'
 import { capturesContract } from '../../features/captures/shared'
 import { clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
 import { browsersContract } from '../../features/browsers/shared'
@@ -240,6 +241,13 @@ export class SessionManager {
     this.updateMenu()
   }
 
+  /** The menu keys the focused app page claims (⌘B for a mail editor's bold, ⌘J for Ask agent): their items hide. */
+  private editorKeys: EditorKey[] = []
+  setEditorKeys(keys: EditorKey[]) {
+    this.editorKeys = keys
+    this.updateMenu()
+  }
+
   /** The open session a browser belongs to. */
   browserSession(id: BrowserId): Session | undefined {
     for (const session of this.sessions.values()) if (session.browsers.has(id)) return session
@@ -357,7 +365,8 @@ export class SessionManager {
       save: this.saveAvailable,
       report: !session || session.findings.list().length > 0 || chats.some((c) => hasAppTools(c.profile)),
       reopen: !!session && closedChats(session.meta).length > 0,
-      fullScreen: page && this.browsers.fullScreen
+      fullScreen: page && this.browsers.fullScreen,
+      editorKeys: this.editorKeys
     })
   }
 
@@ -415,6 +424,7 @@ export class SessionManager {
   windowReloaded() {
     this.findAvailable = false
     this.saveAvailable = false
+    this.editorKeys = []
     this.browsers.reset()
     this.activate(null)
     this.drafts.windowReloaded()

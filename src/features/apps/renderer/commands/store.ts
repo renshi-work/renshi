@@ -1,5 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { DeclaredGroup } from '../../shared/commands'
+import type { AppObject } from '../../shared'
+import type { FrameOps } from '../../shared/frame'
 
 /**
  * The commands of each place an app's page shows in (`AppFrame`, one per mount: a view, a tab, the full app), as its
@@ -10,6 +12,8 @@ export interface AppPlace {
   place: string
   /** The installation; none for a preview. */
   installation?: string
+  /** The session whose workspace shows it (a tab beside its chat); none in the sidebar, Settings or full screen. */
+  sessionId?: string
   name: string
   /** The app's logo (a data URL). */
   icon?: string
@@ -28,6 +32,8 @@ export interface PlaceLive {
   focused(): boolean
   /** Runs one of its commands (the `command` push to its frame), of the group titled `group`. */
   run(id: string, group?: string): void
+  /** SDK 1.6: its screen context's item, made by its page now (`AppFrameHost.screenItem`). */
+  screenItem?(): Promise<AppObject | null>
 }
 
 /** The keys an installation's pages declared, by group title, as Settings → Shortcuts lists them. */
@@ -78,6 +84,9 @@ export function updatePlace(place: string, patch: Partial<Pick<AppPlace, 'name' 
 /** The place is gone or hidden: nothing of it is listed. */
 export function closePlace(place: string) {
   live.delete(place)
+  // What its page shows stays until the page says otherwise or its AppFrame goes (`setScreen(place, null)`): the place
+  // opens again on the same page when its session changes.
+  shownPlaces.delete(place)
   if (sheet === place) sheet = null
   if (places.delete(place)) changed()
 }
@@ -177,4 +186,74 @@ export function useSavedKeys(installation: string): SavedKeys {
   const version = useSyncExternalStore(subscribe, () => saves)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says when to read again
   return useMemo(() => readSavedKeys(installation), [installation, version])
+}
+
+// ---- what each place's page shows now (SDK 1.6, `useScreenContext`): the chat's suggestion, `current_app_page`
+
+/** A page's screen context as it declared it: without its item, which `resolveScreen` asks for. */
+export type DeclaredScreen = NonNullable<FrameOps['screen']['context']>
+
+/** The screen context of a place in a session's workspace, with what the chip shows of its app. */
+export interface PlaceScreen {
+  place: string
+  installation?: string
+  sessionId: string
+  name: string
+  icon?: string
+  context: DeclaredScreen
+}
+
+const screens = new Map<string, { context: DeclaredScreen; at: number }>()
+/** Whether each place is on screen now, as its element's visibility last said (`setPlaceShown`); unknown = shown. */
+const shownPlaces = new Map<string, boolean>()
+/** `screenFor`'s last answer per session, kept while it says the same (a stable snapshot for React). */
+const screenCache = new Map<string, { json: string; value: PlaceScreen | undefined }>()
+let screenOrder = 0
+
+/** The page of the place says what it shows now, or nothing (null). */
+export function setScreen(place: string, context: DeclaredScreen | null) {
+  const before = screens.get(place)
+  if (JSON.stringify(before?.context ?? null) === JSON.stringify(context)) return
+  if (context) screens.set(place, { context, at: ++screenOrder })
+  else screens.delete(place)
+  changed()
+}
+
+/** The place's element is visible or not (the workspace hidden, another tab on top). */
+export function setPlaceShown(place: string, shown: boolean) {
+  if (shownPlaces.get(place) === shown) return
+  shownPlaces.set(place, shown)
+  changed()
+}
+
+/**
+ * What the app page on screen in `sessionId`'s workspace shows (a place of that session, visible, with a screen
+ * context): the one that had the keyboard last, else the latest declared. Undefined when none does.
+ */
+export function screenFor(sessionId: string): PlaceScreen | undefined {
+  let best: { found: PlaceScreen; rank: [number, number] } | undefined
+  for (const [id, declared] of screens) {
+    const place = places.get(id)
+    if (!place || place.sessionId !== sessionId || shownPlaces.get(id) === false) continue
+    const rank: [number, number] = [live.get(id)?.keyboardAt() ?? -Infinity, declared.at]
+    if (best && (rank[0] < best.rank[0] || (rank[0] === best.rank[0] && rank[1] <= best.rank[1]))) continue
+    best = {
+      found: { place: id, sessionId, name: place.name, context: declared.context, ...(place.installation && { installation: place.installation }), ...(place.icon && { icon: place.icon }) },
+      rank
+    }
+  }
+  const json = JSON.stringify(best?.found ?? null)
+  const cached = screenCache.get(sessionId)
+  if (cached?.json === json) return cached.value
+  screenCache.set(sessionId, { json, value: best?.found })
+  return best?.found
+}
+
+/** `screenFor`, followed. */
+export const useScreenFor = (sessionId: string | undefined): PlaceScreen | undefined =>
+  useSyncExternalStore(subscribe, () => (sessionId ? screenFor(sessionId) : undefined))
+
+/** The item of what the place's page shows, made by the page now; null when it has nothing any more or is gone. */
+export async function resolveScreen(place: string): Promise<AppObject | null> {
+  return (await live.get(place)?.screenItem?.()) ?? null
 }
