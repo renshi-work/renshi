@@ -176,7 +176,7 @@ export function NoteEditor({
     latestAsk.set(ask)
   })
 
-  const editor = useEditor(
+  const made = useEditor(
     {
       extensions: [
         ...noteBlocks(contentType, imageSrc, mode),
@@ -252,6 +252,12 @@ export function NoteEditor({
     // Created once: later prop changes reach it through the refs and the effects below.
     []
   )
+  // Hidden by an <Activity>, TipTap destroys its editor and then says it has none (null). Shown again, one render sees
+  // that null before its effect makes the next editor: that render keeps the destroyed one, which every effect and menu
+  // here skips (`isDestroyed`), rather than handing null to what keys on the editor (`askers`, a WeakMap).
+  const [kept, keep] = useState(made)
+  if (made && made !== kept) keep(made)
+  const editor = (made ?? kept)!
 
   // Hidden by an <Activity> (an app's page kept while another shows), the effects stop and TipTap destroys the editor;
   // shown again, they run once more with that one before the next render brings a new one. Every effect on `editor`
