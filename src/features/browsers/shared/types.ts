@@ -151,6 +151,16 @@ export interface BrowserIdentity {
   description?: string
 }
 
+/** One of Renshi's browsers as a link is sent to it: a Private one, or one on an identity (its id). */
+export type LinkBrowser = { kind: 'private' } | { kind: 'identity'; identity: string }
+
+/**
+ * Where the links of the chats open (Settings → Browser → Open links in): the computer's default browser, or Renshi's on
+ * Private or an identity. `deleted`: the name of the identity links opened on until it was deleted; the row says so
+ * until the user picks again.
+ */
+export type LinksOpenIn = { kind: 'main' } | { kind: 'private'; deleted?: string } | { kind: 'identity'; identity: string }
+
 /** Whose bookmarks: a browser identity's id, or `'private'` (PRIVATE_BOOKMARKS) for every Private browser. */
 export type BookmarkOwner = string
 
@@ -174,6 +184,7 @@ export interface ProjectBrowserIdentity {
 export interface BrowserSettings {
   browserIdentities: BrowserIdentity[]
   privateBookmarks?: Bookmark[]
+  linksOpenIn?: LinksOpenIn
   projects: Record<string, BrowserProjectSettings>
 }
 

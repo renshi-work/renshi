@@ -15,8 +15,8 @@ import { isRecording } from '../../../features/captures/shared'
 import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
-import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
-import { listLayout, setListTarget, STRIP_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
+import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useSessionLinkBrowsers, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
 import { useProjects } from '@/hooks/use-projects'
@@ -40,6 +40,7 @@ import { isArtifactRef } from '@/lib/artifacts'
 import { ChatTargetsContext, type ChatTargets } from '@/chat/chat-targets'
 import { forwardToFind, setFindMemory, setFindScopeHidden } from '../../../features/find/renderer'
 import { cn } from '@/lib/utils'
+import { LinkBrowsersContext } from '@/lib/link-browsers'
 import { PaneContext } from '@/lib/pane-context'
 import { report } from '@/lib/report'
 import { artifactFileRequest, type WorkspaceRequest } from '@/lib/workspace'
@@ -209,6 +210,8 @@ function OpenWorkspacePanel({
     onSettings,
     onFullScreen: toggleFullScreen
   })
+  // The links of its documents and notes (the session's, whatever chat is active).
+  const linkBrowsers = useSessionLinkBrowsers({ sessionId: meta.id, open: browsers.openInBrowser, onSettings })
   const shownBrowser = browsers.shown
   // The browser's full screen (`full-screen.ts`): whatever needs another part of the app (another pill or none, another
   // chat; another session or screen unmounts this) ends it first.
@@ -239,7 +242,7 @@ function OpenWorkspacePanel({
       'Close the terminal?'
     )
   }
-  const narrow = useElementBelow(root, STRIP_BELOW)
+  const narrow = useElementBelow(root, STACKED_BELOW)
 
   useEffect(() => {
     // For the notes of the dev feedback widget (dropped from production builds).
@@ -294,8 +297,8 @@ function OpenWorkspacePanel({
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
   const git = status === undefined ? undefined : status !== null
-  const absentKey = absentWorkspaceTabs({ data, project }).join(' ')
-  const unofferedKey = unofferedWorkspaceTabs({ data, project, git }).join(' ')
+  const absentKey = absentWorkspaceTabs({ data, project, apps: settings.apps }).join(' ')
+  const unofferedKey = unofferedWorkspaceTabs({ data, project, git, apps: settings.apps }).join(' ')
   const absent = useMemo(() => (absentKey ? (absentKey.split(' ') as WorkspaceTab[]) : []), [absentKey])
   const unoffered = useMemo(() => (unofferedKey ? (unofferedKey.split(' ') as WorkspaceTab[]) : []), [unofferedKey])
   // The palette lists the same views as the + menu.
@@ -308,7 +311,7 @@ function OpenWorkspacePanel({
   const viewsKey = extraTabs.map((t) => t.value).join(' ')
   useEffect(() => {
     const now = dynamicWorkspaceTabs({ id: meta.id, project: meta.project, settings: readSettings() })
-    dispatch({ type: 'pruneAbsent', absent, appViews: now.map((t) => t.value) })
+    dispatch({ type: 'pruneAbsent', absent, appViews: now.flatMap((t) => (t.unavailable ? [] : [t.value])) })
   }, [dispatch, absent, viewsKey, meta.id, meta.project])
   // The agent may ask which app's page is on screen ("this one").
   useShownAppPage(meta.id, !pills.hidden && target?.kind === 'app' ? target.value : null)
@@ -400,7 +403,7 @@ function OpenWorkspacePanel({
       case 'open-artifact':
         return reveal('artifacts', { id: request.id })
       case 'open-file':
-        return reveal('files', { id: request.path })
+        return reveal('files', { id: request.path, line: request.line, folder: request.folder })
       // A chat attachment was clicked, or the agent checks an app: that item in its tab.
       case 'reveal': {
         const open = readOpenSession()
@@ -494,6 +497,7 @@ function OpenWorkspacePanel({
 
   return (
     <OpenInBrowserContext.Provider value={browsers.openInBrowser}>
+    <LinkBrowsersContext.Provider value={linkBrowsers}>
     <ChatTargetsContext.Provider value={chatTargets}>
     <PaneContext.Provider value={offScreen ? null : panelEl}>
     {pillsSlot &&
@@ -580,6 +584,7 @@ function OpenWorkspacePanel({
     </section>
     </PaneContext.Provider>
     </ChatTargetsContext.Provider>
+    </LinkBrowsersContext.Provider>
     </OpenInBrowserContext.Provider>
   )
 }

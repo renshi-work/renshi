@@ -32,10 +32,11 @@ import { applySettingsAction, appsHost, getSettings } from '../host'
 import { buildApp as compileApp, iconData, manifestFile, readManifest, readStrictManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
 import { isAllowed, restartApp, startPreviewData, stopAppServer } from '../apps'
-import { appDataDir, appFolder, appManifest, installation } from '../keys/holders'
+import { appDataDir, appFolder, appManifest, holder, installation } from '../keys/holders'
 import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../keys/keys'
-import { withFreshServer } from '../server/server'
+import { appJobsEnded, withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
+import { isLicenseFile, isUnreviewed } from './facts'
 import { changedMigration, nextMigration, prepareMigration, triedMigrations, tryMigrations, type PreparedMigration } from '../data/migrations'
 import {
   addressOf,
@@ -64,6 +65,7 @@ import {
   ROOT_APP
 } from '../sharing/repositories'
 import { appOfFiles, artifactApp, installationsOf, isLastEdited, moveArtifacts, setArtifactApp } from '../sharing/sources'
+import { noteAppSkills, readAppSkills } from '../skills'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -99,6 +101,16 @@ function getState(): State {
 function saveState(change: (state: State) => void) {
   change(getState())
   writeJsonAtomic(stateFile(), state, { space: 2 })
+}
+
+/** A push went through: the user publishes to that repository (GitHub's own answer still wins at the next fetch). */
+function notePublishes(repository: string) {
+  try {
+    saveState((s) => (s.repositories[repository] = { ...s.repositories[repository], canPublish: true }))
+  } catch (err) {
+    // Only what the Marketplace says of the repository's apps: never a reason for a share to fail.
+    console.warn(`Noting that you publish to ${repository}:`, err)
+  }
 }
 
 /** The apps of each repository's copy, read once per fetch. */
@@ -137,31 +149,42 @@ const installationsOfApp = (appId: string) => getSettings().apps.filter((a) => a
 
 const updating = new Set<string>()
 
-function localApps(): { id: string; dir: string; manifest: AppManifest }[] {
-  return [includedAppsDir(), userAppsDir()].flatMap((root) => {
-    if (!existsSync(root)) return []
-    const folders = (dir: string) =>
-      readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-        .map((e) => e.name)
-    return folders(root).flatMap((publisher) =>
-      folders(join(root, publisher)).flatMap((name) => {
-        const dir = join(root, publisher, name)
-        try {
-          return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
-        } catch {
-          // A broken manifest: not listed.
-          return []
-        }
-      })
-    )
-  })
+const localApps = (): LocalApp[] => [includedAppsDir(), userAppsDir()].flatMap(appsIn)
+
+/** The apps shipped with Renshi. */
+export const includedApps = (): LocalApp[] => appsIn(includedAppsDir())
+
+interface LocalApp {
+  id: string
+  dir: string
+  manifest: AppManifest
+}
+
+function appsIn(root: string): LocalApp[] {
+  if (!existsSync(root)) return []
+  const folders = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+  return folders(root).flatMap((publisher) =>
+    folders(join(root, publisher)).flatMap((name) => {
+      const dir = join(root, publisher, name)
+      try {
+        return manifestFile(dir) ? [{ id: `${publisher}/${name}`, dir, manifest: readManifest(dir) }] : []
+      } catch {
+        // A broken manifest: not listed.
+        return []
+      }
+    })
+  )
 }
 
 const aboutOf = (dir: string) => {
   const file = readdirSync(dir, { withFileTypes: true }).find((e) => e.isFile() && e.name.toLowerCase() === 'readme.md')?.name
   return file && readFileSync(join(dir, file), 'utf8').trim()
 }
+
+const hasLicenseFile = (dir: string) => readdirSync(dir, { withFileTypes: true }).some((e) => e.isFile() && isLicenseFile(e.name))
 
 export async function listApps(): Promise<AppListing[]> {
   const out: AppListing[] = []
@@ -185,15 +208,17 @@ export async function listApps(): Promise<AppListing[]> {
     const version = latest?.history.find((v) => v.version === manifest.version)
     const icon = iconData(dir, manifest.icon)
     const about = aboutOf(dir)
+    const licenseFile = hasLicenseFile(dir)
     out.push({
       id,
       manifest,
       included,
       ...(icon && { icon }),
       ...(about && { about }),
-      // An included app's is Renshi (`AppAuthor`), not the company its package.json credits.
-      ...(!own && !included && manifest.author && { author: manifest.author }),
+      ...(!own && manifest.author && { author: manifest.author }),
+      ...(licenseFile && { licenseFile }),
       owner: own || (!!from && getState().repositories[publisher]?.canPublish !== false),
+      ...(isUnreviewed({ own, included, canPublish: getState().repositories[publisher]?.canPublish }) && { unreviewed: true }),
       ...(manifest.version && { version: manifest.version }),
       ...(!included && { versionAt: version?.at ?? statSync(manifestFile(dir)!).mtimeMs }),
       ...(from && { repository: listedRepository(from.repository) }),
@@ -212,7 +237,9 @@ export async function listApps(): Promise<AppListing[]> {
       ...(found.icon && { icon: found.icon }),
       ...(found.about && { about: found.about }),
       ...(found.author && { author: found.author }),
+      ...(found.licenseFile && { licenseFile: true }),
       owner: getState().repositories[repository.id]?.canPublish !== false,
+      ...(isUnreviewed({ own: false, included: false, canPublish: getState().repositories[repository.id]?.canPublish }) && { unreviewed: true }),
       version: found.version,
       versionAt: found.at,
       repository: listedRepository(repository),
@@ -369,9 +396,12 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
   if (build.error) throw new UpdateFailed(build.error)
   const installations = installationsOfApp(appId)
   const prepared: PreparedMigration[] = []
+  const sources = installations.map((found) => ({ kind: 'installation' as const, installationId: found.id }))
+  // Their jobs end first: a test run is not cut short by an update.
+  await appJobsEnded(sources)
   // Their server hosts write from processes of their own: gone first. Then, from here to the end of the block, nothing
   // else runs: no write can fall between a copy and the database it replaces.
-  await Promise.all(installations.map((found) => stopAppServer({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(stopAppServer))
   try {
     for (const found of installations) {
       const error = tryMigrations(staged, dataOf(found.id), appDir(appId))
@@ -396,22 +426,24 @@ async function applyStaged(appId: string, staged: string): Promise<string[]> {
       console.warn(`Update of ${appId}:`, err)
     }
   }
-  await Promise.all(installations.map((found) => restartApp({ kind: 'installation', installationId: found.id })))
+  await Promise.all(sources.map(restartApp))
   const now = Date.now()
   for (const { id } of installations) {
     const found = installation(id)
     if (found) applySettingsAction({ type: 'app.save', installation: { ...found, updatedAt: now } })
   }
+  noteAppSkills()
   return connectNew(installations.map((a) => a.id))
 }
 
-/** A connector an update brought (or changed) signs in now; the installations that have one for the first time. */
+/** The servers an update brought (or changed) sign in now; the installations that have tools of one for the first time. */
 async function connectNew(ids: string[]): Promise<string[]> {
   const added: string[] = []
   for (const id of ids) {
-    const had = !!installation(id)?.connector?.tools
+    const listed = () => Object.entries(holder(id)?.connectors ?? {}).flatMap(([name, state]) => (state.tools ? [name] : []))
+    const had = listed()
     await refreshConnector(id)
-    if (!had && installation(id)?.connector?.tools) added.push(id)
+    if (listed().some((name) => !had.includes(name))) added.push(id)
   }
   return added
 }
@@ -468,6 +500,8 @@ async function assertReady(dir: string, installations: AppInstallation[], of?: A
   } catch (err) {
     throw new Refused(`${errorMessage(err)}\nAsk the agent to fix it.`)
   }
+  const { problems } = readAppSkills(dir)
+  if (problems.length) throw new Refused(`Its skills need fixing:\n${problems.map((p) => `- ${p}`).join('\n')}\nAsk the agent to fix them.`)
   const next = await nextMigration(dir).catch((err) => {
     console.warn(`Tables of ${dir}:`, err)
     throw new Refused('Its schema.ts does not work. Ask the agent to check it again.')
@@ -623,6 +657,7 @@ export async function installAppFiles(sessionId: string, artifactId: string): Pr
   for (const { system: _was, ...other } of installed) {
     applySettingsAction({ type: 'app.save', installation: { ...other, updatedAt: now, ...(allowed && { system: true as const }) } })
   }
+  noteAppSkills()
   changed()
   return { ok: true, app: appId, connectorAdded: await connectNew(installed.map((a) => a.id)) }
 }
@@ -811,6 +846,7 @@ async function shareTo(
     })
     if (!done) return { ok: false, problem: 'public', name: address.name }
     pushed = true
+    notePublishes(address.id)
     const { slug, commit } = done
     published.delete(address.id)
     keepRepository(address)
@@ -910,6 +946,7 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
     })
     if (!('commit' in result)) return { ok: false, problem: 'behind', ...result }
     const { commit, version } = result
+    notePublishes(repository.id)
     published.delete(repository.id)
     setArtifactApp(source, { app: known.app, base: commit, news: undefined })
     // Tried on this computer's data above. Should it fail now, the app's page says so, as for anyone's update.

@@ -2,7 +2,7 @@ import { MessageSquareTextIcon, PaperclipIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
- * The trailing marks of a row of ItemTree or a pill of ItemStrip: unresolved comments, the
+ * The trailing marks of a row of ItemTree: unresolved comments, the
  * paperclip while it goes out with the next message, and the agent's dot (writing / changed since
  * the user looked). Nothing when there is none.
  */

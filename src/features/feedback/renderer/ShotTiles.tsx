@@ -20,7 +20,7 @@ export function ShotTiles({ shots }: { shots: Shot[] }) {
           onOpen={() => setSeeing(i)}
           onRemove={() => removeShot(shot.id)}
           actions={
-            <Button variant="secondary" size="icon-xs" className="rounded-full" aria-label={`Mark up or blur screenshot ${i + 1}`} onClick={() => editShot(shot.id)}>
+            <Button variant="secondary" size="icon-xs" shape="pill" aria-label={`Mark up or blur screenshot ${i + 1}`} onClick={() => editShot(shot.id)}>
               <PencilIcon />
             </Button>
           }

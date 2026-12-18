@@ -1,7 +1,7 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
 import { AGENT_NAMES, AUTO_MODE, SANDBOXED } from './agents'
-import { CLAUDE_ALIAS_MODELS, MODEL_CATALOGS } from './models'
-import type { AgentCatalogs, CatalogModel, ModelCapabilities } from './types'
+import { CLAUDE_ALIAS_MODELS } from './models'
+import type { AgentCatalogs, CatalogModel, FastOption, ModelCapabilities } from './types'
 
 /**
  * What a model can be asked for, and how a choice is fitted to it (pure: the pickers, main's chats and the runners share
@@ -16,8 +16,11 @@ export function effortLabel(effort: string): string {
   return ({ xhigh: 'Extra high' } as Record<string, string>)[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1)
 }
 
-/** A model nobody describes (typed by the user, served by a gateway): the levels most models take, and nothing that may be refused. */
-const unknownModel = (provider: ProviderId): ModelCapabilities => ({ efforts: ['low', 'medium', 'high'], fast: false, auto: AUTO_MODE[provider] })
+/**
+ * A model nobody describes (typed by the user, served by a gateway): no level or Fast is offered, shown or sent for it
+ * (none is made up), and what was saved for it is kept as it is for the next model (`fitOptions`).
+ */
+const unknownModel = (provider: ProviderId): ModelCapabilities => ({ efforts: [], fast: false, auto: AUTO_MODE[provider] })
 
 /** Found by its id, one of its other names, or either without Claude Code's context size (`opus[1m]`). */
 function named(models: CatalogModel[], id: string): CatalogModel | undefined {
@@ -26,24 +29,41 @@ function named(models: CatalogModel[], id: string): CatalogModel | undefined {
   return found ?? (plain === id ? undefined : named(models, plain))
 }
 
-/** The model as the agent lists it now, by its id or one of its other names. */
-export const catalogModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined => named(catalogs[provider].models, id)
+/**
+ * The model as the agent lists it in this run, else as its last list did (`remembered`: names and options of a model in
+ * use while the list is read), by its id or one of its other names.
+ */
+export const catalogModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined =>
+  named(catalogs[provider].models, id) ?? named(catalogs[provider].remembered, id)
 
-/** The model as listed now, else as Renshi shipped it. */
+/** The model as listed, else a cloud's Claude alias (the connection's own list). */
 const knownModel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): CatalogModel | undefined =>
-  catalogModel(catalogs, provider, id) ?? named(MODEL_CATALOGS[provider], id) ?? (provider === 'claude' ? named(CLAUDE_ALIAS_MODELS, id) : undefined)
+  catalogModel(catalogs, provider, id) ?? (provider === 'claude' ? named(CLAUDE_ALIAS_MODELS, id) : undefined)
+
+/** Some list says what the model can do: only then are a choice's effort and Fast fitted to it. */
+export const modelKnown = (catalogs: AgentCatalogs, provider: ProviderId, id: string): boolean => !!knownModel(catalogs, provider, id)
 
 export function modelCapabilities(catalogs: AgentCatalogs, provider: ProviderId, id: string): ModelCapabilities {
   const { efforts, defaultEffort, fast, auto } = knownModel(catalogs, provider, id) ?? unknownModel(provider)
-  return { efforts, ...(defaultEffort && { defaultEffort }), fast, auto }
+  const fullAccess = catalogs[provider].policy?.fullAccess !== false
+  return { efforts, ...(defaultEffort && { defaultEffort }), fast, auto, ...(!fullAccess && { fullAccess }) }
 }
 
-/** "claude-opus-5-5" -> "Opus 5.5", as this agent names it; unknown ids are shown as they are. */
+/** An effort level's name as the model's agent gives it, else `effortLabel`. */
+export const effortName = (catalogs: AgentCatalogs, provider: ProviderId, model: string, effort: string): string =>
+  catalogModel(catalogs, provider, model)?.effortOptions?.find((o) => o.id === effort)?.name ?? effortLabel(effort)
+
+/** A model's Fast as its agent names and describes it: "Fast", with nothing under it, where it says nothing. */
+export function fastOption(catalogs: AgentCatalogs, provider: ProviderId, model: string): FastOption {
+  return catalogModel(catalogs, provider, model)?.fastOption ?? { name: 'Fast' }
+}
+
+/** The model's name as its agent gives it; unknown ids are shown as they are. */
 export const modelLabel = (catalogs: AgentCatalogs, provider: ProviderId, id: string): string => knownModel(catalogs, provider, id)?.label ?? id
 
 /** The agent lists all its models and this one is not among them any more. */
 export const modelUnlisted = (catalogs: AgentCatalogs, provider: ProviderId, id: string): boolean =>
-  catalogs[provider].complete && !catalogModel(catalogs, provider, id)
+  catalogs[provider].complete && !named(catalogs[provider].models, id)
 
 /** How long a model is "New" after it appeared in its agent's list. */
 export const NEW_MODEL_MS = 7 * 24 * 60 * 60 * 1000
@@ -51,32 +71,44 @@ export const NEW_MODEL_MS = 7 * 24 * 60 * 60 * 1000
 export const modelIsNew = (model: CatalogModel | undefined, now = Date.now()): boolean => model?.newSince !== undefined && now - model.newSince < NEW_MODEL_MS
 
 /**
- * The effort a model runs with when `effort` is asked: the same when it takes it, else the closest lower level, else its
- * default, else its lowest. Kept as it is for a model without levels (nothing shows it, and the next model gets it back).
+ * The effort a model runs with when `effort` is asked: the same when it takes it, else the model's default as its agent
+ * says, else the closest lower level, else its lowest. Kept as it is for a model without levels (nothing shows it, and
+ * the next model gets it back).
  */
 export function fitEffort({ efforts, defaultEffort }: Pick<ModelCapabilities, 'efforts' | 'defaultEffort'>, effort: string): string {
   if (!efforts.length || efforts.includes(effort)) return effort
+  if (defaultEffort && efforts.includes(defaultEffort)) return defaultEffort
   const lower = EFFORT_ORDER.slice(0, Math.max(0, EFFORT_ORDER.indexOf(effort))).reverse()
-  return lower.find((level) => efforts.includes(level)) ?? (defaultEffort && efforts.includes(defaultEffort) ? defaultEffort : efforts[0])
+  return lower.find((level) => efforts.includes(level)) ?? efforts[0]
 }
 
-/** The model's options a chat runs with: its effort and Fast, fitted to the model. */
+/**
+ * The model's options a chat runs with: its effort and Fast, fitted to the model. A model no list knows keeps them as
+ * they are, for the next model: none is shown or sent for it (`launchOptions`).
+ */
 export function fitOptions<T extends { provider: ProviderId; model: string; effort: string; fast: boolean }>(catalogs: AgentCatalogs, value: T): T {
+  if (!modelKnown(catalogs, value.provider, value.model)) return value
   const can = modelCapabilities(catalogs, value.provider, value.model)
   return { ...value, effort: fitEffort(can, value.effort), fast: value.fast && can.fast }
 }
 
-/** The permission modes an agent offers, `auto` only when the model has it. `ask` is "Sandboxed" for an agent of `SANDBOXED`. */
-export function permissionModes(provider: ProviderId, can: Pick<ModelCapabilities, 'auto'>): PermissionMode[] {
-  if (SANDBOXED[provider]) return ['ask', 'bypass']
-  return AUTO_MODE[provider] && can.auto ? ['ask', 'acceptEdits', 'auto', 'bypass'] : ['ask', 'acceptEdits', 'bypass']
+type PermissionCaps = Pick<ModelCapabilities, 'auto' | 'fullAccess'>
+
+/**
+ * The permission modes an agent offers, `auto` only when the model has it, `bypass` unless the organization turned it
+ * off. `ask` is "Sandboxed" for an agent of `SANDBOXED`.
+ */
+export function permissionModes(provider: ProviderId, can: PermissionCaps): PermissionMode[] {
+  const modes: PermissionMode[] = SANDBOXED[provider] ? ['ask', 'bypass'] : AUTO_MODE[provider] && can.auto ? ['ask', 'acceptEdits', 'auto', 'bypass'] : ['ask', 'acceptEdits', 'bypass']
+  return can.fullAccess === false ? modes.filter((mode) => mode !== 'bypass') : modes
 }
 
 /**
  * The permission mode an agent runs with when `mode` was chosen: the same when it offers it, else the closest one that
- * lets it do no more. Auto becomes Auto-accept edits; an agent of `SANDBOXED` runs all but Full access in its sandbox.
+ * lets it do no more. Auto becomes Auto-accept edits; an agent of `SANDBOXED` runs all but Full access in its sandbox, and
+ * Full access too when its organization turned it off.
  */
-export function agentPermission(provider: ProviderId, mode: PermissionMode, can: Pick<ModelCapabilities, 'auto'> = { auto: AUTO_MODE[provider] }): PermissionMode {
+export function agentPermission(provider: ProviderId, mode: PermissionMode, can: PermissionCaps = { auto: AUTO_MODE[provider] }): PermissionMode {
   const offered = permissionModes(provider, can)
   if (offered.includes(mode)) return mode
   return mode === 'auto' && offered.includes('acceptEdits') ? 'acceptEdits' : 'ask'
@@ -130,13 +162,14 @@ export function droppedOptions(catalogs: AgentCatalogs, before: ChosenOptions, p
   }
   const label = modelLabel(catalogs, provider, picked.model)
   const effort = fitEffort(has, before.effort)
+  const fastName = fastOption(catalogs, before.provider, before.model).name
   const levels = had.efforts.length > 0
   const effortGone = levels && !has.efforts.length
   const effortMoved = levels && has.efforts.length > 0 && effort !== before.effort
   const fastGone = before.fast && had.fast && !has.fast
   const autoGone = agentPermission(provider, before.permission, had) === 'auto' && agentPermission(provider, before.permission, has) !== 'auto'
-  const lacks = [effortGone && 'effort levels', effortMoved && effortLabel(before.effort), fastGone && 'Fast', autoGone && 'Auto'].filter((what): what is string => !!what)
+  const lacks = [effortGone && 'effort levels', effortMoved && effortName(catalogs, before.provider, before.model, before.effort), fastGone && fastName, autoGone && 'Auto'].filter((what): what is string => !!what)
   if (!lacks.length) return undefined
-  if (fastGone && lacks.length === 1) return `Fast is off. ${label} does not have it.`
-  return `${effortMoved ? `Effort is now ${effortLabel(effort)}. ` : ''}${label} has ${without(lacks)}.`
+  if (fastGone && lacks.length === 1) return `${fastName} is off. ${label} does not have it.`
+  return `${effortMoved ? `Effort is now ${effortName(catalogs, provider, picked.model, effort)}. ` : ''}${label} has ${without(lacks)}.`
 }

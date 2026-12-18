@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircleIcon, PlusIcon } from 'lucide-react'
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels'
 import { appKey } from '../../../features/apps/shared'
-import { PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
+import { noteAppSession, PreviewLinkChip, useAppLinks, viewHistory } from '../../../features/apps/renderer'
 import { activeChat, chatBarLayout, chatClosable, chatEmpty, chatsShareBrowsers, closedChats, folderPeers, MAX_OPEN_CHATS, neighbourChat, openChats, sessionRunning } from '../../../shared/chats'
 import { findEnvironment, projectEnvironments } from '../../../shared/core/environments'
 import { lastProjectProfile } from '../../../shared/profiles'
@@ -170,6 +170,13 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   // The branch and its pull request: shown under each chat's message box, used by the workspace's Changes tab.
   const { status, pr, refresh, refreshPr } = useWorkspaceStatus(meta.draft ? null : meta.id)
   const branch = sessionBranch(meta, status)
+  // What the session's tabs of apps with `"session": true` read (`useSession()`): moved on as the poll above sees changes.
+  const environmentId = meta.environment?.id
+  const draft = !!meta.draft
+  useEffect(
+    () => noteAppSession({ id: meta.id, title: meta.title, project: meta.project, cwd: meta.cwd, environment: environmentId, draft }, branch, status),
+    [meta.id, meta.title, meta.project, meta.cwd, environmentId, draft, branch, status]
+  )
   // While nothing was sent in the session (`sessionMovable`), its environment and branch can still change: the line under the message box offers them.
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
@@ -377,12 +384,12 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   // Text to put in the composer, from the workspace (an empty state's call to action, "Send comments") or the palette;
   // `n` repeats the same text (Chat's prop). It is for the chat on screen when asked (`chat`), and only that one gets it:
   // a chat activated later must not take it again.
-  const [compose, setCompose] = useState<{ text: string; append?: true; n: number; chat: ChatId } | null>(null)
-  const composeText = (text: string, append?: true) => setCompose((c) => ({ text, append, n: (c?.n ?? 0) + 1, chat: chat.id }))
+  const [compose, setCompose] = useState<{ text: string; append?: true; before?: true; n: number; chat: ChatId } | null>(null)
+  const composeText = (text: string, where: { append?: true; before?: true } = {}) => setCompose((c) => ({ text, ...where, n: (c?.n ?? 0) + 1, chat: chat.id }))
   // The chat pane's session requests (commands/session-channel.ts): the composer's text and the chat commands. They
   // arrive through the subscription below; route them to this render's handlers so they see current state.
   const runRequest = (request: ChatPaneRequest) => {
-    if (request.kind === 'compose') return composeText(request.text, request.append)
+    if (request.kind === 'compose') return composeText(request.text, { append: request.append, before: request.before })
     if (request.kind === 'show-chat') return showChat(request.chatId)
     if (request.kind === 'focus-chat') return setFocusChat(request.chat)
     runCommand(request.command)
@@ -466,7 +473,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
               New chat
             </Button>
           ) : (
-            <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground app-no-drag" aria-label="New chat" onClick={() => newChat()}>
+            <Button variant="quiet" size="icon-xs" className="shrink-0 app-no-drag" aria-label="New chat" onClick={() => newChat()}>
               <PlusIcon />
             </Button>
           )}
@@ -601,7 +608,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           pillsSlot={pillsSlot}
           toggleSlot={toggleSlot}
           launcherSlot={paneEl}
-          onCompose={composeText}
+          onCompose={(text) => composeText(text)}
           onShowChat={activate}
           onCaptured={captured}
           onReviewWaiting={reviewFromFullScreen}

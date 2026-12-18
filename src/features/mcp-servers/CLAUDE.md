@@ -1,13 +1,13 @@
 # MCP servers
 
 The list of a chat's MCP servers, opened from an icon in the message box: Renshi's own (Browser, Renshi tools,
-Settings), the installed apps' connectors and the user's own. Each row says how its server is and leads to the place
+Settings), the installed apps' servers and the user's own. Each row says how its server is and leads to the place
 where it is set up or fixed. Nothing is configured in the list.
 
 ## Rules
 
 - A status is only what Renshi or the agent knows, else the row is bare (`unknown`). Renshi's own servers and the
-  connectors are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
+  apps' are connected once the agent asked the ToolServer for their tools (`toolsListed`): true on every agent.
   Codex's own servers read "Used" or "Failed" after a call, never connected (`codexCallSays`: a refused or cancelled call says nothing); DeepSeek's are not seen (`unseen`).
 - `mcpRows` (`main/rows.ts`) is the only place that builds what the window gets, from named fields. An address is cut to
   its host, a command to its name, an error goes through `cleanError`. Never send a `ReportedServer`, log one or put one
@@ -29,7 +29,10 @@ where it is set up or fixed. Nothing is configured in the list.
 - `main/chat-mcp-servers.ts` `ChatMcpServers`: one per chat (`Chat.mcp`), in memory for the life of the agent's
   process. `main/config.ts`: the names in the files before an agent runs, the file of a server, the digest of the
   servers' part of the files.
-- `chatApps` (apps feature): the installed apps with a connector, and the agent's own server to the same service.
+- `chatApps` (apps feature): the installed apps' servers, and the agent's own server to the same service. One of an app's
+  several has the app's name in grey (`McpServerRow.app`); one of an app that comes with Renshi says so (`where`).
+- The order: problems, the apps (an app's servers together, in its order), the user's own by name, Renshi's. A server not
+  used goes right after the one used instead, unless its app has several.
 - `renderer/`: `McpServersButton` (the icon; its dot is for a problem not seen yet), `McpServerList`, `McpServerCard`,
   and `view.ts`, the pure part: order, words, what a row's click does, the card's place. Opening the list only reads, and never starts an agent again;
   "Check again", and the window getting the focus while the list is open, reconnect what the agent says is not connected.
@@ -44,8 +47,8 @@ own Linear: the app's reads "Not used" at once), claude.ai was opened from the l
 since the start (Claude Code and Copilot read them once). Only a check that reconnects compares connectors, in its chat:
 what Claude Code reports is kept in one file for the whole computer.
 
-None of these ends the chat's background work (a dev server): `needsRestart` waits for it, and so does a briefing that
-changed only in the connectors a check chose (`beforeCheck`, `Chat.checkWaits`). Nothing else
+None of these ends the chat's background work (a dev server): `needsRestart` waits for it, and the agent is told
+of a connector a check chose once a process has it (`Chat.news`). Nothing else
 waits: an app installed, changed or removed starts the agent again at the next message.
 
 ## Signing in

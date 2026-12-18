@@ -90,10 +90,10 @@ export function EnvironmentSettings({ target }: { target?: { id: string; nonce: 
           {rows.length ? (
             <Table className="table-fixed">
               <TableHeader>
-                <TableRow className="hover:bg-transparent">
+                <TableRow variant="static">
                   <TableHead>Variable</TableHead>
                   <TableHead className="w-48">Value</TableHead>
-                  <TableHead className="w-44 border-l">Overridden in</TableHead>
+                  <TableHead divider className="w-44">Overridden in</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
@@ -101,11 +101,11 @@ export function EnvironmentSettings({ target }: { target?: { id: string; nonce: 
                 {shown.map((v) => {
                   const places = overriddenIn(settings, v.key)
                   return (
-                    <TableRow key={v.key} id={variableRowId(v.key)} className="scroll-mt-6 hover:bg-transparent">
-                      <TableCell className="max-w-0 py-0">
+                    <TableRow key={v.key} id={variableRowId(v.key)} variant="static" className="scroll-mt-6">
+                      <TableCell padding="inline" className="max-w-0">
                         <VariableName name={v.key} description={v.description} secret={isSecret(v)} />
                       </TableCell>
-                      <TableCell className="max-w-0 p-0">
+                      <TableCell padding="none" className="max-w-0">
                         <VariableCell
                           name={v.key}
                           scopeLabel="All projects"
@@ -119,12 +119,12 @@ export function EnvironmentSettings({ target }: { target?: { id: string; nonce: 
                           onSave={(value) => apply({ type: 'variable.set', project: '', scope: 'global', key: v.key, value })}
                         />
                       </TableCell>
-                      <TableCell className="max-w-0 border-l">
+                      <TableCell divider className="max-w-0">
                         <span className={places.length ? 'block truncate text-xs text-muted-foreground' : 'text-xs text-muted-foreground/40'}>
                           {places.length ? places.join(', ') : '—'}
                         </span>
                       </TableCell>
-                      <TableCell className="px-1 py-0">
+                      <TableCell padding="menu">
                         <VariableRowMenu
                           name={v.key}
                           onEdit={() => setEditing(v.key)}

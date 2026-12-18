@@ -40,8 +40,8 @@ export function fakeRunnerHost(provider: ProviderId, chat: Partial<RunnerChat> =
     skillsPluginDir: () => '/data/agent-context/shop',
     connectors: () => ({ servers: [], exclude: [] }),
     briefing: () => '',
-    briefingChanged: () => false,
     briefingDelivered: record('briefingDelivered'),
+    compacted: record('compacted'),
     prepareContext: () => ({}),
     upsert(item, opts) {
       calls.push(opts ? ['upsert', item, opts] : ['upsert', item])
@@ -73,6 +73,7 @@ export function fakeRunnerHost(provider: ProviderId, chat: Partial<RunnerChat> =
     },
     notice: record('notice'),
     setProviderSessionId: record('setProviderSessionId'),
+    adoptModel: record('adoptModel'),
     conversationAt: record('conversationAt'),
     setContextUsage: record('setContextUsage'),
     addUsage: record('addUsage'),

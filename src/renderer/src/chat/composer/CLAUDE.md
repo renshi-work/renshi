@@ -1,13 +1,12 @@
 # Composer
 
-The bottom of each `Chat` (`../Chat.tsx` wires it): what sits above the message box, the message box
-(`MessageEditor`, `message-editor.ts`) with its pills, the pickers, the line under it. Main's side of the queue,
-questions and background work is `Chat` in `src/main/chats/`.
+The bottom of each `Chat` (`../Chat.tsx`): what sits above the message box, the box (`MessageEditor`,
+`message-editor.ts`), the pickers, the line under it. Main's side: `src/main/chats/`.
 
 ## Above the message box
 
-One fixed order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the
-composer card. Nothing there takes the keyboard from a message being typed.
+In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, then `QueueTray` inside the top of the card.
+Nothing there takes the keyboard from a message being typed.
 
 ## Under the message box
 
@@ -19,8 +18,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 - The same for every agent: the message box and the model / effort / permission pickers never lock.
   While the agent works Stop always shows, Send beside it once the box holds anything (`composer-buttons.ts`): it
-  queues the message (`Chat.send` → `enqueue`); its attachments leave the draft with it, inline, and stay attached so
-  the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
+  reads "Add to queue" and queues the message (`Chat.send` → `enqueue`); its attachments leave
+  the draft with it, inline, and stay attached so the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
   a reload pauses the queue (Resume).
 - Rows: Send now ("Stop and send" while the agent works: the turn stops, this one goes first, the queue carries on),
   Edit in place (a small `MessageEditor`; only the attachments it had), Remove. ↑ in an empty box edits the
@@ -31,10 +30,11 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## AskCard
 
-- The one card for everything the agent waits on, a permission request or its questions, asked in every permission
-  mode. It takes the focus only when the message box is empty, and gives it back to the box after an answer.
+- The one card for everything the agent waits on, in every permission mode. It takes the focus only when the message
+  box is empty, and gives it back after an answer.
 - Permission: Deny `Esc` / Allow for this chat `mod+↵` / Allow once `↵` (`ask-keys.ts`): in the card, empty box or
-  the chat shown, outside text fields (Enter yields to a focused button).
+  the chat shown, outside text fields (a focused button keeps Enter). In a routine's run the second
+  reads "Allow for this routine" (`ofRoutine`). A routine tool's request: features/routines' `RoutineAskBody`.
 - Questions (`PermissionRequest.questions`: 2–4 options, multiple choice, freeform), one at a time ("1 of 3"), the
   headers as steps: 1–9 pick (tick on multiple choice), Space picks or ticks the focused option, Enter goes on once
   something is picked, arrows move; typing a letter starts "Something else" (not when freeform is off; Esc there
@@ -82,7 +82,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Sending
 
-- `chats.send(chatId, MessagePart[] | string)`. Main sends the items in part order, then the attached ones not in the
+- `chats.send(chatId, parts | string, 'message_box')`. Main sends the items in part order, then the attached ones not in the
   parts, each numbered: "[Attachment 2: login.png]" in the text (a left-out upload adds "(not sent: too large)") and
   "# Attachment 2 · …" on its section.
 - The transcript item keeps `text` (the words only, pills as their titles: `messageWords`) and `parts` (only when a

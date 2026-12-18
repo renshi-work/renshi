@@ -13,12 +13,14 @@ import {
 export function RemoveProjectDialog({
   project,
   sessions,
+  routines,
   onRemove,
   onClose
 }: {
   project: Project | null
   /** How many sessions the project has. */
   sessions: number
+  routines: number
   onRemove: (path: string) => void
   onClose: () => void
 }) {
@@ -33,6 +35,7 @@ export function RemoveProjectDialog({
               : sessions > 1
                 ? `Its ${sessions} sessions are deleted with their separate copies; uncommitted changes and unsaved edits in those copies are lost. `
                 : ''}
+            {routines > 0 && `Its ${routines} ${routines === 1 ? 'routine is' : 'routines are'} deleted too. `}
             The project folder itself is not touched.
           </AlertDialogDescription>
         </AlertDialogHeader>

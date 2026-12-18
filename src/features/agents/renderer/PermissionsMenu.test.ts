@@ -2,9 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
-import { FALLBACK_CATALOGS } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 
-vi.mock('./use-catalogs', () => ({ useCatalogs: () => FALLBACK_CATALOGS, refreshCatalog: () => {} }))
+vi.mock('./use-catalogs', () => ({ useCatalogs: () => TEST_CATALOGS, refreshCatalog: () => {} }))
 vi.mock('./use-providers', () => ({ useProviders: () => [] }))
 
 const { PermissionsMenu } = await import('./PermissionsMenu')

@@ -32,7 +32,6 @@ function UploadsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Uploads
       onSelect={onSelect}
       openRequest={selection.open}
       shape={ctx.uploadsShape}
-      narrow={ctx.narrow}
     />
   )
 }

@@ -14,6 +14,7 @@ import type {
 
 export type * from './types'
 export { artifactRefSharedKind, isArtifactRef } from './kind'
+export { entryNameError, entrySiblings, type EntrySibling } from './entry-name'
 
 /**
  * What the renderer asks of main about a session's agent artifacts and the user's comments on them:
@@ -45,6 +46,12 @@ export interface AgentArtifactsCalls extends PageCommentCalls {
   unsaved(sessionId: string): Promise<UnsavedArtifactEdits[]>
   /** Sets the display title; an empty title goes back to the derived one. The file keeps its name. */
   rename(sessionId: string, artifactId: string, title: string): Promise<void>
+  /**
+   * Renames a file or sub-folder of a folder artifact on disk, in its own folder (`name`: the new last part, checked
+   * with `entryNameError`); its comments, versions, unsaved copy and unsent chips follow, and the session's chats are told
+   * with their next message. The new "/"-separated path. Rejects, in words for the user, with nothing changed.
+   */
+  renameEntry(sessionId: string, artifactId: string, file: string, name: string): Promise<{ file: string }>
   /**
    * Deletes the file or folder, its versions and its comments; its chips that were not sent go too. With `file`: only the
    * versions of a file of a folder that is no longer there.
@@ -94,6 +101,7 @@ export const agentArtifactsContract = defineContract<AgentArtifactsCalls, AgentA
     keepUnsaved: 'invoke',
     unsaved: 'invoke',
     rename: 'invoke',
+    renameEntry: 'invoke',
     delete: 'invoke',
     reveal: 'invoke',
     seen: 'invoke',

@@ -62,7 +62,6 @@ interface Stub extends RunnerHost {
   ended: Array<string | undefined>
   delivered: number
   servers: Array<Parameters<RunnerHost['setMcpServers']>[0]>
-  stale: boolean
   permission: 'allow' | 'always' | 'deny' | 'hold'
   permissionsAsked: number
   /** Resolves at the next turn's end with its error. */
@@ -86,12 +85,11 @@ function host(chat: Partial<RunnerHost['chat']> = {}): Stub {
     delivered: 0,
     servers: [],
     setMcpServers: (servers) => void stub.servers.push(servers),
-    stale: false,
     permission: 'allow',
     permissionsAsked: 0,
     briefing: () => 'BRIEF',
-    briefingChanged: () => stub.stale,
     briefingDelivered: () => void stub.delivered++,
+    compacted: () => {},
     prepareContext: () => ({}),
     upsert: (item) => {
       const existing = stub.items.get(item.id)
@@ -111,6 +109,7 @@ function host(chat: Partial<RunnerHost['chat']> = {}): Stub {
     },
     notice: (level, text) => void stub.notices.push({ level, text }),
     setProviderSessionId: (id) => void ((stub.chat as { providerSessionId?: string }).providerSessionId = id),
+    adoptModel: (model) => void ((stub.chat as { model?: string }).model = model),
     conversationAt: () => {},
     setContextUsage: vi.fn(),
     addUsage: vi.fn(),
@@ -169,24 +168,30 @@ async function turn(runner: InstanceType<typeof AcpRunner>, stub: Stub, text: st
 const texts = (stub: Stub) => [...stub.items.values()].filter((i) => i.kind === 'assistant').map((i) => (i as { text: string }).text)
 
 describe('AcpRunner', () => {
-  it('sends the briefing with the first message only, and an update when it went stale', async () => {
+  it('sends the briefing with the first message only', async () => {
     const stub = host()
     const runner = new AcpRunner(stub, AGENT, launcher(stub))
     await turn(runner, stub, 'echo one')
     await turn(runner, stub, 'echo two')
-    stub.stale = true
-    await turn(runner, stub, 'echo three')
     runner.dispose()
     const prompts = received().filter((r) => r.method === 'session/prompt').map((r) => r.params.prompt[0].text)
-    expect(prompts[0]).toBe('BRIEF\n\n# Request\necho one')
-    expect(prompts[1]).toBe('echo two')
-    expect(prompts[2]).toMatch(/^# Update from the app\n[\s\S]*BRIEF\n\n# Request\necho three$/)
-    expect(stub.delivered).toBe(2)
+    expect(prompts).toEqual(['BRIEF\n\n# Request\necho one', 'echo two'])
+    expect(stub.delivered).toBe(1)
     // The servers go in session/new; the chat's model is selected and its effort stepped down to one offered.
     const created = received().find((r) => r.method === 'session/new')!
     expect(created.params.mcpServers).toEqual([{ type: 'http', name: 'qa', url: 'http://127.0.0.1:1/qa', headers: [] }])
     expect(texts(stub)[0]).toContain('model:m2|effort:low')
     expect(stub.notices.some((n) => n.text.includes('does not take the "medium" reasoning effort'))).toBe(true)
+  })
+
+  it('a chat on the CLI’s default keeps the model and effort the agent started on, and records the model', async () => {
+    const stub = host({ model: '', effort: '' })
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'echo one')
+    runner.dispose()
+    expect(stub.chat.model).toBe('m1')
+    expect(received().filter((r) => r.method === 'session/set_config_option')).toEqual([])
+    expect(texts(stub)[0]).toContain('model:m1|effort:high')
   })
 
   it("cannot tell the agent's MCP servers while its process runs, and has none after", async () => {
@@ -221,6 +226,19 @@ describe('AcpRunner', () => {
     expect(stub.items.get('call-1')).toMatchObject({ kind: 'tool', name: 'Shell', input: { command: 'ls' }, status: 'done', output: 'a.txt' })
     expect(stub.items.get('call-2')).toMatchObject({ name: 'record_check', status: 'error', output: 'nope' })
     expect(stub.setContextUsage).toHaveBeenCalledWith({ used: 10, window: 100 })
+  })
+
+  it('a call ends with the image of an earlier update, which its last one left out; the next call has none', async () => {
+    const stub = host()
+    const ended = vi.spyOn(stub, 'toolEnded')
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'picture')
+    runner.dispose()
+    expect(ended.mock.calls.map(([id, { output, images }]) => [id, output, images])).toEqual([
+      ['call-3', '1 screen', ['aW1n']],
+      ['call-4', undefined, undefined]
+    ])
+    expect(JSON.stringify([...stub.items.values()])).not.toContain('aW1n')
   })
 
   it('asks before a write outside the folder, remembers "Allow for this chat", and cancels with Stop', async () => {
@@ -273,6 +291,7 @@ describe('AcpRunner', () => {
     const resumedPrompt = received().filter((r) => r.method === 'session/prompt').at(-1)!.params
     expect(resumedPrompt.sessionId).toBe(id)
     expect(resumedPrompt.prompt[0].text).toBe('echo again')
+    expect(second.delivered).toBe(0)
 
     const third = host({ providerSessionId: 'gone' })
     const c = new AcpRunner(third, AGENT, launcher(third))
@@ -280,7 +299,20 @@ describe('AcpRunner', () => {
     c.dispose()
     expect(third.notices.some((n) => n.text.includes('could not reopen this conversation'))).toBe(true)
     expect(third.chat.providerSessionId).not.toBe('gone')
+    expect(third.delivered).toBe(1)
     expect(received().filter((r) => r.method === 'session/prompt').at(-1)!.params.prompt[0].text).toBe('BRIEF\n\n# Request\necho after')
+  })
+
+  it('saves no conversation that was opened and never got its first message', async () => {
+    const stub = host()
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    // A change that needs a new process drops this one while it starts: here at the notice on its effort, after session/new.
+    stub.notice = () => runner.dispose()
+    await runner.send('echo hi')
+    expect(received().some((r) => r.method === 'session/new')).toBe(true)
+    expect(received().some((r) => r.method === 'session/prompt')).toBe(false)
+    expect(stub.chat.providerSessionId).toBeUndefined()
+    expect(stub.delivered).toBe(0)
   })
 
   it('reports a process that dies mid-turn, then starts a new one that resumes', async () => {

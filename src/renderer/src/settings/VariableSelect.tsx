@@ -47,15 +47,15 @@ export function VariableSelect({
   const current = variables.find((v) => v.key === value)
   return (
     <Select value={value} onValueChange={(key) => (key === NEW ? onCreate() : onChange(key))}>
-      <SelectTrigger aria-label={label} aria-invalid={!current || current.empty} className="w-full font-mono text-xs">
-        <SelectValue placeholder={`${label} variable`} />
+      <SelectTrigger aria-label={label} aria-invalid={!current || current.empty} className="w-full">
+        <SelectValue placeholder={<span className="font-mono text-xs">{`${label} variable`}</span>} />
       </SelectTrigger>
       <SelectContent>
         {value && !current && (
           <SelectGroup>
             <SelectLabel>Missing</SelectLabel>
-            <SelectItem value={value} className="font-mono text-xs">
-              {value}
+            <SelectItem value={value}>
+              <span className="font-mono text-xs">{value}</span>
             </SelectItem>
           </SelectGroup>
         )}
@@ -66,8 +66,8 @@ export function VariableSelect({
             <SelectGroup key={source}>
               <SelectLabel>{groupLabel}</SelectLabel>
               {items.map((v) => (
-                <SelectItem key={v.key} value={v.key} className="font-mono text-xs">
-                  {v.key}
+                <SelectItem key={v.key} value={v.key}>
+                  <span className="font-mono text-xs">{v.key}</span>
                 </SelectItem>
               ))}
             </SelectGroup>

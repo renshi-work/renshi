@@ -34,7 +34,7 @@ function ViewportItems({ value, onChange }: ViewportProps) {
         <DropdownMenuRadioItem key={v.id} value={v.id}>
           <v.icon />
           {v.label}
-          {v.size && <DropdownMenuShortcut className="tracking-normal tabular-nums">{v.size}</DropdownMenuShortcut>}
+          {v.size && <DropdownMenuShortcut><span className="tracking-normal tabular-nums">{v.size}</span></DropdownMenuShortcut>}
         </DropdownMenuRadioItem>
       ))}
     </DropdownMenuRadioGroup>

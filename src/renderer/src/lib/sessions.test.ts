@@ -3,7 +3,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta } from '../../../shared/core/sessions'
 import { NO_PROJECT } from '../../../shared/core/no-project'
-import { matchesQuery, orderedSessions, placeName, recentProjects, sessionShortcuts, sidebarSessions } from './sessions'
+import { matchesQuery, orderedSessions, placeName, recentProjects, sessionShortcuts, sidebarCards, sidebarSessions } from './sessions'
 
 const chat = (extra: Partial<ChatMeta> = {}, slot = 1): ChatMeta =>
   ({ id: `c${slot}` as ChatId, slot, provider: 'claude', status: 'idle', ...extra }) as ChatMeta
@@ -129,6 +129,98 @@ describe('sidebarSessions', () => {
     it('blank is no query', () => {
       expect(sidebarSessions(sessions, projects, { project: null, query: '  ' }).list).toHaveLength(2)
     })
+  })
+})
+
+describe('sidebarCards', () => {
+  const base = { project: '/web-shop', query: '', activeId: null, renaming: null, workingOpen: true, settledOpen: false, settledShown: 20 }
+  const running = [chat({ status: 'running' })]
+  const settledMany = (n: number, extra: Partial<SessionMeta> = {}) => Array.from({ length: n }, (_, i) => session(`z${i}`, 1, { settledAt: 1000 - i, ...extra }))
+  const sessions = [
+    session('a', 5),
+    session('b', 4),
+    session('run', 3, {}, running),
+    session('run2', 2, {}, running),
+    session('done1', 1, { settledAt: 30 }),
+    session('done2', 1, { settledAt: 20 }),
+    session('done3', 1, { settledAt: 10 })
+  ]
+
+  it('Settled closed: only the open settled card shows, and the count is all settled', () => {
+    const cards = sidebarCards(sessions, projects, { ...base, activeId: 'done2' })
+    expect(ids(cards.settled)).toEqual(['done2'])
+    expect(cards.settledCount).toBe(3)
+    expect(cards.settledMore).toBe(0)
+  })
+
+  it('Working closed: only the open working card shows', () => {
+    const cards = sidebarCards(sessions, projects, { ...base, activeId: 'run2', workingOpen: false })
+    expect(ids(cards.working)).toEqual(['run2'])
+    expect(cards.workingCount).toBe(2)
+  })
+
+  it('both closed with no open session: no cards under them', () => {
+    const cards = sidebarCards(sessions, projects, { ...base, workingOpen: false })
+    expect(cards.working).toEqual([])
+    expect(cards.settled).toEqual([])
+    expect(ids(cards.list)).toEqual(['a', 'b'])
+  })
+
+  it('Settled open: the page stretches to reach the open card', () => {
+    const many = settledMany(30)
+    const cards = sidebarCards(many, projects, { ...base, settledOpen: true, activeId: 'z22' })
+    expect(cards.settled).toHaveLength(23)
+    expect(cards.settled[22].id).toBe('z22')
+    expect(cards.settledMore).toBe(30 - 23)
+  })
+
+  it('Settled open: an open card within the page keeps the page', () => {
+    const cards = sidebarCards(settledMany(30), projects, { ...base, settledOpen: true, activeId: 'z5' })
+    expect(cards.settled).toHaveLength(20)
+    expect(cards.settledMore).toBe(10)
+  })
+
+  it('another project\'s open session is one more card, at its activity\'s place', () => {
+    const mixed = [session('a', 5), session('api', 4, { project: '/api' }), session('api2', 9, { project: '/api' }), session('b', 3)]
+    const cards = sidebarCards(mixed, projects, { ...base, activeId: 'api' })
+    expect(ids(cards.list)).toEqual(['a', 'api', 'b'])
+  })
+
+  it('another project\'s settled open session shows alone under a closed Settled', () => {
+    const mixed = [...sessions, session('api-done', 1, { project: '/api', settledAt: 40 }), session('api-done2', 1, { project: '/api', settledAt: 50 })]
+    const cards = sidebarCards(mixed, projects, { ...base, activeId: 'api-done' })
+    expect(ids(cards.settled)).toEqual(['api-done'])
+    expect(cards.settledCount).toBe(4)
+  })
+
+  it('a search does not force the open session in', () => {
+    const cards = sidebarCards(sessions, projects, { ...base, query: 'done', activeId: 'a' })
+    expect(cards.list).toEqual([])
+    expect(ids(cards.settled)).toEqual(['done1', 'done2', 'done3'])
+  })
+
+  it('a search does not bring another project\'s open session in', () => {
+    const mixed = [session('a', 5), session('api', 4, { project: '/api' })]
+    expect(sidebarCards(mixed, projects, { ...base, query: 'api', activeId: 'api' }).list).toEqual([])
+  })
+
+  it('a session being renamed shows as before: closed group, past the page, another project', () => {
+    expect(ids(sidebarCards(sessions, projects, { ...base, renaming: 'done3' }).settled)).toEqual(['done3'])
+    expect(ids(sidebarCards(settledMany(30), projects, { ...base, settledOpen: true, renaming: 'z25' }).settled)).toHaveLength(26)
+    const mixed = [session('a', 5), session('api', 4, { project: '/api', settledAt: 1 })]
+    const cards = sidebarCards(mixed, projects, { ...base, renaming: 'api', query: 'nothing' })
+    expect(ids(cards.settled)).toEqual(['api'])
+    expect(ids(cards.list)).toEqual(['a'])
+  })
+
+  it('an open session that no longer exists changes nothing', () => {
+    expect(sidebarCards(sessions, projects, { ...base, activeId: 'gone' })).toEqual(sidebarCards(sessions, projects, base))
+  })
+
+  it('the shortcuts stay the chip project\'s while another project\'s session is open', () => {
+    const mixed = [session('a', 5), session('api', 4, { project: '/api' })]
+    sidebarCards(mixed, projects, { ...base, activeId: 'api' })
+    expect([...sessionShortcuts(mixed, '/web-shop')]).toEqual([['a', 1]])
   })
 })
 

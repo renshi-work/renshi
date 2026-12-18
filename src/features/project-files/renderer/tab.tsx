@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FileIcon } from 'lucide-react'
 import type { GitFileStatus, GitStatus } from '../../changes/shared'
 import { showLatestChanges } from '../../changes/renderer'
@@ -9,7 +9,7 @@ import { useStore } from '@/lib/store'
 import { useFileComments } from '@/store/sessions/hooks'
 import { changeList, focusList, pathInFolder, ShowListButton, useFilesListHidden, workspaceOf } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
-import { selectItem, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
+import { type TabSelection, type WorkspaceTabContext, type WorkspaceTabEntry, type WorkspaceTabPanelProps } from '@/workspace/tab-entry'
 import { commentCounts, isFileRef } from '../shared'
 import type { FileStates } from './file-marks'
 import { FileList } from './FileList'
@@ -27,6 +27,9 @@ function usePaths(sessionId: string, says: 'dirty' | 'writing'): ReadonlySet<str
   const key = useStore(sessionFiles(sessionId).store, (files) => [...files.values()].filter((file) => file[says]).map((file) => file.id).join('\n'))
   return useMemo(() => new Set(key ? key.split('\n') : []), [key])
 }
+
+/** The folders asked for and shown already (`TabSelection.goTo`): the tab shown again does not go there again. */
+const wentTo = new WeakSet<object>()
 
 function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabContext>) {
   const { status } = ctx
@@ -52,6 +55,15 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
     changeList('files', 'show')
     setShownFolder({ folder })
   }
+  const { goTo } = selection
+  useEffect(() => {
+    if (!goTo || !('folder' in goTo) || wentTo.has(goTo)) return
+    wentTo.add(goTo)
+    // In a narrow tab the file covers the list.
+    if (ctx.narrow) onSelect(null)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a request from outside, taken once
+    showFolder(goTo.folder)
+  }, [goTo, ctx.narrow, onSelect])
   const attachedRef = (path: string) => {
     const absolute = pathInFolder(meta.cwd, path)
     return artifacts.find((a) => isFileRef(a) && a.path === absolute && ctx.attached.includes(a.id))?.id
@@ -103,6 +115,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           cwd={meta.cwd}
           project={placeName(meta.project, projects)}
           path={id}
+          goTo={goTo && 'line' in goTo && goTo.path === id ? goTo : undefined}
           attachedRef={attachedRef(id)}
           comments={fileComments}
           changed={states.changes.has(id)}
@@ -126,6 +139,6 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
 export const filesTab: WorkspaceTabEntry<FilesTabContext, 'files'> = {
   id: 'files',
   Panel: FilesTab,
-  select: selectItem,
+  select: ({ id, line, folder }): Partial<TabSelection> => (folder ? { goTo: { folder: id } } : { selected: id, ...(line && { goTo: { path: id, line } }) }),
   mayClose: (sessionId) => askUnsaved([sessionId])
 }

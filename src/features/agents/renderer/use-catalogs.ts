@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import type { ProviderId } from '../../../shared/core/agents'
 import { ignore } from '@/lib/report'
-import { FALLBACK_CATALOGS, type AgentCatalogs } from '../shared'
+import { PROVIDER_IDS, type AgentCatalog, type AgentCatalogs } from '../shared'
 import { agentsClient } from './client'
 
-// The agents' models, read by the main process from the installed agents.
-let current: AgentCatalogs = FALLBACK_CATALOGS
+const LOADING: AgentCatalog = { state: 'loading', models: [], complete: false, remembered: [] }
+
+// The agents' models, read by the main process from the installed agents: loading until main says.
+let current = Object.fromEntries(PROVIDER_IDS.map((id) => [id, LOADING])) as AgentCatalogs
 const listeners = new Set<() => void>()
 
 function publish(next: AgentCatalogs) {
@@ -30,7 +32,7 @@ export function useCatalogs(): AgentCatalogs {
 
 /**
  * Asks main to read an agent's list again: when it is stale (a picker opened), or whatever its age (`force`: "Try
- * again"). How it goes is on the catalog (`refreshing`, `failed`), so a refusal is nothing more to tell.
+ * again"). How it goes is on the catalog (`state`, `refreshing`, `error`), so a refusal is nothing more to tell.
  */
 export function refreshCatalog(provider: ProviderId, force?: boolean): void {
   agentsClient.refreshCatalog(provider, force).catch(ignore)

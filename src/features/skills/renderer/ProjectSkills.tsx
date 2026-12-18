@@ -6,7 +6,8 @@ import { Button } from '@renshi/design/components/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@renshi/design/components/card'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldTitle } from '@renshi/design/components/field'
 import { DraftInput } from '@/settings/DraftInput'
-import { saveSettings, useSettings } from '@/hooks/use-settings'
+import { saveSettings } from '@/hooks/use-settings'
+import { useSkillSettings } from './use-skill-settings'
 
 /**
  * The skills that apply to one project, with the project's values for their `{{placeholders}}`.
@@ -22,7 +23,7 @@ export function ProjectSkills({
   /** Opens Settings → Skills. */
   onManage: () => void
 }) {
-  const settings = useSettings()
+  const settings = useSkillSettings()
   const skills = projectSkills(settings, cwd)
   const values = project.skillValues ?? {}
 
@@ -41,7 +42,7 @@ export function ProjectSkills({
         return (
           <Card key={skill.id} size="sm">
             <CardHeader>
-              <CardTitle className="font-mono">{skill.name}</CardTitle>
+              <CardTitle><span className="block font-mono">{skill.name}</span></CardTitle>
               <CardDescription>{skill.description}</CardDescription>
               <CardAction className="flex items-center gap-1.5">
                 {missing.length > 0 && (
@@ -49,8 +50,8 @@ export function ProjectSkills({
                     {missing.length} {missing.length === 1 ? 'value' : 'values'} not set
                   </Badge>
                 )}
-                <Badge variant="outline" className="font-mono">
-                  /{SKILLS_PLUGIN}:{skill.name}
+                <Badge variant="outline">
+                  <span className="font-mono">/{SKILLS_PLUGIN}:{skill.name}</span>
                 </Badge>
               </CardAction>
             </CardHeader>
@@ -63,7 +64,7 @@ export function ProjectSkills({
                     return (
                       <Field key={p.name} orientation="horizontal" data-invalid={unset || undefined}>
                         <FieldContent>
-                          <FieldTitle className="font-mono text-xs">{`{{${p.name}}}`}</FieldTitle>
+                          <FieldTitle><span className="font-mono text-xs">{`{{${p.name}}}`}</span></FieldTitle>
                           {p.description && <FieldDescription>{p.description}</FieldDescription>}
                         </FieldContent>
                         <div className="flex items-center gap-2">

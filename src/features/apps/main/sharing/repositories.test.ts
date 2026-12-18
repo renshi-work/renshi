@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -65,5 +65,43 @@ describe('an app shared into an empty repository', () => {
     expect((await readApps(address.id)).map((a) => a.slug)).toEqual(['ado'])
     expect(await takenNames(address.id)).toEqual(new Set(['ado']))
     expect(await isOneAppRepository(address.id)).toBe(false)
+  })
+})
+
+describe('a license file', () => {
+  const withLicense = () => new Map([...files(), ['LICENSE', Buffer.from('MIT License')]])
+
+  it('at the root of a one-app repository is the app’s', async () => {
+    const address = emptyRepository()
+    const branch = await fetchRepository(address)
+    await pushVersion(address, branch, { slug: ROOT_APP, version: '1.0.0', files: withLicense(), news: 'First version', title: 'Share ADO', user: 'Test' })
+    await fetchRepository(address)
+    expect((await readApps(address.id)).map((a) => a.licenseFile)).toEqual([true])
+  })
+
+  it('in an app’s own folder of a repository of several apps is that app’s', async () => {
+    const address = emptyRepository()
+    const branch = await fetchRepository(address)
+    await pushVersion(address, branch, { slug: 'ado', version: '1.0.0', files: withLicense(), news: 'First version', title: 'Share ADO', user: 'Test' })
+    await fetchRepository(address)
+    expect(tree(address)).toEqual(['ado'])
+    expect((await readApps(address.id)).map((a) => [a.slug, a.licenseFile])).toEqual([['ado', true]])
+  })
+
+  it('at the root of a repository of several apps is not in any app’s folder', async () => {
+    const address = emptyRepository()
+    await publish(address, 'ado')
+    // Somebody adds a LICENSE beside the apps' folders, by hand.
+    const work = join(root, `work-${count}`)
+    execFileSync('git', ['clone', '-q', address.url, work])
+    execFileSync('git', ['-C', work, 'config', 'user.name', 'Test'])
+    execFileSync('git', ['-C', work, 'config', 'user.email', 'test@example.com'])
+    writeFileSync(join(work, 'LICENSE'), 'MIT License')
+    execFileSync('git', ['-C', work, 'add', 'LICENSE'])
+    execFileSync('git', ['-C', work, 'commit', '-q', '-m', 'License'])
+    execFileSync('git', ['-C', work, 'push', '-q', 'origin', 'HEAD:main'])
+    await fetchRepository(address)
+    const apps = await readApps(address.id)
+    expect(apps.map((a) => [a.slug, a.licenseFile])).toEqual([['ado', undefined]])
   })
 })

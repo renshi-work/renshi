@@ -117,6 +117,19 @@ describe('loading a session', () => {
     expect(readdirSync(cwd)).toEqual([LEGACY_FILES_FOLDER])
   })
 
+  it('keeps what the chat’s agent knows; one of another shape counts as none', () => {
+    writeSession()
+    const briefing = (text: string) => ({ sections: [{ id: 'instructions' as const, text, facts: { text } }] })
+    const knowledge = { known: briefing('Be brief.'), start: briefing('Be thorough.'), left: briefing('Be thorough.'), told: ['instructions' as const], unsure: ['instructions' as const] }
+    saveChat('s1', CHAT, { items: [], attached: [], knowledge })
+    flushSessions()
+    expect(loadSessions()[0]!.chats[CHAT]).toEqual({ items: [], attached: [], knowledge })
+    for (const broken of [{ known: 'x' }, { ...knowledge, start: {} }, { ...knowledge, unsure: 'x' }, {}, 3]) {
+      writeFileSync(chatFile(), JSON.stringify({ items: [], attached: [], knowledge: broken }))
+      expect(loadSessions()[0]!.chats[CHAT]).toEqual({ items: [], attached: [] })
+    }
+  })
+
   it('a chat with nothing queued has no queue in its meta', () => {
     writeSession({ queued: 2, queuePaused: true })
     const [chat] = loadSessions()[0]!.meta.chats

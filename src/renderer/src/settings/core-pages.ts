@@ -15,6 +15,7 @@ import { GitSettings } from '@/settings/GitSettings'
 import { ProfilesSettings } from '@/settings/ProfilesSettings'
 import { ShortcutsSettings } from '@/settings/ShortcutsSettings'
 import { projectPage, type StaticSettingsPageId } from '@/settings/page-ids'
+import { isMac } from '@/lib/platform'
 import type { SettingEntry, SettingsPageEntry } from './page-entry'
 
 /** The Settings pages that are still core code (a feature's comes from its renderer side, see ./pages.ts). */
@@ -31,6 +32,9 @@ export const advancedPage: Page<'advanced'> = { id: 'advanced', label: 'Advanced
 /** The searchable rows of core settings, every page's (search lists them in this order). */
 export const CORE_SETTING_ROWS: SettingEntry[] = [
   { id: 'send-with', page: 'general', label: 'Send messages with', keywords: 'enter cmd keyboard keys chat' },
+  { id: 'open-at-login', page: 'general', label: 'Open Renshi when you log in', keywords: 'startup start login launch boot autostart routines' },
+  // macOS keeps an app without a window by itself.
+  ...(isMac ? [] : [{ id: 'keep-running', page: 'general', label: 'Keep running when the window is closed', keywords: 'background system tray close quit routines' } as const]),
   { id: 'keep-awake', page: 'general', label: 'Keep the computer awake while agents run', keywords: 'sleep caffeinate power' },
   { id: 'expand-tools', page: 'general', label: 'Expand tool calls', keywords: 'collapse trace' },
   { id: 'your-name', page: 'general', label: 'Your name', keywords: 'user name call me identity' },
@@ -90,7 +94,6 @@ export function projectSettingRows(cwd: string): SettingEntry[] {
     { id: 'project-notes', page, label: 'Project instructions', keywords: `${cwd} testing notes instructions accounts credentials prompt` },
     { id: 'project-worktrees', page, label: 'Default for new sessions', keywords: `${cwd} project folder separate copy current branch new branch worktree checkout git branch isolate` },
     { id: 'project-setup', page, label: 'Setup script', keywords: `${cwd} install dependencies env copy` },
-    { id: 'project-tests', page, label: 'Playwright tests', keywords: `${cwd} test cases e2e playwright config batch detect` },
     { id: 'project-run', page, label: 'Run command', keywords: `${cwd} dev server start terminal` },
     { id: 'project-avatar', page, label: 'Avatar', keywords: `${cwd} avatar letters initials monogram colour color icon` },
     { id: 'project-pinned', page, label: 'Pinned', keywords: `${cwd} pin top project menu favourite favorite` },

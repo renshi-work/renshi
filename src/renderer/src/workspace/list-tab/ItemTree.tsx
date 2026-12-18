@@ -4,6 +4,8 @@ import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import type { FolderListing } from './use-folder-listings'
+import { FoundName } from './FoundName'
+import type { FoundItem } from './item-found'
 import { baseName, buildTree, type TreeItem, type TreeNode } from './item-tree'
 import { TreeMenu } from './TreeMenu'
 import { RowTooltip, TREE_ICON, TreeFolderIcon, treeIndent, TreeRow, type ItemDrag } from './TreeRow'
@@ -26,6 +28,8 @@ interface Row {
   parent: string | null
   /** A note telling why the folder's files are missing. */
   failed?: boolean
+  /** A search hit: where it is (`FoundItem.where`). */
+  where?: string
 }
 
 const itemKey = (id: string) => `a:${id}`
@@ -37,7 +41,8 @@ const entryKey = (id: string, path: string) => `f:${id}/${path}`
  * same height at every depth. A folder (the item or one inside it) opens like a file, showing what
  * it holds and attaching on its own; clicking it again, or its chevron, folds it. The selected folder
  * unfolds; inner folders start open. Its keys are every tree's (`useTreeKeys`); F2 renames (where
- * `onRename` is given).
+ * `onRename` is given). While the list is searched (`found`), the hits replace the tree as flat rows, with the same keys,
+ * marks, drag and menu; once the search is cleared the tree comes back unfolded on what is open.
  */
 export function ItemTree({
   label,
@@ -50,7 +55,8 @@ export function ItemTree({
   menu,
   onSelect,
   onOpen,
-  onRename
+  onRename,
+  found
 }: {
   /** The tree's accessible name ("Artifacts", "Uploads"). */
   label: string
@@ -71,7 +77,10 @@ export function ItemTree({
   onSelect: (id: string) => void
   /** Opens a folder item (`path` "") or a file or folder inside it. */
   onOpen: (id: string, path: string) => void
-  onRename?: (id: string) => void
+  /** F2 on a row: the item (`path` undefined), or a file or folder inside it. */
+  onRename?: (id: string, path?: string) => void
+  /** The hits of a search (`findItems`), shown instead of the tree; `none` is the note when there is none. */
+  found?: { hits: FoundItem[]; query: string; none: string } | null
 }) {
   const selectedItem = items.find((a) => a.id === selected)
   // The folder items unfolded; the selected one unfolds whenever it becomes selected.
@@ -83,9 +92,27 @@ export function ItemTree({
   }
   // Inner folders the user folded (entry keys).
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
+  // The search cleared: the tree comes back unfolded on what is open.
+  const [searched, setSearched] = useState(!!found)
+  if (searched !== !!found) {
+    setSearched(!!found)
+    const open = !found && selectedItem?.folder ? openOf(selected) : null
+    if (open !== null && selectedItem) {
+      if (!unfolded.has(selected)) setUnfolded(new Set(unfolded).add(selected))
+      const parents = open.split('/').slice(0, -1).map((_, i, parts) => entryKey(selected, parts.slice(0, i + 1).join('/')))
+      if (parents.some((k) => closed.has(k))) setClosed(new Set([...closed].filter((k) => !parents.includes(k))))
+    }
+  }
 
   const rows: Row[] = []
-  for (const a of items) {
+  const byId = new Map(items.map((a) => [a.id, a]))
+  for (const hit of found?.hits ?? []) {
+    const item = byId.get(hit.id)
+    if (!item) continue
+    rows.push({ key: hit.key, level: 1, kind: hit.path === undefined ? 'item' : 'file', item, path: hit.path ?? '', name: hit.name, parent: null, where: hit.where })
+  }
+  if (found && !rows.length) rows.push({ key: 'found:note', level: 1, kind: 'note', item: items[0], path: '', name: found.none, parent: null })
+  for (const a of found ? [] : items) {
     const key = itemKey(a.id)
     const open = a.folder && unfolded.has(a.id)
     rows.push({ key, level: 1, kind: 'item', item: a, path: '', name: a.title, expanded: a.folder ? open : undefined, parent: null })
@@ -138,6 +165,7 @@ export function ItemTree({
   const activate = (row: Row) => {
     if (row.kind === 'note') return
     if (row.kind === 'item' && !row.item.folder) return onSelect(row.item.id)
+    if (found) return onOpen(row.item.id, row.path)
     if (row.kind === 'file') return onOpen(row.item.id, row.path)
     // A folder on screen folds and unfolds; any other opens, unfolding.
     if (row.key === activeKey) return setExpanded(row, !row.expanded)
@@ -159,8 +187,8 @@ export function ItemTree({
     },
     onKey: (key, rowKey) => {
       const row = rowOf(rowKey)
-      if (key !== 'F2' || row?.kind !== 'item' || !onRename) return false
-      onRename(row.item.id)
+      if (key !== 'F2' || !row || row.kind === 'note' || !onRename) return false
+      onRename(row.item.id, row.path || undefined)
       return true
     }
   })
@@ -184,13 +212,13 @@ export function ItemTree({
               aria-level={row.level}
               aria-disabled
               className="flex h-7 shrink-0 items-center gap-1.5 pr-2.5 text-xs text-muted-foreground"
-              style={treeIndent(row.level)}
+              style={{ paddingLeft: treeIndent(row.level) }}
             >
               <span className="size-3 shrink-0" />
               {row.name ? <span className={cn('min-w-0 truncate', row.failed && 'text-destructive')}>{row.name}</span> : <Spinner className="size-3" />}
             </div>
           ) : (
-            <RowTooltip key={row.key} path={row.path || row.item.title}>
+            <RowTooltip key={row.key} path={row.where ? `${row.where}/${row.name}` : row.path || row.item.title}>
             <TreeRow
               ref={(el) => keys.register(row.key, el)}
               rowKey={row.key}
@@ -207,7 +235,7 @@ export function ItemTree({
                   row.item.icon(TREE_ICON)
                 )
               }
-              name={row.name}
+              name={found ? <FoundName path={row.name} query={found.query} where={row.where} /> : row.name}
               marks={marks?.(row.item.id, row.path)}
               drag={drag?.(row.item.id, row.path) ?? null}
               outlined={openKey === row.key}

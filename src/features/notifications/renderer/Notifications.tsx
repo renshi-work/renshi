@@ -31,7 +31,6 @@ import {
   useNotificationsPlace
 } from './list'
 import { shortcutLabel } from '@/lib/shortcuts'
-import { cn } from '@/lib/utils'
 
 /**
  * What the installed apps report, laid out like a mail inbox (`NotificationsPane`): the list on the left under the
@@ -96,7 +95,7 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
         return found ? <appParts.AppPage installation={installation} version={found.updatedAt ?? 0} path={path} /> : null
       }}
       empty={
-        <Empty className="border-none pt-12">
+        <Empty className="pt-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">{view === ARCHIVED_VIEW && !narrowed ? <ArchiveIcon /> : <BellIcon />}</EmptyMedia>
             <EmptyTitle>{narrowed ? 'Nothing matches' : view === ARCHIVED_VIEW ? 'Nothing archived' : 'No notifications'}</EmptyTitle>
@@ -146,11 +145,11 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button
-                variant="ghost"
+                variant={searchShown ? 'secondary' : 'ghost'}
                 size="icon-sm"
                 aria-label="Search"
                 aria-pressed={searchShown}
-                className={cn('ml-auto', searchShown && 'bg-muted')}
+                className="ml-auto"
                 onClick={() => setNotificationsPlace(searchShown ? { searching: false, filter: { ...filter, query: '' } } : { searching: true })}
               >
                 <SearchIcon />

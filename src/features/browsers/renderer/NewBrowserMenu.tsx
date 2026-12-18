@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { BrowserKind } from '../shared'
 import { isNoProject } from '../../../shared/core/no-project'
 import { BrowserKindMark } from './BrowserKindMark'
@@ -18,9 +18,33 @@ interface NewBrowserProps {
 }
 
 /**
+ * "New identity…" picked in a menu: `onNewIdentity` only notes it, and the name popover opens (`naming`) once the menu
+ * is gone, in the root `DropdownMenuContent`'s `onCloseAutoFocus`, which also keeps the focus from going back to the
+ * trigger. Opened at once, the popover could land over the menu still fading out, whose item, left by the pointer, took
+ * the focus back and so closed the popover.
+ */
+export function useNewIdentityNaming() {
+  const [naming, setNaming] = useState(false)
+  const picked = useRef(false)
+  return {
+    naming,
+    setNaming,
+    onNewIdentity: () => {
+      picked.current = true
+    },
+    onCloseAutoFocus: (e: Event) => {
+      if (!picked.current) return
+      picked.current = false
+      e.preventDefault()
+      setNaming(true)
+    }
+  }
+}
+
+/**
  * The choice of a new browser, as menu items (a `DropdownMenuContent` or `DropdownMenuSubContent`): the identities the
  * project uses ("n open"), then Private, then "New identity…" (`onNewIdentity`: the caller asks for a name with
- * `NewIdentityPopover`, whose `PopoverAnchor` wraps the menu's trigger).
+ * `NewIdentityPopover`, whose `PopoverAnchor` wraps the menu's trigger, through `useNewIdentityNaming`).
  */
 export function NewBrowserItems({ project, browsers, onOpen, onNewIdentity }: NewBrowserProps & { onNewIdentity: () => void }) {
   const settings = useSettings()
@@ -67,7 +91,7 @@ export function NewIdentityPopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       {children}
-      <PopoverContent align="start" className="w-64 gap-0 p-0">
+      <PopoverContent align="start" padding="none" className="w-64">
         <NewIdentityForm
           project={project}
           onDone={(identity) => {
@@ -85,16 +109,16 @@ export function NewIdentityPopover({
  * name field in a popover on the same trigger.
  */
 export function NewBrowserMenu({ children, side, ...props }: NewBrowserProps & { children: ReactNode; side?: 'bottom' | 'left' }) {
-  const [naming, setNaming] = useState(false)
+  const { naming, setNaming, onNewIdentity, onCloseAutoFocus } = useNewIdentityNaming()
   return (
     <NewIdentityPopover project={props.project} open={naming} onOpenChange={setNaming} onOpen={props.onOpen}>
       <DropdownMenu>
         <PopoverAnchor asChild>
           <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         </PopoverAnchor>
-        {/* Focus goes to the name field, not back to the trigger, when "New identity…" closes the menu. */}
-        <DropdownMenuContent side={side} align="start" className="w-52" onCloseAutoFocus={(e) => naming && e.preventDefault()}>
-          <NewBrowserItems {...props} onNewIdentity={() => setNaming(true)} />
+        {/* After "New identity…", the menu closed opens the name field, and the focus goes there, not back to the trigger. */}
+        <DropdownMenuContent side={side} align="start" className="w-52" onCloseAutoFocus={onCloseAutoFocus}>
+          <NewBrowserItems {...props} onNewIdentity={onNewIdentity} />
         </DropdownMenuContent>
       </DropdownMenu>
     </NewIdentityPopover>

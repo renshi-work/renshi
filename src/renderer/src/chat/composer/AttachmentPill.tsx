@@ -151,18 +151,20 @@ export function AttachmentPill({
     // Controlled so `noDetails` closes it without unmounting the pill (the edit popover is anchored to it).
     <HoverCard openDelay={300} closeDelay={100} open={detailsOpen && !noDetails} onOpenChange={setDetailsOpen}>
       <HoverCardTrigger asChild>{pill}</HoverCardTrigger>
-      <HoverCardContent side="top" sideOffset={6} className="flex w-auto max-w-xs flex-col items-start gap-1.5 p-1.5 text-xs">
-        {kind && (
-          <kind.pill.Details
-            attachable={artifact}
-            kind={kind}
-            thumbnail={thumbnail}
-            problems={attachableProblems(artifact)}
-            pendingComments={pendingComments}
-            unsent={!!onRemove}
-            onInsertText={onInsertText}
-          />
-        )}
+      <HoverCardContent side="top" sideOffset={6} className="flex w-auto max-w-xs p-1.5">
+        <div className="flex min-w-0 flex-col items-start gap-1.5 text-xs">
+          {kind && (
+            <kind.pill.Details
+              attachable={artifact}
+              kind={kind}
+              thumbnail={thumbnail}
+              problems={attachableProblems(artifact)}
+              pendingComments={pendingComments}
+              unsent={!!onRemove}
+              onInsertText={onInsertText}
+            />
+          )}
+        </div>
       </HoverCardContent>
     </HoverCard>
   )

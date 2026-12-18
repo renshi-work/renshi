@@ -1,68 +1,26 @@
 import { randomUUID } from 'node:crypto'
-import { statSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { basename, delimiter, dirname, join } from 'node:path'
 import { Codex, type CodexOptions, type Input, type ModelReasoningEffort, type Thread, type ThreadItem } from '@openai/codex-sdk'
-import { cmdShimTarget, isFile, isWindows } from '../../../main/platform'
 import { AGENT_CONFIG_PATHS } from '../../../shared/core/agent-config-paths'
 import type { PermissionMode } from '../../../shared/core/agents'
+import { withTimeout } from '../../../shared/core/async'
 import { APP_SERVER_TIMEOUT_S, CONNECTOR_TIMEOUT_S, bearerUrl, chatMcpServers, type AppServer } from '../../../shared/core/app-servers'
-import { activeConnection, chatModel, CODEX_TOOL_NAMES, launchOptions } from '../shared'
+import { activeConnection, agentPermission, chatModel, CODEX_TOOL_NAMES, launchOptions, modelCapabilities } from '../shared'
 import { agentCatalogs, completeList } from './catalog'
 import { codexCallSays, codexMcpList, codexSignInUrl, type CodexCli } from './codex-mcp'
-import { codexContextUsage } from './codex-usage'
+import { CodexPages, codexConfigArgs, codexWholeResult } from './codex-pages'
+import { codexTurnFacts } from './codex-usage'
 import { startCodexTurn } from './codex-workspaces/turns'
 import { CODEX_KEY_VAR, codexConnection, connectionFingerprint } from './connections'
 import { agentsHost } from './host'
-import { contentToText, truncate, type ReportedServer, type Runner, type RunnerConnectors, type RunnerHost } from './runner'
+import { PageAsking } from './page-asking'
+import { resultContent, truncate, type ReportedServer, type Runner, type RunnerConnectors, type RunnerHost, type ToolResult } from './runner'
 import { runnablePath } from './status'
 import { mcpRowName } from './tool-rows'
 import { briefedMessage } from './briefing'
+import { codexExecutable, withPathDirs } from './codex-cli'
 
-const isDir = (path: string) => {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-const WINDOWS_TARGETS: Record<string, { triple: string; pkg: string }> = {
-  x64: { triple: 'x86_64-pc-windows-msvc', pkg: '@openai/codex-win32-x64' },
-  arm64: { triple: 'aarch64-pc-windows-msvc', pkg: '@openai/codex-win32-arm64' }
-}
-
-/**
- * The executable to hand the Codex SDK, which spawns it without a shell. On Windows, npm installs
- * Codex as a `codex.cmd` shim that Node cannot spawn, so the native `codex.exe` is found inside
- * the npm package the way its own `bin/codex.js` does, with the folders it adds to the PATH (rg).
- * Elsewhere, and for a `codex.exe` already, the path is used as it is.
- */
-export function codexExecutable(path: string): { executable: string; pathDirs: string[] } {
-  const target = isWindows ? cmdShimTarget(path) : undefined
-  if (!target) return { executable: path, pathDirs: [] }
-  if (/\.exe$/i.test(target)) return { executable: target, pathDirs: [] }
-  const platform = WINDOWS_TARGETS[process.arch]
-  // <package>/bin/codex.js
-  const root = basename(dirname(target)) === 'bin' ? dirname(dirname(target)) : undefined
-  if (!platform || !root) return { executable: path, pathDirs: [] }
-  const vendors = [join(root, 'vendor')]
-  try {
-    vendors.unshift(join(dirname(createRequire(join(root, 'package.json')).resolve(`${platform.pkg}/package.json`)), 'vendor'))
-  } catch {
-    /* older packages ship the binaries in their own vendor folder */
-  }
-  for (const vendor of vendors) {
-    const dir = join(vendor, platform.triple)
-    for (const [exe, extra] of [
-      [join(dir, 'bin', 'codex.exe'), join(dir, 'codex-path')],
-      [join(dir, 'codex', 'codex.exe'), join(dir, 'path')]
-    ]) {
-      if (isFile(exe)) return { executable: exe, pathDirs: isDir(extra) ? [extra] : [] }
-    }
-  }
-  return { executable: path, pathDirs: [] }
-}
+export { codexExecutable, withPathDirs }
+import type { CodexAppServerLaunch } from './codex-workspaces/app-server'
 
 /** A model of the Codex CLI's catalog, as `codex debug models` prints it. */
 export interface CodexCatalogModel {
@@ -171,6 +129,10 @@ export const codexSpeed = (fast: boolean): NonNullable<CodexOptions['config']> =
 /** A TOML inline table from string pairs (JSON strings are valid TOML basic strings). */
 const tomlTable = (pairs: Array<[string, string]>) => `{${pairs.map(([k, v]) => `${JSON.stringify(k)}=${v}`).join(', ')}}`
 
+/** The mode a Codex chat runs with: a Full access saved before the organization turned it off runs Sandboxed. */
+export const codexMode = (chat: { model?: string; permissionMode: PermissionMode }): PermissionMode =>
+  agentPermission('codex', chat.permissionMode, modelCapabilities(agentCatalogs(), 'codex', chat.model ?? ''))
+
 /**
  * Codex's sandbox for a permission mode. Full access runs unsandboxed. Every other mode runs in the `renshi` permission
  * profile: Codex's own workspace-write (`:workspace`: the folder, the temp folders, `.git` / `.codex` / `.agents`
@@ -193,12 +155,8 @@ export function codexSandbox(
   }
 }
 
-/** `env` with `dirs` first on its PATH (whatever the key's case on Windows). */
-export function withPathDirs(env: Record<string, string>, dirs: string[]): Record<string, string> {
-  if (!dirs.length) return env
-  const key = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'
-  return { ...env, [key]: [...dirs, env[key]].filter(Boolean).join(delimiter) }
-}
+/** How long a turn's end waits for the rollout file (under 20 ms for one of 4 MB). */
+const ROLLOUT_TIMEOUT_MS = 2000
 
 /**
  * Drives the Codex CLI installed on this machine through the Codex SDK, using the
@@ -217,11 +175,30 @@ export class CodexRunner implements Runner {
   private disposed = false
   /** Codex numbers a turn's items from item_0 again in each `codex exec` run: the transcript ids get a per-turn prefix. */
   private turnId = ''
+  /** This turn's message carries the briefing: told to the chat once Codex says the thread started. */
+  private briefed = false
+  /** Codex began another thread than the one it was to resume: the next message carries the briefing that one lacks. */
+  private needsBriefing = false
   /** The CLI this chat runs, to ask it about its MCP servers. */
   private cli: CodexCli | null = null
   /** The user's MCP servers as Codex last listed them, and how each one's last call went. */
   private listed: ReportedServer[] | undefined
   private called = new Map<string, Pick<ReportedServer, 'status' | 'error'>>()
+  /** How its turns run Codex, for the side app-server of servers' pages; the servers Renshi gave it (its own, the apps' connectors). */
+  private launch: CodexAppServerLaunch | null = null
+  private given = new Set<string>()
+  /** Asks before a page's tool call, which Codex runs without asking anyone. */
+  private asking = new PageAsking({
+    provider: 'codex',
+    mode: () => codexMode(this.host.chat),
+    requestPermission: (...args) => this.host.requestPermission(...args)
+  })
+  /** The pages its MCP servers ship (features/interactive-results). */
+  readonly pages = new CodexPages({
+    launch: () => this.launch,
+    own: (server) => this.given.has(server),
+    allows: (server, tool, args) => this.asking.allows(server, tool, args)
+  })
 
   constructor(private host: RunnerHost) {}
 
@@ -253,9 +230,22 @@ export class CodexRunner implements Runner {
 
     const urls = this.host.mcpUrls
     const mcpServers = codexMcpServers(chatMcpServers(this.host.profile, urls), this.host.connectors(), urls.token)
-    const sandbox = codexSandbox(chat.permissionMode, this.host.skillsPluginDir(), agentsHost().keysFolder)
+    const sandbox = codexSandbox(codexMode({ ...chat, model: run.model }), this.host.skillsPluginDir(), agentsHost().keysFolder)
     const env = withPathDirs({ ...this.host.env(), ...connection.env, [MCP_TOKEN_VAR]: urls.token }, pathDirs)
     this.cli = { executable, env, cwd: session.cwd, overrides: OPENAI_BROWSER_PLUGINS.map((name) => `plugins.${name}.enabled=false`) }
+    // Servers' pages are read with the config, keys and folder the turns run with: the same sign-ins.
+    this.pages.close()
+    this.asking.reset()
+    this.given = new Set(Object.keys(mcpServers))
+    this.launch = {
+      executable,
+      env: { ...env, ...(connection.apiKey && { CODEX_API_KEY: connection.apiKey }) },
+      cwd: session.cwd,
+      args: [
+        ...codexConfigArgs(codexConfig(connection, mcpServers) as Record<string, unknown>),
+        ...(connection.baseUrl ? ['-c', `openai_base_url=${JSON.stringify(connection.baseUrl)}`] : [])
+      ]
+    }
     const codex = new Codex({
       codexPathOverride: executable,
       apiKey: connection.apiKey,
@@ -296,17 +286,22 @@ export class CodexRunner implements Runner {
           output: truncate(item.aggregated_output ?? '')
         })
         break
-      case 'mcp_tool_call':
+      case 'mcp_tool_call': {
         if (done) {
           const said = codexCallSays(item.error?.message)
           if (said) this.called.set(item.server, said)
           this.reportMcpServers()
         }
+        // Before its row: the chat asks at once whether its server ships a page.
+        this.pages.started(item.server, item.tool)
+        const whole = done ? codexWholeResult(item) : undefined
         this.tool(item.id, { name: mcpRowName(item.server, item.tool), input: item.arguments }, {
           status: item.status === 'in_progress' ? 'running' : item.status === 'failed' ? 'error' : 'done',
-          output: item.error ? item.error.message : item.result ? truncate(contentToText(item.result.content)) : undefined
+          ...(item.error ? { output: item.error.message } : item.result && resultContent(item.result.content)),
+          ...(whole && { whole })
         })
         break
+      }
       case 'file_change':
         this.tool(item.id, { name: CODEX_TOOL_NAMES.file_change, input: { changes: item.changes } }, {
           status: item.status === 'failed' ? 'error' : 'done',
@@ -325,10 +320,10 @@ export class CodexRunner implements Runner {
   }
 
   /** Codex reports the whole call each time: its row while it runs, its end with the call as it finished. */
-  private tool(itemId: string, call: { name: string; input: unknown }, state: { status: 'running' | 'done' | 'error'; output?: string }) {
+  private tool(itemId: string, call: { name: string; input: unknown }, state: Pick<ToolResult, 'output' | 'images' | 'whole'> & { status: 'running' | 'done' | 'error' }) {
     const id = `${this.turnId}-${itemId}`
     if (state.status === 'running') this.host.upsert({ id, kind: 'tool', ...call, status: 'running', ...(state.output !== undefined && { output: state.output }), ts: Date.now() })
-    else this.host.toolEnded(id, { status: state.status, output: state.output, call })
+    else this.host.toolEnded(id, { ...state, status: state.status, call })
   }
 
   /** The list with the last calls on it: Codex reports no connection, so a call is all that tells one. */
@@ -382,8 +377,9 @@ export class CodexRunner implements Runner {
   }
 
   private turnInput(text: string, images: string[]): Input {
-    // Codex has no system-prompt option, so the briefing rides on the first turn (and an update on a later one).
-    const input = briefedMessage(this.host, text, !this.host.chat.providerSessionId)
+    // Codex has no system-prompt option, so the briefing rides on a thread's first message.
+    this.briefed = this.needsBriefing || !this.host.chat.providerSessionId
+    const input = briefedMessage(this.host, text, this.briefed)
     this.turnId = randomUUID().slice(0, 8)
     // Images go as local files Codex attaches to the turn (it reads PNG, JPEG, GIF and WebP).
     return images.length ? [{ type: 'text', text: input }, ...images.map((path) => ({ type: 'local_image' as const, path }))] : input
@@ -391,12 +387,13 @@ export class CodexRunner implements Runner {
 
   private async runTurn(thread: Thread, input: Input, signal: AbortSignal) {
     let error: string | undefined
+    const since = Date.now()
     try {
       const { events } = await thread.runStreamed(input, { signal })
       for await (const event of events) {
         switch (event.type) {
           case 'thread.started':
-            this.host.setProviderSessionId(event.thread_id)
+            this.threadStarted(event.thread_id)
             break
           case 'item.started':
           case 'item.updated':
@@ -431,22 +428,37 @@ export class CodexRunner implements Runner {
       if (!signal.aborted) error ??= err?.message ?? String(err)
     } finally {
       this.abort = null
-      if (!this.disposed) {
-        this.host.turnEnded(error)
-        void this.readContextUsage()
-      }
+      // Before the turn ends: a message waiting for that goes out at once, and is the one to say again what a compaction dropped.
+      if (!this.disposed) await this.readRollout(since)
+      if (!this.disposed) this.host.turnEnded(error)
     }
   }
 
-  /** From the thread's rollout file, which the CLI has written by the time the turn ends. */
-  private async readContextUsage() {
+  /**
+   * Codex says which thread each turn runs on. Another than the one to resume is a new one, begun without the briefing
+   * (Codex 0.175 fails the turn instead when it cannot resume an id; older ones may not).
+   */
+  private threadStarted(id: string) {
+    const starts = this.host.chat.providerSessionId !== id
+    this.host.setProviderSessionId(id)
+    if (this.briefed) {
+      this.briefed = false
+      this.needsBriefing = false
+      this.host.briefingDelivered()
+    } else if (starts) this.needsBriefing = true
+  }
+
+  /** From the thread's rollout file, which the CLI has written by the time the turn ends: the context's use, and a compaction since `since`. */
+  private async readRollout(since: number) {
     const { chat } = this.host
     if (!chat.providerSessionId) return
     try {
-      const usage = await codexContextUsage(chat.providerSessionId, this.host.env())
-      if (usage && !this.disposed) this.host.setContextUsage(usage)
+      const { usage, compacted } = await withTimeout(codexTurnFacts(chat.providerSessionId, this.host.env(), since), ROLLOUT_TIMEOUT_MS, 'Reading the rollout file')
+      if (this.disposed) return
+      if (usage) this.host.setContextUsage(usage)
+      if (compacted) this.host.compacted()
     } catch (err) {
-      console.warn('Could not read the Codex context usage:', err instanceof Error ? err.message : err)
+      console.warn('Could not read the Codex rollout file:', err instanceof Error ? err.message : err)
     }
   }
 
@@ -457,5 +469,7 @@ export class CodexRunner implements Runner {
   dispose() {
     this.disposed = true
     this.abort?.abort()
+    this.pages.close()
+    this.asking.reset()
   }
 }

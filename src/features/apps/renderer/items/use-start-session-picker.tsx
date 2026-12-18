@@ -38,7 +38,8 @@ export function useStartSessionPicker(marked?: (path: string) => boolean) {
       <PopoverContent
         align={request.centered ? 'center' : 'start'}
         collisionPadding={8}
-        className="w-64 gap-0 p-0"
+        padding="none"
+        className="w-64"
         aria-label="Start session in"
         // Its keys are its own: the page under it may have letters as shortcuts.
         onKeyDown={(e) => e.stopPropagation()}

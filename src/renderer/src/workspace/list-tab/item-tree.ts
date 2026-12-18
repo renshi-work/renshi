@@ -4,7 +4,7 @@ import type { FolderEntry } from '../../../../features/files/shared'
 import { IS_WINDOWS } from '../../../../shared/core/platform'
 
 /**
- * The lists of the Artifacts and Uploads tabs (ItemTree, ItemStrip, ItemFileStrip): items, some of
+ * The lists of the Artifacts and Uploads tabs (ItemTree): items, some of
  * them folders that unfold their files and sub-folders in place.
  */
 

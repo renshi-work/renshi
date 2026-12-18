@@ -6,6 +6,7 @@ import { CloneRepoDialog } from '@/sidebar/CloneRepoDialog'
 import { DeleteSessionDialog } from '@/sidebar/DeleteSessionDialog'
 import { RemoveProjectDialog } from '@/sidebar/RemoveProjectDialog'
 import { UnsavedQuestion } from '../../../features/files/renderer'
+import { useRoutines } from '../../../features/routines/renderer'
 import { ErrorDialog } from '@/screens/ErrorDialog'
 import type { SessionStarter } from '@/sessions/start'
 
@@ -74,6 +75,7 @@ export function AppDialogs({
   onShowFile: (tab: string, sessionId: string, id: string) => void
 }) {
   const { state, set } = dialogs
+  const { routines } = useRoutines()
   return (
     <>
       <DeleteSessionDialog session={state.deleting} onDelete={onDeleteSession} onClose={() => set({ deleting: null })} />
@@ -99,6 +101,7 @@ export function AppDialogs({
       <RemoveProjectDialog
         project={projects.find((p) => p.path === state.removingProject) ?? null}
         sessions={sessions.filter((s) => s.project === state.removingProject).length}
+        routines={routines.filter((r) => r.project === state.removingProject).length}
         onRemove={onRemoveProject}
         onClose={() => set({ removingProject: null })}
       />

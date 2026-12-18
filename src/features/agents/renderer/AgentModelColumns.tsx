@@ -8,7 +8,8 @@ import { AgentBetaBadge } from './AgentBetaBadge'
 import { StatusDot } from '@/components/StatusDot'
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
-import { CatalogNote, CatalogSpinner } from './CatalogNote'
+import { CatalogError, CatalogLoading, CatalogSpinner } from './CatalogState'
+import { CutText } from '@/components/CutText'
 import { MODEL_DRAG_TYPE, newSlot, type ModelDrag } from './pickers'
 import { refreshCatalog, useCatalogs } from './use-catalogs'
 import { cn } from '@/lib/utils'
@@ -16,7 +17,8 @@ import { cn } from '@/lib/utils'
 /**
  * Every model of each agent, as its connection offers them, to drag into the loadout (or
  * click to add or remove). An agent that is not connected links to its setup instead. Opening the page reads the
- * connected agents' lists again when they are stale.
+ * connected agents' lists again when they are stale; a column shows its models only once the agent said them, a
+ * loading line until then, and why it could not.
  */
 export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: ProviderId) => void }) {
   const settings = useSettings()
@@ -43,6 +45,8 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
       {PROVIDER_IDS.map((provider) => {
         const usable = providerUsable(providers, provider)
         const listed = connectionModels(settings.connections, provider).catalog
+        // Read in this run, or not yet, or the agent could not say: on the user's own list, always read.
+        const state = usable && listed ? catalogs[provider].state : 'live'
         return (
           <div key={provider} className="flex min-w-0 flex-col">
             <div className="flex h-10 items-center gap-2 border-b bg-muted/50 px-3 text-sm text-muted-foreground">
@@ -51,7 +55,11 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
               <AgentBetaBadge provider={provider} />
               {usable && listed && <CatalogSpinner provider={provider} catalog={catalogs[provider]} />}
             </div>
-            {usable || !providers.length ? (
+            {state === 'loading' ? (
+              <CatalogLoading className="h-10 px-3" />
+            ) : state === 'failed' ? (
+              <CatalogError provider={provider} catalog={catalogs[provider]} onConfigure={() => onConfigure(provider)} className="p-3" />
+            ) : usable || !providers.length ? (
               <div className="flex flex-col divide-y">
                 {choices
                   .filter((c) => c.provider === provider)
@@ -73,17 +81,16 @@ export function AgentModelColumns({ onConfigure }: { onConfigure: (provider: Pro
                           full && !inLoadout && 'cursor-grab'
                         )}
                       >
-                        <span className="truncate">{c.label}</span>
+                        <CutText text={c.label} />
                         {c.isNew && <Badge variant="secondary">New</Badge>}
                         {inLoadout && <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                         <GripVerticalIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
                       </button>
                     )
                   })}
-                {usable && listed && <CatalogNote provider={provider} catalog={catalogs[provider]} className="py-2 pr-1 pl-3" />}
               </div>
             ) : (
-              <Button variant="ghost" className="m-1 text-muted-foreground" onClick={() => onConfigure(provider)}>
+              <Button variant="quiet" className="m-1" onClick={() => onConfigure(provider)}>
                 Configure {providerName(provider)}
               </Button>
             )}

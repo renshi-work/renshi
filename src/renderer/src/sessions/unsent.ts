@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { MessagePart } from '../../../shared/core/transcript'
+import type { SentVia } from '../../../shared/core/telemetry'
 import { drafts, putDraft } from '@/chat/chats'
 import { ATTACHMENT_NODE, jsonPillIds } from '@/chat/composer/message-editor'
 import { chatsClient } from '@/lib/clients'
@@ -93,12 +94,12 @@ export const unsent = {
   /**
    * Sends a draft's first message, which creates its session (`doc`: the same message, as written). When that fails the
    * message is back in its box, before what was typed since, whatever is on screen: above the box if it is there, else in
-   * a toast. Never rejects.
+   * a toast. Never rejects. `via`: what the person pressed (`message_sent`'s `sent_via`: the message box, an app's button).
    */
-  async send({ id, chatId, name }: { id: string; chatId: ChatId; name?: string }, doc: JSONContent, parts: MessagePart[]): Promise<boolean> {
+  async send({ id, chatId, name }: { id: string; chatId: ChatId; name?: string }, doc: JSONContent, parts: MessagePart[], via: SentVia): Promise<boolean> {
     change(id, (u) => ({ ...u, sending: true, error: undefined }))
     try {
-      await chatsClient.send(chatId, parts)
+      await chatsClient.send(chatId, parts, via)
       unsent.created(id)
       return true
     } catch (err) {

@@ -28,7 +28,7 @@ export function ViewNameInput({ installation, view, className }: { installation:
         if (e.key === 'Enter') done(true)
         else if (e.key === 'Escape') done(false)
       }}
-      className={cn('h-7 w-40 px-2 text-sm', className)}
+      className={cn('h-7 w-40', className)}
     />
   )
 }

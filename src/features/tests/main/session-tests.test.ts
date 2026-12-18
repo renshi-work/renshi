@@ -1,9 +1,8 @@
-import { once } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Writable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JobEnd } from '@renshi/app-sdk/server'
 import type { ChatId } from '../../../shared/core/ids'
 import type { TestBatch, TestCase, TestCaseSelection, TestCatalog } from '../shared'
 import { testCaseId } from './catalog'
@@ -26,21 +25,15 @@ const testCase = (file: string, line: number, title: string, describes: string[]
 
 const LOGIN = testCase('e2e/login.spec.ts', 4, 'signs in', ['Login'])
 const CART = testCase('e2e/cart.spec.ts', 9, 'adds an item')
+const LATER = testCase('e2e/cart.spec.ts', 20, 'removes an item')
 
 /** A `playwright test` that does nothing until the test says: its reporter's events, then its end. */
 class FakeProcess implements TestProcess {
   stopped = 0
   exited = false
-  log: Writable | null = null
-  private close: (code: number | null) => void = () => {}
-  constructor(readonly args: string[], readonly env: Record<string, string>) {}
-  pipe(log: Writable) {
-    this.log = log
-  }
-  onError() {}
-  onClose(listener: (code: number | null) => void) {
-    this.close = listener
-  }
+  private end!: (end: JobEnd) => void
+  readonly done = new Promise<JobEnd>((end) => (this.end = end))
+  constructor(readonly args: string[], readonly env: Record<string, string>, readonly log: string) {}
   stop() {
     this.stopped++
   }
@@ -50,7 +43,7 @@ class FakeProcess implements TestProcess {
   }
   exit(code: number | null) {
     this.exited = true
-    this.close(code)
+    this.end({ code, ...(this.stopped && { stopped: true }) })
   }
 }
 
@@ -66,8 +59,8 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
   const catalog = (): TestCatalog => ({ config: 'playwright.config.ts', tests: opts.tests ?? [LOGIN, CART], projects: [], listedAt: 0, errors: [] })
   const runner: PlaywrightRunner = {
     list: vi.fn(async () => catalog()),
-    start: vi.fn(async (_cwd: string, _config: string, args: string[], env: Record<string, string>) => {
-      const process = new FakeProcess(args, env)
+    start: vi.fn(async (_cwd: string, _config: string, args: string[], { env, log }: { env: Record<string, string>; log: string }) => {
+      const process = new FakeProcess(args, env, log)
       processes.push(process)
       return process
     }),
@@ -89,7 +82,6 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
     },
     cwd: () => root,
     config: () => ('config' in opts ? opts.config : 'playwright.config.ts'),
-    env: () => ({ BASE_URL: 'https://staging.shop.test' }),
     environment: () => 'Staging',
     reporterDir: join(root, 'reporter'),
     runner
@@ -98,7 +90,6 @@ function fakeSession(root: string, opts: { batches?: TestBatch[]; tests?: TestCa
   cleanups.push(async () => {
     for (const p of processes) if (!p.exited) p.exit(null)
     await vi.waitFor(() => expect(attachables.filter((a) => a.kind === 'test-batch' && a.status === 'running')).toEqual([]))
-    for (const p of processes) if (p.log && !p.log.closed) await once(p.log, 'close')
   })
   /** The process of the batch just started, once Playwright was found. */
   const started = async () => {
@@ -123,7 +114,7 @@ describe('SessionTests', () => {
     expect(tests.listed()).toMatchObject({ config: 'playwright.config.ts' })
     await tests.list()
     expect(runner.list).toHaveBeenCalledTimes(1)
-    expect(runner.list).toHaveBeenCalledWith(root, 'playwright.config.ts', { BASE_URL: 'https://staging.shop.test' })
+    expect(runner.list).toHaveBeenCalledWith(root, 'playwright.config.ts')
     await tests.list(true)
     expect(runner.list).toHaveBeenCalledTimes(2)
   })
@@ -135,7 +126,7 @@ describe('SessionTests', () => {
     await expect(tests.run([])).rejects.toThrow('No Playwright config was found in this project.')
   })
 
-  it('runs a selection as exactly its files and lines, with our reporter and the session variables', async () => {
+  it('runs a selection as exactly its files and lines, with our reporter', async () => {
     const { tests, started, attachables } = fakeSession(root)
     const batch = await tests.run([CART.id])
     const process = await started()
@@ -148,7 +139,8 @@ describe('SessionTests', () => {
       '--trace=retain-on-failure',
       `^${file}$:9`
     ])
-    expect(process.env).toMatchObject({ BASE_URL: 'https://staging.shop.test', RENSHI_TEST_EVENTS: join(batch.dir, 'events.ndjson') })
+    expect(process.env).toEqual({ RENSHI_TEST_EVENTS: join(batch.dir, 'events.ndjson') })
+    expect(process.log).toBe(join(batch.dir, 'output.log'))
     expect(existsSync(join(root, 'reporter', 'renshi-reporter.cjs'))).toBe(true)
     expect(batch).toMatchObject({
       kind: 'test-batch',
@@ -266,6 +258,35 @@ describe('SessionTests', () => {
     expect(batch.status).toBe('stopped')
   })
 
+  it('does not make the folder of a batch deleted while it stopped again', async () => {
+    const { tests, started } = fakeSession(root)
+    const batch = await tests.run([LOGIN.id])
+    const process = await started()
+    tests.deleted(batch)
+    rmSync(batch.dir, { recursive: true })
+    process.exit(null)
+    await tests.waitForBatch(1, 5000, new AbortController().signal)
+    expect(existsSync(batch.dir)).toBe(false)
+  })
+
+  it('gives no verdict to the test a stop cut off, nor to those after it', async () => {
+    const { tests, started } = fakeSession(root, { tests: [LOGIN, CART, LATER] })
+    const batch = await tests.run([])
+    const process = await started()
+    const ref = (t: TestCase) => ({ file: join(root, t.file), line: t.line, describes: t.describes, title: t.title, project: '' })
+    const end = { type: 'test-end' as const, retry: 0, duration: 5, errors: [], attachments: [] }
+    process.report(
+      { ...end, ...ref(LOGIN), status: 'passed', outcome: 'expected' },
+      // As Playwright 1.66 reports it.
+      { ...end, ...ref(CART), status: 'interrupted', outcome: 'skipped' }
+    )
+    tests.stop()
+    process.exit(130)
+    await tests.waitForBatch(1, 5000, new AbortController().signal)
+    expect(batch.status).toBe('stopped')
+    expect(batch.runs.map((r) => r.status)).toEqual(['passed', 'did-not-run', 'did-not-run'])
+  })
+
   it('stops the run when the session goes', async () => {
     const { tests, started } = fakeSession(root)
     await tests.run([LOGIN.id])
@@ -296,6 +317,49 @@ describe('SessionTests', () => {
     expect(attachables[0]).toBe(running)
     expect(running).toMatchObject({ status: 'stopped', error: 'The app quit while this batch was running.' })
     expect(running.runs.map((r) => r.status)).toEqual(['passed', 'did-not-run', 'did-not-run'])
+  })
+
+  it('hands its batches to the Testing app as they are: who started them, files by their full path, one output', async () => {
+    const dir = join(root, '.renshi', 'sessions', 's1', 'test-batches', 'b1')
+    mkdirSync(join(dir, 'output'), { recursive: true })
+    writeFileSync(join(dir, 'output.log'), 'Running 1 test\n')
+    writeFileSync(join(dir, 'output', 'shot.png'), '')
+    const shot = { name: 'screenshot', contentType: 'image/png', path: 'output/shot.png' }
+    const kept: TestBatch = {
+      kind: 'test-batch',
+      id: 'b1',
+      dir,
+      createdAt: 1,
+      number: 4,
+      startedBy: CHAT,
+      byAgent: true,
+      status: 'failed',
+      config: 'playwright.config.ts',
+      environment: 'Staging',
+      command: 'npx playwright test',
+      selected: true,
+      log: 'output.log',
+      runs: [
+        {
+          caseId: 'a',
+          title: 'a',
+          describes: [],
+          file: 'a.spec.ts',
+          line: 1,
+          status: 'failed',
+          results: [{ project: '', status: 'failed', outcome: 'unexpected', retry: 0, durationMs: 5, errors: [{ message: 'no' }], attachments: [shot, { ...shot, path: '../../secret.png' }] }]
+        }
+      ]
+    }
+    const { tests } = fakeSession(root, { batches: [kept] })
+    const [plain] = await tests.kept()
+    expect(plain).not.toHaveProperty('output')
+    expect(plain).not.toHaveProperty('kind')
+    expect(plain).toMatchObject({ id: 'b1', number: 4, startedBy: 'agent', status: 'failed', environment: 'Staging', dir })
+    expect(plain.runs[0].results[0].attachments).toEqual([{ ...shot, path: join(dir, 'output', 'shot.png') }])
+    expect((await tests.kept(4))[0].output).toBe('Running 1 test\n')
+    // Nothing changed in what Renshi keeps.
+    expect(kept.runs[0].results[0].attachments[0].path).toBe('output/shot.png')
   })
 
   it("attaches listed cases to the chat's next message, with cases.json in their folder", async () => {

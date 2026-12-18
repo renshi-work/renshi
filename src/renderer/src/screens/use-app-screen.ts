@@ -17,6 +17,7 @@ export type Screen =
   /** A view placed in the sidebar, full screen. */
   | { kind: 'app-view'; installation: string; view: string }
   | { kind: 'notifications' }
+  | { kind: 'routines' }
   /** An installation full screen at its home, no view (just installed, or Open in All apps). */
   /** `from`: opened from there, which its app bar goes back to. */
   | { kind: 'app'; installation: string; path?: string; from?: AppOpenedFrom }
@@ -26,15 +27,16 @@ export type Screen =
       page: SettingsPageId
       target?: { id: string; nonce: number }
       fromSession?: boolean
-      /** Opened from the Notifications screen: Back returns there. */
-      fromNotifications?: boolean
+      /** Opened from one of these screens: Back returns there. */
+      backTo?: 'notifications' | 'routines'
     }
   | { kind: 'onboarding'; initial: OnboardingStep }
 
-/** The screen after leaving `now` for `next`: Settings remembers that it was opened from Notifications. */
+/** The screen after leaving `now` for `next`: Settings remembers that it was opened from Notifications or Routines. */
 export function nextScreen(now: Screen, next: Screen): Screen {
   if (next.kind !== 'settings') return next
-  return { ...next, fromNotifications: now.kind === 'notifications' || (now.kind === 'settings' && !!now.fromNotifications) }
+  if (now.kind === 'notifications' || now.kind === 'routines') return { ...next, backTo: now.kind }
+  return { ...next, backTo: now.kind === 'settings' ? now.backTo : undefined }
 }
 
 /**
@@ -90,6 +92,7 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
   )
 
   const showNotifications = useCallback(() => leaveSession({ kind: 'notifications' }), [leaveSession])
+  const showRoutines = useCallback(() => leaveSession({ kind: 'routines' }), [leaveSession])
   const showAppView = useCallback((installation: string, view: string) => leaveSession({ kind: 'app-view', installation, view }), [leaveSession])
   const showApp = useCallback(
     (installation: string, path?: string, from?: AppOpenedFrom) => leaveSession({ kind: 'app', installation, path, from }),
@@ -106,14 +109,14 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
       }),
     [leaveSession]
   )
-  const backToNotifications = screen.kind === 'settings' && !!screen.fromNotifications
-  /** Back to the session (or the new session page) settings were opened from, or to Notifications. */
+  const backTo = screen.kind === 'settings' ? screen.backTo : undefined
+  /** Back to the session (or the new session page) settings were opened from, or to Notifications or Routines. */
   const closeSettings = useCallback(() => {
-    if (backToNotifications) return showNotifications()
+    if (backTo) return backTo === 'routines' ? showRoutines() : showNotifications()
     const last = lastSessionRef.current
     if (last && (sessions.some((s) => s.id === last) || unsent.has(last))) void open(last)
     else showHome()
-  }, [backToNotifications, showNotifications, sessions, open, showHome])
+  }, [backTo, showNotifications, showRoutines, sessions, open, showHome])
 
   /** Deletes a session, leaving it first when it is on screen. */
   const remove = useCallback(
@@ -141,6 +144,7 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
     leaveSession,
     showHome,
     showNotifications,
+    showRoutines,
     showAppView,
     showApp,
     showSettings,

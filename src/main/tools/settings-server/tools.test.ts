@@ -1,13 +1,16 @@
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PermissionMode } from '../../../shared/core/agents'
 import type { EnvVar } from '../../../shared/core/projects'
+import type { ProjectTests } from '../../../features/tests/shared'
 import type { Settings } from '../../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { SettingsToolsContext } from './context'
 import { NO_PROJECT } from '../../../shared/core/no-project'
+import { configureApps, type AppsHost } from '../../../features/apps/main'
 
 /**
  * The settings server's own tools, called as an agent calls them: the real settings actions run on in-memory settings
@@ -38,6 +41,7 @@ vi.mock('../../../features/notifications/main', async () => await import('../../
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
+configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [], folderArtifacts: () => [], skills: () => ({ skills: [] }) } as unknown as AppsHost)
 
 const PROJECT = '/work/shop'
 
@@ -50,14 +54,17 @@ async function harness({
   permissionMode = 'bypass',
   answer = true,
   worktree = true,
-  project = PROJECT
-}: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean; project?: string } = {}): Promise<Harness> {
+  project = PROJECT,
+  environment,
+  startUrl,
+  tests
+}: { permissionMode?: PermissionMode; answer?: boolean; worktree?: boolean; project?: string; environment?: { id: string; name: string }; startUrl?: string; tests?: ProjectTests } = {}): Promise<Harness> {
   const approve = vi.fn(async () => answer)
   const fail = async (): Promise<never> => {
     throw new Error('not in this test')
   }
   const ctx: SettingsToolsContext = {
-    session: { id: 's1', title: 'S', project, cwd: PROJECT, createdAt: 0, updatedAt: 0, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
+    session: { id: 's1', title: 'S', project, cwd: PROJECT, createdAt: 0, updatedAt: 0, environment, startUrl, tests, ...(worktree && { worktree: { path: '/w/s1', branch: 'b' } }) } as SettingsToolsContext['session'],
     chat: { permissionMode },
     signal: new AbortController().signal,
     approve,
@@ -140,6 +147,15 @@ describe('set_new_session_folder', () => {
     expect(store.settings.projects[PROJECT]?.worktrees).toBeUndefined()
   })
 
+  it('get_project_settings names the Playwright configs of the session\'s folder, not only the project folder\'s', async () => {
+    const deep = 'envs/dev/app/tests/e2e/playwright.config.ts'
+    const h = await harness({ tests: { framework: 'playwright', configs: ['playwright.config.ts', deep] } })
+    const { text } = await h.call('get_project_settings')
+    expect(text).toContain(`Configs found in this session's folder: playwright.config.ts, ${deep}. The Testing app runs them`)
+    const none = await (await harness()).call('get_project_settings')
+    expect(none.text).toContain("No playwright.config found in this session's folder.")
+  })
+
   it('is no longer USER ONLY in get_project_settings', async () => {
     const h = await harness()
     const { text } = await h.call('get_project_settings')
@@ -159,6 +175,63 @@ describe('the settings writer', () => {
     const ask = await harness({ permissionMode: 'ask' })
     await ask.call('set_project_pinned', { pinned: false })
     expect(ask.approve).toHaveBeenCalledOnce()
+  })
+})
+
+describe('what the session is told of a change', () => {
+  const REACHES = "This session's chats get it with the user's next message: no new chat needed."
+  const ADDRESS = { address: 'https://shop.test', username: 'HTTP_USER', password: 'HTTP_PASSWORD' }
+
+  it('says a change reaches its chats, for what they are given', async () => {
+    store.settings.projects = { [PROJECT]: { environments: [{ id: 'staging', name: 'Staging' }, { id: 'prod', name: 'Production' }] } }
+    const h = await harness({ environment: { id: 'staging', name: 'Staging' } })
+    const calls: [string, Record<string, unknown>][] = [
+      ['declare_variable', { name: 'API_KEY', description: 'The key' }],
+      ['declare_variable', { name: 'TOKEN', description: 'The token', scope: 'project' }],
+      ['set_http_sign_in', ADDRESS],
+      ['remove_http_sign_in', { address: ADDRESS.address }],
+      ['set_project_instructions', { instructions: 'Never pay.' }],
+      ['set_app_repository', { path: '/work/app' }]
+    ]
+    for (const [tool, args] of calls) expect(await h.call(tool, args), tool).toMatchObject({ isError: false, text: expect.stringContaining(REACHES) })
+  })
+
+  it('does not for another environment, nor for what only new sessions use', async () => {
+    store.settings.projects = { [PROJECT]: { environments: [{ id: 'staging', name: 'Staging' }, { id: 'prod', name: 'Production' }] } }
+    const h = await harness({ environment: { id: 'staging', name: 'Staging' } })
+    const calls: [string, Record<string, unknown>][] = [
+      ['set_environment', { id: 'prod', url: 'https://shop.test' }],
+      ['set_environment', { name: 'Preview' }],
+      ['set_environment', { id: 'staging', makeDefault: true }],
+      ['set_environment', { id: 'staging', name: 'Staging', url: '', branch: ' ' }],
+      ['declare_variable', { name: 'API_KEY', description: 'The key', environment: 'prod' }],
+      ['set_http_sign_in', { ...ADDRESS, environment: 'prod' }],
+      ['set_setup_script', { script: 'pnpm install' }]
+    ]
+    for (const [tool, args] of calls) {
+      const { text, isError } = await h.call(tool, args)
+      expect(isError, tool).toBe(false)
+      expect(text, tool).not.toContain('This session')
+    }
+  })
+
+  const OLD = 'https://old.shop.test'
+  const url = 'https://new.shop.test'
+  const gets = (what: string) => `This session's chats get the changed ${what} with the user's next message: no new chat needed.`
+  it.each([
+    ['on its URL: follows it', { startUrl: OLD }, { url }, gets('URL')],
+    ['on its URL, now cleared', { startUrl: OLD }, { url: '' }, gets('URL')],
+    ['started on another URL', { startUrl: 'https://preview.shop.test' }, { url }, 'This session keeps the URL it was started on.'],
+    ['in the project folder: follows the branch', { worktree: false }, { branch: 'develop' }, gets('branch')],
+    ['in a worktree', {}, { branch: 'develop' }, "This session keeps its worktree's branch."],
+    ['in a worktree on its URL', { startUrl: OLD }, { name: 'Preview', url, branch: 'develop' }, `${gets('name and URL')} This session keeps its worktree's branch.`],
+    ['following neither', {}, { url, branch: 'develop' }, "This session keeps the URL it was started on and its worktree's branch."]
+  ])('names the fields of its environment the session follows: %s', async (_, session, edit, said) => {
+    store.settings.projects = { [PROJECT]: { environments: [{ id: 'staging', name: 'Staging', url: OLD, branch: 'main' }] } }
+    const h = await harness({ environment: { id: 'staging', name: 'Staging' }, ...session })
+    const { text, isError } = await h.call('set_environment', { id: 'staging', ...edit })
+    expect(isError).toBe(false)
+    expect(text).toContain(`. ${said} Settings: `)
   })
 })
 
@@ -277,6 +350,29 @@ describe('rename_browser_identity', () => {
   })
 })
 
+describe('where the chats’ links open', () => {
+  it('get_settings shows it on the Browser page as the user’s alone, without the identity: one not given to the project is invisible', async () => {
+    const shown = async (linksOpenIn: Settings['linksOpenIn']) => {
+      store.settings = { ...store.settings, browserIdentities: [{ id: 'id-77', name: 'Payroll', createdAt: 0 }], linksOpenIn }
+      const { text } = await (await harness()).call('get_settings', { page: 'browser' })
+      return text.split('\n').find((line) => line.includes('linksOpenIn'))
+    }
+    expect(await shown({ kind: 'main' })).toMatch(/linksOpenIn = the main browser.*USER ONLY/)
+    for (const to of [{ kind: 'identity', identity: 'id-77' }, { kind: 'private', deleted: 'Payroll' }] as const) {
+      const line = await shown(to)
+      expect(line).toMatch(/Renshi's browser.*USER ONLY/)
+      expect(line).not.toMatch(/Payroll|id-77/)
+    }
+  })
+
+  it('change_setting cannot change it', async () => {
+    const h = await harness()
+    const { isError } = await h.call('change_setting', { key: 'linksOpenIn', value: { kind: 'private' } })
+    expect(isError).toBe(true)
+    expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
 describe('app notifications', () => {
   const linear = { id: 'inst-1', app: 'vqa/linear', name: 'Linear', createdAt: 0, views: [] }
 
@@ -345,6 +441,44 @@ describe('set_view_order', () => {
     expect(text).toContain('No view "nope"')
     expect(text).toContain('Issues (id v1')
     expect(h.approve).not.toHaveBeenCalled()
+  })
+})
+
+describe('set_app_setting', () => {
+  const desk = { id: 'inst-1', app: 'acme/release-desk', name: 'Desk', createdAt: 0, views: [], settings: { app: { style: 'short' }, projects: { '/other': { branch: 'next' } } } }
+
+  beforeEach(() => {
+    vi.stubEnv('RENSHI_APPS_DIR', join(import.meta.dirname, '../../../features/apps/main/fixtures'))
+    store.settings = { ...store.settings, apps: [desk] }
+    return () => vi.unstubAllEnvs()
+  })
+
+  it('get_settings lists what an app declares, with the values of this project', async () => {
+    const { text } = await (await harness()).call('get_settings', { page: 'apps' })
+    expect(text).toContain('- Desk, branch = (not set) (Release branch; this project; ')
+    expect(text).toContain('- Desk, style = short (Notes; every project; accepts one of short, full) renshi://settings/')
+  })
+
+  it('writes one for every project after asking, and says what it was', async () => {
+    const h = await harness()
+    const { text, isError } = await h.call('set_app_setting', { app: 'desk', setting: 'drafts', value: 'true' })
+    expect(isError).toBe(false)
+    expect(text).toContain('It was: off')
+    expect(store.settings.apps[0].settings?.app).toEqual({ style: 'short', drafts: true })
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ scope: 'app', change: 'Desk, Show drafts (every project): on' })
+    await h.call('set_app_setting', { app: 'desk', setting: 'style', value: null })
+    expect(store.settings.apps[0].settings?.app).toEqual({ drafts: true })
+  })
+
+  it('refuses a value or a setting the app does not have, and a project’s in No project, without asking', async () => {
+    const h = await harness()
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'gone', value: 'x' })).text).toContain('Its settings: branch, style, greeting, drafts.')
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'drafts', value: 'maybe' })).text).toContain('takes true or false')
+    const none = await harness({ project: NO_PROJECT })
+    expect((await none.call('set_app_setting', { app: 'desk', setting: 'branch', value: 'main' })).text).toContain('this session has none')
+    for (const { approve } of [h, none]) expect(approve).not.toHaveBeenCalled()
+    expect((await h.call('set_app_setting', { app: 'desk', setting: 'style', value: 'long' })).isError).toBe(true)
+    expect(store.settings.apps[0].settings).toEqual(desk.settings)
   })
 })
 

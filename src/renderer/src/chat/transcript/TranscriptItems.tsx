@@ -1,12 +1,14 @@
 import { memo } from 'react'
 import { AlertCircleIcon, InfoIcon } from 'lucide-react'
 import type { Attachable } from '../../../../shared/attachables'
+import { NEEDS_NEWER } from '../../../../shared/core/newer'
 import type { MessagePart } from '../../../../shared/core/transcript'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Bubble, BubbleContent } from '@renshi/design/components/bubble'
 import { Marker, MarkerContent, MarkerIcon } from '@renshi/design/components/marker'
 import { Message, MessageContent } from '@renshi/design/components/message'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { RoutineLinkCard } from '../../../../features/routines/renderer'
 import { AttachmentPill } from '@/chat/composer/AttachmentPill'
 import { bubbleParts } from '@/chat/composer/message-editor'
 import { rendererKind } from '@/attachables'
@@ -26,8 +28,7 @@ export const UserMessage = memo(function UserMessage({
   text,
   parts,
   artifacts,
-  onOpenArtifact,
-  onOpenInApp
+  onOpenArtifact
 }: {
   /** The transcript item (a passage of it can be quoted). */
   itemId: string
@@ -36,11 +37,9 @@ export const UserMessage = memo(function UserMessage({
   parts?: MessagePart[]
   artifacts?: Attachable[]
   onOpenArtifact: (artifactId: string) => void
-  /** Opens a link in Renshi's browser (⌘/Ctrl-click). Absent: the chat has no browser. */
-  onOpenInApp?: (href: string) => void
 }) {
   if (parts)
-    return <InlineUserMessage itemId={itemId} sessionId={sessionId} parts={parts} artifacts={artifacts ?? []} onOpenArtifact={onOpenArtifact} onOpenInApp={onOpenInApp} />
+    return <InlineUserMessage itemId={itemId} sessionId={sessionId} parts={parts} artifacts={artifacts ?? []} onOpenArtifact={onOpenArtifact} />
   // Sent without places in the text (older messages, the browser's Reply): the pills above the bubble.
   const pills = text.trim() ? artifacts : artifacts?.filter((a) => !hasCard(a))
   return (
@@ -55,8 +54,8 @@ export const UserMessage = memo(function UserMessage({
         )}
         {text.trim() && (
           <Bubble align="end" variant="muted">
-            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 whitespace-pre-wrap">
-              <LinkedText text={text} onOpenInApp={onOpenInApp} />
+            <BubbleContent variant="sent" className="whitespace-pre-wrap">
+              <LinkedText text={text} />
             </BubbleContent>
           </Bubble>
         )}
@@ -87,13 +86,12 @@ function AttachmentCards({ artifacts, onOpenArtifact }: { artifacts: Attachable[
 }
 
 /** A user message's words, its URLs as `ChatLink`s (written by the user: their sites' icons are fetched). */
-function LinkedText({ text, onOpenInApp }: { text: string; onOpenInApp?: (href: string) => void }) {
+function LinkedText({ text }: { text: string }) {
   return linkify(text).map((segment, i) =>
     segment.kind === 'url' ? (
       <ChatLink
         key={i}
         href={segment.text}
-        onOpenInApp={onOpenInApp}
         author="user"
         className="break-all text-info underline-offset-3 hover:underline"
       >
@@ -110,15 +108,13 @@ function InlineUserMessage({
   sessionId,
   parts: saved,
   artifacts,
-  onOpenArtifact,
-  onOpenInApp
+  onOpenArtifact
 }: {
   itemId: string
   sessionId: string
   parts: MessagePart[]
   artifacts: Attachable[]
   onOpenArtifact: (artifactId: string) => void
-  onOpenInApp?: (href: string) => void
 }) {
   const carded = new Set(artifacts.filter(hasCard).map((a) => a.id))
   const parts = bubbleParts(saved, carded)
@@ -143,14 +139,17 @@ function InlineUserMessage({
       <MessageContent className="items-end gap-1.5">
         {(parts.length > 0 || after.length > 0) && (
           <Bubble align="end" variant="muted">
-            <BubbleContent className="rounded-2xl rounded-br-md px-3.5 py-2 leading-6 whitespace-pre-wrap">
-              {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} onOpenInApp={onOpenInApp} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : null))}
-              {after.map((a) => (
-                <span key={a.id}>
-                  {' '}
-                  {pill(a.id, a.id)}
-                </span>
-              ))}
+            <BubbleContent variant="sent" className="whitespace-pre-wrap">
+              {/* A pill is taller than a line of text: room for it on every line. */}
+              <div className="leading-6">
+                {parts.map((p, i) => ('text' in p ? <span key={i}><LinkedText text={p.text} /></span> : 'artifactId' in p ? pill(p.artifactId, `${i}`) : <span key={i} className="text-muted-foreground">[{NEEDS_NEWER}]</span>))}
+                {after.map((a) => (
+                  <span key={a.id}>
+                    {' '}
+                    {pill(a.id, a.id)}
+                  </span>
+                ))}
+              </div>
             </BubbleContent>
           </Bubble>
         )}
@@ -161,12 +160,12 @@ function InlineUserMessage({
 }
 
 /** The agent's answer: full-width markdown, no bubble. */
-export const AssistantMessage = memo(function AssistantMessage({ itemId, text, onOpenInApp }: { itemId: string; text: string; onOpenInApp?: (href: string) => void }) {
+export const AssistantMessage = memo(function AssistantMessage({ itemId, text }: { itemId: string; text: string }) {
   return (
     <Message {...quoteMark(itemId, 'agent')}>
       <MessageContent>
         <AnswerItemContext.Provider value={itemId}>
-          <MarkdownContent text={text} onOpenInApp={onOpenInApp} />
+          <MarkdownContent text={text} RoutineLink={RoutineLinkCard} />
         </AnswerItemContext.Provider>
       </MessageContent>
     </Message>

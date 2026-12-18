@@ -25,6 +25,7 @@ export function ProjectFilePage({
   cwd,
   project,
   path,
+  goTo,
   attachedRef,
   comments,
   changed,
@@ -42,6 +43,7 @@ export function ProjectFilePage({
   /** The project's name: the path starts with it. */
   project: string
   path: string
+  goTo?: { line: number }
   /** The id of the file's chip in the active chat's next message. */
   attachedRef: string | undefined
   /** Those of every file. */
@@ -94,6 +96,7 @@ export function ProjectFilePage({
       files={sessionFiles(sessionId)}
       id={path}
       path={path}
+      goTo={goTo}
       header={{
         path: segments,
         leading,

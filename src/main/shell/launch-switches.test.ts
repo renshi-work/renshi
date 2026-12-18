@@ -16,7 +16,7 @@ describe('switches that weaken Renshi, on the command line', () => {
   it('so are the ones that open its pages and requests: web security, proxies, certificates, TLS keys, the network log', () => {
     const given = ['disable-web-security', 'proxy-server', 'proxy-pac-url', 'ignore-certificate-errors', 'ignore-certificate-errors-spki-list', 'host-resolver-rules', 'ssl-key-log-file', 'log-net-log']
     expect(scrubSwitches(true, only(...given), false).sort()).toEqual([...given].sort())
-    for (const keep of ['lang', 'force-device-scale-factor', 'enable-logging']) expect(scrubSwitches(true, only(keep), false)).toEqual([])
+    for (const keep of ['opened-at-login', 'lang', 'force-device-scale-factor', 'enable-logging']) expect(scrubSwitches(true, only(keep), false)).toEqual([])
   })
 
   it("and the sandbox's, but on Linux, where the AppImage passes --no-sandbox when the kernel has no user namespaces", () => {

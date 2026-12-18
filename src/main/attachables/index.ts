@@ -4,7 +4,7 @@
  */
 import { existsSync } from 'node:fs'
 import { downloadKind } from '../../features/downloads/main'
-import type { Attachable, AttachableKind } from '../../shared/attachables'
+import { isKnownKind, type Attachable, type AttachableKind } from '../../shared/attachables'
 import { uploadKind, uploadRefKind } from '../../features/uploads/main'
 import { testBatchKind, testCasesKind } from '../../features/tests/main'
 import { fileRefKind } from '../../features/project-files/main'
@@ -31,8 +31,14 @@ export const MAIN_KINDS = {
   quote: quoteKind
 } satisfies { [K in AttachableKind]: MainKind<Extract<Attachable, { kind: K }>> }
 
+/** An Attachable of a kind only a newer Renshi knows: the agent hears so, and where its files are. Never made here: no folder. */
+const unknownMainKind: Omit<MainKind<Attachable>, 'folder'> = {
+  prompt: (a) => `# Made by a newer Renshi\nThis version of Renshi cannot read it. Its files, if any: ${a.dir}`,
+  mainFile: (a) => a.dir
+}
+
 /** The entry of `a`'s kind. */
-const mainKind = <A extends Attachable>(a: A): MainKind<A> => MAIN_KINDS[a.kind] as unknown as MainKind<A>
+const mainKind = <A extends Attachable>(a: A): Omit<MainKind<A>, 'folder'> => (isKnownKind(a.kind) ? MAIN_KINDS[a.kind] : unknownMainKind) as unknown as MainKind<A>
 
 /**
  * An attached Attachable's section of the message. `label` ("Attachment 2") prefixes its heading, so the agent ties it

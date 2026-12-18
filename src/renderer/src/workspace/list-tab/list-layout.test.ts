@@ -4,46 +4,46 @@ import { listChoiceText, listLayout, listToggle, parseListChoice, type ListChoic
 const doc = { folder: false }
 const folder = { folder: true }
 const side: ListChoice = { layout: 'tree', hidden: false }
+const hidden: ListChoice = { layout: 'tree', hidden: true }
 
 describe('the saved list layout', () => {
-  it('reads what earlier versions saved, and a hidden list keeps its side', () => {
+  it('reads what earlier versions saved: the strip on top is now the list on the side, hidden or not', () => {
     expect(parseListChoice(null)).toEqual(side)
     expect(parseListChoice('tree')).toEqual(side)
-    expect(parseListChoice('strip')).toEqual({ layout: 'strip', hidden: false })
+    expect(parseListChoice('strip')).toEqual(side)
+    expect(parseListChoice('strip:hidden')).toEqual(hidden)
     expect(parseListChoice('nonsense')).toEqual(side)
-    for (const layout of ['tree', 'strip'] as const) {
-      for (const hidden of [true, false]) expect(parseListChoice(listChoiceText({ layout, hidden }))).toEqual({ layout, hidden })
-    }
+    for (const choice of [side, hidden]) expect(parseListChoice(listChoiceText(choice))).toEqual(choice)
+    expect(listChoiceText(hidden)).toBe('tree:hidden')
   })
 })
 
 describe('what a list tab shows', () => {
-  it('a lone document has no list, so nothing to move or hide, whatever was saved', () => {
-    for (const saved of [side, { layout: 'strip', hidden: true } as const]) {
+  it('a lone document has no list, so nothing to hide, whatever was saved', () => {
+    for (const saved of [side, hidden]) {
       for (const narrow of [true, false]) expect(listLayout({ saved, narrow, items: [doc] })).toEqual({ shape: 'single', toggle: false })
     }
   })
 
-  it('a lone folder or several items show the list where it was put, or the open item alone once hidden', () => {
+  it('a lone folder or several items show the list on the side, or the open item alone once hidden', () => {
     expect(listLayout({ saved: side, narrow: false, items: [folder] })).toEqual({ shape: 'tree', toggle: true })
-    expect(listLayout({ saved: { layout: 'strip', hidden: false }, narrow: false, items: [doc, doc] })).toEqual({ shape: 'strip', toggle: true })
-    expect(listLayout({ saved: { layout: 'strip', hidden: true }, narrow: false, items: [doc, doc] })).toEqual({ shape: 'hidden', toggle: true })
+    expect(listLayout({ saved: side, narrow: false, items: [doc, doc] })).toEqual({ shape: 'tree', toggle: true })
+    expect(listLayout({ saved: hidden, narrow: false, items: [doc, doc] })).toEqual({ shape: 'hidden', toggle: true })
   })
 
-  it('a narrow workspace always has the strip, also when the list was hidden in a wide one', () => {
-    expect(listLayout({ saved: { layout: 'tree', hidden: true }, narrow: true, items: [doc, doc] })).toEqual({ shape: 'strip', toggle: false })
+  it('a narrow workspace always has the list (stacked), also when it was hidden in a wide one, with no menu', () => {
+    for (const saved of [side, hidden]) expect(listLayout({ saved, narrow: true, items: [doc, doc] })).toEqual({ shape: 'tree', toggle: false })
   })
 })
 
 describe('the shortcut', () => {
-  it('moves the list of Artifacts and Uploads, or brings a hidden one back', () => {
-    expect(listToggle('items', { items: side, filesHidden: true })).toBe('top')
-    expect(listToggle('items', { items: { layout: 'strip', hidden: false }, filesHidden: false })).toBe('side')
-    expect(listToggle('items', { items: { layout: 'strip', hidden: true }, filesHidden: false })).toBe('show')
+  it('hides the list of Artifacts and Uploads, or brings it back', () => {
+    expect(listToggle('items', { items: side, filesHidden: true })).toBe('hide')
+    expect(listToggle('items', { items: hidden, filesHidden: false })).toBe('show')
   })
 
-  it('hides and shows the one of Files, which has no other place', () => {
-    expect(listToggle('files', { items: { layout: 'strip', hidden: true }, filesHidden: false })).toBe('hide')
+  it('hides and shows the one of Files on its own', () => {
+    expect(listToggle('files', { items: hidden, filesHidden: false })).toBe('hide')
     expect(listToggle('files', { items: side, filesHidden: true })).toBe('show')
   })
 })

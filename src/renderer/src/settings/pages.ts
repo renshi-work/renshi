@@ -82,6 +82,9 @@ function withPageRows(core: SettingEntry[], pages: SettingEntry[][]): SettingEnt
 /** The searchable rows of every page but the projects' (`projectSettingRows`), in the order search lists them. */
 export const SETTING_ROWS: SettingEntry[] = withFeatureRows(withPageRows(CORE_SETTING_ROWS, FEATURE_PAGE_ROWS), FEATURE_SETTING_ROWS)
 
+/** The name of the page a row is on, as results show it. */
+export const rowPage = (row: SettingEntry): string => row.pageName ?? pageLabel(row.page)
+
 export function pageLabel(id: SettingsPageId): string {
   if (id.startsWith('project:')) return projectName(id.slice('project:'.length))
   const group = settingsPageGroup(id)
@@ -101,7 +104,7 @@ export function searchSettings(query: string, projects: string[], settings: Sett
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return []
   return allSettingRows(projects, settings).filter((e) => {
-    const haystack = `${e.label} ${pageLabel(e.page)} ${e.description ?? ''} ${e.keywords ?? ''}`.toLowerCase()
+    const haystack = `${e.label} ${rowPage(e)} ${e.description ?? ''} ${e.keywords ?? ''}`.toLowerCase()
     return words.every((w) => haystack.includes(w))
   })
 }

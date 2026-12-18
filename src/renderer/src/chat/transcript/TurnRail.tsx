@@ -311,7 +311,8 @@ export const TurnRail = memo(function TurnRail({
         <PopoverContent
           side="left"
           sideOffset={6}
-          className="relative w-64 gap-0 p-0"
+          padding="none"
+          className="relative w-64"
           onPointerEnter={() => window.clearTimeout(hoverTimer.current)}
           onPointerLeave={pointerOut}
           // The caret in the search, however the list opened: ↑ ↓ and typing work at once.
@@ -382,13 +383,12 @@ export const TurnRail = memo(function TurnRail({
                   data-turn-id={row.turn.id}
                   aria-current={row.turn.id === current ? 'true' : undefined}
                   className={cn(
-                    'h-7 py-0',
-                    row.turn.id === current ? 'font-medium text-foreground' : 'text-muted-foreground',
+                    'h-7',
                     row.turn.copied && 'opacity-60'
                   )}
                   onSelect={onSelect}
                 >
-                  <RowText row={row} />
+                  <RowText row={row} current={row.turn.id === current} />
                 </CommandItem>
               ))}
             </CommandList>
@@ -420,7 +420,7 @@ function RailChevron({ label, onClick, children }: { label: string; onClick: () 
 }
 
 /** A row's line, the matches in the text's colour and weight, "…" first when it starts near a match. */
-function RowText({ row }: { row: TurnRow }) {
+function RowText({ row, current }: { row: TurnRow; current: boolean }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const [from, to] of row.marks) {
@@ -434,7 +434,7 @@ function RowText({ row }: { row: TurnRow }) {
   }
   parts.push(row.text.slice(at))
   return (
-    <span className="truncate">
+    <span className={cn('truncate', current ? 'font-medium' : 'text-muted-foreground group-data-selected/command-item:text-foreground')}>
       {row.start > 0 && '…'}
       {parts}
     </span>

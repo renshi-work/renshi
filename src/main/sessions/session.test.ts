@@ -1,14 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileRef } from '../../features/project-files/shared'
 import type { Attachable } from '../../shared/attachables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
+import type { ToolImage } from '../../shared/core/agents'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import { FILES_FOLDER, LEGACY_FILES_FOLDER } from '../../shared/core/legacy-names'
-import { MAX_OPEN_CHATS, openChats, SETTLE_AFTER_MS } from '../../shared/chats'
+import { MAX_OPEN_CHATS, SETTLE_AFTER_MS } from '../../shared/chats'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { Finding } from '../../features/findings/shared'
 import type { SessionManager } from './manager'
@@ -26,35 +27,52 @@ vi.mock('electron', () => ({
   app: { getPath: () => join(root, 'userData'), getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
   session: { fromPartition: () => ({ on: () => {}, off: () => {} }) }
 }))
-vi.mock('../telemetry', () => ({ track: () => {}, appLog: { error: () => {}, line: () => {} } }))
+vi.mock('../telemetry', () => ({ track: () => {}, reportError: () => {}, appLog: { error: () => {}, line: () => {} } }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 // The apps' modules start workers and read Electron at load; a session only calls them when an app is used.
 vi.mock('../../features/notifications/main', () => ({}))
 // Claude's title for a first message: never a real CLI call here.
-const { titleFromMessage } = vi.hoisted(() => ({ titleFromMessage: vi.fn<(text: string, options?: { provider: string }) => Promise<string | null>>(async () => null) }))
-vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage }))
+const { titleFromMessage, forkConversation } = vi.hoisted(() => ({
+  titleFromMessage: vi.fn<(text: string, options?: { provider: string }) => Promise<string | null>>(async () => null),
+  forkConversation: vi.fn<() => Promise<string>>(async () => Promise.reject(new Error('No conversation in this test')))
+}))
+/** Claude Code's list as read: what these tests pick from. */
+const { CATALOGS } = vi.hoisted(() => {
+  const claude = (id: string, efforts: string[], auto: boolean, fast = false) => ({ id, label: id, efforts, fast, auto })
+  const loading = { state: 'loading', models: [], complete: false, remembered: [] }
+  const models = [
+    claude('claude-opus-5-5', ['low', 'medium', 'high', 'xhigh', 'max'], true, true),
+    claude('claude-opus-4-6', ['low', 'medium', 'high', 'max'], true),
+    { ...claude('claude-haiku-4-5-20251001', [], false), aliases: ['claude-haiku-4-5'] }
+  ]
+  return { CATALOGS: { claude: { state: 'live', models, complete: false, remembered: [] }, codex: loading, copilot: loading, deepseek: loading } }
+})
+vi.mock('../../features/agents/main', async (importOriginal) => ({ ...(await importOriginal<object>()), titleFromMessage, forkConversation, agentCatalogs: () => CATALOGS }))
 
 // The branch's rename after the first message: the test says when it lands and with what name.
 const { renameBranch } = vi.hoisted(() => ({ renameBranch: vi.fn<() => Promise<string | null>>(async () => null) }))
 vi.mock('../projects/worktrees', async (importOriginal) => ({ ...(await importOriginal<object>()), nameBranch: renameBranch }))
 
-const { Session } = await import('./session')
+const { Session, sendFirstMessage } = await import('./session')
+const { chatHost } = await import('./chat-host')
 const { nodeGit } = await import('../../features/changes/main')
 const { flushSessions } = await import('./store')
 const { notesFiles } = await import('../../features/notes/main')
+const { configureApps } = await import('../../features/apps/main')
+configureApps({ settings: () => DEFAULT_SETTINGS, folderArtifacts: () => [] } as unknown as Parameters<typeof configureApps>[0])
 
 /** What Session calls on its manager: events are recorded by name, the rest does nothing. */
 function fakeManager() {
   const events: string[] = []
   const emitters = new Proxy({}, { get: (_, area: string) => new Proxy({}, { get: (_, event: string) => () => events.push(`${area}.${event}`) }) })
-  const calls: Pick<SessionManager, 'register' | 'unregister' | 'showChat' | 'notify' | 'list' | 'chatOnScreen' | 'updateKeepAwake'> = {
+  const calls: Pick<SessionManager, 'register' | 'unregister' | 'showChat' | 'notify' | 'list' | 'chatOnScreen' | 'agentActivity'> = {
     register: () => {},
     unregister: () => {},
     showChat: () => {},
     notify: () => {},
     list: () => [],
     chatOnScreen: () => false,
-    updateKeepAwake: () => {}
+    agentActivity: () => {}
   }
   const manager = {
     ...calls,
@@ -132,6 +150,33 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+describe('a new chat\'s first message', () => {
+  it('goes out with who sent it and with what, and not at all when there is none', async () => {
+    const send = vi.fn(async () => {})
+    await sendFirstMessage({ send }, { prompt: ' Check the login ' }, { by: 'user', via: 'setup_project_button' })
+    await sendFirstMessage({ send }, { prompt: '  ' }, { by: 'user' })
+    await sendFirstMessage({ send }, { prompt: 'Daily triage' }, { by: 'routine', via: 'none' })
+    expect(send.mock.calls).toEqual([
+      [[{ text: 'Check the login' }], { by: 'user', via: 'setup_project_button' }],
+      [[{ text: 'Daily triage' }], { by: 'routine', via: 'none' }]
+    ])
+  })
+})
+
+describe('a message that starts the session (`starts_session`)', () => {
+  it('is the first said in any of its chats, open or closed; a chat closed with only a draft does not count', async () => {
+    const { session, meta, manager } = open({ chats: 3 })
+    const [first, second, third] = meta.chats
+    const others = () => chatHost(session, manager, first).session.othersStarted()
+    expect(await session.closeChat(session.chats.get(third.id)!, true)).toEqual({ deleted: false })
+    expect(others()).toBe(false)
+    say(session, second.id)
+    expect(others()).toBe(true)
+    await session.closeChat(session.chats.get(second.id)!, false)
+    expect(others()).toBe(true)
+  })
+})
+
 describe('opening chats', () => {
   it(`refuses a chat past ${MAX_OPEN_CHATS} open ones`, () => {
     const { session } = open({ chats: MAX_OPEN_CHATS })
@@ -201,6 +246,33 @@ describe('branching a chat', () => {
     expect(chat.meta).toMatchObject({ permissionMode: 'ask', chosenPermission: 'auto', fast: undefined })
     chat.configure({ provider: 'claude' })
     expect(chat.meta).toMatchObject({ permissionMode: 'auto', chosenPermission: undefined })
+  })
+
+  it('a copy of the conversation knows what its source started with: what that one was told since is told again', async () => {
+    const { session, meta } = open()
+    const source = session.chats.get(meta.chats[0].id)!
+    conversation(session, source.id)
+    source.meta.providerSessionId = 'one'
+    const start = { sections: [{ id: 'instructions' as const, text: 'Be brief.', facts: { text: 'Be brief.' } }] }
+    const known = { sections: [{ id: 'instructions' as const, text: 'Be thorough.', facts: { text: 'Be thorough.' } }] }
+    source.data.knowledge = { known, start, told: ['instructions'] }
+    forkConversation.mockResolvedValueOnce('two')
+    const chat = await session.branchChat(source, 'e1', 'after')
+    expect(chat.meta).toMatchObject({ providerSessionId: 'two', branch: { note: { kind: 'exact' } } })
+    expect(chat.data.knowledge).toEqual({ known: start, unsure: ['instructions'] })
+    expect(chat.context().pending).toContainEqual({ label: 'Project instructions', detail: 'removed' })
+
+    source.data.knowledge = { known }
+    forkConversation.mockResolvedValueOnce('three')
+    expect((await session.branchChat(source, 'e1', 'after')).data.knowledge).toEqual({ known })
+    // Its start is unknown (a chat from before): the branch is told everything.
+    source.data.knowledge = { known, start: null }
+    forkConversation.mockResolvedValueOnce('four')
+    const unknown = await session.branchChat(source, 'e1', 'after')
+    expect(unknown.data.knowledge).toBeUndefined()
+    expect(unknown.context()).toMatchObject({ started: true, pending: [{ label: 'Instructions' }] })
+    // A hand-over starts a new conversation, with the briefing.
+    expect((await session.branchChat(source, 'u2', 'before')).data.knowledge).toBeUndefined()
   })
 
   it('Edit: the conversation before the message, without it', async () => {
@@ -350,6 +422,41 @@ describe('deleting a chat', () => {
     expect(meta.chats).toHaveLength(1)
     expect(data.findings).toEqual([finding])
   })
+
+  it('removes the images its tools returned, less the ones another chat shows: a branch, a closed chat', async () => {
+    const { session, meta } = open({ chats: 2 })
+    const png = (width: number) => {
+      const data = Buffer.alloc(33)
+      Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(data)
+      data.writeUInt32BE(width, 16)
+      data.writeUInt32BE(1, 20)
+      return data.toString('base64')
+    }
+    const [shared, later, closedOne] = session.toolImages.keep([png(1), png(2), png(3)])
+    const shot = (id: string, image: ToolImage) => ({ id, kind: 'tool' as const, name: 'mcp__shots__take', input: {}, status: 'done' as const, images: [image], ts: 1 })
+    const source = session.chats.get(meta.chats[0].id)!
+    const closed = meta.chats[1].id
+    session.data.chats[source.id].items.push(
+      { id: 'u1', kind: 'user', text: 'Screens', ts: 1 },
+      shot('t1', shared),
+      { id: 'e1', kind: 'turn-end', ts: 2 },
+      { id: 'u2', kind: 'user', text: 'More', ts: 3 },
+      shot('t2', later),
+      { id: 'e2', kind: 'turn-end', ts: 4 }
+    )
+    session.data.chats[closed].items.push({ id: 'u3', kind: 'user', text: 'Screens', ts: 1 }, shot('t3', closedOne))
+    const branch = await session.branchChat(source, 'e1', 'after')
+    expect(branch.items.find((i) => i.id === 't1')).toMatchObject({ images: [shared] })
+    await session.closeChat(session.chats.get(closed)!, false)
+
+    const files = () => readdirSync(join(root, 'userData', 'sessions', meta.id, 'tool-images')).sort()
+    const named = (...images: ToolImage[]) => images.map((image) => ('file' in image ? image.file : '')).sort()
+    expect(files()).toEqual(named(shared, later, closedOne))
+    await session.deleteChat(source.id)
+    expect(files()).toEqual(named(shared, closedOne))
+    await session.deleteChat(closed)
+    expect(files()).toEqual(named(shared))
+  })
 })
 
 describe('a blank session', () => {
@@ -358,6 +465,22 @@ describe('a blank session', () => {
     expect(session.blank()).toBe(true)
     notesFiles.save(meta.id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Try the coupon' }] }] })
     expect(session.blank()).toBe(false)
+  })
+})
+
+describe('the commands run for a session', () => {
+  it('work in its folder with its variables, and stop when it goes', async () => {
+    const { session, meta } = open()
+    expect(session.jobs.variables()).toContainEqual({ name: 'RENSHI_ENVIRONMENT', set: true })
+    const log = join(meta.cwd, 'job.log')
+    const job = await session.jobs.start(
+      { command: 'node', args: ['-e', 'console.log(process.env.RENSHI_ENVIRONMENT, process.cwd()); setInterval(() => {}, 1000)'], log },
+      'allowed'
+    )
+    await vi.waitFor(() => expect(readFileSync(log, 'utf8')).toBe(`Default ${realpathSync(meta.cwd)}\n`), { timeout: 5000 })
+    session.dispose()
+    expect(await job.done).toMatchObject({ stopped: true })
+    expect(() => session.jobs.variables('another')).toThrow('That environment no longer exists.')
   })
 })
 
@@ -470,18 +593,48 @@ describe('the project files open in the window', () => {
 })
 
 describe('briefings', () => {
-  it("a new chat marks the other open chats' briefings stale, not its own", () => {
-    const { session, meta } = open({ chats: 2 })
-    const chat = session.createChat({})
-    expect(meta.chats.filter((c) => c.briefingStale).map((c) => c.slot)).toEqual([1, 2])
-    expect(chat.meta.briefingStale).toBeUndefined()
+  /** The slots of the chats whose Context tab is to read again while `change` runs. */
+  const told = async (session: InstanceType<typeof Session>, change: () => unknown) => {
+    const spies = [...session.chats.values()].map((chat) => ({ slot: chat.meta.slot, spy: vi.spyOn(chat, 'contextChanged') }))
+    await change()
+    return spies.filter(({ spy }) => spy.mock.calls.length).map(({ slot }) => slot)
+  }
+
+  it('a new chat is told to the other open ones', async () => {
+    const { session } = open({ chats: 2 })
+    expect(await told(session, () => session.createChat({}))).toEqual([1, 2])
   })
 
-  it('closing a chat marks the ones still open stale', async () => {
+  it('a chat closed or renamed is told to the ones still open', async () => {
     const { session, meta } = open({ chats: 3 })
     say(session, meta.chats[2].id)
-    await session.closeChat(session.chats.get(meta.chats[2].id)!, false)
-    expect(openChats(meta).map((c) => c.briefingStale)).toEqual([true, true])
+    expect(await told(session, () => session.closeChat(session.chats.get(meta.chats[2].id)!, false))).toEqual([1, 2])
+    expect(await told(session, () => session.chats.get(meta.chats[0].id)!.rename('Cart'))).toEqual([1, 2])
+  })
+
+  it("a chat renamed goes with the other chat's next message", () => {
+    const { session, meta } = open({ chats: 2 })
+    const [first, second] = meta.chats.map((c) => session.chats.get(c.id)!)
+    second.briefing()
+    second.setProviderSessionId('one')
+    second.briefingDelivered()
+    expect(second.context()).toMatchObject({ started: true, pending: [] })
+    first.rename('Cart')
+    expect(second.context().pending).toEqual([{ label: 'Chat 1', detail: 'renamed to "Cart"' }])
+    expect(readFileSync(join(meta.cwd, '.context', 'sessions', meta.id, 'chat-2.md'), 'utf8')).not.toContain('Cart')
+  })
+
+  it('a checkout in the project folder is told, once', async () => {
+    const { session, meta } = open()
+    mkdirSync(join(meta.cwd, '.git'))
+    const head = (branch: string) => writeFileSync(join(meta.cwd, '.git', 'HEAD'), `ref: refs/heads/${branch}\n`)
+    head('main')
+    session.syncCheckedOut()
+    head('develop')
+    expect(await told(session, () => session.syncCheckedOut())).toEqual([1])
+    vi.restoreAllMocks()
+    expect(await told(session, () => session.syncCheckedOut())).toEqual([])
+    expect(meta.worktree).toBeUndefined()
   })
 })
 
@@ -744,6 +897,78 @@ describe('the branch checked out in a separate copy', () => {
   })
 })
 
+describe('the Playwright configs of its folder', () => {
+  const DEEP = join('envs', 'dev', 'app', 'tests', 'e2e', 'playwright.config.ts')
+  const configIn = (cwd: string) => {
+    mkdirSync(join(cwd, 'envs', 'dev', 'app', 'tests', 'e2e'), { recursive: true })
+    writeFileSync(join(cwd, DEEP), '')
+  }
+  /** The walks queued so far have ended: one of another session's, queued after them, has. */
+  const walked = () => open().session.syncTests()
+
+  it("are looked for in the session's own folder at a turn's end, and gone when the config is", async () => {
+    const { session, meta, events } = open()
+    await session.syncTests()
+    expect(meta.tests).toBeUndefined()
+    expect(events).toEqual([])
+    configIn(meta.cwd)
+    session.turnEnded(meta.chats[0].id)
+    await walked()
+    expect(meta.tests).toEqual({ framework: 'playwright', configs: [DEEP] })
+    expect(events).toContain('sessions.meta')
+    expect(meta.updatedAt).toBe(0)
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    session.turnEnded(meta.chats[0].id)
+    await walked()
+    expect(meta.tests).toBeUndefined()
+  })
+
+  it('are looked for once before its first message this launch, then again when the branch checked out moves, in the project folder too', async () => {
+    const { session, meta } = open()
+    mkdirSync(join(meta.cwd, '.git'))
+    const head = (branch: string) => writeFileSync(join(meta.cwd, '.git', 'HEAD'), `ref: refs/heads/${branch}\n`)
+    head('acceptance-testing')
+    configIn(meta.cwd)
+    session.beforeSend(meta.chats[0].id, [])
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    rmSync(join(meta.cwd, 'envs'), { recursive: true })
+    // Same branch: no walk.
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests?.configs).toEqual([DEEP])
+    head('other')
+    session.syncCheckedOut()
+    await walked()
+    expect(meta.tests).toBeUndefined()
+    expect(meta.worktree).toBeUndefined()
+  })
+
+  it('are seeded without a word, and never looked for in a draft or after the session is gone', async () => {
+    const { session, meta, events } = open()
+    session.seedTests({ framework: 'playwright', configs: ['playwright.config.ts'] })
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+    expect(events).toEqual([])
+    // Seeded: shown or sent, it does not look again until something moves.
+    session.lookForTestsOnce()
+    await walked()
+    expect(meta.tests?.configs).toEqual(['playwright.config.ts'])
+
+    const draft = open()
+    draft.meta.draft = { separate: false, git: false }
+    configIn(draft.meta.cwd)
+    await draft.session.syncTests()
+    expect(draft.meta.tests).toBeUndefined()
+
+    const gone = open()
+    configIn(gone.meta.cwd)
+    const pending = gone.session.syncTests()
+    gone.session.dispose()
+    await pending
+    expect(gone.meta.tests).toBeUndefined()
+  })
+})
+
 describe('the title', () => {
   /** Claude's answer, given when the test says so. */
   const answer = () => {
@@ -801,5 +1026,19 @@ describe('the title', () => {
     session.adoptTitle('Check the cart totals', 'claude')
     expect(meta.title).toBe('Cart')
     expect(titleFromMessage).not.toHaveBeenCalled()
+  })
+})
+
+describe("a run's note", () => {
+  it("goes with its session's first chat only, before the slices'", () => {
+    const { session, meta, manager } = open({ chats: 2 })
+    const note = vi.fn(() => 'Nobody typed this.')
+    ;(manager as unknown as { routines: object }).routines = { note }
+    vi.spyOn(session.agentArtifacts, 'note').mockReturnValue('A file moved.')
+    expect(session.sliceNotes(meta.chats[0].id)).not.toContain('Nobody')
+    meta.routine = { id: 'r1', name: 'Tickets', run: 'run1', at: 1 }
+    expect(session.sliceNotes(meta.chats[0].id)).toMatch(/^Nobody typed this\./)
+    expect(session.sliceNotes(meta.chats[1].id)).not.toContain('Nobody')
+    expect(note).toHaveBeenCalledExactlyOnceWith(meta.id)
   })
 })

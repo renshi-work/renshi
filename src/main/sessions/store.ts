@@ -19,7 +19,7 @@ import { filesFolders, renameChatPaths, renameSessionPaths } from './legacy-file
 /**
  * Sessions on disk (format 2):
  *   sessions/<id>.json                    { version: 2, meta, findings, artifacts, agentArtifacts, comments, fileComments }
- *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused? }
+ *   sessions/<id>/chats/<chatId>.json     { items, attached, queue?, queuePaused?, knowledge? }
  * Files from before chats (format 1, one file per session) are converted on load; the original
  * is kept in sessions-v1-backup/<id>.json.
  */
@@ -165,13 +165,22 @@ function migrateFile(name: string, raw: string, v1: V1Session): SessionFile {
 
 // ---- loading ------------------------------------------------------------------
 
+/** Read at every message: one of another shape counts as none, and the agent is told its whole briefing again. */
+const isKnowledge = (v: unknown) => isRecord(v) && [v.known, v.start ?? v.known, v.left ?? v.known].every((b) => isRecord(b) && Array.isArray(b.sections)) && [v.told ?? [], v.unsure ?? []].every(Array.isArray)
+
 /** A chat's transcript; a broken file is kept aside (json-file.ts), so the chat's next save never writes over it. */
 function loadChat(sessionId: string, chatId: ChatId): StoredChat {
   const guard = (v: unknown) => isRecord(v) && (v.items === undefined || Array.isArray(v.items)) && (v.attached === undefined || Array.isArray(v.attached))
   const chat = readJson<Partial<StoredChat>>(chatFile(sessionId, chatId), { fallback: {}, guard })
   const queue = chat.queue?.length ? chat.queue : undefined
   // A queue found on load waits for Resume: the app quit (or the chat closed) before it went out.
-  return { items: chat.items ?? [], attached: chat.attached ?? [], ...(queue && { queue, queuePaused: true as const }) }
+  const { knowledge } = chat
+  return {
+    items: chat.items ?? [],
+    attached: chat.attached ?? [],
+    ...(queue && { queue, queuePaused: true as const }),
+    ...(isKnowledge(knowledge) && { knowledge })
+  }
 }
 
 /** A session's shape: its meta with an id, and chats (format 2, a newer format is left to be skipped) or items (format 1). */
@@ -316,9 +325,17 @@ export function saveSession(s: StoredSession) {
   )
 }
 
-/** Debounced save of a chat's transcript and attachments. */
+/** Debounced save of a chat's transcript, attachments and what its agent knows. */
 export function saveChat(sessionId: string, chatId: ChatId, chat: StoredChat) {
-  schedule(chatFile(sessionId, chatId), () => JSON.stringify({ items: chat.items, attached: chat.attached, queue: chat.queue?.length ? chat.queue : undefined, queuePaused: chat.queuePaused } satisfies StoredChat))
+  schedule(chatFile(sessionId, chatId), () =>
+    JSON.stringify({
+      items: chat.items,
+      attached: chat.attached,
+      queue: chat.queue?.length ? chat.queue : undefined,
+      queuePaused: chat.queuePaused,
+      knowledge: chat.knowledge
+    } satisfies StoredChat)
+  )
 }
 
 /** Writes a session and its chats now; throws when the disk refuses one (a session just made must be on disk). */

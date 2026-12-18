@@ -37,7 +37,7 @@ export function IncludeAppDialog({
     setBusy(true)
     setError('')
     try {
-      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId))
+      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId), 'share_dialog')
       onOpenChange(false)
     } catch (err) {
       setError(errorMessage(err))
@@ -53,8 +53,8 @@ export function IncludeAppDialog({
             <AppLogo icon={app.icon} name={app.manifest.name} size="md" />
             Update {app.manifest.name}
           </DialogTitle>
-          <DialogDescription className="text-foreground">
-            {app.manifest.name} was updated from another session. This one has to include it first.
+          <DialogDescription>
+            <span className="text-foreground">{app.manifest.name} was updated from another session. This one has to include it first.</span>
           </DialogDescription>
         </DialogHeader>
         {error && <FieldError>{error}</FieldError>}

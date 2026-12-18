@@ -536,7 +536,7 @@ export function BrowserPanel({
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">
       <CircleAlertIcon className="size-3.5 shrink-0" />
       <span className="truncate">{error}</span>
-      <Button variant="ghost" size="icon-xs" className="ml-auto text-destructive hover:text-destructive" aria-label="Dismiss" onClick={() => setError('')}>
+      <Button variant="ghost-destructive" size="icon-xs" className="ml-auto" aria-label="Dismiss" onClick={() => setError('')}>
         <XIcon />
       </Button>
     </div>
@@ -633,9 +633,8 @@ export function BrowserPanel({
                 <Popover open={!!starBookmark} onOpenChange={(o) => !o && setEditing(null)}>
                   <PopoverAnchor asChild>
                     <Button
-                      variant="ghost"
+                      variant="quiet"
                       size="icon-xs"
-                      className="size-6 text-muted-foreground"
                       aria-label={pageBookmark ? 'Edit bookmark' : 'Bookmark this page'}
                       aria-pressed={!!pageBookmark}
                       onClick={() => void bookmarkPage()}

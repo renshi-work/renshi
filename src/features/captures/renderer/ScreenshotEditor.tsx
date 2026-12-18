@@ -557,7 +557,8 @@ export function ScreenshotEditor({
 
   // ---- drawing ---------------------------------------------------------------
 
-  const pct = (x: number, y: number) => (pic ? { left: `${(x / pic.width) * 100}%`, top: `${(y / pic.height) * 100}%` } : undefined)
+  const pctX = (x: number) => (pic ? `${(x / pic.width) * 100}%` : undefined)
+  const pctY = (y: number) => (pic ? `${(y / pic.height) * 100}%` : undefined)
   const selectedMark = tool === 'select' && !editing ? shown.find((m) => m.id === selected) : undefined
   const dragging = !!drag && moved(drag)
   const showCropHandles = cropMode && !!crop && !(drag?.kind === 'area' || drag?.kind === 'area-resize') && !saving
@@ -569,7 +570,7 @@ export function ScreenshotEditor({
       aria-hidden="true"
       onPointerDown={(e) => handleDown(e, start)}
       className={cn('absolute z-20 size-2.5 -translate-1/2 rounded-xs border border-background bg-primary', cursor)}
-      style={pct(at.x, at.y)}
+      style={{ left: pctX(at.x), top: pctY(at.y) }}
     />
   )
 
@@ -646,7 +647,7 @@ export function ScreenshotEditor({
       {showSize && (
         <span
           className="pointer-events-none absolute z-20 mt-1.5 -translate-x-full rounded-sm bg-popover px-1.5 py-0.5 text-xs text-popover-foreground tabular-nums shadow-sm"
-          style={pct(cropShown.x + cropShown.w, cropShown.y + cropShown.h)}
+          style={{ left: pctX(cropShown.x + cropShown.w), top: pctY(cropShown.y + cropShown.h) }}
         >
           {Math.round(cropShown.w * pic.cssPerPx)} × {Math.round(cropShown.h * pic.cssPerPx)}
         </span>
@@ -663,7 +664,7 @@ export function ScreenshotEditor({
             'absolute z-20 field-sizing-content min-w-4 resize-none overflow-hidden rounded-xs bg-transparent p-0 font-sans font-bold whitespace-pre outline-1 outline-current outline-dashed',
             COLOR_CLASS[editing.mark.color]
           )}
-          style={{ ...pct(editing.mark.x, editing.mark.y), fontSize: editing.mark.size * ratio, lineHeight: TEXT_LINE }}
+          style={{ left: pctX(editing.mark.x), top: pctY(editing.mark.y), fontSize: editing.mark.size * ratio, lineHeight: TEXT_LINE }}
           onChange={(e) => setEditing({ ...editing, mark: { ...editing.mark, text: e.target.value } })}
           onBlur={() => finishEditing()}
           onKeyDown={(e) => {
@@ -768,9 +769,11 @@ export function ScreenshotEditor({
         {folds.tools ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0 gap-0.5 px-1.5">
-                {toolIcon(toolInfo.icon)}
-                <ChevronDownIcon />
+              <Button variant="ghost" size="sm" aria-label={`Tool: ${toolInfo.label}`} className="shrink-0">
+                <span className="-mx-1 flex items-center gap-0.5">
+                  {toolIcon(toolInfo.icon)}
+                  <ChevronDownIcon />
+                </span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -796,7 +799,7 @@ export function ScreenshotEditor({
                 {swatch(color)}
               </Button>
             </PopoverTrigger>
-            <PopoverContent side="bottom" align="start" className="w-auto flex-row gap-0.5 p-1">
+            <PopoverContent side="bottom" align="start" padding="sm" className="w-auto flex-row gap-0.5">
               {MARK_COLORS.map((c) => (
                 <Button key={c} variant={color === c ? 'secondary' : 'ghost'} size="icon-sm" aria-label={COLOR_LABELS[c]} aria-pressed={color === c} onClick={() => pickColor(c)}>
                   {swatch(c)}
@@ -904,7 +907,7 @@ export function ScreenshotEditor({
             <div
               {...stageProps}
               className={cn('absolute touch-none', current === 'image' && 'shadow-sm', cursor)}
-              style={{ ...stageSize, left: (area.width - stageSize.width) / 2, top: (area.height - stageSize.height) / 2 }}
+              style={{ width: stageSize.width, height: stageSize.height, left: (area.width - stageSize.width) / 2, top: (area.height - stageSize.height) / 2 }}
             >
               {picture}
             </div>

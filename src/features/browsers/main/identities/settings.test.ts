@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserSettings } from './types'
-import { createIdentity, deleteIdentity, describeIdentity, projectIdentities, removeIdentity, useIdentity } from './settings'
+import { createIdentity, deleteIdentity, describeIdentity, openLinksIn, projectIdentities, removeIdentity, useIdentity } from './settings'
 
 const A = '/work/a'
 const B = '/work/b'
@@ -51,6 +51,23 @@ describe('browser identities', () => {
     const patch = createIdentity(base(), 'Root')
     expect(patch.browserIdentities?.map((i) => i.name)).toEqual(['Admin', 'Customer', 'Root'])
     expect(patch.projects).toBeUndefined()
+  })
+
+  it('opens links where the user picks, an identity only while it exists', () => {
+    expect(openLinksIn(base(), { kind: 'identity', identity: 'admin' })).toEqual({ linksOpenIn: { kind: 'identity', identity: 'admin' } })
+    expect(openLinksIn(base(), { kind: 'main' })).toEqual({ linksOpenIn: { kind: 'main' } })
+    expect(() => openLinksIn(base(), { kind: 'identity', identity: 'gone' })).toThrow('That identity no longer exists.')
+    expect(() => openLinksIn(base(), { kind: 'chrome' } as never)).toThrow('Links open in')
+  })
+
+  it('sends links to a Private browser once their identity is deleted, says which until the user picks again', () => {
+    const settings = applied(base(), openLinksIn(base(), { kind: 'identity', identity: 'admin' }))
+    expect(deleteIdentity(settings, 'customer')).not.toHaveProperty('linksOpenIn')
+    const after = applied(settings, deleteIdentity(settings, 'admin'))
+    expect(after.linksOpenIn).toEqual({ kind: 'private', deleted: 'Admin' })
+    expect(deleteIdentity(after, 'customer')).not.toHaveProperty('linksOpenIn')
+    // Private picked again: the user's own choice now.
+    expect(openLinksIn(after, { kind: 'private', deleted: 'Admin' })).toEqual({ linksOpenIn: { kind: 'private' } })
   })
 
   it('deletes an identity from the app and every project', () => {

@@ -1,7 +1,7 @@
 import { createContext, useSyncExternalStore, type DragEvent } from 'react'
 import { FolderIcon, PanelLeftIcon, type LucideIcon } from 'lucide-react'
 import type { InitialEntry, NavigationType } from 'react-router'
-import type { AppInstallation, AppPlace, AppsSettingsPart, AppView } from '../../shared'
+import { projectNeed, projectsLabel, viewInProject, viewProjects, type AppInstallation, type AppManifest, type AppPlace, type AppsSettingsPart, type AppView } from '../../shared'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { Project } from '../../../../shared/core/projects'
 import type { SettingsPageId } from '@/settings/page-ids'
@@ -14,7 +14,7 @@ type Settings = Pick<AppsSettingsPart, 'apps' | 'viewOrder'>
  * What Renshi keeps of the apps' views while it runs (never saved: after a restart a view opens on
  * its saved path).
  *
- * - Each view's router history (`ViewHistory`, by slot = the view's id): its entries and where it
+ * - Each view's router history (`ViewHistory`, by slot: `viewSlot`): its entries and where it
  *   is. A host that unmounts (another tab, another screen) leaves it here, and the next host
  *   starts its router on the same entries, so a view shows where it was left, Back and Forward
  *   included. React Router keeps a location's `key` when initial entries are objects, which is
@@ -128,6 +128,12 @@ export class ViewHistory {
   snapshot = () => this.state
 }
 
+/**
+ * What a view's place keeps its history, title and count under: the view itself in the sidebar; in sessions, one per
+ * session, each on its own page.
+ */
+export const viewSlot = (view: Pick<AppView, 'id'>, sessionId?: string): string => (sessionId === undefined ? view.id : `${view.id}@${sessionId}`)
+
 const histories = new Map<string, ViewHistory>()
 
 /** A view's history, created on first use at `start` (its saved path). */
@@ -151,9 +157,14 @@ export function forgetView(slot: string) {
   counts.delete(slot)
 }
 
-/** The page a view shows now ('' before it ever showed). */
-export function useViewPath(view: Pick<AppView, 'id' | 'path'>): string {
-  const history = viewHistory(view.id, view.path)
+/** Drops what the views kept of a session that was deleted. */
+export function forgetSessionViews(sessionId: string) {
+  for (const kept of [histories, titles, missing, counts]) for (const slot of [...kept.keys()]) if (slot.endsWith(`@${sessionId}`)) forgetView(slot)
+}
+
+/** The page a view shows now in its place ('' before it ever showed). */
+export function useViewPath(slot: string, view: Pick<AppView, 'path'>): string {
+  const history = viewHistory(slot, view.path)
   return useSyncExternalStore(history.subscribe, history.snapshot).path
 }
 
@@ -306,16 +317,40 @@ export function movedViewOrder(settings: Settings, view: string, target: string,
   return ids
 }
 
-/** The views shown in a place (`sessions`: those of the project, then those of every session). */
-export function placedViews(settings: Settings, place: AppPlace, project?: string): PlacedView[] {
-  return allViews(settings).filter(({ view }) => view.place === place && (place !== 'sessions' || !view.project || view.project === project))
+/** A session's project as the views read it, and what their apps declare (`appManifest`: undefined until the apps are read). */
+export interface ViewSession {
+  project: string
+  known: Project | undefined
+  manifest: (appId: string) => AppManifest | undefined
 }
 
-/** "Sidebar", "shop-web sessions", "All sessions". */
-export function placeLabel(view: Pick<AppView, 'place' | 'project'>, projects: Project[]): string {
-  if (view.place === 'sidebar') return 'Sidebar'
-  if (!view.project) return 'All sessions'
-  return `${projects.find((p) => p.path === view.project)?.name ?? view.project.split(/[\\/]/).pop()} sessions`
+/** The views in the sidebar, or those in a session: placed in its project's sessions or every session's, where their app can be. */
+export const placedViews = (settings: Settings, session?: ViewSession): PlacedView[] =>
+  allViews(settings).filter(({ installation, view }) =>
+    session ? viewInProject(view, session.project, session.manifest(installation.app), session.known) : view.place === 'sidebar'
+  )
+
+/**
+ * The views in "All projects" that leave this one out, with why, as the palette says it: their app is made for Git
+ * repositories and the project is not one; the user can add it there. A view taken out of the project is not one: the
+ * user chose that.
+ */
+export function unavailableViews(settings: Settings, session: ViewSession): (PlacedView & { why: string })[] {
+  return allViews(settings).flatMap(({ installation, view }) => {
+    if (view.place !== 'sessions' || viewProjects(view)) return []
+    const why = projectNeed(session.manifest(installation.app), session.known)
+    return why ? [{ installation, view, why }] : []
+  })
+}
+
+export const PLACE_NAMES: Record<AppPlace, string> = { sidebar: 'Sidebar', sessions: 'Sessions' }
+
+/** "Sidebar", "Sessions of all projects", "Sessions of acme-shop and help-centre". */
+export function placeLabel(view: Pick<AppView, 'place' | 'project' | 'projects'>, projects: Project[]): string {
+  if (view.place === 'sidebar') return PLACE_NAMES.sidebar
+  const of = viewProjects(view)
+  if (!of) return 'Sessions of all projects'
+  return `Sessions of ${projectsLabel(of, projects)}`
 }
 
 /** The place's icon, next to `placeLabel`. */
@@ -363,11 +398,17 @@ export interface AppViewActions {
   open(installationId: string, path?: string, from?: AppOpenedFrom): void
   /** "Create app": a new session page whose first message calls the `build-app` skill. */
   build(): void
-  /** "App settings": the installation's page in Settings → Apps (`target`: `tab:connector` opens that tab). */
+  /**
+   * "App settings": the installation's page in Settings → Apps (`target`: `tab:tools` opens that tab,
+   * `CHANGE_KEY_TARGET` its Change key dialog).
+   */
   settings(installationId: string, target?: string): void
   /** A view where it lives: its sidebar screen; a sessions view (no one session) full screen, back to Settings. */
   openView(installationId: string, view: AppView): void
 }
+/** The installation's page with its Change key dialog open (an app's `openAppSettings()`, SDK 1.4). */
+export const CHANGE_KEY_TARGET = 'change-key'
+
 let actions: AppViewActions | null = null
 export const setAppViewActions = (next: AppViewActions) => void (actions = next)
 export const appViewActions = () => actions

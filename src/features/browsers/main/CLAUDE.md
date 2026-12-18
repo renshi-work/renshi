@@ -8,8 +8,10 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## A session's browsers (`session-browsers.ts`)
 
 - A browser opens on the given URL or the environment's; one an agent opens becomes its chat's current one.
-  Names are unique per session ('' = none).
+  Names: unique per session.
 - `setDriver` gives a browser to a chat or takes it back; refused while the driver's agent acts in it.
+- `openLink` (a chat link opened on Private or an identity): a tab in a browser of that kind no chat drives, the one shown
+  last first, else a new one. A driven one is passed over, idle too: its agent would see the page.
 - On load: Private browsers are dropped (their storage was in memory), an identity browser goes with its identity, a
   legacy browser lives only while its chat is open; each open chat with a `browserPartition` gets its legacy browser
   back (labelled Private, driven and opened by it), also when reopened.
@@ -21,7 +23,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - The current browser is the one its agent's tools act on, else the first it drives. A browser call with none opens a
   Private one ("open the page" just works); the first call after the user took the current one back is refused ("The
   user took back…").
-- Report and bug screenshots read the current page, never open a browser.
+- Report and bug screenshots never open a browser.
 - Browsers given or taken since the last message become a note before the agent's next one.
 - Each Playwright MCP call marks the agent as acting in the current browser until 30 s without one (`BROWSER_QUIET_MS`)
   or the turn's end: the page's frame glows, the overlay below shows, downloads count as the agent's, the page menu is
@@ -54,18 +56,18 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   `bringToFront` (show the tab) and `screenshot` (no agent overlay) once per page.
 - A chat's Playwright connection is one proxy server forwarding each call to a server bound to its current browser
   (one per browser, made on its first call): switching or handing over a browser re-binds the agent without a new
-  connection. The tool list comes from a server bound to none: listing opens no browser.
+  connection. Listing the tools opens no browser.
 - MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` go in
   as `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
   name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's
   folder and the output folder, saying to copy them in.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
-- Accepted for now: a pre-approved `browser_navigate` takes what the agent read to any site (asking each
-  time would change every QA flow); controls: which identities a project has, `secrets`.
+- Accepted: an approved `browser_navigate` takes what the agent read to any site; controls: a project's identities,
+  `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
-  browser is chosen. `REVIEWED_OFF` says why one is off. `webmcp: false`. `@playwright/mcp` pinned;
+  browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned;
   `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
 
 ## The page (`browser.ts`, `page-menu.ts`, `agent-overlay.ts`)
@@ -85,7 +87,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - The agent's cursor and glow run in an isolated world, in one element with a closed shadow root (`aria-hidden`,
   `inert`), CSSOM and Web Animations only so a strict CSP page allows them; redrawn on `dom-ready` at the last
   pointer position and left out of bug-report and Playwright screenshots (`withoutAgentOverlay`). Its colour copies
-  the `agent` token as a hex: change both. Pointer events are not told apart, so the user's own mouse moves it too.
+  the `agent` token as a hex: change both. The user's own mouse moves it too.
 
 ## The agent's browser tools (`agent-browsers.ts`, `tools.ts`, `briefing.ts`)
 

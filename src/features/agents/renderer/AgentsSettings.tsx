@@ -133,7 +133,7 @@ export function AgentsSettings({
             </TabsList>
             {hidden.length > 0 && (
               <AddAgentMenu agents={hidden} onAdd={show}>
-                <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Add agent">
+                <Button variant="quiet" size="icon-sm" aria-label="Add agent">
                   <PlusIcon />
                 </Button>
               </AddAgentMenu>
@@ -270,7 +270,8 @@ function AgentPanel({
       >
         <div className="flex gap-2">
           <Input
-            className="flex-1 font-mono text-xs"
+            variant="mono"
+            className="flex-1"
             spellCheck={false}
             placeholder={(!override && status?.path) || 'Not found on PATH'}
             value={draft}

@@ -5,7 +5,7 @@ export function CommentQuote({ quote, struck, lines, className }: { quote: strin
   return (
     <span
       className={cn(
-        'border-l-2 border-warning/60 pl-2 text-xs text-muted-foreground',
+        'border-l-2 border-border pl-2 text-xs text-muted-foreground',
         lines ? 'whitespace-pre-line wrap-break-word' : 'truncate',
         lines === 2 && 'line-clamp-2',
         lines === 3 && 'line-clamp-3',

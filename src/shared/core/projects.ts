@@ -93,7 +93,7 @@ export interface ProjectSettings {
   setupScript?: string
   /** Command the Run button starts in a terminal, e.g. "pnpm dev". */
   runScript?: string
-  /** Playwright config the Test Cases tab uses, relative to the project. Default: the shallowest one found. */
+  /** Before the Testing app: the Playwright config chosen, relative to the project. Testing's setting `config` started from it. */
   testConfig?: string
   /** Values of app skills' `{{param}}` placeholders for this project: AppSkill.id → parameter → value. */
   skillValues?: Record<string, Record<string, string>>

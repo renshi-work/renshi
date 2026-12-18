@@ -2,7 +2,7 @@
 
 One write path: settings change only through `applySettingsAction(action)` (`actions.ts`; `SettingsAction` in
 `shared/app-settings.ts`), which validates, keeps related settings consistent, saves and notifies (`onSettingsChange`
-→ the renderer's `settings` event, stale briefings, keep-awake…). ESLint keeps the rest of main out of these files;
+→ the renderer's `settings` event, the Context tabs, keep-awake…). ESLint keeps the rest of main out of these files;
 everything goes through `index.ts`.
 
 - The rules live in `preferences.ts` (simple values the agent may change too), `general.ts` (the user's alone: name,
@@ -19,7 +19,8 @@ everything goes through `index.ts`.
 - The agent's tools apply the same actions (`src/main/tools/CLAUDE.md`).
 
 Types in `shared/app-settings.ts` (`Settings`), defaults in `shared/settings.ts`; main applies them (agent env,
-model/effort, executable overrides, project instructions in `sessions/briefing.ts`, notifications, sound, keep-awake).
+model/effort, executable overrides, project instructions in `sessions/briefing.ts`, notifications, sound, keep-awake,
+`openAtLogin` and `keepRunning` in `src/main/shell/`).
 
 Every setting is editable by the agent, or explicitly not: the rule is in the root `CLAUDE.md`, the table in
 `src/main/tools/settings-server/access.ts`. Agent connections and the loadout: `src/features/agents/CLAUDE.md`.

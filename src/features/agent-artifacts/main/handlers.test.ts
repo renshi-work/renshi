@@ -13,6 +13,7 @@ function setup() {
     attach: vi.fn(() => ({ id: 'r1' })),
     addComment: vi.fn(() => ({ comment: { id: 'c1' }, ref: { id: 'r1' } })),
     delete: vi.fn(),
+    renameEntry: vi.fn(() => ({ file: 'cases/b.md', folder: false })),
     revealPath: vi.fn(() => '/p/.renshi/artifacts/plan.md')
   } as unknown as SessionAgentArtifacts
   const theirs = {} as SessionAgentArtifacts
@@ -72,6 +73,19 @@ describe('agentArtifactsHandlers', () => {
     expect(deps.track).toHaveBeenCalledWith('artifact_comment_added', { target: 'on_screen' })
     await expect(handlers.addComment('s1', OTHER, 'a1', input)).rejects.toThrow('That chat is in another session.')
     expect(deps.track).toHaveBeenCalledTimes(2)
+  })
+
+  it("renames inside a folder artifact through the session's slice, and counts it; a refusal is not counted", async () => {
+    const { handlers, deps, mine } = setup()
+    expect(await handlers.renameEntry('s1', 'a1', 'cases/a.md', 'b.md')).toEqual({ file: 'cases/b.md' })
+    expect(deps.artifacts).toHaveBeenCalledWith('s1')
+    expect(mine.renameEntry).toHaveBeenCalledWith('a1', 'cases/a.md', 'b.md')
+    expect(deps.track).toHaveBeenCalledWith('artifact_entry_renamed', { folder: false })
+    vi.mocked(mine.renameEntry).mockImplementationOnce(() => {
+      throw new Error('The agent is writing in this folder.')
+    })
+    await expect(handlers.renameEntry('s1', 'a1', 'cases/b.md', 'c.md')).rejects.toThrow('The agent is writing in this folder.')
+    expect(deps.track).toHaveBeenCalledTimes(1)
   })
 
   it("replies as the user (the agent's replies go through its tool)", async () => {

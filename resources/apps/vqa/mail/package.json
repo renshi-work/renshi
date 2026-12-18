@@ -1,0 +1,59 @@
+{
+  "name": "mail",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Renshi",
+  "description": "Read and answer your email, one click from a session.",
+  "scripts": {
+    "db:generate": "drizzle-kit generate --dialect sqlite --schema ./schema.ts"
+  },
+  "dependencies": {
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "imapflow": "2.12.2",
+    "lucide-react": "^1.74.0",
+    "nodemailer": "10.6.5",
+    "postal-mime": "4.2.1",
+    "react": "^19.3.1",
+    "react-router": "^7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "1.0.0-rc.6"
+  },
+  "renshi": {
+    "id": "vqa/mail",
+    "sdk": "^1.4",
+    "name": "Mail",
+    "icon": "icon.svg",
+    "settings": true,
+    "keys": [
+      {
+        "name": "MAIL_ADDRESS",
+        "label": "Email",
+        "secret": false,
+        "placeholder": "name@example.com"
+      },
+      {
+        "name": "IMAP_SERVER",
+        "label": "Incoming server",
+        "secret": false,
+        "placeholder": "mail.example.com:993"
+      },
+      {
+        "name": "SMTP_SERVER",
+        "label": "Outgoing server",
+        "secret": false,
+        "placeholder": "mail.example.com:465"
+      },
+      {
+        "name": "MAIL_PASSWORD",
+        "label": "Password",
+        "service": "Mail",
+        "placeholder": "Paste it here",
+        "hosts": ["imaps://{{IMAP_SERVER}}", "smtps://{{SMTP_SERVER}}"]
+      }
+    ],
+    "pages": [{ "name": "Conversation", "path": "/:box/:thread" }]
+  }
+}

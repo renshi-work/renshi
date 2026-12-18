@@ -14,6 +14,7 @@ describe('SessionAgentArtifacts', () => {
   let refs: ArtifactRef[]
   let attached: string[]
   let sent: Set<string>
+  let chats: ChatId[]
   let host: AgentArtifactsHost
   let artifacts: SessionAgentArtifacts
 
@@ -26,6 +27,7 @@ describe('SessionAgentArtifacts', () => {
     refs = []
     attached = []
     sent = new Set()
+    chats = [CHAT]
     host = {
       sessionId: 's1',
       data: { agentArtifacts: [], comments: [] },
@@ -51,7 +53,8 @@ describe('SessionAgentArtifacts', () => {
       },
       events: { changed: vi.fn(), show: vi.fn() },
       save: vi.fn(),
-      created: vi.fn()
+      created: vi.fn(),
+      chatIds: () => chats
     }
     artifacts = new SessionAgentArtifacts(host)
     artifacts.start()
@@ -114,6 +117,55 @@ describe('SessionAgentArtifacts', () => {
     expect(existsSync(join(files, 'artifacts', 'plan.md'))).toBe(false)
     expect(host.attachables.delete).toHaveBeenCalledWith(unsent.id)
     expect(refs).toEqual([kept])
+  })
+
+  describe('a rename inside a folder artifact', () => {
+    beforeEach(() => {
+      mkdirSync(join(files, 'artifacts', 'suite', 'cases'), { recursive: true })
+      writeFileSync(join(files, 'artifacts', 'suite', 'cases', 'login.md'), '# Login\n')
+      artifacts.store.turnEnded()
+    })
+    const at = (...rel: string[]) => join(files, 'artifacts', 'suite', ...rel)
+
+    it('rewrites the chips not sent yet, to the file and under the folder; a sent one stays as it went', () => {
+      const old = artifacts.attach(CHAT, suite().id, 'a.spec.ts')
+      sent.add(old.id)
+      attached = []
+      const file = artifacts.attach(CHAT, suite().id, 'a.spec.ts')
+      const under = artifacts.attach(CHAT, suite().id, 'cases/login.md')
+      const folder = artifacts.attach(CHAT, suite().id, 'cases')
+      vi.mocked(host.attachables.changed).mockClear()
+
+      expect(artifacts.renameEntry(suite().id, 'a.spec.ts', 'checkout.spec.ts')).toEqual({ file: 'checkout.spec.ts', folder: false })
+      expect(file).toMatchObject({ file: 'checkout.spec.ts', title: 'checkout.spec.ts', path: at('checkout.spec.ts') })
+      expect(JSON.parse(readFileSync(join(file.dir, 'ref.json'), 'utf8')).file).toBe('checkout.spec.ts')
+      expect(old).toMatchObject({ file: 'a.spec.ts', title: 'a.spec.ts', path: at('a.spec.ts') })
+      expect(host.attachables.changed).toHaveBeenCalledTimes(1)
+
+      expect(artifacts.renameEntry(suite().id, 'cases', 'scenarios')).toEqual({ file: 'scenarios', folder: true })
+      expect(under).toMatchObject({ file: 'scenarios/login.md', title: 'login.md', path: at('scenarios', 'login.md') })
+      expect(folder).toMatchObject({ file: 'scenarios', title: 'scenarios', path: at('scenarios') })
+    })
+
+    it('tells each chat of the session then, once, with its next message; a later chat is not told', () => {
+      const other = 'chat-2' as ChatId
+      chats = [CHAT, other]
+      artifacts.renameEntry(suite().id, 'a.spec.ts', 'b.spec.ts')
+      chats = [CHAT, other, 'chat-3' as ChatId]
+      artifacts.renameEntry(suite().id, 'cases', 'scenarios')
+      const line = (from: string, to: string) => `The user renamed .renshi/artifacts/suite/${from} to .renshi/artifacts/suite/${to}.`
+      expect(artifacts.note(CHAT)).toBe(`${line('a.spec.ts', 'b.spec.ts')}\n${line('cases', 'scenarios')}`)
+      expect(artifacts.note(CHAT)).toBeUndefined()
+      expect(artifacts.note('chat-3' as ChatId)).toBe(line('cases', 'scenarios'))
+      expect(artifacts.note('chat-4' as ChatId)).toBeUndefined()
+      expect(artifacts.note(other)).toBe(`${line('a.spec.ts', 'b.spec.ts')}\n${line('cases', 'scenarios')}`)
+      expect(artifacts.note(other)).toBeUndefined()
+    })
+
+    it('tells nobody when the rename is refused', () => {
+      expect(() => artifacts.renameEntry(suite().id, 'a.spec.ts', 'cases')).toThrow('A folder named cases already exists.')
+      expect(artifacts.note(CHAT)).toBeUndefined()
+    })
   })
 
   it('shows an artifact in the Artifacts tab, at a page of its app', () => {

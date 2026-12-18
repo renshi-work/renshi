@@ -189,8 +189,8 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
           </Field>
         )}
         {problem && problem.problem !== 'public' ? (
-          <FieldError className="flex items-center gap-2">
-            {problemLine(problem)}
+          <FieldError className="flex items-center">
+            <span className="mr-2">{problemLine(problem)}</span>
             {problem.problem === 'exists' && (
               <Button
                 type="button"

@@ -11,11 +11,11 @@ import type { RowSources } from './rows'
 
 /** Something any property of which, called or not, answers again: what the rows' modules read when they load. */
 const anything: unknown = new Proxy(() => anything, { get: () => anything })
-let { messageRows, openRows, openingGroups, paletteRows } = {} as typeof Rows
+let { messageRows, openRows, openingGroups, pageGroups, paletteRows } = {} as typeof Rows
 beforeAll(async () => {
   vi.stubGlobal('window', { api: anything, addEventListener: () => undefined })
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
-  ;({ messageRows, openRows, openingGroups, paletteRows } = await import('./rows'))
+  ;({ messageRows, openRows, openingGroups, pageGroups, paletteRows } = await import('./rows'))
 })
 
 // The design's examples (DUC-1490): the same text gives the same rows first.
@@ -54,9 +54,29 @@ const sources = (more: Partial<RowSources> = {}): RowSources => ({
 const CHAT = { area: 'chat' } as PaletteFocus
 const BROWSER = { area: 'browser', id: 'b' } as PaletteFocus
 const search = (text: string, { recent = [] as string[], here = CHAT, src = sources() } = {}) =>
-  rankRows(paletteRows(src), text, { recent, here: here.area }).map((r) => r.label)
+  rankRows(paletteRows(src), text, { recent, here: here.area === 'app' ? 'page' : here.area }).map((r) => r.label)
 const opening = (src: RowSources, { recent = [] as string[], focus = CHAT } = {}) =>
-  openingGroups(paletteRows(src), { open: openRows(src), recent, focus, active: src.active }).map((g) => [g.heading, g.rows.map((r) => r.label)])
+  openingGroups(paletteRows(src), { open: openRows(src), recent, focus, active: src.active, page: pageGroups(src.page) }).map((g) => [g.heading, g.rows.map((r) => r.label)])
+
+// An app's page on screen (Mail, the design's), as the window's command store gives it.
+const mail: RowSources['page'] = {
+  place: 'p1',
+  installation: 'mail-1',
+  name: 'Mail',
+  title: 'Meridian arrival moved to Tuesday',
+  groups: [
+    {
+      title: 'This conversation',
+      commands: [
+        { id: 'reply', label: 'Reply', icon: 'reply', keys: ['r'] },
+        { id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] },
+        { id: 'attach', label: 'Attach to chat…', icon: 'paperclip' }
+      ]
+    },
+    { title: 'Mail', commands: [{ id: 'new', label: 'New message', keys: ['c'] }, { id: 'inbox', label: 'Go to Inbox', keys: ['g i'] }] }
+  ]
+}
+const APP = { area: 'app', place: 'p1', installation: 'mail-1' } as PaletteFocus
 
 describe('typing', () => {
   it('“ne”: the chat’s commands first, the last picked before them, the app’s, sessions’ and browser’s, then things', () => {
@@ -86,6 +106,20 @@ describe('typing', () => {
   it('a view held back by the + menu is found by its name, one the session lacks is not', () => {
     expect(search('downloads')[0]).toBe('Open downloads')
     expect(search('downloads', { src: sources({ absent: ['downloads'] }) })).not.toContain('Open downloads')
+  })
+  it('a view by what its app does; named after its app, no grey word', () => {
+    const testing = { ...view('Testing', 'Testing'), description: 'List, run and set up the Playwright tests of a project' } as DynamicWorkspaceTab
+    const src = sources({ views: [testing] })
+    expect(search('playwright', { src })).toContain('Open Testing')
+    const row = paletteRows(src).find((r) => r.label === 'Open Testing')
+    expect([row?.detail, row?.named, row?.unavailable]).toEqual(['', undefined, undefined])
+  })
+  it('a view its app cannot show in this project: found greyed, saying why, never in the Open group', () => {
+    const off = { ...view('Testing', 'Testing'), value: 'app:off:t', unavailable: 'Needs a Git repository' } as DynamicWorkspaceTab
+    const src = sources({ views: [off] })
+    expect(paletteRows(src).find((r) => r.label === 'Open Testing')?.unavailable).toBe('Needs a Git repository')
+    expect(search('testing', { src })[0]).toBe('Open Testing')
+    expect(openRows(src).map((r) => r.label)).not.toContain('Open Testing')
   })
   it('“sales”: the view, then the session', () => {
     expect(search('sales').slice(0, 2)).toEqual(['Open Sales dashboard', 'Sales export times out'])
@@ -152,5 +186,34 @@ describe('the opening list', () => {
   })
   it('the first time: the app’s first steps', () => {
     expect(opening(sources({ active: null, views: [], sessions: [], projects: [] }))).toEqual([['Start', ['New session', 'Add project folder…', 'Keyboard shortcuts', 'Settings']]])
+  })
+})
+
+describe("an app's page on screen", () => {
+  it('opens on its groups, in its order, each row with its key, the last ending with its keyboard shortcuts', () => {
+    const groups = pageGroups(mail)
+    expect(groups.map((g) => [g.heading, g.rows.map((r) => [r.label, r.keys])])).toEqual([
+      ['This conversation', [['Reply', 'r'], ['Archive', 'e'], ['Attach to chat…', undefined]]],
+      ['Mail', [['New message', 'c'], ['Go to Inbox', 'g i'], ['Mail’s keyboard shortcuts', '?']]]
+    ])
+    expect(groups[0].rows[1]).toMatchObject({ id: 'app-command:mail-1:This conversation:archive', command: { type: 'app-command', place: 'p1', id: 'archive', group: 'This conversation' } })
+    expect(groups[1].rows[2].command).toEqual({ type: 'app-shortcuts', place: 'p1' })
+    // A page without keys has no sheet to open.
+    expect(pageGroups({ ...mail, groups: [{ title: 'Mail', commands: [{ id: 'new', label: 'New message' }] }] })[0].rows.map((r) => r.label)).toEqual(['New message'])
+  })
+  it('as the screen (a sidebar view, the full app): its groups, then Renshi’s', () => {
+    const groups = opening(sources({ active: null, views: [], page: mail }), { focus: APP })
+    expect(groups.map((g) => g[0])).toEqual(['This conversation', 'Mail', 'Needs you', 'Start'])
+  })
+  it('in a session, the keyboard in the page: its groups first; in the chat: after the chat’s', () => {
+    expect(opening(sources({ page: mail }), { focus: APP }).map((g) => g[0])).toEqual(['This conversation', 'Mail', 'Needs you', 'Chat 42', 'Open'])
+    expect(opening(sources({ page: mail })).map((g) => g[0])).toEqual(['Needs you', 'Chat 42', 'This conversation', 'Mail', 'Open'])
+  })
+  it('typing ranks its commands with the rest, saying where they act', () => {
+    const src = sources({ page: mail })
+    const found = rankRows(paletteRows(src), 'arch', { recent: [], here: 'page' })
+    expect(found[0]).toMatchObject({ label: 'Archive', detail: 'Mail · this conversation', keys: 'e' })
+    // Found by its key's name too.
+    expect(search('inbox', { src, here: APP })[0]).toBe('Go to Inbox')
   })
 })

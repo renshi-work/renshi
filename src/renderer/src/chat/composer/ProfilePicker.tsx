@@ -63,7 +63,7 @@ export function ProfilePicker({
     <DropdownMenu>
       <IconOnlyTooltip label={label}>
         <DropdownMenuTrigger asChild>
-          <Button variant="quiet" size="xs" className="min-w-0 shrink @max-lg:w-6 @max-lg:has-data-icon:px-0" disabled={disabled} aria-label={label}>
+          <Button variant="quiet" size="xs-collapsible" className="min-w-0 shrink" disabled={disabled} aria-label={label}>
             <BotIcon data-icon="inline-start" />
             {name}
             <ChevronDownIcon data-icon="inline-end" className="hidden @lg:block" />

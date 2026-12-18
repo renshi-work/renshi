@@ -22,7 +22,7 @@ One conversation with one agent inside a **Session**.
 
 **Turn**:
 One exchange in a **Chat**, from a message the agent gets to the moment it stops working.
-_Avoid_: run
+_Avoid_: run (that is a **Routine**'s)
 
 **Queued message**:
 A message the user sent while the agent worked; it goes out when the **Turn** ends, unless the queue is paused.
@@ -31,7 +31,7 @@ A message the user sent while the agent worked; it goes out when the **Turn** en
 What the agent receives for one user message: **Catch-up notes**, the user's words with each **Attachment** marked in place, then each **Attachment**'s section.
 
 **Catch-up note**:
-A line before the user's words telling the agent what changed since its last message: variables set, browsers given or taken, the project folder's branch or the sessions working there.
+What the agent is told, with the user's next message, of what changed since it was last told: the environment, variables, instructions, branch, other chats, connectors, browsers given or taken. A short fact is a sentence, a long one its new text. The start of a conversation is never rewritten (docs/adr/0010).
 
 **Target branch**:
 The branch the Changes tab compares a **Session**'s changes with: the one its branch was made from (in the project folder, the remote branch of the branch checked out, else the repository's default branch), unless the user picks another. A pull request keeps its own base.
@@ -44,6 +44,14 @@ _Avoid_: archived, done (Done is a **Chat** whose **Turn** ended while the user 
 **Settle**:
 To make a **Session** **Settled**; never while one of its agents works, it needs the user (an approval, an answer, an error) or a queue holds messages. Its opposite is Unsettle.
 _Avoid_: archive, delete (Delete removes the folder and the files)
+
+**Job**:
+A command Renshi runs for a **Session**, in its folder and with its variables (a **Test batch**'s Playwright, or an app's own command); it stops when the **Session** is deleted or Renshi quits. On another environment than the **Session**'s, an agent's job always asks first.
+_Avoid_: run (a **Test run** is a verdict), task, process
+
+**Mark**:
+A **Session**'s folder as it was at one moment, kept to tell later which files changed since.
+_Avoid_: snapshot, checkpoint
 
 **Session request**:
 Something the app asks one **Session**'s screen to do (show a tab or a browser, put words in the message box); it waits for that screen and is dropped when the user leaves the **Session**.
@@ -100,15 +108,51 @@ _Avoid_: comment (on its own), code comment
 **Finding**:
 A check or a bug the agent recorded, for the session's report.
 
+### Routines
+
+**Routine**:
+A message Renshi sends by itself at the times the user gave, once or again and again, each time in a new **Session**. It runs on this computer, while Renshi is open.
+_Avoid_: automation, scheduled task, cron job
+
+**Run**:
+One time a **Routine** came due or was started by hand, up to the end of its **Session**'s first **Turn**. A time that passed without one is a missed run.
+_Avoid_: execution, job; **Test run** (a test's verdict)
+
 ### Apps
+
+**App setting**:
+A choice an app declares and Renshi draws (behind the gear of its **View**, on its page in Settings), kept for the app or for each project.
+_Avoid_: preference, option
+
+**View**:
+A page of an installed app the user placed in the sidebar, or in the **Sessions** of all or some projects.
+_Avoid_: app tab, widget
+
+**Short name**:
+What an installed app's tools and skills are called after, made from its name when it is installed and fixed from then on. No two apps have the same one.
+_Avoid_: slug (in the UI), alias
 
 **App page**:
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
 
+**App server**:
+An MCP server an app brings to the agents, its tools listed in the app's Tools tab; an app can bring several, each turned off on its own. One is at its vendor, a program on this computer (an npm package of the app), or the app's own **tools**, written in it and run in its own process, which its pages call too.
+_Avoid_: connector (in the interface; the code keeps it for a vendor's own server)
+
+**App's skill**:
+A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
+_Avoid_: plugin skill
+
 **Notification archive**:
 The notifications of installed apps the user archived: out of Inbox, read, kept by Renshi after their app stops listing them, found again in the Notifications screen's All and Archived tabs. Unrelated to a **Settled** **Session**.
 _Avoid_: settled, deleted (Delete removes a notification)
+
+### Interactive results
+
+**Interactive result**:
+A page an MCP server ships for a tool's result, shown in the chat in a frame of its own. It can do only what Renshi answers it.
+_Avoid_: widget, MCP app (an app is something the user installs), embed
 
 ### Browsers
 
@@ -135,3 +179,10 @@ One execution of a selection of **Test cases**; itself an **Attachable**.
 
 **Test run**:
 One **Test case**'s verdict inside a **Test batch**.
+
+**Testing**:
+The included app that took over the Playwright tabs: its cases and batches in one view of a **Session**, its tools for
+the agents, its skills `testing:set-up` and `testing:write-tests`. A batch there runs on one environment, may wait its turn
+(two that start the project's web server never run together), and keeps every try of each test with its steps. The
+batches run before it stay Renshi's, read-only, and Testing shows them; where it is installed and cannot start, the old
+Test Cases and Test Results tabs and test tools **stand in** for it.

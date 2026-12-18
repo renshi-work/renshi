@@ -13,6 +13,7 @@ import { Button } from '@renshi/design/components/button'
 import { Spinner } from '@renshi/design/components/spinner'
 import { errorMessage } from '@/lib/errors'
 import { appsClient } from '../client'
+import { AppFactsBlock } from '../marketplace/AppFacts'
 
 /** "Make your own copy of Flaky tests?": every installation of the app moves to the copy, which stops following its author's updates. */
 export function CopyAppDialog({
@@ -29,7 +30,7 @@ export function CopyAppDialog({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const author = app.author ?? (app.included ? 'Renshi' : undefined)
+  const author = app.included ? 'Renshi' : app.author
   const change = (next: boolean) => {
     setError('')
     onOpenChange(next)
@@ -49,14 +50,15 @@ export function CopyAppDialog({
   }
   return (
     <AlertDialog open={open} onOpenChange={(next) => !busy && change(next)}>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Make your own copy of {app.manifest.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             Your copy stops getting {author ? `${author}'s` : 'its'} updates. Your views, data and key stay.
           </AlertDialogDescription>
-          {error && <p className="text-sm text-destructive">{error}</p>}
         </AlertDialogHeader>
+        <AppFactsBlock app={app} />
+        {error && <p className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           {/* Not an AlertDialogAction: the dialog stays open on an error. */}

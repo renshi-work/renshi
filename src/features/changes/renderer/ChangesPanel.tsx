@@ -130,7 +130,7 @@ export function ChangesPanel({
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col border-r">
         <div className="flex items-center gap-2 border-b py-1.5 pr-2 pl-3 text-xs">
-          {committing && (
+          {committing && files.length > 0 && (
             <Checkbox
               aria-label="Include every file"
               checked={included.length === files.length ? true : included.length ? 'indeterminate' : false}

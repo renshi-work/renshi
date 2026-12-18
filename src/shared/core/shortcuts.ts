@@ -40,7 +40,7 @@ export const SHORTCUTS = {
   showFiles: { label: 'Open files', keys: 'mod+shift+e', command: { type: 'show-workspace-tab', tab: 'files' } },
   showArtifacts: { label: 'Open artifacts', keys: 'mod+shift+a', command: { type: 'show-workspace-tab', tab: 'artifacts' } },
   toggleListLayout: {
-    label: 'List on the side / on top',
+    label: 'Hide the list / Show the list',
     keys: keys('mod+alt+l', 'mod+shift+l'),
     command: { type: 'toggle-list-layout' }
   },

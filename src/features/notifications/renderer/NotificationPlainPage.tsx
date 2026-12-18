@@ -13,8 +13,8 @@ export function NotificationPlainPage({ notification: n, appName, now }: { notif
       </span>
       <p className="whitespace-pre-wrap">{n.text}</p>
       {n.url && (
-        <Button variant="link" className="h-auto p-0 text-info" onClick={() => report(systemClient.openExternal(n.url!), 'Could not open the link')}>
-          Open in {appName}
+        <Button variant="link" size="inline" onClick={() => report(systemClient.openExternal(n.url!), 'Could not open the link')}>
+          <span className="text-info">Open in {appName}</span>
         </Button>
       )}
     </div>

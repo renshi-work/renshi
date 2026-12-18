@@ -17,5 +17,8 @@ Nothing of it is saved: to keep one, the user adds it as a view. The design: doc
 - Add as view (`appPageAdded`): placed in this session, the view's pill takes the tab's place and opens on its saved
   page; placed elsewhere, the tab stays.
 - A tab closes by its × or with its app; a deleted session's are forgotten.
+- An item of an app not installed (any more) opens one too (`openAbsentAppPage`, `AbsentAppPage`): "‹App› is not
+  installed", what the session keeps of it, Install (the usual dialog). It stays across uninstalls, and is the item's page
+  once the app has one installation again (`pageInstallation`).
 - `useShownAppPage` tells main which app page is on screen (`apps:pageShown`), so the agent knows what "this one" is;
   null for any other pill, a hidden workspace or a missing item.

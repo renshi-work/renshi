@@ -17,10 +17,13 @@ const buttonVariants = cva(
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         // The app sidebar's icon buttons: a tint of the text colour, plain to see on the sidebar in both themes.
         sidebar:
-          "hover:bg-foreground/8 hover:text-foreground aria-expanded:bg-foreground/8 aria-expanded:text-foreground aria-[current=page]:bg-foreground/12 aria-[current=page]:text-foreground",
+          "text-muted-foreground hover:bg-foreground/8 hover:text-foreground aria-expanded:bg-foreground/8 aria-expanded:text-foreground aria-[current=page]:bg-foreground/12 aria-[current=page]:text-foreground",
         // Composer toolbar pickers: below the message in importance until hovered or open.
         quiet:
           "font-normal text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        // A delete beside quieter actions: the colour alone, until hovered.
+        "ghost-destructive":
+          "text-destructive hover:bg-muted hover:text-destructive aria-expanded:bg-muted dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
@@ -37,11 +40,25 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        // The × inside a pill.
+        "icon-2xs": "size-4 rounded-sm [&_svg:not([class*='size-'])]:size-3",
+        // A link inside text or a form: as tall as its words.
+        inline: "h-auto gap-1.5 p-0",
+        "inline-xs":
+          "h-auto gap-1 p-0 text-xs [&_svg:not([class*='size-'])]:size-3",
+        // `xs` whose label hides in a narrow container (the composer): a square around its icon.
+        "xs-collapsible":
+          "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 @max-lg:w-6 @max-lg:has-data-icon:px-0 [&_svg:not([class*='size-'])]:size-3",
+      },
+      shape: {
+        default: "",
+        pill: "rounded-full",
       },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      shape: "default",
     },
   }
 )
@@ -50,6 +67,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  shape = "default",
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
@@ -63,7 +81,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, shape, className }))}
       {...props}
     />
   )

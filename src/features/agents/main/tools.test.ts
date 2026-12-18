@@ -3,9 +3,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentSettings, type LoadoutModel } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 import { configureAgents, type AgentsHost } from './host'
 import { agentModelsPatch } from './settings'
 import { agentSettingsLines, registerAgentTools, type AgentChange, type AgentToolName } from './tools'
+
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), agentCatalogs: () => TEST_CATALOGS }))
 
 /** The agents' tools of the `settings` server, called as an agent calls them, on a fake host that checks each action as core's writer does. */
 async function harness(settings: AgentSettings) {
@@ -88,10 +91,10 @@ describe('set_default_models', () => {
     })
   })
 
-  it('what is left out stays as the loadout has it, else the agent’s default effort with Fast off', async () => {
+  it('what is left out stays as the loadout has it, else the model’s default effort with Fast off', async () => {
     const h = await harness(withLoadout(opus()))
     await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5' }, { provider: 'claude', model: 'claude-sonnet-5' })
-    expect(h.writes[0].action).toMatchObject({ loadout: [opus(), { model: 'claude-sonnet-5', effort: DEFAULT_AGENTS.claude.effort, fast: false }] })
+    expect(h.writes[0].action).toMatchObject({ loadout: [opus(), { model: 'claude-sonnet-5', effort: 'high', fast: false }] })
     await h.setDefaults({ provider: 'claude', model: 'claude-opus-5-5', fast: false })
     expect(h.writes[1].action).toMatchObject({ loadout: [opus({ fast: false })] })
   })
@@ -116,11 +119,15 @@ describe('set_default_models', () => {
     expect(h.writes).toEqual([])
   })
 
-  it('any id goes on a connection whose own list is empty, with the levels most models take and no Fast', async () => {
+  it('any id goes on a connection whose own list is empty, without effort or Fast: nothing says it has them', async () => {
     const h = await harness({ ...withLoadout(), connections: { ...DEFAULT_CONNECTIONS, codex: { ...DEFAULT_CONNECTIONS.codex, method: 'azure' } } })
-    await h.setDefaults({ provider: 'codex', model: 'my-deployment', effort: 'high' })
-    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'my-deployment', effort: 'high', fast: false }] })
+    expect((await h.setDefaults({ provider: 'codex', model: 'my-deployment', effort: 'xhigh' })).text).toContain('has no effort levels')
     expect((await h.setDefaults({ provider: 'codex', model: 'my-deployment', fast: true })).text).toContain('has no fast mode')
+    expect(h.writes).toEqual([])
+    await h.setDefaults({ provider: 'codex', model: 'my-deployment' })
+    expect(h.writes[0].action).toMatchObject({ loadout: [{ model: 'my-deployment', fast: false }] })
+    // The approval names no effort or Fast it would not run with.
+    expect(h.writes[0].change).toContain('Codex my-deployment;')
   })
 })
 
@@ -132,7 +139,7 @@ describe('agentSettingsLines', () => {
     expect(models.slice(1)).toEqual([
       '  1. Claude Code claude-opus-5-5 [effort xhigh; fast on]',
       '  2. Claude Code claude-haiku-4-5-20251001 [no effort levels]',
-      '  3. Codex gpt-5.5 [effort xhigh]'
+      '  3. Codex gpt-5.5 [effort medium]'
     ])
     const offered = agents.filter((line) => line.startsWith('- Models'))
     expect(offered[0]).toContain('claude-opus-5-5 [low, medium, high, xhigh, max; fast]')

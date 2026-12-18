@@ -83,6 +83,15 @@ export class UserActs {
   }
 
   /**
+   * A key of the user's just reached the page: typed in it, or one of Renshi's relayed to it (`FramePlace.forwardKey`)
+   * since the user's last input on Renshi, with the window's activation. What lets a page's `?` open Renshi's sheet.
+   */
+  heardKey(facts: FrameFacts): boolean {
+    if (!facts.shown) return false
+    return this.typed(facts) || (facts.active && this.keyedAt >= this.input.last)
+  }
+
+  /**
    * How the page's overlays lift its frame. Opened by the user's act in the page, or by a key of Renshi's it heard (Linear's
    * s/p/a… menus): as the page says, until none is open. Otherwise never modal, and beyond the page's box only as much
    * as a column of toasts: a page cannot cover Renshi's window of its own accord. Its tooltips and toasts show as before.

@@ -64,7 +64,11 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
     goToSession: record('goToSession'),
     showSettings: record('showSettings'),
     showNotifications: record('showNotifications'),
+    showRoutines: record('showRoutines'),
+    newRoutine: record('newRoutine'),
     showApp: record('showApp'),
+    runAppCommand: record('runAppCommand'),
+    showAppShortcuts: record('showAppShortcuts'),
     togglePalette: record('togglePalette'),
     setSidebar: record('setSidebar'),
     searchSessions: record('searchSessions'),
@@ -279,6 +283,8 @@ const ROWS: Row[] = [
 
   // The palette only.
   { name: 'notifications', command: { type: 'notifications' }, palette: [['showNotifications']] },
+  { name: 'routines', command: { type: 'routines' }, palette: [['showRoutines']] },
+  { name: 'new-routine', command: { type: 'new-routine' }, palette: [['newRoutine']] },
   { name: 'open-app', command: { type: 'open-app', installation: 'i1' }, palette: [['showApp', 'i1']] },
   { name: 'toggle-theme (dark)', command: { type: 'toggle-theme' }, palette: [['setTheme', 'light']] },
   { name: 'toggle-theme (light)', command: { type: 'toggle-theme' }, state: { dark: false }, palette: [['setTheme', 'dark']] },
@@ -296,7 +302,11 @@ const ROWS: Row[] = [
   { name: 'open-view', command: { type: 'open-view', value: 'app:v1' }, palette: [['post', { kind: 'open-view', value: 'app:v1' }]] },
   { name: 'open-artifact', command: { type: 'open-artifact', id: 'a1' }, palette: [['post', { kind: 'open-artifact', id: 'a1' }]] },
   { name: 'reload-page', command: { type: 'reload-page' }, palette: [['post', { kind: 'reload-browser' }]] },
-  { name: 'find-in-page', command: { type: 'find-in-page' }, palette: [['post', { kind: 'find-in-page' }]] }
+  { name: 'find-in-page', command: { type: 'find-in-page' }, palette: [['post', { kind: 'find-in-page' }]] },
+  // An app page's command and its keys' sheet, by the place the palette opened on (on or off the session's screen).
+  { name: 'app-command', command: { type: 'app-command', place: 'p1', id: 'archive' }, palette: [['runAppCommand', 'p1', 'archive']] },
+  { name: 'app-command off a session', command: { type: 'app-command', place: 'p1', id: 'archive' }, state: { activeId: null, onSessionScreen: false }, palette: [['runAppCommand', 'p1', 'archive']] },
+  { name: 'app-shortcuts', command: { type: 'app-shortcuts', place: 'p1' }, palette: [['showAppShortcuts', 'p1']] }
 ]
 
 describe('dispatch: the origin table', () => {

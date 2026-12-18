@@ -154,14 +154,19 @@ async function upload(deps: LinearDeps, key: string, filename: string, png: Uint
   return uploadFile.assetUrl
 }
 
-/** The ticket's text: each note with its picture, then what the agent needs to find the place, folded. */
+/** The ticket's text: each note with its picture, then what the agent needs to find that note's place, folded. */
 export function ticketDescription(notes: (LinearTicket['notes'][number] & { image?: string })[], revision?: string): string {
-  const many = notes.length > 1
-  const written = notes.map(({ feedback, image }, index) => [`${many ? `**${index + 1}.** ` : ''}${feedback}`, ...(image ? [`![Screenshot ${index + 1}](${image})`] : [])].join('\n\n'))
-  const details = notes.map(({ details }, index) => [...(many ? [`Note ${index + 1}`] : []), ...details].join('\n'))
-  // Text of the page can hold a fence of its own.
-  const facts = [...details, ...(revision ? [`Seen on ${revision}`] : [])].join('\n\n').replaceAll('```', "'''")
-  return [...written, '>>> Details for the agent', `\`\`\`text\n${facts}\n\`\`\``, '>>>'].join('\n\n')
+  return notes
+    .flatMap(({ feedback, details, image }, index) => {
+      // Text of the page can hold a fence of its own.
+      const facts = [...details, ...(revision ? [`Seen on ${revision}`] : [])].join('\n').replaceAll('```', "'''")
+      return [
+        `${notes.length > 1 ? `**${index + 1}.** ` : ''}${feedback}`,
+        ...(image ? [`![Screenshot ${index + 1}](${image})`] : []),
+        ...(facts ? ['>>> Details for the agent', `\`\`\`text\n${facts}\n\`\`\``, '>>>'] : [])
+      ]
+    })
+    .join('\n\n')
 }
 
 export async function linearPush(deps: LinearDeps, ticket: LinearTicket): Promise<LinearIssue> {

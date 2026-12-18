@@ -4,12 +4,16 @@ import type { SessionContext } from '../core/context'
 import type { ChatId } from '../core/ids'
 import type { ChatData, ChatMeta, ChatOptionsPatch, NewChatOptions } from '../core/sessions'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../core/transcript'
+import type { SentVia } from '../core/telemetry'
 import { defineContract } from '../ipc-contract'
 
 /** A session's chats: their messages, settings, tabs and queue: `window.api.chats`. Chat ids are unique across sessions. */
 export interface ChatsCalls {
-  /** A string is one text part (the browser's Reply); attached items not in the parts go after them. */
-  send(chatId: ChatId, message: string | MessagePart[]): Promise<void>
+  /**
+   * A string is one text part (the browser's Reply); attached items not in the parts go after them. `via`: what the
+   * person pressed (`message_sent`'s `sent_via`).
+   */
+  send(chatId: ChatId, message: string | MessagePart[], via: SentVia): Promise<void>
   interrupt(chatId: ChatId): Promise<void>
   /** Changes a chat's agent, model or permissions; the next message restarts its agent with them. */
   configure(chatId: ChatId, options: ChatOptionsPatch): Promise<void>
@@ -70,6 +74,8 @@ export interface ChatsEvents {
   queue: { sessionId: string; chatId: ChatId; queue: QueuedMessage[]; paused: boolean }
   /** What the chat's agent runs in the background now. */
   background: { sessionId: string; chatId: ChatId; tasks: BackgroundTask[] }
+  /** What the chat's agent knows, or what goes with its next message, may have changed: the Context tab reads it again. */
+  context: { sessionId: string; chatId: ChatId }
 }
 
 export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
@@ -96,5 +102,5 @@ export const chatsContract = defineContract<ChatsCalls, ChatsEvents>('chats', {
     retry: 'invoke',
     continueWithVariables: 'invoke'
   },
-  events: { item: true, state: true, permission: true, permissionResolved: true, queue: true, background: true }
+  events: { item: true, state: true, permission: true, permissionResolved: true, queue: true, background: true, context: true }
 })

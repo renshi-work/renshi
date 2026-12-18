@@ -1,0 +1,21 @@
+{
+  "name": "release-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What is ready to ship in this repository.",
+  "renshi": {
+    "id": "acme/release-desk",
+    "name": "Release Desk",
+    "sdk": "^1.5",
+    "single": true,
+    "places": ["sessions"],
+    "repository": true,
+    "views": [{ "name": "Releases", "path": "/", "icon": "rocket" }],
+    "settings": [
+      { "id": "branch", "type": "choice", "label": "Release branch", "description": "What a release is made from.", "per": "project", "choices": "server", "empty": "Found by the app" },
+      { "id": "style", "type": "choice", "label": "Notes", "choices": [{ "value": "short", "label": "Short" }, { "value": "full", "label": "Full", "hint": "With every commit" }] },
+      { "id": "greeting", "type": "text", "label": "First line", "empty": "Hello" },
+      { "id": "drafts", "type": "switch", "label": "Show drafts" }
+    ]
+  }
+}

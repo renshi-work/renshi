@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
 import { allSkills } from '../../../features/skills/shared'
 import { appAlerts } from '../../../features/notifications/shared'
-import type { AppInstallation, AppView } from '../../../features/apps/shared'
+import { appSettingLines, appSkills } from '../../../features/apps/main'
+import { viewProjects, type AppInstallation, type AppView } from '../../../features/apps/shared'
+import { isNoProject } from '../../../shared/core/no-project'
 import type { Settings } from '../../../shared/app-settings'
 import { agentSettingsLines } from '../../../features/agents/main'
 import { text } from '../registrar'
@@ -22,7 +24,8 @@ const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
   profiles: 'profiles',
   defaultProfile: 'profiles',
   apps: 'apps',
-  appRepositories: 'apps'
+  appRepositories: 'apps',
+  linksOpenIn: 'browser'
 }
 
 /** The sidebar's pages, in its order (src/renderer/src/settings/page-ids.ts). */
@@ -55,7 +58,7 @@ export function registerAppTools(server: McpServer, ctx: SettingsToolsContext) {
     'get_settings',
     "Read Renshi's app-wide settings, page by page as in Settings: each value, what it accepts, and its link (renshi://settings/…). Some are marked USER ONLY: you cannot change those; give the user the link. When the user wants to see or change an agent's API key, the Agents page gives the link to that exact screen (you never see the secret itself). The session's project has its own: get_project_settings. Skills: list_skills.",
     { page: z.string().optional().describe(`Only one page: ${PAGES.map((p) => p.id).join(', ')}`) },
-    async ({ page }) => text(await settingsMarkdown(page))
+    async ({ page }) => text(await settingsMarkdown(page, isNoProject(ctx.session.project) ? undefined : ctx.session.project))
   )
 
   const keys = Object.keys(PREFERENCES) as PreferenceKey[]
@@ -133,7 +136,7 @@ function orderedViews(settings: Settings): Array<{ installation: AppInstallation
 }
 
 const viewLine = ({ installation, view }: { installation: AppInstallation; view: AppView }) =>
-  `${view.name} (id ${view.id}, app ${installation.name}, ${view.place === 'sidebar' ? 'sidebar' : view.project ? `sessions of ${view.project}` : 'every session'})`
+  `${view.name} (id ${view.id}, app ${installation.name}, ${view.place === 'sidebar' ? 'sidebar' : viewProjects(view) ? `sessions of ${viewProjects(view)!.join(', ')}` : 'every session'})`
 
 /** The installed apps, one per app id (several installations of an app share its notifications' switches). */
 function installedApps(settings: Settings): AppInstallation[] {
@@ -141,14 +144,18 @@ function installedApps(settings: Settings): AppInstallation[] {
   return settings.apps.filter((i) => !seen.has(i.app) && !!seen.add(i.app))
 }
 
-/** A user-only setting's value for get_settings: profiles by name and id (their instructions are long), the rest as JSON. */
+/**
+ * A user-only setting's value for get_settings: profiles by name and id (their instructions are long), the rest as JSON.
+ * Not which identity links open on: one the project does not have is invisible to its agent.
+ */
 function userOnlyValue(settings: Settings, key: keyof Settings): string {
+  if (key === 'linksOpenIn') return { main: 'the main browser', private: "Renshi's browser, Private", identity: "Renshi's browser, on an identity" }[settings.linksOpenIn.kind]
   if (key !== 'profiles') return JSON.stringify(settings[key])
   return settings.profiles.map((p) => `${p.name} (id ${p.id})`).join('; ') || '(none)'
 }
 
 /** get_settings: every app-wide setting, grouped like the Settings sidebar. */
-async function settingsMarkdown(only?: string): Promise<string> {
+async function settingsMarkdown(only?: string, project?: string): Promise<string> {
   const settings = getSettings()
   const sections = new Map<string, string[]>(PAGES.map((p) => [p.id, []]))
   const add = (page: string, line: string) => sections.get(page)?.push(line)
@@ -165,7 +172,7 @@ async function settingsMarkdown(only?: string): Promise<string> {
   agents.agents.forEach((line) => add('agents', line))
 
   add('environment', `Variables for every project: see get_project_settings (scope global); declare_variable with scope "global" adds one. ${settingsLink({ kind: 'page', page: 'environment', row: 'env' })}`)
-  const skills = allSkills(settings)
+  const skills = allSkills({ ...settings, appSkills: appSkills() })
   add('skills', `${skills.length} skills (${skills.filter((s) => (settings.disabledSkills ?? []).includes(s.id)).length} off): list_skills. ${settingsLink({ kind: 'page', page: 'skills', row: 'skills' })}`)
 
   const onOff = (on: boolean) => (on ? 'on' : 'off')
@@ -180,6 +187,10 @@ async function settingsMarkdown(only?: string): Promise<string> {
   const views = orderedViews(settings)
   add('apps', `- Views of the installed apps, in order (set_view_order): ${views.length ? '' : '(none)'}`)
   views.forEach((v, i) => add('apps', `  ${i + 1}. ${viewLine(v)}`))
+
+  const fields = appSettingLines(settings.apps, project)
+  if (fields.length) add('apps', '- Settings of the installed apps (set_app_setting):')
+  fields.forEach((line) => add('apps', `  ${line}`))
 
   add('advanced', `- Reset all settings: USER ONLY. ${settingsLink({ kind: 'page', page: 'advanced', row: 'reset' })}`)
   // Straight from access.ts, so a setting marked user-only shows here without more code.

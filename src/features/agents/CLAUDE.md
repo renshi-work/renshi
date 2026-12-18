@@ -38,18 +38,16 @@ chat. Also their connections, models, logos and pickers.
 
 ## Models, efforts and the loadout
 
-- Model and effort are always explicit, never "the CLI's default": `agentDefaults()` (`shared/defaults.ts`) fills any
-  empty `Settings.agents` value and any chat saved without one.
-- The installed agent's own list is the truth (`main/catalog.ts`, contract `agents`; `main/catalog/CLAUDE.md`).
-  Only a `complete` one says a model is gone.
-  `shared/models.ts` is the fallback, never marked new.
+- An empty model is never picked: the CLI's default once read (`resolvedDefaults`), not saved. A chat on it waits
+  for the list (`Chat.resolveModel`); DeepSeek's (`MODELS_FROM_CHATS`) picks its own (`adoptModel`).
+- Only the list the agent gave in this run is offered (`main/catalog.ts`, `main/catalog/CLAUDE.md`): `loading`,
+  `live` or `failed` with its words. Only a `complete` one says a model is gone. Tests: `shared/testing/catalogs.ts`.
 - A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
   (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
-- `Runner.update`: Claude Code takes model, effort, Fast and mode live (background work goes on), ACP an effort; else
-  a new process at the next message.
+- `Runner.update`: Claude Code takes model, effort, Fast and mode live, ACP an effort; else a new process.
 - The loadout (`Settings.loadout`, at most `LOADOUT_SIZE` = 5): its first model is the default, so it is always saved
   through the `loadout` action (`loadoutPatch`), which also sets `defaultProvider` and each agent's defaults. A fresh
-  install's is Claude + Codex; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
+  install's is empty; `normalizeLoadout` builds one for older settings. `startingModel` (new sessions and
   chats) is the first loadout model whose agent is ready.
 
 ## Permissions
@@ -73,8 +71,8 @@ each process and when model or agent change (`chatPermission`). An account witho
   (`ProviderStatus.attention`, `ConnectionNotice` in Settings and the onboarding).
 - Launch patch (`deepseekPatch`, 0600 in a 0700 `privateFolder` of `agent-keys`, removed once dsh answers `initialize`: its
   URLs carry the chat's token): route, model (a change restarts), the app's skills
-  folder ("/name") and the app's servers with `toolCallTimeoutMs` from `APP_SERVER_TIMEOUT_S`. Briefing and `ask_user`
-  as Codex (`briefedMessage`). Sandboxed like Codex (`DSH_PERMISSION_MODE`); it asks only to leave the sandbox,
+  folder (`plain/skills`) and the app's servers with `toolCallTimeoutMs` from `APP_SERVER_TIMEOUT_S`. Briefing as Codex
+  (`briefedMessage`), `ask_user` too. Sandboxed like Codex (`DSH_PERMISSION_MODE`); it asks only to leave the sandbox,
   answered by `decide` with Copilot's rules. Resume = `session/resume`, else `session/load`, else a new session.
 - Its `workspace-write` can write other agents' config (`dsh` has no read-only subpaths we know of); only an
   edit it asks for is held to `AGENT_CONFIG_PATHS` (`decide`).

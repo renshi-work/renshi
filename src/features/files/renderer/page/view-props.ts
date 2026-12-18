@@ -11,6 +11,8 @@ export interface ViewHandle {
   scroller: HTMLElement
   /** Scrolls as little as it takes to have the caret in view. */
   showCaret(): void
+  /** Puts the caret on a line (from 1) and shows it; none in a document, whose source has the lines. */
+  showLine?(line: number): void
   /** Makes the text `text` as an edit of the user's, which undo takes back; false: this view cannot. */
   replaceText(text: string): boolean
 }
@@ -36,7 +38,6 @@ export interface TextViewProps {
   onAddToChat?: (passage: Passage) => void
   /** Whether the passages missing now are to be told (not while an old version shows). */
   judges: boolean
-  /** Places the find widget over the view, clear of the Comments panel; its end goes to `onFindBottom`. */
+  /** Places the find widget over the view. */
   findSlot: (bar: ReactNode) => ReactNode
-  onFindBottom: (bottom: number) => void
 }

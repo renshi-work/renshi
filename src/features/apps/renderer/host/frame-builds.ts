@@ -1,4 +1,4 @@
-import type { AppBuild } from '../../shared'
+import type { AppBuild, AppSettingDef } from '../../shared'
 import { OPTIONAL_MODULES } from '../../frame/runtime/modules'
 
 /** A build as Renshi's place shows it and its frame runs it. */
@@ -8,10 +8,14 @@ export interface FrameBuildInfo {
   name?: string
   icon?: string
   updateError?: string
+  /** The settings Renshi draws for it. */
+  fields?: AppSettingDef[]
   /** Why it does not run (no bundle). */
   error?: string
   /** The host modules loaded only for an app that imports them. */
   uses: string[]
+  /** Its manifest asks for the session whose tab shows it. */
+  session?: boolean
 }
 
 /** The latest code of each app (by `appKey`) and the address it goes under. */
@@ -41,6 +45,8 @@ export function frameBuildInfo(key: string, version: string | number, made: AppB
     name: made.name,
     icon: made.icon,
     updateError: made.updateError,
+    fields: made.fields,
+    ...(made.session && { session: true }),
     uses: OPTIONAL_MODULES.filter((id) => bundle.includes(`require(${JSON.stringify(id)})`))
   }
 }

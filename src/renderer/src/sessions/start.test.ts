@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import type { CreateSessionOptions, SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
 import type { AppObject } from '../../../features/apps/shared'
-import { FALLBACK_CATALOGS, startingModel, type ProviderStatus } from '../../../features/agents/shared'
+import { PROVIDER_IDS, startingModel, type AgentCatalogs, type ProviderStatus } from '../../../features/agents/shared'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { Settings } from '../../../shared/app-settings'
 import type { AddProjectKind } from '@/lib/add-project'
@@ -12,6 +12,9 @@ import { unsentOf, type Unsent } from './unsent'
 import { NO_PROJECT } from '../../../shared/core/no-project'
 import type { NewSessionRetry } from '@/screens/NewSession'
 import { createSessionStarter, type DraftDoc, type StarterPorts } from './start'
+
+/** No agent's list read yet: the models are as saved. */
+const CATALOGS = Object.fromEntries(PROVIDER_IDS.map((id) => [id, { state: 'loading', models: [], complete: false, remembered: [] }])) as unknown as AgentCatalogs
 
 // Today's session start flows, as App.tsx ran them before they moved here (S1, R18–R21): which client call with which
 // options, what goes in the draft, what is opened, and what happens with no agent, no project, a failed start or a
@@ -69,7 +72,7 @@ function setup(state: State = {}) {
   const ports: StarterPorts = {
     settings: () => state.settings ?? DEFAULT_SETTINGS,
     providers: () => state.providers ?? READY,
-    catalogs: () => FALLBACK_CATALOGS,
+    catalogs: () => CATALOGS,
     projects: () => state.projects ?? [P1, P2],
     orderedProjects: () => state.projects ?? [P1, P2],
     sessions: () => state.sessions ?? [],
@@ -181,7 +184,7 @@ function setup(state: State = {}) {
 
 /** What a blank session started in `path` asks main for. */
 function blankRequest(path: string, settings = DEFAULT_SETTINGS, providers = READY): CreateSessionOptions {
-  const model = startingModel(settings, providers, FALLBACK_CATALOGS)
+  const model = startingModel(settings, providers, CATALOGS)
   return {
     project: path,
     provider: model.provider,
@@ -705,16 +708,16 @@ describe('startFromApp (an app\'s startSession)', () => {
     const page = { id: 'draft1', chatId: 'draft1-c1', name: 'p1' }
     expect(await starter.startFromApp([ITEM], { prompt: 'Fix it', send: true })).toBe('draft1')
     expect(calls.slice(-2)).toEqual([
-      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }]],
+      ['unsent.send', page, { parts: '[ENG-1 Fix login] Fix it' }, [{ artifactId: 'item-ENG-1' }, { text: ' Fix it' }], 'app_button'],
       ['open', 'draft1']
     ])
     expect(drafts.size).toBe(0)
     const bare = setup({ projects: [P1] })
     await bare.starter.startFromApp([ITEM], { send: true })
-    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }]])
+    expect(bare.calls).toContainEqual(['unsent.send', page, { parts: '[ENG-1 Fix login]' }, [{ artifactId: 'item-ENG-1' }], 'app_button'])
     const words = setup({ projects: [P1] })
     await words.starter.startFromApp([], { prompt: 'Triage', send: true })
-    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }]])
+    expect(words.calls).toContainEqual(['unsent.send', page, { text: 'Triage' }, [{ text: 'Triage' }], 'app_button'])
     expect(names(words.calls)).not.toContain('sessions.create')
   })
 
@@ -844,29 +847,73 @@ describe('editApp ("Edit with the agent")', () => {
 })
 
 describe('attachObject (Attach to chat)', () => {
+  const s1 = meta('s1', '/p1', 'Fix login')
+  const s2 = { ...meta('s2', '/p1', 'Checkout'), chats: [{ id: 's2-c1', name: 'Chat 1' }, { id: 's2-c2', name: 'Reproduce' }] } as unknown as SessionMeta
+
+  it('into a chat of another session: attached there, nothing moves; the answer names it for the toast', async () => {
+    const { starter, calls } = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
+    expect(await starter.attachObject(ITEM, 's2-c2' as ChatId)).toEqual({ session: 's2', chat: 's2-c2', name: 'Checkout › Reproduce', shown: false })
+    expect(calls).toEqual([['apps.attachItem', 's2-c2', 'ENG-1']])
+  })
+
+  it('into a chat of the session on screen: the chat is activated, its composer takes the caret', async () => {
+    const onS2 = { ...s2, activeChat: 's2-c1' } as unknown as SessionMeta
+    const { starter, calls } = setup({ sessions: [s1, onS2], activeId: 's2', onSessionScreen: true, openMeta: onS2 })
+    expect(await starter.attachObject(ITEM, 's2-c2' as ChatId)).toMatchObject({ chat: 's2-c2', shown: true })
+    expect(calls).toEqual([
+      ['apps.attachItem', 's2-c2', 'ENG-1'],
+      ['chats.activate', 's2-c2'],
+      ['post', 's2', { kind: 'focus-chat', chat: 's2-c2' }]
+    ])
+  })
+
+  it('no chat named: into the chat on screen', async () => {
+    const { starter, calls } = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
+    expect(await starter.attachObject(ITEM)).toEqual({ session: 's1', chat: 's1-c1', name: 'Fix login', shown: true })
+    expect(calls).toEqual([
+      ['apps.attachItem', 's1-c1', 'ENG-1'],
+      ['post', 's1', { kind: 'focus-chat', chat: 's1-c1' }]
+    ])
+  })
+
+  it("no chat on screen, or 'new': a session starts with it, as an app's startSession (the project asked, the draft not sent)", async () => {
+    const off = setup({ sessions: [s1, s2], activeId: null, onSessionScreen: false, openMeta: s1, pick: P2 })
+    expect(await off.starter.attachObject(ITEM)).toBeUndefined()
+    expect(names(off.calls)).toEqual(['askProject', 'rememberProject', 'sessions.draft', 'apps.attachItem', 'open'])
+    expect(off.calls).toContainEqual(['sessions.draft', blankRequest('/p2')])
+    expect(names(off.calls)).not.toContain('unsent.send')
+    const fresh = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1, projects: [P1] })
+    expect(await fresh.starter.attachObject(ITEM, 'new')).toBeUndefined()
+    expect(fresh.calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([['apps.attachItem', 'draft1-c1', 'ENG-1']])
+  })
+
+  it('a chat that is gone: nothing', async () => {
+    const { starter, calls } = setup({ sessions: [s1], activeId: 's1', onSessionScreen: true, openMeta: s1 })
+    expect(await starter.attachObject(ITEM, 's9-c1' as ChatId)).toBeUndefined()
+    expect(calls).toEqual([])
+  })
+})
+
+describe('showChat (Open on the "Attached" toast)', () => {
   const s1 = meta('s1')
   const s2 = { ...meta('s2'), chats: [{ id: 's2-c1' }, { id: 's2-c2' }] } as unknown as SessionMeta
 
-  it('into the chat given: its session opens, the chat is activated, its composer takes the caret', async () => {
+  it('opens its session on it, the caret in its composer', async () => {
     const { starter, calls } = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
-    await starter.attachObject(ITEM, 's2-c2' as ChatId)
+    await starter.showChat('s2-c2' as ChatId)
     expect(calls).toEqual([
-      ['apps.attachItem', 's2-c2', 'ENG-1'],
       ['open', 's2'],
       ['chats.activate', 's2-c2'],
       ['post', 's2', { kind: 'focus-chat', chat: 's2-c2' }]
     ])
   })
 
-  it('else into the chat on screen; no chat: nothing', async () => {
-    const onScreen = setup({ sessions: [s1, s2], activeId: 's1', onSessionScreen: true, openMeta: s1 })
-    await onScreen.starter.attachObject(ITEM)
-    expect(onScreen.calls).toEqual([
-      ['apps.attachItem', 's1-c1', 'ENG-1'],
-      ['post', 's1', { kind: 'focus-chat', chat: 's1-c1' }]
-    ])
-    const off = setup({ sessions: [s1, s2], activeId: null, onSessionScreen: false, openMeta: s1 })
-    await off.starter.attachObject(ITEM)
-    expect(off.calls).toEqual([])
+  it('its session on screen: only the chat; a session off screen (an app full window) opens again', async () => {
+    const shown = setup({ sessions: [s1, s2], activeId: 's2', onSessionScreen: true, openMeta: s2 })
+    await shown.starter.showChat('s2-c1' as ChatId)
+    expect(shown.calls).toEqual([['post', 's2', { kind: 'focus-chat', chat: 's2-c1' }]])
+    const away = setup({ sessions: [s1, s2], activeId: 's2', onSessionScreen: false, openMeta: s2 })
+    await away.starter.showChat('s2-c1' as ChatId)
+    expect(names(away.calls)).toEqual(['open', 'post'])
   })
 })

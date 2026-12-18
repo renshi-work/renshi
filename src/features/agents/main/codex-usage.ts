@@ -11,7 +11,8 @@ const unzstd = promisify(zstdDecompress)
  * `codex exec --json` only reports per-turn token totals (summed over every model call),
  * not how full the context window is. Codex writes that to the thread's rollout file
  * (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl[.zst]`) as `token_count`
- * events: `last_token_usage` is the last call, `model_context_window` the window.
+ * events: `last_token_usage` is the last call, `model_context_window` the window. Nor does it say that the thread was
+ * compacted: the rollout has a `compacted` record of each time (read in Codex 0.130 to 0.175's files and 0.175's source).
  */
 const paths = new Map<string, string>()
 
@@ -41,7 +42,8 @@ async function readRollout(path: string): Promise<string> {
   return path.endsWith('.zst') ? (await unzstd(data)).toString('utf8') : data.toString('utf8')
 }
 
-export async function codexContextUsage(threadId: string, env: Record<string, string>): Promise<ContextUsage | null> {
+/** What the rollout tells of a turn that ended: how full the context is, and whether it was compacted since `since` (the turn's start). */
+export async function codexTurnFacts(threadId: string, env: Record<string, string>, since: number): Promise<{ usage: ContextUsage | null; compacted: boolean }> {
   const sessionsDir = join(env.CODEX_HOME || join(homedir(), '.codex'), 'sessions')
   let text: string | null = null
   // The file can be compressed once the thread is closed, so a cached path may have moved.
@@ -56,8 +58,20 @@ export async function codexContextUsage(threadId: string, env: Record<string, st
       paths.delete(threadId)
     }
   }
-  if (!text) return null
-  return lastTokenCount(text)
+  return text ? { usage: lastTokenCount(text), compacted: compactedSince(text, since) } : { usage: null, compacted: false }
+}
+
+/** Whether a rollout's text has a compaction at or after `since` (ms): its records are in order, each with its time. */
+export function compactedSince(text: string, since: number): boolean {
+  return text.split('\n').some((line) => {
+    if (!line.includes('"compacted"')) return false
+    try {
+      const record = JSON.parse(line)
+      return record?.type === 'compacted' && Date.parse(record.timestamp) >= since
+    } catch {
+      return false
+    }
+  })
 }
 
 /** The context window's use from a rollout's text: its last complete `token_count` event. */

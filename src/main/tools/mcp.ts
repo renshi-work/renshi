@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import { hasAppTools } from '../../shared/profiles'
-import { ASK_TOOL } from '../../features/agents/shared'
+import { ASK_TOOL, chatModel, modelLabel } from '../../features/agents/shared'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { ChatId } from '../../shared/core/ids'
 import type { ChatMeta } from '../../shared/core/sessions'
@@ -15,10 +15,15 @@ import { registerTestTools } from '../../features/tests/main'
 import { registerFindingTools, type FindingToolsContext } from '../../features/findings/main'
 import { registerAgentArtifactTools, registerCreateArtifactTool } from '../../features/agent-artifacts/main'
 import type { AppServer, McpUrls } from '../../shared/core/app-servers'
-import { connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
+import { builtInTestsReason, connectorRefusal, connectorServer, registerAppPageTools, registerAppTools, type AppToolsContext } from '../../features/apps/main'
+import { SERVER_NAME } from '../../features/apps/shared'
+import { registerRoutineTools, type RoutineToolsContext } from '../../features/routines/main'
+import { agentCatalogs } from '../../features/agents/main'
 import { registerAskTool, registerSettingsTools, type SettingsToolsContext } from './settings-server'
 import type { Chat } from '../chats/chat'
 import type { Session } from '../sessions/session'
+import { listProjects } from '../projects/projects'
+import { getSettings } from '../settings'
 import { chatToolContext, type ChatToolContext } from './context'
 import { BrowserConnections } from './browser-connections'
 
@@ -71,19 +76,32 @@ const settingsContext = ({ session, chat, signal, approve, approveProjectCode }:
   approveProjectCode
 })
 
+/** The routine tools' part: the app's routines, and what naming a routine's place and model takes. */
+const routinesContext = ({ routines, session, chat, approve }: ChatToolContext): RoutineToolsContext => ({
+  routines,
+  session: session.meta,
+  chat: chat.meta,
+  approve,
+  projects: listProjects,
+  projectSettings: (path) => getSettings().projects[path],
+  modelName: (setup) => modelLabel(agentCatalogs(), setup.provider, chatModel(getSettings(), setup))
+})
+
 /**
  * Every tool group of the app's stateless servers, in the order the agent lists them. `qa`: the reporting tools that
  * feed the Findings tab and the Playwright suite's test batches (results), the session's browsers and their downloads
  * (browser control itself is Playwright MCP's job), the agent's artifacts. `settings`: Renshi's settings, the project and
- * the skills (tools/settings-server/), the installed apps' pages (features/apps), and `ask_user` for Codex, which has no
+ * the skills (tools/settings-server/), the installed apps' pages (features/apps), the routines (features/routines), and `ask_user` for Codex, which has no
  * question tool of its own (Claude Code and Copilot do). A chat with "No profile" reaches none of them (a 403, `serverRefusal`).
  */
 export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'qa', register: (server, ctx) => registerFindingTools(server, findingsContext(ctx)) },
   {
     server: 'qa',
-    register: (server, { session, chat, signal, approveProjectCode }) =>
-      registerTestTools(server, { tests: session.tests, chatId: chat.id, signal, approveRun: (toolName, change) => approveProjectCode(toolName, { change }) })
+    // Only where the Testing app is installed and cannot start: its own server has these tools (never both in one chat).
+    register: (server, { session, chat, signal, approveProjectCode }) => {
+      if (builtInTestsReason(session.meta.project)) registerTestTools(server, { tests: session.tests, chatId: chat.id, signal, approveRun: (toolName, change) => approveProjectCode(toolName, { change }) })
+    }
   },
   { server: 'qa', register: (server, { chat, signal }) => registerBrowserTools(server, { browsers: chat.browsers.agent, signal }) },
   {
@@ -97,6 +115,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
   { server: 'settings', register: (server, ctx) => registerSettingsTools(server, settingsContext(ctx)) },
   // The installed apps' pages in the session's workspace: no setting, but for every chat with a profile, as the apps' connectors are.
   { server: 'settings', register: (server, { session }) => registerAppPageTools(server, { sessionId: session.meta.id }) },
+  { server: 'settings', register: (server, ctx) => registerRoutineTools(server, routinesContext(ctx)) },
   // Claude Code and Copilot ask with their own tool; Codex and DeepSeek have none Renshi can answer.
   { server: 'settings', when: (chat) => ASK_TOOL[chat.provider], register: (server, { askQuestions }) => registerAskTool(server, { askQuestions }) }
 ]
@@ -170,7 +189,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
  *   /mcp/<token>/<session>/<chat>/browser  Playwright MCP, driving the chat's current browser
  *   /mcp/<token>/<session>/<chat>/report   record_check / report_bug, downloads
  *   /mcp/<token>/<session>/<chat>/settings Renshi's settings, the session's project and the skills (tools/settings-server/)
- *   /mcp/<token>/<session>/<chat>/app/<installation>/<name>  an installed app's connector (features/apps)
+ *   /mcp/<token>/<session>/<chat>/app/<installation>/<server>/<name>  one of an installed app's servers (features/apps)
  * The token is the chat's own (an HMAC of its session and chat under a secret kept in memory for the app run): it
  * keeps other local processes out, and a chat's agent process, which knows only its own, out of other chats' tools.
  * The same paths without `<token>/` take it from `Authorization: Bearer <token>` instead (Codex, `bearerUrl`): an
@@ -243,7 +262,7 @@ export class ToolServer {
     const [, root, ...rest] = (req.url ?? '').split('?')[0].split('/')
     // `/mcp/<session>/<chat>/…` with the token in the Authorization header, or `/mcp/<token>/<session>/<chat>/…`.
     const bearer = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1]
-    const [token, sessionId, chatId, kind, installationId, serverName] =
+    const [token, sessionId, chatId, kind, installationId, appServer, serverName] =
       (bearer ? [[bearer, ...rest], rest] : [rest]).find(([t, s, c]) => t && s && c && this.isTokenOf(t, s, c)) ?? []
     const found = root === 'mcp' && token && sessionId && chatId ? this.resolveChat(sessionId, chatId as ChatId) : undefined
     if (!found) {
@@ -251,14 +270,26 @@ export class ToolServer {
       return
     }
     const { chat: target, session } = found
-    if (kind === 'app' && installationId && serverName) {
+    if (kind === 'app' && installationId && SERVER_NAME.test(appServer ?? '') && serverName) {
       const holderId = decodeURIComponent(installationId)
-      const refusal = connectorRefusal(target.profile, holderId, sessionId)
+      const refusal = connectorRefusal(target.profile, holderId, session.meta)
       if (refusal) return jsonError(res, 403, -32001, refusal)
       try {
-        // An app's connector: the vendor's server stays connected in main (features/apps).
+        // The app's server itself stays open in main (features/apps).
         await serveStateless(req, res, (signal) =>
-          connectorServer(holderId, decodeURIComponent(serverName), { permissionMode: () => target.meta.permissionMode, apps: target.apps }, signal),
+          connectorServer(
+            holderId,
+            appServer,
+            decodeURIComponent(serverName),
+            {
+              sessionId,
+              chatId: target.id,
+              permissionMode: () => target.meta.permissionMode,
+              approveJob: (toolName, ask, on) => target.approveJob(toolName, ask, on),
+              apps: target.apps
+            },
+            signal
+          ),
           (count) => target.mcp.toolsListed(decodeURIComponent(serverName), count)
         )
       } catch (err) {

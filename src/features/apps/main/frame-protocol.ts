@@ -1,20 +1,17 @@
 import { createHash } from 'node:crypto'
+import { schemeOrigin, type FrameKind } from '../../../main/shell/frame-kinds'
 
 /**
- * `renshi-app://`, where an app's page runs in its own frame (docs/adr/0007): the rules, kept free of Electron
- * (electron.ts registers them, frames.ts gives them the files and builds).
+ * `renshi-app://`, where an app's page runs in its own frame (docs/adr/0007): what it serves and what
+ * core's rules let it do, kept free of Electron (frames.ts gives it the files and builds).
  * - `kit.apps.renshi` serves the frame's code (React, the UI kit, the runtime): the built renderer, or the dev server's
  *   modules in `pnpm dev`, with CORS for the app hosts (their module scripts and fonts come from here).
- * - `<holder>.apps.renshi` (one origin per running app, `frameHost`) serves the frame's page, `app.js` and `app.css`.
+ * - `<holder>.apps.renshi` (one origin per running app, `frameHost`) serves the frame's page, `app.js`, `app.css` and, under
+ *   `files/`, the app's own pictures, videos and sounds (`fileUrl`).
  * Every host is one site (`apps.renshi`), so all app frames share one renderer process, apart from the window's.
  */
 
 export const APP_FRAME_SCHEME = 'renshi-app'
-/**
- * Registered in the same `protocol.registerSchemesAsPrivileged` call as `renshi-artifact` (it may be called once).
- * `corsEnabled`: the holder's module script from the kit host is refused without it. `codeCache` needs `standard`.
- */
-export const APP_FRAME_PRIVILEGES = { standard: true, secure: true, supportFetchAPI: true, codeCache: true, corsEnabled: true } as const
 
 const DOMAIN = 'apps.renshi'
 export const KIT_HOST = `kit.${DOMAIN}`
@@ -24,19 +21,8 @@ const HOLDER_HOST = /^[0-9a-f]{32}\.apps\.renshi$/
 /** The host of an app's frames (by `appKey`): a hash, so any key makes a valid name, and the same one each launch. */
 export const frameHost = (key: string) => `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.${DOMAIN}`
 
-/**
- * The origin of a `renshi-app:` address, or undefined. Node's URL keeps a non-special scheme's host as written and gives
- * it no origin, where Chromium (a standard scheme) lowercases it: so it is worked out here.
- */
-export function appFrameOrigin(url: string | undefined): string | undefined {
-  if (!url?.toLowerCase().startsWith(`${APP_FRAME_SCHEME}:`)) return undefined
-  try {
-    const host = new URL(url).host.toLowerCase()
-    return host ? `${APP_FRAME_SCHEME}://${host}` : undefined
-  } catch {
-    return undefined
-  }
-}
+/** The origin of a `renshi-app:` address, or undefined. */
+export const appFrameOrigin = (url: string | undefined) => schemeOrigin(APP_FRAME_SCHEME, url)
 
 const holderOrigin = (origin: string | null | undefined) => {
   const own = appFrameOrigin(origin ?? undefined)
@@ -47,15 +33,15 @@ const holderOrigin = (origin: string | null | undefined) => {
 
 /**
  * The page's Content-Security-Policy: its own scripts and the kit's, no inline script; images from the web as Renshi's
- * window takes them; requests go through Renshi (main), so `connect-src` is only the WebSocket a page may open today
+ * window takes them, and its own files' pictures, videos and sounds (`'self'`: `fileUrl`); requests go through Renshi (main), so `connect-src` is only the WebSocket a page may open today
  * (`frameCsp`: none for a preview the user did not allow).
  */
 export const FRAME_CSP = [
   "default-src 'none'",
   `script-src 'self' ${KIT_ORIGIN}`,
   `style-src 'self' ${KIT_ORIGIN} 'unsafe-inline'`,
-  'img-src data: blob: https:',
-  'media-src data: blob:',
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob:",
   `font-src ${KIT_ORIGIN}`,
   'connect-src ws:',
   'worker-src blob:',
@@ -75,49 +61,17 @@ export function frameCsp(confined: boolean, devServer?: string): string {
   return FRAME_CSP.replace(/connect-src [^;]*/, `connect-src ${socket}`)
 }
 
-/** What a page may be granted (with the iframe's `allow`): the clipboard and fullscreen, nothing else (exception 3). */
-export const APP_FRAME_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen'])
-
-/**
- * A permission request or check: whether an app frame gets it, or undefined when it is not one (Electron's own answer
- * then, as before any handler: `defaultPermission`). Either address may be the one Electron has for the frame.
- */
-export function framePermissionAllowed(permission: string, ...urls: (string | undefined)[]): boolean | undefined {
-  return urls.some((url) => appFrameOrigin(url)) ? APP_FRAME_PERMISSIONS.has(permission) : undefined
-}
-
-/** Electron's answer with no handler set: every request and check granted, but a synchronous clipboard read. */
-export const defaultPermission = (permission: string) => permission !== 'deprecated-sync-clipboard-read'
-
-/** A navigation in the window (Electron's `will-frame-navigate`, `will-redirect`). */
-export interface FrameNavigation {
-  url: string
-  isMainFrame: boolean
-  /** The frame's address before it, when Electron still has the frame. */
-  frameUrl?: string
-  /** The address of the frame that started it, when one did. */
-  initiatorUrl?: string
-  /** Renshi's own document started it (the parent setting an iframe's `src`). */
-  byMainFrame: boolean
-}
-
-/**
- * Whether a navigation may go on. Only `renshi-app:` frames are ruled here (the main frame has `will-navigate`, artifact
- * frames go on as before):
- * - a frame loads an app's page only when Renshi's document starts it, or when it moves within that page's own origin;
- * - a frame on an app's page navigates only within its origin, and an app's page navigates no other frame.
- * So a page never moves onto another app's origin (its storage, its siblings), and an artifact never frames an app.
- */
-export function frameNavigationAllowed(nav: FrameNavigation): boolean {
-  if (nav.isMainFrame || nav.byMainFrame) return true
-  const target = appFrameOrigin(nav.url)
-  const current = appFrameOrigin(nav.frameUrl)
-  const initiator = appFrameOrigin(nav.initiatorUrl)
-  const within = (origin: string | undefined) => origin !== undefined && origin === target
-  if (current && !within(current)) return false
-  if (initiator && !(within(initiator) && current === initiator)) return false
-  if (target && !(within(current) && within(initiator))) return false
-  return true
+/** The apps' frames, as core's rules for the window's frames take them (src/main/shell/frame-kinds.ts). */
+export const appFrameKind: FrameKind = {
+  scheme: APP_FRAME_SCHEME,
+  // `corsEnabled`: the holder's module script from the kit host is refused without it. `codeCache` needs `standard`.
+  // `stream`: an app's own video plays and seeks (Chromium's media loader takes ranges of streaming schemes only).
+  privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true, corsEnabled: true, stream: true },
+  // Not the kit's: it serves files, never a page.
+  isFrameHost: (host) => HOLDER_HOST.test(host),
+  // The clipboard and fullscreen, nothing else (exception 3).
+  permissions: new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']),
+  movesWithinOrigin: true
 }
 
 // ---- the page ------------------------------------------------------------------------------------------------------
@@ -206,6 +160,8 @@ export interface FrameServerHost {
   /** The `appKey` a holder host was made for (`appFrameUrl`), or undefined. */
   holder(host: string): string | undefined
   build(key: string): Promise<{ bundle?: string; css?: string }>
+  /** One of the app's own files (files/page-files.ts): `token` says which running frame asks, `path` is as the page named it. */
+  file(key: string, token: string, path: string, request: Request): Promise<Response>
   /** `pnpm dev`: the kit comes from the frame's dev server (`safeKitPath`). */
   dev?: boolean
   /** That dev server's URL, its socket the only one a confined page opens. */
@@ -213,6 +169,9 @@ export interface FrameServerHost {
   /** A holder's page runs confined (`frameCsp`): a preview the user did not allow. */
   confined?(key: string): boolean
 }
+
+/** Where an app's page finds one of its files (`fileUrl`): the path is one encoded part, so no address rule changes it. */
+const FILE_PATH = /^\/files\/([\w-]+)\/([^/]+)$/
 
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } })
 
@@ -250,6 +209,16 @@ export async function serveAppFrame(request: Request, host: FrameServerHost): Pr
   }
   const key = HOLDER_HOST.test(name) ? host.holder(name) : undefined
   if (!key) return NOT_FOUND()
+  const file = FILE_PATH.exec(url.pathname)
+  if (file) {
+    let path: string
+    try {
+      path = decodeURIComponent(file[2])
+    } catch {
+      return NOT_FOUND()
+    }
+    return host.file(key, file[1], path, request)
+  }
   const page = { ...base, 'cache-control': 'no-store' }
   switch (url.pathname) {
     case '/':

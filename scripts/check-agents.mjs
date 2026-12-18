@@ -1,4 +1,4 @@
-// `pnpm check:agents [claude codex …]`: drives the installed agents' CLIs with the app's own runners against a mock model
+// `pnpm check:agents [claude codex …] [--real-model]`: drives the installed agents' CLIs with the app's own runners against a mock model
 // (src/features/agents/main/testing/), in a throwaway home. Each CLI is the one the app would pick, or
 // RENSHI_<AGENT>_PATH. Exits 1 when a step fails, or when an agent named here is not installed.
 import { appendFileSync } from 'node:fs'
@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { runnerImport } from 'vite'
 
 const AGENTS = ['claude', 'codex', 'copilot', 'deepseek']
-const named = process.argv.slice(2)
+// `--real-model`: the person's own sign-in and model, to see whether it finds the Testing app's tools by itself. It spends
+// their account: never in CI.
+const realModel = process.argv.includes('--real-model')
+const named = process.argv.slice(2).filter((arg) => arg !== '--real-model')
 const strange = named.filter((id) => !AGENTS.includes(id))
 if (strange.length) {
   console.error(`Unknown agent ${strange.join(', ')}: pick among ${AGENTS.join(', ')}.`)
@@ -31,7 +34,7 @@ const { module } = await runnerImport(fileURLToPath(new URL('../src/features/age
 
 let failed = false
 for (const id of named.length ? named : AGENTS) {
-  const result = await module.checkAgent(id, process.env[`RENSHI_${id.toUpperCase()}_PATH`], console.log)
+  const result = await module.checkAgent(id, process.env[`RENSHI_${id.toUpperCase()}_PATH`], console.log, realModel)
   if (!result) {
     console.log(`${id}: not installed, ${named.length ? 'FAIL' : 'skipped'}`)
     failed ||= named.length > 0

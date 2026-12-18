@@ -27,6 +27,10 @@ import { settingsToolRegistrar, settingsWriter } from './write'
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
+/** In the answer to a change the session's agents are told of (docs/adr/0010), so none tells the user to open a new chat. */
+const reachesChats = (what: string) => ` This session's chats get ${what} with the user's next message: no new chat needed.`
+const REACHES_CHATS = reachesChats('it')
+
 /**
  * The session's project settings (the `set-up-project` skill, or any chat asked to change one):
  * environments, HTTP sign-in, variables (declared, never a value), scripts, notes.
@@ -49,6 +53,25 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
     if (!id) return defaultEnvironment(settings)
     throw new Error(`No environment "${id}". Environments: ${projectEnvironments(settings).map((e) => `${e.name} (${e.id})`).join(', ')}.`)
   }
+  /** `REACHES_CHATS` for a change to the environment this session runs in, nothing for another's. */
+  const reaches = (environmentId: string) => (environmentId === ctx.session.environment?.id ? REACHES_CHATS : '')
+  /**
+   * What an edit of `before` changes for this session, field by field: one started on another URL keeps its own
+   * (`SessionManager.projectSettingsChanged`), and one in a worktree keeps that worktree's branch. Read before the
+   * write, which moves the session to the new URL.
+   */
+  const environmentReaches = (before: ProjectEnvironment, edit: { name?: string; url?: string; branch?: string }) => {
+    if (before.id !== ctx.session.environment?.id) return ''
+    const value = (text: string | undefined) => text?.trim() ?? ''
+    const renamed = !!value(edit.name) && value(edit.name) !== value(before.name)
+    const url = edit.url !== undefined && value(edit.url) !== value(before.url)
+    const branch = edit.branch !== undefined && value(edit.branch) !== value(before.branch)
+    const followsUrl = value(ctx.session.startUrl) === value(before.url)
+    const followsBranch = !ctx.session.worktree
+    const told = [renamed && 'name', url && followsUrl && 'URL', branch && followsBranch && 'branch'].filter(Boolean)
+    const kept = [url && !followsUrl && 'the URL it was started on', branch && !followsBranch && "its worktree's branch"].filter(Boolean)
+    return `${told.length ? reachesChats(`the changed ${told.join(' and ')}`) : ''}${kept.length ? ` This session keeps ${kept.join(' and ')}.` : ''}`
+  }
 
   tool(
     'get_project_settings',
@@ -59,7 +82,7 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
 
   tool(
     'set_environment',
-    'Create or update one environment of the project: where the app under test runs. Without `id`, creates one (name required). The user approves the change first.',
+    'Create or update one environment of the project: where the app under test runs. Without `id`, creates one (name required). Sessions running in it follow a changed URL (one started on another URL keeps its own); tabs already open on a page stay there. The user approves the change first.',
     {
       id: z.string().optional().describe('Environment id (or name) to update; omit to create one'),
       name: z.string().optional().describe('e.g. "Staging"'),
@@ -78,6 +101,7 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
       ].filter(Boolean)
       const change = existing ? `Change ${existing.name}: ${parts.join(', ') || 'no change'}` : `Add environment ${label}${parts.length ? `: ${parts.join(', ')}` : ''}`
       const environmentId = existing?.id ?? randomUUID()
+      const told = existing ? environmentReaches(existing, { name, url, branch }) : ''
       await write({
         tool: 'set_environment',
         scope: 'project',
@@ -85,7 +109,7 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
         action: { type: 'environment.save', project, environment: { id: environmentId, name, url, branch }, makeDefault }
       })
       if (url?.trim() && ctx.session.environment?.id === environmentId) ctx.navigateIfBlank(url.trim())
-      return text(`${change}. Settings: ${settingsLink({ kind: 'environment', id: environmentId })}`)
+      return text(`${change}.${told} Settings: ${settingsLink({ kind: 'environment', id: environmentId })}`)
     }
   )
 
@@ -128,11 +152,12 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
         action: { type: 'variable.declare', project, scope: variableScope, variable: { key: name, description, secret, declaredBy: 'agent' } }
       })
       const link = settingsLink({ kind: 'variable', key: name, scope: variableScope })
+      const told = scope === 'environment' ? reaches(environmentOrThrow(environment).id) : REACHES_CHATS
       const cell = variableTable(getSettings(), project).find((row) => row.key === name)?.cells[variableScope]
       return text(
         cell?.state === 'set' || cell?.state === 'inherited'
-          ? `${change}. It already has a value. The user can change it here: ${link}`
-          : `${change}. It has no value yet: do not type its name; the user enters it here: ${link}`
+          ? `${change}. It already has a value.${told} The user can change it here: ${link}`
+          : `${change}. It has no value yet: do not type its name.${told} The user enters it here: ${link}`
       )
     }
   )
@@ -154,7 +179,7 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
       const change = `HTTP sign-in for ${normalized} in ${env.name}: username ${username}, password ${password}`
       await write({ tool: 'set_http_sign_in', scope: 'project', change, action: { type: 'sign-in.save', project, environment: env.id, address, username, password } })
       const links = [username, password].map((key) => `${key}: ${settingsLink({ kind: 'variable', key, scope: envScope(env.id) })}`)
-      return text(`${change}. Values are entered by the user:\n${links.join('\n')}`)
+      return text(`${change}.${reaches(env.id)} Values are entered by the user:\n${links.join('\n')}`)
     }
   )
 
@@ -169,18 +194,18 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
       const env = environmentOrThrow(environment)
       const change = `Remove the HTTP sign-in for ${address} in ${env.name}`
       await write({ tool: 'remove_http_sign_in', scope: 'project', change, action: { type: 'sign-in.remove', project, environment: env.id, address } })
-      return text(`${change}. Settings: ${settingsLink({ kind: 'environment', id: env.id })}`)
+      return text(`${change}.${reaches(env.id)} Settings: ${settingsLink({ kind: 'environment', id: env.id })}`)
     }
   )
 
-  const field = (name: SettingsToolName, description: string, arg: string, argDescription: string, label: string, row: string, key: ProjectTextField) =>
+  const field = (name: SettingsToolName, description: string, arg: string, argDescription: string, label: string, row: string, key: ProjectTextField, told = '') =>
     tool(name, `${description} The user approves the change first.`, { [arg]: z.string().describe(argDescription) }, async (args) => {
       const value = String((args as Record<string, unknown>)[arg] ?? '')
       const short = value.trim().split('\n')[0]
       const change = value.trim() ? `Set the ${label} to ${short.length > 80 ? `${short.slice(0, 80)}…` : short}${value.trim().includes('\n') ? ' (several lines)' : ''}` : `Clear the ${label}`
       const shortened = value.trim() !== short || short.length > 80
       await write({ tool: name, scope: 'project', change, detail: shortened ? value.trim() : undefined, action: { type: 'project.fields', project, fields: { [key]: value.trim() } } })
-      return text(`${change}. Settings: ${settingsLink({ kind: 'project', row })}`)
+      return text(`${change}.${told} Settings: ${settingsLink({ kind: 'project', row })}`)
     })
 
   field(
@@ -217,7 +242,8 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
     'Markdown; empty clears them',
     'project instructions',
     'project-notes',
-    'instructions'
+    'instructions',
+    REACHES_CHATS
   )
   field(
     'set_app_repository',
@@ -226,16 +252,8 @@ export function registerProjectTools(server: McpServer, ctx: SettingsToolsContex
     'Absolute folder path; empty clears it',
     'app repository',
     'project-app-repo',
-    'appRepository'
-  )
-  field(
-    'set_test_config',
-    'Pick the Playwright config the Test Cases tab uses, when the project has several (see get_project_settings).',
-    'config',
-    'Path relative to the project, as listed; empty = the shallowest one',
-    'Playwright config',
-    'project-tests',
-    'testConfig'
+    'appRepository',
+    REACHES_CHATS
   )
 
   tool(
@@ -429,7 +447,16 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     }
   }
   block('Run command', own.runScript, 'project-run')
-  lines.push('', '## Playwright tests', info?.tests?.configs.length ? `Configs found: ${info.tests.configs.join(', ')}. In use: ${own.testConfig ?? info.tests.configs[0]}` : 'No playwright.config found.', `Settings: ${settingsLink({ kind: 'project', row: 'project-tests' })}`)
+  // The configs are the session's own folder's (a draft's: the project folder's); which one runs is the Testing app's
+  // setting `config` (get_settings lists it): Project settings no longer has it.
+  const tests = ctx.session.draft ? info?.tests : ctx.session.tests
+  lines.push(
+    '',
+    '## Playwright tests',
+    tests?.configs.length
+      ? `Configs found in this session's folder: ${tests.configs.join(', ')}. The Testing app runs them; which config it uses is its setting \`config\` for this project (\`set_app_setting\`).`
+      : "No playwright.config found in this session's folder."
+  )
   block('App repository', own.appRepository, 'project-app-repo')
   block('Project instructions', own.instructions, 'project-notes')
   lines.push(

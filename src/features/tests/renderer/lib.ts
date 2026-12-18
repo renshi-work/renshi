@@ -51,9 +51,9 @@ export function failedRuns(batch: TestBatch): TestRun[] {
   return batch.runs.filter((r) => r.status === 'failed')
 }
 
-/** Runs that finished, for the progress of a running batch. */
+/** Runs with a verdict, for how far a running batch is and a stopped one got. */
 export function finishedRuns(batch: TestBatch): number {
-  return batch.runs.filter((r) => r.status !== 'pending' && r.status !== 'running').length
+  return batch.runs.filter((r) => r.status !== 'pending' && r.status !== 'running' && r.status !== 'did-not-run').length
 }
 
 export function runDuration(run: TestRun): number {

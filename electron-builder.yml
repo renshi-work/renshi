@@ -40,6 +40,7 @@ asarUnpack:
 extraResources:
   - from: resources/apps
     to: apps
+    filter: ['**/*', '!CLAUDE.md']
   # Renshi's own license, notice and trademark policy travel with every copy (the dependencies' go in
   # THIRD-PARTY-NOTICES.txt beside them: scripts/after-pack.cjs).
   - from: LICENSE
@@ -104,8 +105,8 @@ nsis:
   shortcutName: Renshi
   uninstallDisplayName: Renshi
 
-# Linux: AppImage (updates itself, latest-linux.yml / latest-linux-arm64.yml) and deb (does not:
-# updater.ts leaves it alone). No arch here: each Linux runner builds its own arch, because
+# Linux: AppImage and deb, both update themselves (latest-linux.yml / latest-linux-arm64.yml), the deb
+# with the user's password (src/features/updates/main/deb.ts). No arch here: each Linux runner builds its own arch, because
 # node-pty is compiled on the machine (x86_64 / amd64 and arm64 names come from electron-builder).
 linux:
   target:

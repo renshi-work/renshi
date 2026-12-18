@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Settings } from '../../../shared/app-settings'
 import type * as Registry from './pages'
+import { isMac } from '@/lib/platform'
 import { STATIC_SETTINGS_PAGES, settingsPage } from '@/settings/page-ids'
 
 /** Something any property of which, called or not, answers again: what the pages' modules read when they load. */
@@ -39,6 +40,8 @@ describe('Settings page registry', () => {
     expect(new Set(rows).size).toBe(rows.length)
     expect(rows).toEqual([
       'general#send-with',
+      'general#open-at-login',
+      ...(isMac ? [] : ['general#keep-running']),
       'general#keep-awake',
       'general#expand-tools',
       'general#your-name',
@@ -60,6 +63,7 @@ describe('Settings page registry', () => {
       'git#workspaces-dir',
       'git#repos-dir',
       'browser#browser-identities',
+      'browser#open-links-in',
       'browser#bookmarks-bar',
       'browser#private-bookmarks',
       'agents#agent-status',
@@ -105,7 +109,6 @@ describe('Settings page registry', () => {
       'project-notes',
       'project-worktrees',
       'project-setup',
-      'project-tests',
       'project-run',
       'project-avatar',
       'project-pinned',

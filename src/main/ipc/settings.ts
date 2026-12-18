@@ -4,6 +4,7 @@ import type { SettingsCalls, SettingsPaths } from '../../shared/contracts/settin
 import type { ProviderId } from '../../shared/core/agents'
 import type { Handlers } from '../../shared/ipc-contract'
 import { MAIN_ONLY_APP_ACTIONS } from '../../features/apps/shared'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /** What the `settings` handlers need from the app. */
 export interface SettingsHandlersDeps {
@@ -31,7 +32,7 @@ export interface SettingsHandlersDeps {
   /** The command that installs a tool on this OS (git) or the hint for the GitHub CLI. */
   installCommand(tool: 'git' | 'gh'): string
   runInTerminal(command: string): Promise<void>
-  track(event: string, properties: Record<string, string>): void
+  track: Track
 }
 
 /** Main's side of `window.api.settings`. */

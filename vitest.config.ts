@@ -13,6 +13,6 @@ export default defineConfig({
     environment: 'node',
     // Vitest swaps CSS for an empty string unless told otherwise: the apps' compiler reads Renshi's theme as text.
     css: { include: [/theme\.css/] },
-    include: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts']
+    include: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'resources/apps/**/*.test.ts']
   }
 })

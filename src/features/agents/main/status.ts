@@ -387,7 +387,7 @@ function noteConnections(statuses: ProviderStatus[]) {
   const now = Object.fromEntries(statuses.map((s) => [s.id, s.installed && s.loggedIn !== false && !s.outdated])) as Partial<Record<ProviderId, boolean>>
   if (usable) {
     for (const s of statuses) {
-      if (now[s.id] && !usable[s.id]) agentsHost().track('agent_connected', { agent: s.id, connection: s.connection, connection_kind: connectionDef(s.id, s.connection).kind })
+      if (now[s.id] && !usable[s.id]) agentsHost().track('agent_connected', { cli: s.id, connection: s.connection, connection_kind: connectionDef(s.id, s.connection).kind })
     }
   }
   usable = now

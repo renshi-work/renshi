@@ -39,7 +39,6 @@ function ArtifactsTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<Artif
       openRequest={selection.open}
       onFileLink={ctx.openFileLink}
       shape={ctx.artifactsShape}
-      narrow={ctx.narrow}
     />
   )
 }

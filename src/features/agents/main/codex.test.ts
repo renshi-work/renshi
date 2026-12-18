@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AgentList } from './catalog/lists'
+import type { AgentCatalogs } from '../shared'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 import type { RunnerChat } from './runner'
 
 // Only the pure parts run: no Codex process is started. A started runner leaves its options in `started`.
@@ -19,8 +21,8 @@ vi.mock('@openai/codex-sdk', () => ({
 }))
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/codex', onProviderStatuses: () => {} }))
 
-const account: { list: AgentList | undefined } = { list: undefined }
-vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list }))
+const account: { list: AgentList | undefined; catalogs: AgentCatalogs } = { list: undefined, catalogs: TEST_CATALOGS }
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), completeList: async () => account.list, agentCatalogs: () => account.catalogs }))
 
 const { CodexRunner, accountCatalog, codexConfig, codexModelChoice, codexSandbox } = await import('./codex')
 const { configureAgents } = await import('./host')
@@ -86,7 +88,7 @@ describe('codexSandbox', () => {
 })
 
 describe('a Codex chat whose model the account lacks', () => {
-  it('runs another one without Fast, at the effort the picker showed', async () => {
+  it('runs another one without Fast, at the chat’s effort fitted to it', async () => {
     configureAgents({
       settings: () => ({ agents: DEFAULT_AGENTS, connections: DEFAULT_CONNECTIONS }),
       agentEnv: () => ({}),
@@ -96,7 +98,7 @@ describe('a Codex chat whose model the account lacks', () => {
     account.list = { complete: true, models: [{ id: 'gpt-6-sol', label: 'GPT-6-Sol', efforts: ['low', 'medium', 'high', 'max'], fast: true, auto: false }] }
     started.length = 0
     await new CodexRunner(fakeRunnerHost('codex', { model: 'gpt-gone', effort: 'max', fast: true }).host).send('hi')
-    expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'high' })
+    expect(started[0].thread).toMatchObject({ model: 'gpt-6-sol', modelReasoningEffort: 'max' })
     expect(started[0].codex.config).not.toHaveProperty('service_tier')
   })
 })
@@ -172,9 +174,10 @@ describe('what a Codex chat starts with', () => {
     expect((await start({ model: 'my-deployment', effort: 'medium', fast: true })).codex.config).not.toHaveProperty('service_tier')
   })
 
-  it('an effort the model does not take is lowered to one it does', async () => {
-    expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'xhigh' })
-    expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBe('high')
+  it('an effort the model does not take becomes its default', async () => {
+    expect((await start({ model: 'gpt-5.5', effort: 'max' })).thread).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'medium' })
+    // A model Codex does not list runs on its own default: no level it may refuse.
+    expect((await start({ model: 'my-deployment', effort: 'max' })).thread.modelReasoningEffort).toBeUndefined()
   })
 
   it('every mode but Full access is the sandbox', async () => {
@@ -184,6 +187,42 @@ describe('what a Codex chat starts with', () => {
       expect(codex.config).toHaveProperty('default_permissions', 'renshi')
     }
     expect((await start({ model: 'gpt-6-sol', permissionMode: 'bypass' })).thread.sandboxMode).toBe('danger-full-access')
+  })
+
+  it('a Full access the organization turned off runs in the sandbox', async () => {
+    account.catalogs = { ...TEST_CATALOGS, codex: { ...TEST_CATALOGS.codex, policy: { fullAccess: false } } }
+    try {
+      const { codex, thread } = await start({ model: 'gpt-6-sol', permissionMode: 'bypass' })
+      expect(thread.sandboxMode).toBeUndefined()
+      expect(codex.config).toHaveProperty('default_permissions', 'renshi')
+    } finally {
+      account.catalogs = TEST_CATALOGS
+    }
+  })
+})
+
+describe('a Codex chat on Azure OpenAI', () => {
+  it('runs a deployment no list describes on its own default: no effort, no Fast, whatever the chat saved', async () => {
+    configureAgents({
+      settings: () => ({
+        agents: DEFAULT_AGENTS,
+        connections: { ...DEFAULT_CONNECTIONS, codex: { method: 'azure', values: { baseUrl: 'https://res.openai.azure.com/openai/v1' }, models: { azure: ['my-deployment'] } } }
+      }),
+      agentEnv: () => ({}),
+      secrets: { get: () => 'azure-key', set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+    // Codex is not asked for its models on Azure: its list is read and empty.
+    account.catalogs = { ...TEST_CATALOGS, codex: { state: 'live', models: [], complete: false, remembered: [] } }
+    try {
+      started.length = 0
+      await new CodexRunner(fakeRunnerHost('codex', { model: 'my-deployment', effort: 'xhigh', fast: true }).host).send('hi')
+      expect(started[0].thread.model).toBe('my-deployment')
+      expect(started[0].thread.modelReasoningEffort).toBeUndefined()
+      expect(started[0].codex.config).not.toHaveProperty('service_tier')
+    } finally {
+      account.catalogs = TEST_CATALOGS
+    }
   })
 })
 
@@ -266,6 +305,90 @@ describe('a failed Codex turn', () => {
     }
     await (runner as unknown as { runTurn(t: unknown, i: string, s: AbortSignal): Promise<void> }).runTurn(thread, 'hi', new AbortController().signal)
     expect(fake.calls.find(([name]) => name === 'turnEnded')).toEqual(['turnEnded', refused])
+  })
+})
+
+describe('what a Codex thread was told', () => {
+  beforeAll(() =>
+    configureAgents({
+      settings: () => ({ agents: DEFAULT_AGENTS, connections: { ...DEFAULT_CONNECTIONS, codex: { method: 'api-key', values: {}, models: {} } } }),
+      secrets: { get: () => 'sk-test', set: () => {}, ids: () => [], unreadable: () => [] },
+      keysFolder: '/data/agent-keys'
+    } as unknown as Parameters<typeof configureAgents>[0])
+  )
+
+  /** A runner whose thread answers each turn with `turns`' next events, and what it was sent. */
+  function chat(turns: Array<() => object[]>, saved?: string, env: Record<string, string> = { CODEX_HOME: '/nowhere' }) {
+    const fake = fakeRunnerHost('codex', { model: 'gpt-6-sol', providerSessionId: saved })
+    const ended: Array<() => void> = []
+    const host = {
+      ...fake.host,
+      env: () => env,
+      briefing: () => 'BRIEF',
+      setProviderSessionId: (id: string) => void Object.assign(fake.host.chat, { providerSessionId: id }),
+      turnEnded: (error?: string) => {
+        fake.calls.push(['turnEnded', error])
+        ended.shift()?.()
+      }
+    }
+    const runner = new CodexRunner(host)
+    const sent: unknown[] = []
+    const thread = { runStreamed: async (input: unknown) => (sent.push(input), { events: turns.shift()?.() ?? [] }) }
+    Object.assign(runner, { ensureThread: async () => thread })
+    const say = async (text: string) => {
+      const end = new Promise<void>((resolve) => ended.push(resolve))
+      await runner.send(text)
+      await end
+    }
+    const told = (name: string) => fake.calls.filter(([call]) => call === name).length
+    return { say, sent, told, calls: fake.calls }
+  }
+  const on = (id: string) => () => [{ type: 'thread.started', thread_id: id }]
+
+  it('is the briefing, in the first message only, once the thread started', async () => {
+    // The first start fails: nothing was told, so the next message tells it.
+    const { say, sent, told } = chat([() => [], on('t1'), on('t1')])
+    await say('one')
+    expect(told('briefingDelivered')).toBe(0)
+    await say('one again')
+    await say('two')
+    expect(sent).toEqual(['BRIEF\n\n# Request\none', 'BRIEF\n\n# Request\none again', 'two'])
+    expect(told('briefingDelivered')).toBe(1)
+  })
+
+  it('is not told again when it resumes', async () => {
+    const { say, sent, told } = chat([on('t1')], 't1')
+    await say('two')
+    expect(sent).toEqual(['two'])
+    expect(told('briefingDelivered')).toBe(0)
+  })
+
+  it('is told with the next message when Codex began another thread than the one to resume', async () => {
+    const { say, sent, told } = chat([on('t2'), on('t2'), on('t2')], 't1')
+    await say('one')
+    expect(told('briefingDelivered')).toBe(0)
+    await say('two')
+    await say('three')
+    expect(sent).toEqual(['one', 'BRIEF\n\n# Request\ntwo', 'three'])
+    expect(told('briefingDelivered')).toBe(1)
+  })
+
+  it('may be gone once its rollout says it was compacted, said before the turn ends', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'renshi-codex-compact-'))
+    const day = join(home, 'sessions', '2026', '12', '05')
+    mkdirSync(day, { recursive: true })
+    const rollout = (time: number) => writeFileSync(join(day, 'rollout-t1.jsonl'), JSON.stringify({ timestamp: new Date(time).toISOString(), type: 'compacted', payload: {} }))
+    const compacting = () => {
+      rollout(Date.now())
+      return on('t1')()
+    }
+    rollout(Date.now() - 60_000)
+    const { say, told, calls } = chat([on('t1'), compacting], 't1', { CODEX_HOME: home })
+    await say('one')
+    expect(told('compacted')).toBe(0)
+    await say('two')
+    expect(calls.map(([name]) => name).slice(-2)).toEqual(['compacted', 'turnEnded'])
+    rmSync(home, { recursive: true, force: true })
   })
 })
 

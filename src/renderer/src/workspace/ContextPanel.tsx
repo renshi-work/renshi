@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useReducer, useState, type ReactNode } from 'react'
 import { ChevronRightIcon, FileTextIcon, FolderOpenIcon, LockIcon, RefreshCwIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
-import type { ContextSkill, ContextVariable, SessionContext } from '../../../shared/core/context'
+import type { ContextChange, ContextSkill, ContextVariable, SessionContext } from '../../../shared/core/context'
 import { variableSourceLabel } from '../../../shared/variables'
 import { Badge } from '@renshi/design/components/badge'
 import { Button } from '@renshi/design/components/button'
@@ -16,12 +16,13 @@ import { cn } from '@/lib/utils'
 import { projectFilesClient } from '../../../features/project-files/renderer'
 import { chatsClient } from '@/lib/clients'
 import { agentList } from '../../../features/agents/shared'
+import { contextFooter, pendingTitle } from './context-text'
 
 /**
- * What the chat's agent gets from the app on top of the repository's own instructions: the
- * briefing, the variables (secret values withheld), the skills (kept outside the folder, in Renshi's
- * data), and the files of the `.context` folder. Read again whenever settings change; the agent itself only picks changes up when it
- * next starts.
+ * What the chat's agent knows from the app on top of the repository's own instructions (docs/adr/0010): the changes that
+ * go with the next message, the briefing, the variables (secret values withheld), the skills (kept outside the folder, in
+ * Renshi's data), and the files of the `.context` folder. Read again when main says it changed and when settings change;
+ * what is shown stays until the new answer is there, and only the last read's answer counts.
  */
 export function ContextPanel({
   sessionId,
@@ -42,8 +43,11 @@ export function ContextPanel({
   const settings = useSettings()
   const [context, setContext] = useState<SessionContext | null>(null)
   const [error, setError] = useState('')
-  const [refreshes, setRefreshes] = useState(0)
+  const [refreshes, refresh] = useReducer((n: number) => n + 1, 0)
   const [showBriefing, setShowBriefing] = useState(true)
+
+  // Before the read below, so nothing that changes meanwhile is missed.
+  useEffect(() => chatsClient.on('context', (e) => e.chatId === chatId && refresh()), [chatId])
 
   useEffect(() => {
     let cancelled = false
@@ -66,7 +70,7 @@ export function ContextPanel({
         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={context?.dir}>
           .context
         </span>
-        <Button variant="ghost" size="icon-xs" title="Read again" aria-label="Read again" onClick={() => setRefreshes((n) => n + 1)}>
+        <Button variant="ghost" size="icon-xs" title="Read again" aria-label="Read again" onClick={refresh}>
           <RefreshCwIcon />
         </Button>
         {/* The folder only exists once an agent started in this session. */}
@@ -89,6 +93,8 @@ export function ContextPanel({
       ) : (
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-5 p-4">
+            <PendingChanges title={pendingTitle(context)} changes={context.pending} />
+
             <Collapsible open={showBriefing} onOpenChange={setShowBriefing} className="flex flex-col gap-2">
               <CollapsibleTrigger asChild>
                 <button type="button" className="flex items-center gap-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground">
@@ -141,10 +147,33 @@ export function ContextPanel({
           </div>
         </ScrollArea>
       )}
-      <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-        The agent reads all of this when it starts. Settings changed since then reach it with the next message that restarts it.
-      </p>
+      {context && <p className="border-t px-3 py-2 text-xs text-muted-foreground">{contextFooter(context)}</p>}
     </div>
+  )
+}
+
+/** What the agent does not know yet. The status stays mounted (it takes no room empty), so a screen reader says the heading when it comes. */
+function PendingChanges({ title, changes }: { title: string; changes: ContextChange[] }) {
+  return (
+    <section className={cn('flex flex-col gap-2', !title && 'sr-only')}>
+      <div role="status">{title && <h3 className="text-xs font-medium">{title}</h3>}</div>
+      {title && (
+        <ul aria-label={title} className="flex flex-col rounded-lg border bg-card">
+          {changes.map((change, i) => (
+            <li key={i} className="flex items-center gap-3 border-b px-3 py-2 text-xs last:border-b-0">
+              <span className="max-w-3/5 shrink-0 truncate" title={change.label}>
+                {change.label}
+              </span>
+              {change.detail && (
+                <span className="min-w-0 flex-1 truncate text-right text-muted-foreground" title={change.detail}>
+                  {change.detail}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -205,8 +234,8 @@ function SkillRow({ skill }: { skill: ContextSkill }) {
             {skill.missing.length} {skill.missing.length === 1 ? 'value' : 'values'} not set
           </Badge>
         )}
-        <Badge variant="outline" className="font-mono">
-          {skill.invoke}
+        <Badge variant="outline">
+          <span className="font-mono">{skill.invoke}</span>
         </Badge>
       </div>
       <p className="text-xs text-muted-foreground">{skill.description}</p>

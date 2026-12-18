@@ -3,11 +3,11 @@ import { projectEnvironments } from '../../shared/core/environments'
 import { normalizeAgents, normalizeConnections, normalizeLoadout } from '../../features/agents/shared'
 import { freeVariableName } from '../../shared/core/http-sign-in'
 import { FIRST_STARTER_IDS, GENERAL_PROFILE_ID, STARTER_PROFILES, normalizeProfiles, withLegacyTools } from '../../shared/profiles'
-import type { AppView } from '../../features/apps/shared'
+import { withSlugs, type AppView } from '../../features/apps/shared'
 import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/core/projects'
 import type { Settings } from '../../shared/app-settings'
 import { renameLegacyText } from '../../shared/core/legacy-names'
-import { migrateProjectIdentities, type IdentityLastUse } from '../../features/browsers/shared'
+import { migrateProjectIdentities, storedLinksOpenIn, type IdentityLastUse } from '../../features/browsers/shared'
 
 /**
  * settings.json as read: the stored object brought to today's `Settings`. Every migration of an older file runs here,
@@ -30,12 +30,13 @@ export function settingsFromFile(file: Record<string, unknown>, lastUse: Identit
     ...storedSounds(stored),
     // Fields Renshi no longer reads (the Inbox's and the integrations', which older versions still use) stay as they are.
     ...stored,
-    ...sidebarViews(stored),
+    ...sidebarViews({ ...stored, apps: withSlugs(stored.apps ?? []) }),
     agents,
     loadout: normalizeLoadout(stored.loadout, agents, stored.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider),
     connections: normalizeConnections(stored.connections),
     notifications: storedNotifications(stored.notifications),
     browserIdentities: identities.browserIdentities,
+    linksOpenIn: storedLinksOpenIn(stored.linksOpenIn, identities.browserIdentities),
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
     defaultPermissionMode: storedPermissionMode(stored),

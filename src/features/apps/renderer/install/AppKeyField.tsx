@@ -20,6 +20,8 @@ export function AppKeyField({
   linkLabel,
   goesTo,
   hint,
+  label,
+  link,
   choices,
   autoFocus,
   onChange
@@ -34,6 +36,10 @@ export function AppKeyField({
   goesTo?: string
   /** A quiet word after the label ("Odoo 18 and earlier"). */
   hint?: string
+  /** The app's label for it now, over the manifest's ("App password"). */
+  label?: string
+  /** The app's link for it now, over the manifest's, with its words ("Get one"). */
+  link?: { label: string; url: string }
   /** Several values to pick from, instead of typing. */
   choices?: string[]
   autoFocus?: boolean
@@ -48,12 +54,12 @@ export function AppKeyField({
     <Field data-invalid={!!problem || undefined}>
       <div className="flex items-center justify-between">
         <FieldLabel htmlFor={id}>
-          {def.label ?? def.name}
+          {label ?? def.label ?? def.name}
           {hint && <span className="font-normal text-muted-foreground">{hint}</span>}
         </FieldLabel>
-        {def.link && (
-          <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => report(systemClient.openExternal(def.link!), 'Could not open the link')}>
-            {linkLabel}
+        {(link?.url ?? def.link) && (
+          <Button type="button" variant="link" size="inline-xs" onClick={() => report(systemClient.openExternal(link?.url ?? def.link!), 'Could not open the link')}>
+            {link?.label ?? linkLabel}
           </Button>
         )}
       </div>
