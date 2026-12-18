@@ -43,7 +43,7 @@ describe('browsersHandlers', () => {
   it('opens a site view as a named identity browser, and counts it', async () => {
     const { handlers, session, deps } = setup()
     await handlers.open('s1', { kind: 'identity', identity: 'admin', url: 'https://mail.test/', name: 'Tidemail', view: 'v1' })
-    expect(session.open).toHaveBeenCalledWith({ kind: 'identity', identity: 'admin', url: 'https://mail.test/', name: 'Tidemail' })
+    expect(session.open).toHaveBeenCalledWith({ kind: 'identity', identity: 'admin', url: 'https://mail.test/', name: 'Tidemail', numbered: true })
     expect(deps.track).toHaveBeenCalledWith('site_view_opened', {})
   })
 

@@ -47,7 +47,8 @@ export function browsersHandlers(deps: BrowsersHandlersDeps): Handlers<BrowsersC
   }
   return {
     open: (sessionId, { kind, identity, url, name, view }) => {
-      const { id } = deps.sessionBrowsers(sessionId).open({ kind, identity, url, ...(name && { name }) })
+      // A view opened again: "Tidemail 2".
+      const { id } = deps.sessionBrowsers(sessionId).open({ kind, identity, url, ...(name && { name, numbered: true }) })
       if (view) deps.track('site_view_opened', {})
       return id
     },

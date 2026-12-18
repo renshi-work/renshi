@@ -102,10 +102,11 @@ export class SessionBrowsers {
 
   /**
    * Opens a browser, last among the browsers, on `url` or the environment's: the user's own (`driver` unset), or one a
-   * chat's agent opened for itself (it drives it, and it becomes its current one).
+   * chat's agent opened for itself (it drives it, and it becomes its current one). `numbered`: a `name` the session has
+   * already gets the next free number ("Tidemail 2", a site view opened again) instead of being refused.
    */
-  open(opts: { kind: BrowserKind; identity?: string; driver?: ChatBrowsers; url?: string; name?: string }): WorkspaceBrowser {
-    const name = opts.name ? this.freeName(opts.name) : ''
+  open(opts: { kind: BrowserKind; identity?: string; driver?: ChatBrowsers; url?: string; name?: string; numbered?: boolean }): WorkspaceBrowser {
+    const name = opts.name ? (opts.numbered ? this.numberedName(opts.name) : this.freeName(opts.name)) : ''
     if (opts.kind === 'identity') {
       if (!opts.identity || !this.host.settings().browserIdentities.some((i) => i.id === opts.identity)) throw new Error('That identity no longer exists.')
       this.host.identityUsed(opts.identity)
@@ -145,6 +146,18 @@ export class SessionBrowsers {
     const taken = this.list().find((b) => b.id !== except && b.name.toLowerCase() === clean.toLowerCase())
     if (clean && taken) throw new Error(`A browser of this session is already named "${taken.name}".`)
     return clean
+  }
+
+  /** `name`, else the first of "name 2", "name 3"… no browser of the session has (each cut to a name's 40 characters). */
+  private numberedName(name: string): string {
+    const base = name.replace(/\s+/g, ' ').trim().slice(0, 40).trim()
+    const taken = new Set(this.list().map((b) => b.name.toLowerCase()))
+    if (!taken.has(base.toLowerCase())) return base
+    for (let n = 2; ; n++) {
+      const suffix = ` ${n}`
+      const next = `${base.slice(0, 40 - suffix.length).trim()}${suffix}`
+      if (!taken.has(next.toLowerCase())) return next
+    }
   }
 
   /** Names a browser ('' : back to its number in its group). */

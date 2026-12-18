@@ -15,7 +15,7 @@ import { isRecording } from '../../../features/captures/shared'
 import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
-import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, useSessionLinkBrowsers, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { BrowserPanel, WorkspaceBrowserDialogs, WorkspaceBrowserError, listedSiteViews, useSessionLinkBrowsers, useWorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { listLayout, setListTarget, STACKED_BELOW, toggleList, useListChoice } from '@/workspace/list-tab'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { useElementBelow } from '@/hooks/use-element-width'
@@ -472,8 +472,10 @@ function OpenWorkspacePanel({
     setFindMemory({ open: false })
   }, [tabsValue, offScreen])
 
-  // The launcher (no pills) and the + menu: the same list, the + menu with Run when the project has a run command.
-  const items = launchItems({ unoffered, appViews: extraTabs })
+  // The launcher (no pills) and the + menu: the same list, the + menu with Run when the project has a run command. The
+  // project's site views sit with the apps' views; each click opens a new browser on one.
+  const siteViews = listedSiteViews(settings, meta.project)
+  const items = launchItems({ unoffered, appViews: extraTabs, siteViews })
   const launch = (item: WorkspaceLaunchItem) => {
     switch (item.kind) {
       case 'new-browser':
@@ -481,6 +483,8 @@ function OpenWorkspacePanel({
       case 'tab':
       case 'app':
         return open(item.key)
+      case 'site-view':
+        return browsers.openView(item.view)
       case 'terminal':
         return openTerminal()
       case 'run':
@@ -508,7 +512,7 @@ function OpenWorkspacePanel({
           browsers={browsers}
           chatBadges={chatsShareBrowsers(meta)}
           views={extraTabs}
-          items={launchItems({ unoffered, appViews: extraTabs, withRun: !!runScript })}
+          items={launchItems({ unoffered, appViews: extraTabs, siteViews, withRun: !!runScript })}
           runScript={runScript}
           changes={changed}
           onLaunch={launch}

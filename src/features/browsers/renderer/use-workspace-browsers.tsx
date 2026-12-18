@@ -4,7 +4,7 @@ import { registerFindHost, type FindCommand } from '../../find/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import type { BrowserTool, WorkspaceRequest } from '@/lib/workspace'
-import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type SessionBrowser } from '../shared'
+import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type SessionBrowser, type SiteView } from '../shared'
 import type { AddressFocus, BrowserPanel } from './BrowserPanel'
 import { BrowserMenuItems } from './BrowserMenuItems'
 import {
@@ -27,6 +27,7 @@ import {
   type BrowserEffect
 } from './strip'
 import { report } from '@/lib/report'
+import { removeSiteView, renameSiteView } from './site-view-actions'
 
 /** A chat as the browsers read it (the session's ChatMeta is one), with whether its agent works. */
 export interface StripChat extends BrowserChat {
@@ -103,8 +104,8 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     setError('')
     promise.catch((err) => setError(errorMessage(err)))
   }
-  /** Opens a browser of the user's own (on `url` when given) and shows it. */
-  const openNew = async (options: { kind: BrowserKind; identity?: string; url?: string }) => {
+  /** Opens a browser of the user's own (on `url` when given; named `name`, made unique; from site view `view`) and shows it. */
+  const openNew = async (options: { kind: BrowserKind; identity?: string; url?: string; name?: string; view?: string }) => {
     const id = await browsersClient.open(meta.id, options)
     show(id)
     return id
@@ -149,6 +150,10 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   // ⌘Y / ⌘D (and the palette) asked the browser to open History or bookmark its page (it may mount first).
   const [historyFor, setHistoryFor] = useState<BrowserId | null>(null)
   const [bookmarkFor, setBookmarkFor] = useState<BrowserId | null>(null)
+  // The palette asked the browser to add its page as a view.
+  const [siteViewFor, setSiteViewFor] = useState<BrowserId | null>(null)
+  /** A site view clicked: a new browser on its identity at its address, named after it ("Tidemail 2" the second time). */
+  const openView = (view: SiteView) => act(openNew({ kind: 'identity', identity: view.identity, url: view.url, name: view.name, view: view.id }))
 
   /** Carries out what `strip.ts` decided, in order. */
   const apply = async (effects: BrowserEffect[]) => {
@@ -194,6 +199,14 @@ export function useWorkspaceBrowsers<C extends StripChat>({
         case 'bookmark':
           setBookmarkFor(effect.id)
           break
+        case 'site-view':
+          setSiteViewFor(effect.id)
+          break
+        case 'open-view': {
+          const view = settings.projects[meta.project]?.siteViews?.find((v) => v.id === effect.view)
+          if (view) openView(view)
+          break
+        }
         case 'tool':
           setToolFor({ browser: effect.id, tool: effect.tool })
           break
@@ -255,7 +268,10 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     historyRequested: historyFor === shown.id,
     onHistoryRequestHandled: () => setHistoryFor(null),
     bookmarkRequested: bookmarkFor === shown.id,
-    onBookmarkRequestHandled: () => setBookmarkFor(null)
+    onBookmarkRequestHandled: () => setBookmarkFor(null),
+    identity: (shown.kind === 'identity' && shown.meta.identity) || undefined,
+    siteViewRequested: siteViewFor === shown.id,
+    onSiteViewRequestHandled: () => setSiteViewFor(null)
   }
 
   return {
@@ -275,6 +291,12 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     rename: (browser: WorkspaceBrowser, name: string) => act(browsersClient.rename(browser.id, name)),
     menu,
     openNew: (options: { kind: BrowserKind; identity?: string }) => act(openNew(options)),
+    // The project's site views, from the workspace's rows.
+    openView,
+    renameView: (view: SiteView, name: string) => act(renameSiteView(meta.project, view.id, name)),
+    /** Remove view: the row of the browser on screen (`onScreen`: the workspace shows) offers it back; else it just goes. */
+    removeView: (view: SiteView, onScreen: boolean) =>
+      act(removeSiteView(meta.project, view, shown && onScreen ? { browserId: shown.id, url: shown.state?.url ?? '' } : undefined)),
     requestClose,
     identitySettings: (identity: string) => onSettings('browser', `identity:${identity}`),
     closing,

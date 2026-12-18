@@ -73,7 +73,8 @@ export function BrowserAddressBar({
   onForget,
   onFocusChange,
   listAnchor,
-  trailing
+  trailing,
+  trailingButtons = 1
 }: {
   url: string
   title: string
@@ -95,8 +96,10 @@ export function BrowserAddressBar({
   onFocusChange?: (focused: boolean) => void
   /** The toolbar: in a narrow browser the list takes its width. */
   listAnchor?: RefObject<HTMLElement | null>
-  /** At the end of the field, before the zoom: the bookmark star. */
+  /** At the end of the field, before the zoom: the bookmark star, then Add as a view. */
   trailing?: ReactNode
+  /** How many buttons `trailing` holds (1 or 2): the text keeps clear of them. */
+  trailingButtons?: 1 | 2
 }) {
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement | null>(null)
@@ -132,8 +135,9 @@ export function BrowserAddressBar({
   const Icon = info.icon
   const showIdentity = !editing && !!url
   const pageTitle = title && title !== url ? title : ''
-  const trailingWidth = cn(trailing && zoom ? 'pr-20' : zoom ? 'pr-14' : trailing && 'pr-8')
-  const identityRight = trailing && zoom ? 'right-20' : zoom ? 'right-14' : trailing ? 'right-8' : 'right-2'
+  const two = trailingButtons === 2
+  const trailingWidth = cn(trailing && zoom ? (two ? 'pr-26' : 'pr-20') : zoom ? 'pr-14' : trailing && (two ? 'pr-14' : 'pr-8'))
+  const identityRight = trailing && zoom ? (two ? 'right-26' : 'right-20') : zoom ? 'right-14' : trailing ? (two ? 'right-14' : 'right-8') : 'right-2'
 
   const place = () => {
     const anchor = listAnchor?.current

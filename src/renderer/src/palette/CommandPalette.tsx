@@ -17,7 +17,8 @@ import { useSettings } from '@/hooks/use-settings'
 import { placeName } from '@/lib/sessions'
 import { cn } from '@/lib/utils'
 import { shortcutLabel, spokenShortcut } from '@/lib/shortcuts'
-import { useOpenBrowsers } from '@/store/sessions/hooks'
+import { readOpenSession, useOpenBrowsers } from '@/store/sessions/hooks'
+import { siteViewOffer } from '../../../features/browsers/renderer'
 import { useListToggle } from '@/workspace/list-tab'
 import { useOfferedViews } from '@/workspace/offered-views'
 import { pillTarget, readPills } from '@/workspace/pills'
@@ -138,6 +139,16 @@ function PaletteBody({
     const pills = active && readPills(active.id)
     return !!pills?.shown && !pills.hidden && pillTarget(pills.shown).kind === 'browser'
   })
+  // The browser on screen is on an identity's web page the project has no view of: "Add page as a view".
+  const [pageView] = useState(() => {
+    const target = browserShown && active && readPills(active.id).shown
+    const shown = target ? pillTarget(target) : null
+    if (!active || shown?.kind !== 'browser') return false
+    const browser = active.browsers?.find((b) => b.id === shown.id)
+    const url = readOpenSession()?.browsers?.[shown.id]?.url ?? ''
+    const identity = browser?.kind === 'identity' ? browser.identity : undefined
+    return siteViewOffer({ identity, url, views: settings.projects[active.project]?.siteViews }).kind === 'add'
+  })
   const sources = useMemo(() => {
     const chat = active && activeChat(active)
     const canDraft = !!active && !!chat && canDraftTestCases(settings, active.project) && draftsTestCases(chatProfile(settings, chat))
@@ -156,12 +167,13 @@ function PaletteBody({
       listToggle,
       draft: canDraft ? skillCommand(chat.provider, DRAFT_TEST_CASES_SKILL) : undefined,
       browserShown,
+      pageView,
       find,
       save,
       feedback,
       page: place
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, find, save, feedback, place])
+  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, pageView, find, save, feedback, place])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()
