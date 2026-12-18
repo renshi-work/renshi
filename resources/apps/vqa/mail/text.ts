@@ -146,7 +146,7 @@ function attributeOf(attrs: string, name: string): string | null {
 }
 
 /** A link's address as a browser reads it (entities decoded, spaces and controls gone): `&#106;avascript:` is seen. */
-const hrefOf = (value: string) => [...decodeEntities(value.replace(/&colon;/gi, ':'))].filter((c) => c.charCodeAt(0) > 0x20 && !/\s/.test(c)).join('')
+export const hrefOf = (value: string) => [...decodeEntities(value.replace(/&colon;/gi, ':'))].filter((c) => c.charCodeAt(0) > 0x20 && !/\s/.test(c)).join('')
 
 /** A picture's text: `[image: its alt]`, `[image]` without one. */
 export function pictureText(attrs: string): string {
@@ -184,7 +184,7 @@ export function pictureCids(html: string): string[] {
 }
 
 /** A `data:` picture of a kind mail programs show, its bytes as base64. */
-const DATA_PICTURE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([a-z0-9+/=\s]*)$/i
+export const DATA_PICTURE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([a-z0-9+/=\s]*)$/i
 
 /**
  * HTML whose `data:` pictures (PNG, JPEG, GIF, WebP; another mail program's) are each made a draft's own by `own`, given

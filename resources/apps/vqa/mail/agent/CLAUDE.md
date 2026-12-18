@@ -15,6 +15,9 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
 - Pictures: the agent adds none (`mailHtml` gets no Content-ID for `draft_replies`). `update_draft` may keep the user's:
   its HTML keeps an `<img src="cid:…">` of the draft's own (`draftPictures`), which `review_status` lists after the text,
   where a picture reads `[image: alt]` (as in `read_conversation`); a new text without them drops them from what goes.
+- Signatures: a draft of `draft_replies` ends with its mailbox's default signature block (`signatureBlockHtml`, its
+  pictures the draft's). The agent never writes or reads it: `update_draft` keeps the block after the new text
+  (`splitSignatureBlock`; `mailHtml` would drop it), `review_status` gives the text without it (`draftWords`).
 - The pages' own (`visibility: ['app']`, never listed to the agent, the user's press is the approval):
   `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep
   for pages opened before Skip kept the draft, archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft, revision })`,
@@ -26,7 +29,7 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
   5 s after the last one (still to save then, at Send's press).
 - A mailbox is named to the agent as on the pages (`mailboxLabel`); `list_mailboxes` gives its name in Mail with the
   address, and `mailbox` takes an id, an address or a name only one mailbox has. Mail's prefs (names, signatures,
-  images) are the user's, set in its Settings: no tool of the agent changes them.
+  colours, images) are the user's, set in its Settings: no tool of the agent changes them (`page_prefs` reads them).
 - `agent-sets.ts` keeps the sets (`/set/<id>`, 30 days) and actions, so the pages show them after a reload; a sent draft
   marks its items `sent`. A review's items say who wrote and the last message received (`lists.ts` `receivedOf`, from
   the copy): never the user's draft or reply, nor a mailbox's own address.
