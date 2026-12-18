@@ -23,6 +23,7 @@ import { homeDir, settingsClient } from '@/lib/clients'
 import { agentArtifactsClient, appsClient } from '../client'
 import { appActions, appObject, legacyHost, viewStateKey } from '../runtime/app-runtime'
 import { QueryShare } from './query-share'
+import { releaseEditorKeys, windowEditorKeys } from './editor-keys'
 
 
 /** How long a press taken for a file still on its way stays good: a large attachment may take a while. */
@@ -237,6 +238,7 @@ export class AppFrameHost {
 
   dispose() {
     this.closed = true
+    releaseEditorKeys(this)
     appsClient.frameFiles(this.files, null)
     if (this.called) appsClient.pageClosed(this.page)
     this.legacyEvents?.()
@@ -480,8 +482,8 @@ export class AppFrameHost {
         // wave 1: D1 writing help (telemetry `app_write_outcome`)
         return
       case 'editorKeys':
-        // wave 1: D2 editor (`system.setEditorKeys` while the frame has the focus; `editorKey` down)
-        return
+        // While the focus is in this frame (`editor-keys.ts`); the keys come down as `editorKey` if the menu still took them.
+        return windowEditorKeys().claim(this, op.keys)
       default:
         return op satisfies never
     }

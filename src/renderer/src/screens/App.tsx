@@ -11,7 +11,7 @@ import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
-import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, appEditorKey, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
 import { SidebarResizeHandle } from '@/sidebar/SidebarResizeHandle'
@@ -427,6 +427,7 @@ export function App() {
         ) as HTMLElement | null
       )?.dataset.browserId as BrowserId | undefined,
     appHistory: appEditHistory,
+    appEditorKey,
     keepsArrow: keepsChatArrows,
     focusedEditor: () => {
       const editor = (

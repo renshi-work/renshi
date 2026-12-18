@@ -9,6 +9,7 @@ import { MarkdownManager } from '@tiptap/markdown'
 import { MarkdownParagraph } from './markdown-image'
 import { enterInMarkdownCell, filterNoteBlocks, slashCommandKey, slashItems, slashTableTr } from './note-editor'
 import { cellAt, insertRow } from './note-table'
+import { noteBlocks } from './note-schema'
 
 const extensions = [StarterKit.configure({ paragraph: false }), MarkdownParagraph, Table, TableRow, TableHeader, TableCell]
 const schema = getSchema(extensions)
@@ -38,6 +39,16 @@ const rows = (state: EditorState) => {
 describe('the "/" menu', () => {
   it.each(['ta', 'grid', 'rows', 'columns'])('"%s" finds Table', (query) => {
     expect(filterNoteBlocks(query).map((b) => b.id)).toContain('table')
+  })
+
+  it('offers no to-do, code or table in an email, whose schema has none of them', () => {
+    expect(filterNoteBlocks('', 'mail').map((b) => b.id)).toEqual(['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'quote', 'divider'])
+    expect(filterNoteBlocks('ta', 'mail')).toEqual([])
+    const nodes = Object.keys(getSchema(noteBlocks('html', undefined, 'mail')).nodes)
+    for (const name of ['codeBlock', 'taskList', 'taskItem', 'table']) expect(nodes).not.toContain(name)
+    const marks = Object.keys(getSchema(noteBlocks('html', undefined, 'mail')).marks)
+    expect(marks).toContain('textStyle')
+    expect(marks).not.toContain('code')
   })
 
   it('lists the blocks outside a table and the table actions in a cell', () => {

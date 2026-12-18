@@ -668,6 +668,7 @@ function registerIpc() {
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
       setSaveAvailable: (available) => manager?.setSaveAvailable(available),
+      setEditorKeys: (keys) => manager?.setEditorKeys(keys),
       leaving: () => leaving,
       track,
       telemetry: telemetryScope,
