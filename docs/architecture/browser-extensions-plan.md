@@ -213,6 +213,14 @@ Boards: 2a, 2b and 2f (what the consent says), 2c–2e (progress events), 4b–4
   manifest and icon, emits `consent` for `host.browserOf(frame)` and waits for `install` / `cancel` of that token (our
   download, then `allow`). A Private partition: `privateStore` and `deny`. Check the library adds no `webRequest`
   handler (4.10.0 / 0.13.0 add none today).
+  Security review (after wave 2): 0.13.0 takes IPC from any origin *starting with* the store's
+  (`chromewebstore.google.com.attacker.example`) and its `chrome.management.uninstall` deletes `<extensionsPath>/<id>`
+  unchecked (`'../..'`) and unasked. Now every handler it registers goes through `guardStoreChannel` (exact origin, a
+  session set up for the store, unknown channels refused); `chrome.management` is Renshi's (`getAll`: the identity's
+  store extensions, named only; `setEnabled` refused; `uninstall`: a well-formed id of a store extension, a native
+  question, then `installer.remove`); in a tab a chat controls only constant answers, "Add to Chrome" is told no;
+  one consent per browser. Private partitions get no library: `watchPrivateStore` sees a store extension's page in
+  the tab and emits `privateStore`.
 - `updates.ts`: the update service's `updatecheck` for each store extension at prepare and every 5 h; a newer version
   downloaded and checked; asks for nothing new → unload, swap, load, save; asks for more → `pendingUpdate`, off,
   `extension_update`; `review` = the consent of what is new, `install(token)` takes it.

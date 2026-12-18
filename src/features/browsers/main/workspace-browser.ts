@@ -54,7 +54,7 @@ export interface WorkspaceBrowserHost {
    * `owner`: this browser, where the tabs the extensions open go while it is the identity's last one used.
    */
   extensions?(identity: string, owner: ExtensionsOwner): TabExtensions
-  /** A Private browser's tabs are made (`BrowserExtensions.forPrivate`): the store's "Add to Chrome" says it has none. */
+  /** A Private browser's tabs are made (`BrowserExtensions.forPrivate`): on a store extension's page they say it has none. */
   privateStore?(partition: string): void
 }
 

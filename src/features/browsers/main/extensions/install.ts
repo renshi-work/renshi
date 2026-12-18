@@ -4,6 +4,7 @@ import { mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { IS_MAC, IS_WINDOWS } from '../../../../shared/core/platform'
+import type { WebContents } from 'electron'
 import type { BrowserId } from '../../../../shared/core/ids'
 import {
   identityPartition,
@@ -16,10 +17,22 @@ import {
   type IdentityExtension,
   type PreparedExtension
 } from '../../shared'
+import { removeWords } from '../../shared/extension-copy'
 import { CrxError, download, DownloadError, extensionIdOfKey, extensionIdOfPath, readCrx3, storeCrxUrl, unzipInto } from './crx'
 import { accessOf, describeManifest, factsOf, ManifestError, newAccess, readManifest, refusalOf, type ExtensionFacts, type Manifest } from './manifest'
 import type { ExtensionParts } from './parts'
-import { privateStoreAnswer, storeIcon, WebStore, type StoreAnswer, type StoreElectron, type StoreInstallDetails } from './store'
+import {
+  isStoreUrl,
+  privateStorePage,
+  STORE_REFUSED,
+  storeExtensionInfo,
+  storeIcon,
+  WebStore,
+  type ManagementChannel,
+  type StoreAnswer,
+  type StoreElectron,
+  type StoreInstallDetails
+} from './store'
 import type { ExtensionsHost } from './types'
 import { compareVersions, findUpdates, storeOverride, UpdateSchedule } from './updates'
 
@@ -111,6 +124,12 @@ export class ExtensionInstaller {
   private failures = new Map<string, string>()
   private updating = new Set<string>()
   private store: WebStore
+  /** The tabs in a browser a chat controls (webContents ids): the store refuses them. */
+  private controlledTabs = new Set<number>()
+  /** The tabs whose store page's "Remove from Chrome" is being asked now. */
+  private removing = new Set<number>()
+  /** The Private partitions whose tabs are watched for the store's pages. */
+  private privateWatched = new Set<string>()
   private updates: UpdateSchedule
   private electronReady: Promise<InstallerElectron> | null = null
   private electronLoaded: InstallerElectron | null = null
@@ -521,21 +540,14 @@ export class ExtensionInstaller {
     if (pending.shown) this.progress(pending, pending.consent?.extension.name ?? 'Extension', { phase: 'canceled' })
   }
 
-  // ---- the store's button -------------------------------------------------------------------------------------------
+  // ---- the store's button ------------------------------------------------------------------------------------------
 
   /**
-   * The Chrome Web Store's own "Add to Chrome" on a partition, before any of its pages loads: an identity's asks the
-   * window (`consent`); a Private one's (`identity` null) answers that it has none (`privateStore`, 6b). An identity's
-   * store extensions are checked for updates from then on.
+   * The Chrome Web Store's own "Add to Chrome" on an identity's partition, before any of its pages loads: it asks the
+   * window (`consent`); its `chrome.management` is Renshi's (`storeManagement`). The identity's store extensions are
+   * checked for updates from then on.
    */
-  setUpStore(identity: string | null, partition: string): Promise<void> {
-    if (identity === null)
-      return this.store.setUp(partition, join(this.host.folder, '.private-store'), async (details) => {
-        const browserId = await this.browserOfFrame(details)
-        return privateStoreAnswer(details, (url) => {
-          if (browserId) this.host.emit.privateStore({ browserId, url })
-        })
-      })
+  setUpStore(identity: string, partition: string): Promise<void> {
     let folder: string
     try {
       folder = this.identityFolder(identity)
@@ -543,20 +555,57 @@ export class ExtensionInstaller {
       return Promise.resolve()
     }
     this.updates.start(identity)
-    return this.store.setUp(partition, folder, (details) => this.storeButton(identity, details))
+    return this.store.setUp(partition, folder, (details) => this.storeButton(identity, details), {
+      controlled: (wc) => this.controlledTabs.has(wc.id),
+      management: (channel, event, args) => this.storeManagement(identity, channel, event.sender, args)
+    })
   }
 
-  private async browserOfFrame(details: StoreInstallDetails): Promise<BrowserId | null> {
+  /**
+   * A Private browser's tabs are made: no store library there (a Private partition gets none). Its tabs on a store
+   * extension's page tell the window (`privateStore`, 6b: the row opens the page on an identity).
+   */
+  watchPrivateStore(partition: string) {
+    if (this.privateWatched.has(partition)) return
+    this.privateWatched.add(partition)
+    const told = new WeakMap<WebContents, string>()
+    void this.electronApi().then(
+      (electron) =>
+        electron.watchPages(partition, (wc, url) => {
+          const page = privateStorePage(url)
+          if (!page || told.get(wc) === page) return
+          told.set(wc, page)
+          const browserId = this.host.browserOf(wc)
+          if (browserId) this.host.emit.privateStore({ browserId, url: page })
+        }),
+      () => {}
+    )
+  }
+
+  /** A tab is now in a browser a chat controls, or no longer (`TabExtensions.controlled`): the store refuses it. */
+  tabControlled(wc: WebContents, on: boolean) {
+    if (on) this.controlledTabs.add(wc.id)
+    else this.controlledTabs.delete(wc.id)
+  }
+
+  private async browserOfFrame(details: StoreInstallDetails): Promise<{ browserId: BrowserId; wc: WebContents } | null> {
     const electron = await this.electronApi()
-    const contents = electron.contentsOf(details.frame)
-    return contents ? this.host.browserOf(contents) : null
+    const wc = electron.contentsOf(details.frame)
+    const browserId = wc ? this.host.browserOf(wc) : null
+    return wc && browserId ? { browserId, wc } : null
   }
 
-  /** "Add to Chrome" pressed on the identity: the consent in that browser, then our own download (`install`), then `allow`. */
+  /**
+   * "Add to Chrome" pressed on the identity: the consent in that browser, then our own download (`install`), then
+   * `allow`. Refused from a browser a chat controls (its agent may have pressed it) and from anything but the store's
+   * page. One question per browser: a newer one replaces the one still waiting (denied).
+   */
   private async storeButton(identity: string, details: StoreInstallDetails): Promise<StoreAnswer> {
-    const browserId = await this.browserOfFrame(details)
+    const tab = await this.browserOfFrame(details)
     const found = this.host.settings().browserIdentities.find((i) => i.id === identity)
-    if (!browserId || !found || !/^[a-p]{32}$/.test(details.id)) return { action: 'deny' }
+    if (!tab || !found || !/^[a-p]{32}$/.test(details.id) || !isStoreUrl(details.frame.url)) return { action: 'deny' }
+    if (this.controlledTabs.has(tab.wc.id)) return { action: 'deny' }
+    const { browserId } = tab
     const manifest = details.manifest as Manifest
     const facts = describeManifest(details.id, manifest, {
       name: details.localizedName || (typeof manifest.name === 'string' ? manifest.name : undefined),
@@ -578,10 +627,57 @@ export class ExtensionInstaller {
       return { action: 'deny' }
     }
     if (refusalOf(manifest)) this.track('store_page', null, true)
+    for (const [earlier, waiting] of this.pending)
+      if (waiting.from === 'store_page' && waiting.browserId === browserId && waiting.answer && !waiting.installing && !waiting.abort) {
+        this.pending.delete(earlier)
+        waiting.answer({ action: 'deny' })
+      }
     const answer = new Promise<StoreAnswer>((resolve) => (pending.answer = resolve))
     this.pending.set(token, pending)
     this.host.emit.consent({ browserId, prepared: { token, consent: pending.consent } })
     return answer
+  }
+
+  /**
+   * The store page's `chrome.management` (the library's never runs: `store.ts`), from the store's exact origin on the
+   * identity's partition. In a browser a chat controls: nothing. `getAll`: the identity's store extensions, named and
+   * on or off, nothing more. `setEnabled`: refused. `uninstall` ("Remove from Chrome"): a store extension of the
+   * identity, by a well-formed id, removed (`remove`) only once the user says yes; one question per tab.
+   */
+  private async storeManagement(identity: string, channel: ManagementChannel, wc: WebContents, args: unknown[]): Promise<unknown> {
+    const controlled = this.controlledTabs.has(wc.id)
+    const stored = () => (this.host.settings().browserIdentities.find((i) => i.id === identity)?.extensions ?? []).filter((e) => e.source.kind === 'store')
+    switch (channel) {
+      case 'chrome.management.getAll':
+        return controlled ? [] : stored().map((e) => storeExtensionInfo(e))
+      case 'chrome.management.setEnabled':
+        return false
+      case 'chrome.management.uninstall': {
+        const id = args[0]
+        if (controlled) return STORE_REFUSED
+        if (typeof id !== 'string' || !/^[a-p]{32}$/.test(id)) return 'invalid_id'
+        const record = stored().find((e) => e.id === id)
+        const found = this.host.settings().browserIdentities.find((i) => i.id === identity)
+        if (!record || !found) return 'unknown_error'
+        if (this.removing.has(wc.id)) return STORE_REFUSED
+        this.removing.add(wc.id)
+        try {
+          const electron = await this.electronApi()
+          const words = removeWords(record, found.name)
+          if (!(await electron.confirm(wc, { ...words, button: 'Remove' }))) return STORE_REFUSED
+          // Taken over by a chat while the question was open: no.
+          if (this.controlledTabs.has(wc.id) || !this.recordOf(identity, id)) return STORE_REFUSED
+          await this.remove(identity, id as ExtensionId)
+          if (!wc.isDestroyed()) wc.send('chrome.management.onUninstalled', id)
+          return 'success'
+        } catch (err) {
+          console.error('The store page could not remove an extension:', err)
+          return 'unknown_error'
+        } finally {
+          this.removing.delete(wc.id)
+        }
+      }
+    }
   }
 
   /** The store's questions still waiting for an answer, by browser: a window that shows one asks it (never dropped). */
