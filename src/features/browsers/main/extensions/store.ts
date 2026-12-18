@@ -112,10 +112,14 @@ export function isStoreUrl(url: string | undefined): boolean {
   }
 }
 
-/** The frame that called is the store's: its origin and its URL exactly the store's. */
+/**
+ * The frame that called is the store's page: its origin and its URL exactly the store's, and the tab's top frame. The
+ * library's preload runs in sub-frames of identity tabs too (`nodeIntegrationInSubFrames`, for the walls): the store
+ * framed by another page reaches nothing.
+ */
 function fromStore(event: Pick<IpcMainInvokeEvent, 'senderFrame'>): boolean {
   const frame = event.senderFrame
-  return !!frame && frame.origin === STORE_ORIGIN && isStoreUrl(frame.url)
+  return !!frame && !frame.parent && frame.origin === STORE_ORIGIN && isStoreUrl(frame.url)
 }
 
 /**

@@ -5,14 +5,21 @@ import type { PreparedExtension } from '../../shared'
 export interface HeldConsent {
   browserId: BrowserId
   prepared: PreparedExtension
+  /** The store page's "Add to Chrome" (main's `consent` and `consents`): main keeps one per browser. */
+  storePage?: boolean
 }
 
 /**
  * A consent joins the queue: the one shown stays until answered and a new one waits behind it (one replaced would
- * never be answered, and its store page would wait for ever); the same question (its token) once.
+ * never be answered, and its store page would wait for ever); the same question (its token) once. Except a store
+ * page's in the same browser: main refused the earlier one when it asked the newer (one per browser), so the newer
+ * takes its place.
  */
 export function queueConsent(queue: readonly HeldConsent[], held: HeldConsent): HeldConsent[] {
-  return queue.some((c) => c.prepared.token === held.prepared.token) ? [...queue] : [...queue, held]
+  if (queue.some((c) => c.prepared.token === held.prepared.token)) return [...queue]
+  const at = held.storePage ? queue.findIndex((c) => c.storePage && c.browserId === held.browserId) : -1
+  if (at === -1) return [...queue, held]
+  return [...queue.slice(0, at), held, ...queue.slice(at + 1).filter((c) => !(c.storePage && c.browserId === held.browserId))]
 }
 
 /** The consent answered (added or not) leaves the queue. */

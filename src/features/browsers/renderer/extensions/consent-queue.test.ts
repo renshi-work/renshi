@@ -14,6 +14,16 @@ describe('the workspace’s consent queue', () => {
     expect(consentAnswered(queue, 'a').map((c) => c.prepared.token)).toEqual(['b'])
   })
 
+  it('a newer store page question in the same browser takes the place of the one main refused for it', () => {
+    const store = (token: string, browser = 'b1'): HeldConsent => ({ ...held(token, browser), storePage: true })
+    let queue = queueConsent([], store('a'))
+    queue = queueConsent(queue, held('t'))
+    queue = queueConsent(queue, store('c', 'b2'))
+    queue = queueConsent(queue, store('b'))
+    expect(queue.map((c) => c.prepared.token)).toEqual(['b', 't', 'c'])
+    expect(queueConsent(queue, store('b')).map((c) => c.prepared.token)).toEqual(['b', 't', 'c'])
+  })
+
   it('drops the questions of browsers gone from the workspace, and keeps the same queue when none went', () => {
     const queue = [held('a', 'b1'), held('b', 'b2')]
     expect(consentsIn(queue, new Set(['b1', 'b2'] as BrowserId[]))).toBe(queue)

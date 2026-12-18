@@ -154,7 +154,10 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     ours.current = new Set(list.map((b) => b.id))
   })
   const ask = (held: HeldConsent) => setConsents((queue) => queueConsent(queue, held))
-  useEffect(() => browserExtensionsClient.on('consent', (held) => ours.current.has(held.browserId) && setConsents((queue) => queueConsent(queue, held))), [])
+  useEffect(
+    () => browserExtensionsClient.on('consent', (held) => ours.current.has(held.browserId) && setConsents((queue) => queueConsent(queue, { ...held, storePage: true }))),
+    []
+  )
   // One pressed while this session was not on screen: main held it, asked once its browser is here. One of a browser
   // closed meanwhile leaves the queue (main refused it).
   const browserIds = list.map((b) => b.id).join(' ')
@@ -162,7 +165,13 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     let gone = false
     setConsents((queue) => consentsIn(queue, ours.current))
     void browserExtensionsClient.consents().then((held) => {
-      if (!gone) setConsents((queue) => held.filter((c) => ours.current.has(c.browserId)).reduce(queueConsent, queue))
+      if (!gone)
+        setConsents((queue) =>
+          held
+            .filter((c) => ours.current.has(c.browserId))
+            .map((c): HeldConsent => ({ ...c, storePage: true }))
+            .reduce(queueConsent, queue)
+        )
     }, () => {})
     return () => {
       gone = true

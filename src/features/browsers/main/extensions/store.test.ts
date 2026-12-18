@@ -131,6 +131,15 @@ describe('the store’s IPC, guarded', () => {
     expect(library).not.toHaveBeenCalled()
   })
 
+  it('the genuine store in a sub-frame of another page reaches nothing (its preload runs in sub-frames too)', async () => {
+    const { h, library } = await storeOn()
+    const [, guard] = h.electron.installChromeWebStore.mock.calls[0]
+    const framed = { origin: GENUINE, url: `${GENUINE}/detail/vault/${vault.id}`, parent: { origin: 'https://attacker.example' } }
+    for (const channel of STORE_CHANNELS) expect(await guard(channel, library)({ sender: h.tab, senderFrame: framed } as never, vault.id)).toBeUndefined()
+    expect(library).not.toHaveBeenCalled()
+    expect(h.electron.confirm).not.toHaveBeenCalled()
+  })
+
   it('the genuine store reaches the library, but never its chrome.management', async () => {
     const { library, call } = await storeOn()
     expect(await call('chromeWebstore.getExtensionStatus', GENUINE, vault.id, '{}')).toBe('the library')
