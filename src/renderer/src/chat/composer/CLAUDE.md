@@ -11,7 +11,7 @@ Nothing there takes the keyboard from a message being typed.
 ## Under the message box
 
 `PlaceLine`: the project's avatar; before the first message, pickers: project (if many),
-branch (`PlaceMenu`, a step at a time: `place-menu.ts`, `BranchStep`), environment, a pick holding Send; then `project › branch ·
+branch (`PlaceMenu`, by steps: `place-menu.ts`, `BranchStep`), environment, a pick holding Send; then `project › branch ·
 environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Queue

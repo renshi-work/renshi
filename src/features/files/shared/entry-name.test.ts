@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryNameError, entrySiblings, type EntrySibling } from './entry-name'
+import { entryNameError, entrySiblings, newEntryPathError, projectFileHidden, type EntrySibling } from './entry-name'
 
 const siblings: EntrySibling[] = [
   { name: 'notes.md', type: 'file' },
@@ -43,6 +43,50 @@ describe('entryNameError', () => {
       expect(check(name)).toBe('This name is not allowed on Windows.')
     }
     expect(check('console.md')).toBeNull()
+  })
+})
+
+describe('the Files tab\'s hidden rule', () => {
+  const files = (name: string) => entryNameError(name, 'plan.md', siblings, projectFileHidden)
+
+  it('allows dot files and node_modules, which the Files tab lists', () => {
+    for (const name of ['.env', '.gitignore', 'node_modules']) expect(files(name)).toBeNull()
+  })
+
+  it('refuses .git, .DS_Store and Renshi\'s own folder, whatever their case', () => {
+    for (const name of ['.git', '.GIT', '.renshi', '.DS_Store']) expect(files(name)).toBe('This name would hide it from the list.')
+  })
+})
+
+describe('newEntryPathError', () => {
+  const folder: EntrySibling[] = [
+    { name: 'styles', type: 'dir' },
+    { name: 'notes.md', type: 'file' }
+  ]
+  const path = (value: string, s = folder) => newEntryPathError(value, s, projectFileHidden)
+
+  it('accepts a name, or a path whose folders are made or gone into', () => {
+    expect(path('reset.css')).toBeNull()
+    expect(path('base/reset.css')).toBeNull()
+    expect(path('styles/x.css')).toBeNull()
+  })
+
+  it('refuses a taken last name, and a file on the way', () => {
+    expect(path('styles')).toBe('A folder named styles already exists.')
+    expect(path('Notes.md')).toBe('A file named notes.md already exists.')
+    expect(path('styles/x.css', [{ name: 'styles', type: 'file' }])).toBe('A file named styles already exists.')
+  })
+
+  it('says nothing for an empty part', () => {
+    for (const value of ['', ' ', 'a//b', '/a', 'a/']) expect(path(value)).toBe('')
+  })
+
+  it('refuses a backslash, a name Windows keeps and a dot name', () => {
+    expect(path('a\\b')).toBe('A name cannot contain / or \\.')
+    expect(path('aux/x')).toBe('This name is not allowed on Windows.')
+    expect(path('..')).toBe('This name is not allowed on Windows.')
+    expect(path('a/../b')).toBe('This name is not allowed on Windows.')
+    expect(path('.git/x')).toBe('This name would hide it from the list.')
   })
 })
 

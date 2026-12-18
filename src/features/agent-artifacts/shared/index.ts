@@ -14,7 +14,6 @@ import type {
 
 export type * from './types'
 export { artifactRefSharedKind, isArtifactRef } from './kind'
-export { entryNameError, entrySiblings, type EntrySibling } from './entry-name'
 
 /**
  * What the renderer asks of main about a session's agent artifacts and the user's comments on them:

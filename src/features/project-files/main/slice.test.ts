@@ -145,7 +145,7 @@ describe('a session\'s project files', () => {
     beforeEach(() => writeFileSync(join(cwd, 'README.md'), '# Shop\n'))
 
     it('is copied into media/ beside it and makes the session one where something happened; what is there already does not', async () => {
-      const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', webGet: web, captureTarget: () => 'on_screen', track: () => {} })
+      const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, trash: async () => {}, fileManager: 'Finder', webGet: web, captureTarget: () => 'on_screen', track: () => {} })
       writeFileSync(join(cwd, 'src', 'logo.png'), PNG('logo'))
       expect(await handlers.addMedia('s1', 'README.md', { path: join(cwd, 'src', 'logo.png') })).toEqual({ src: 'src/logo.png' })
       expect(edited).not.toHaveBeenCalled()
@@ -193,7 +193,7 @@ describe('a session\'s project files', () => {
   })
 
   it('reads, saves and watches through the handlers; a save after the session is gone writes nothing', async () => {
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, trash: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
     const read = await handlers.readText('s1', 'src/pay.ts')
     if (read.kind !== 'text') throw new Error(read.kind)
     await handlers.watch('s1', [{ path: 'src/pay.ts', version: read.version }])
@@ -209,7 +209,7 @@ describe('a session\'s project files', () => {
   it('answers the contract through the chat\'s or the session\'s files, and opens a file with the default app', async () => {
     const openPath = vi.fn(async (path: string) => (path.endsWith('gone.csv') ? 'No application knows how to open it.' : ''))
     const showInFolder = vi.fn<(path: string) => void>()
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder, trash: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
     expect(await handlers.search(chat, 'pay')).toEqual([{ path: join(cwd, 'src', 'pay.ts'), file: 'src/pay.ts', type: 'file' }])
     const id = await handlers.attach(chat, join(cwd, 'src', 'pay.ts'))
     expect(drafts[chat]).toEqual([id])
@@ -227,7 +227,7 @@ describe('a session\'s project files', () => {
 
   it('never opens a program with the default app, under its own name or a document’s', async () => {
     const openPath = vi.fn(async () => '')
-    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, trash: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })
     writeFileSync(join(cwd, 'run.command'), '#!/bin/sh\n')
     mkdirSync(join(cwd, 'Tool.app'))
     const asked = ['run.command', 'src/pay.ts', 'Tool.app']

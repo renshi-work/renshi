@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { CommentAnchor, PageComment, PageCommentPatch } from '../../shared'
+import type { NameEditing } from '@/workspace/list-tab'
 
 /*
  * What a tab gives the page of an open file. The page never asks which tab it is in: what a tab leaves out is not there.
@@ -23,6 +24,8 @@ export interface PathSegment {
   /** Without `files`: what a click does (rename an artifact). `actionLabel` names it for a screen reader. */
   onSelect?: () => void
   actionLabel?: string
+  /** The last segment only: its name is a field (renamed in place), the reason a name is refused under the header. */
+  editing?: NameEditing | null
 }
 
 /** An entry of the ⋯ menu. */

@@ -954,6 +954,7 @@ function registerIpc() {
       openPath: (path) => shell.openPath(path),
       fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
+      trash: (path) => shell.trashItem(path),
       webGet,
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track

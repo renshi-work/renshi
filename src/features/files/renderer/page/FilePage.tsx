@@ -48,6 +48,8 @@ export interface FilePageProps {
   mimeType?: string
   /** A line to show, once per object: a table or a page then shows its source. */
   goTo?: { line: number }
+  /** The caret goes in the text as it shows (a file just made). */
+  focusText?: boolean
   /** Null: the page without a header (a dialog that has its own). */
   header: PageHeaderProps | null
   /** What the strip calls it. */
@@ -134,7 +136,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, goTo, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -180,7 +182,7 @@ function ReadPage({ files, id, path, mimeType, goTo, header, noun = 'file', docu
   const keep = useCallback(<T,>(kind: 'code' | 'document') => keptView<T>(files, id, kind), [files, id])
 
   /** What the next editor does as it is there. */
-  const next = useRef<{ focus?: boolean; discard?: boolean }>({})
+  const next = useRef<{ focus?: boolean; discard?: boolean }>(focusText ? { focus: true } : {})
   const onHandle = useCallback(
     (ready: ViewHandle | null) => {
       setHandle(ready)

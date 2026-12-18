@@ -1,48 +1,66 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsDownUpIcon, FolderIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ChevronsDownUpIcon, FilePlusIcon, FolderIcon, FolderPlusIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FoundFiles } from '../shared'
 import { Button } from '@renshi/design/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
-import { baseName, FoundName, ListLayoutMenu } from '@/workspace/list-tab'
+import { baseName, FoundName, ListLayoutMenu, TreeMenu, type NameEditing } from '@/workspace/list-tab'
+import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
-import { fileRows, type FileRow } from './file-rows'
+import { createFolder, fileRows, withDraft, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
-import { useFolders } from './use-folders'
+import type { useFolders } from './use-folders'
+import type { DraftEditing, FocusRequest } from './use-entry-actions'
+import { NewEntryItems } from './FileMenu'
 
 /** How long typing rests before the files are searched. */
 const SEARCH_MS = 80
 
 /**
- * The Files list: its header (the search field, Collapse all, where the list sits) over the session's folder as a tree,
+ * The Files list: its header (the search field, + for a new file or folder, Collapse all, where the list sits) over the session's folder as a tree,
  * or, while something is searched, the files found as a flat list. The folders open stay so while another tab shows.
  */
 export function FileList({
   stacked,
   states,
+  folders,
   selected,
   shownFolder,
+  editing,
+  draft,
+  focus,
   onSelect,
   ...menu
 }: {
   /** The list fills a narrow tab: it has no other place, so no layout menu. */
   stacked: boolean
   states: FileStates
+  /** The session's folder as listed (the tab's `useFolders`). */
+  folders: ReturnType<typeof useFolders>
   selected: string | null
   /** A folder to open and go to (the path's menus); a new object per request. */
   shownFolder: { folder: string } | null
+  /** The name field open on a row of the list. */
+  editing: { path: string; field: NameEditing } | null
+  /** The file or folder being made, named in its row. */
+  draft: DraftEditing | null
+  /** A row to give the keyboard to once it is listed. */
+  focus: FocusRequest | null
   onSelect: (path: string) => void
+  onRename: (path: string, folder: boolean) => void
+  onDelete: (path: string, folder: boolean) => void
+  onCreate: (parent: string, kind: 'file' | 'folder') => void
   sessionId: string
   chatId: ChatId
   cwd: string
   onShowDiff: (path: string) => void
 }) {
   const { sessionId } = menu
-  const folders = useFolders(sessionId, states.changes, selected, shownFolder)
   const [query, setQuery] = useState('')
   const found = useFound(sessionId, query, states.changes)
   const field = useRef<HTMLInputElement>(null)
@@ -67,9 +85,15 @@ export function FileList({
     setQuery('')
     field.current?.focus()
   }
-  const rows = searching ? foundRows(found?.files ?? [], states) : fileRows(folders.listed, folders.open, states.changes)
+  const rows = searching ? foundRows(found?.files ?? [], states) : withDraft(fileRows(folders.listed, folders.open, states.changes), draft)
+  useFocusRequest(root, rows, focus)
   const error = !searching && folders.error
   const empty = !searching && !rows.length && folders.listed.has('')
+  // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
+  const [focusKey, setFocusKey] = useState<string | null>(null)
+  const { onCreate } = menu
+  const createHere = (kind: 'file' | 'folder') => onCreate(createFolder(rows, focusKey, selected), kind)
+  const blankMenu = searching ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -103,6 +127,28 @@ export function FileList({
             </InputGroupAddon>
           )}
         </InputGroup>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
+                  <PlusIcon className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">New file or folder</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuItem onSelect={() => createHere('file')}>
+              <FilePlusIcon />
+              New file
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => createHere('folder')}>
+              <FolderPlusIcon />
+              New folder
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -123,14 +169,20 @@ export function FileList({
       {error ? (
         <p className="p-4 text-xs text-destructive">{error}</p>
       ) : empty ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderIcon />
-            </EmptyMedia>
-            <EmptyTitle>No files yet</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <TreeMenu menuOf={() => null} blankMenu={blankMenu}>
+          {() => (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FolderIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>No files yet</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          )}
+        </TreeMenu>
       ) : (
         <FileTree
           label={searching ? 'Files found' : 'Files'}
@@ -139,13 +191,53 @@ export function FileList({
           selected={selected}
           nameOf={searching ? (row) => <FoundName path={row.key} query={query} /> : undefined}
           note={!searching || !found ? undefined : !found.files.length ? 'No files found' : found.more ? `The first ${found.files.length} files` : undefined}
+          editing={editing}
+          draft={searching ? null : draft}
+          blankMenu={blankMenu}
           onSelect={onSelect}
+          onFocusKey={setFocusKey}
           onFold={folders.fold}
           {...menu}
         />
       )}
     </div>
   )
+}
+
+/** How long a row asked for may take to be listed. */
+const FOCUS_MS = 3000
+
+/**
+ * Gives the keyboard to the row `request` names once the list has it (a rename lists the folder again), unless the user
+ * went elsewhere meanwhile. A `nearest` request (a deletion) waits for its row to go or be struck, then takes its
+ * neighbour or the struck row.
+ */
+function useFocusRequest(root: { current: HTMLElement | null }, rows: FileRow[], request: FocusRequest | null) {
+  const handled = useRef(0)
+  const since = useRef({ n: 0, at: 0 })
+  const order = useRef<string[]>([])
+  useEffect(() => {
+    const keys = rows.map((r) => r.key)
+    const before = order.current
+    order.current = keys
+    if (!request || request.n === handled.current) return
+    if (since.current.n !== request.n) since.current = { n: request.n, at: Date.now() }
+    if (Date.now() - since.current.at > FOCUS_MS) {
+      handled.current = request.n
+      return
+    }
+    const row = rows.find((r) => r.key === request.path)
+    let key: string | undefined
+    if (row && (!request.nearest || row.deleted)) key = row.key
+    else if (!row && request.nearest) key = nearestKept(before.includes(request.path) ? before : keys, request.path, keys)
+    if (!key) return
+    handled.current = request.n
+    const now = document.activeElement
+    if (now && now !== document.body && !root.current?.contains(now)) return
+    const element = root.current?.querySelector<HTMLElement>(`[role="treeitem"][data-key="${CSS.escape(key)}"]`)
+    element?.focus()
+    element?.scrollIntoView({ block: 'nearest' })
+  }, [root, rows, request])
 }
 
 /** The files found for `query`, the last ones kept until the new ones arrive; null before any. Searched again when the files change. */
