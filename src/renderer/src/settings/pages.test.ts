@@ -30,6 +30,7 @@ describe('Settings page registry', () => {
       'Agents & environment / environment / Variables',
       'Agents & environment / profiles / Profiles',
       'Agents & environment / skills / Skills',
+      'Agents & environment / tracing / Tracing',
       'More / advanced / Advanced'
     ])
   })
@@ -68,6 +69,11 @@ describe('Settings page registry', () => {
       'environment#env',
       'profiles#profiles',
       'skills#skills',
+      'tracing#tracing-enabled',
+      'tracing#tracing-tool',
+      'tracing#tracing-connection',
+      'tracing#tracing-contents',
+      'tracing#tracing-projects',
       'advanced#settings-file',
       'apps#all-apps',
       'advanced#data-folder',
@@ -91,8 +97,12 @@ describe('Settings page registry', () => {
     const settings = { apps: [{ id: 'i1', app: 'you/tracker', name: 'Local Tracker' }] } as unknown as Settings
     const none = { apps: [] } as unknown as Settings
     expect(searchSettings('theme', [], none).map((r) => r.id)).toEqual(['theme'])
-    expect(searchSettings('telemetry', [], none).map((r) => r.id)).toEqual(['data-sent'])
+    // The data sent to the Renshi team first; the user's own tracing tool (OpenTelemetry) after it.
+    expect(searchSettings('telemetry', [], none).map((r) => r.id)).toEqual(['data-sent', 'tracing-tool'])
     expect(searchSettings('privacy', [], none).map((r) => r.id)).toEqual(['data-sent'])
+    for (const word of ['tracing', 'traces', 'Langfuse', 'LangSmith', 'Phoenix', 'OpenTelemetry', 'observability']) {
+      expect(searchSettings(word, [], none).map((r) => r.page)).toContain('tracing')
+    }
     expect(searchSettings('   ', ['/p'], settings)).toEqual([])
     expect(searchSettings('local tracker', [], settings).map((r) => `${r.page} ${r.label}`)).toEqual(['app:i1 Local Tracker'])
     expect(searchSettings('run command', ['/work/shop'], none).map((r) => `${r.page}#${r.id}`)).toEqual(['project:/work/shop#project-run'])
@@ -119,6 +129,7 @@ describe('Settings page registry', () => {
   it('resolves page ids from links, moved ones included', () => {
     expect(settingsPage('downloads')).toBe('browser')
     expect(settingsPage('skills')).toBe('skills')
+    expect(settingsPage('tracing')).toBe('tracing')
     expect(settingsPage('apps')).toBe('apps')
     expect(settingsPage('project:/a')).toBe('project:/a')
     expect(settingsPage('nope')).toBeUndefined()
