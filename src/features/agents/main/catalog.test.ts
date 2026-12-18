@@ -15,9 +15,11 @@ const providerStatuses = vi.fn(async () => {
   listener(statuses)
   return statuses
 })
+// `node:timers/promises` is out of the fake timers' reach: the same wait on the global timer, which they drive.
+vi.mock('node:timers/promises', () => ({ setTimeout: (ms: number, value?: unknown) => new Promise((done) => setTimeout(() => done(value), ms)) }))
 vi.mock('./status', () => ({ providerStatuses, onProviderStatuses: (l: typeof listener) => (listener = l) }))
 
-const { agentCatalogs, completeList, noCatalogs, noteAgentModels, noteConnection, refreshCatalog, startAgentCatalogs } = await import('./catalog')
+const { agentCatalogs, awaitCatalog, completeList, noCatalogs, noteAgentModels, noteConnection, refreshCatalog, startAgentCatalogs } = await import('./catalog')
 
 const root = mkdtempSync(join(tmpdir(), 'renshi-catalog-test-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -291,6 +293,61 @@ describe('refreshCatalog', () => {
     expect(ids()).toEqual(['a'])
     await refreshCatalog('deepseek', true)
     expect(reads).toHaveLength(1)
+  })
+})
+
+describe('awaitCatalog', () => {
+  /** Whether `promise` has settled by now. */
+  const settled = async (promise: Promise<unknown>) => {
+    let done = false
+    void promise.then(() => (done = true))
+    await vi.advanceTimersByTimeAsync(0)
+    return done
+  }
+
+  it('waits for the first look at the agents 3 s at most, then for nothing', async () => {
+    vi.useFakeTimers()
+    providerStatuses.mockImplementationOnce(() => new Promise(() => {}))
+    const waiting = awaitCatalog('codex')
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(await settled(waiting)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await settled(waiting)).toBe(true)
+    expect(reads).toHaveLength(0)
+    expect(codex().state).toBe('loading')
+  })
+
+  it('waits for the read a first look in time starts, to its end', async () => {
+    vi.useFakeTimers()
+    providerStatuses.mockImplementationOnce(
+      () =>
+        new Promise((done) =>
+          setTimeout(() => {
+            look()
+            done(statuses)
+          }, 1_000)
+        )
+    )
+    const waiting = awaitCatalog('codex')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(reads).toHaveLength(1)
+    expect(await settled(waiting)).toBe(false)
+    reads[0].done(answer('a'))
+    expect(await settled(waiting)).toBe(true)
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('joins a read already under way, with no new look or read', async () => {
+    vi.useFakeTimers()
+    look()
+    expect(reads).toHaveLength(1)
+    const waiting = awaitCatalog('codex')
+    expect(await settled(waiting)).toBe(false)
+    expect(providerStatuses).not.toHaveBeenCalled()
+    reads[0].done(answer('a'))
+    expect(await settled(waiting)).toBe(true)
+    expect(reads).toHaveLength(1)
+    expect(ids()).toEqual(['a'])
   })
 })
 
