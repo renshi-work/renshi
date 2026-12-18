@@ -441,7 +441,27 @@ export interface RichTextEditorProps {
   mode?: 'notes' | 'mail'
   /** SDK 1.6: the agent writes in the editor: Ask agent ✦ on a selection, and the caret's ⌘J. Read once. */
   ask?: RichTextAsk
+  /**
+   * SDK 1.6: the editor takes pictures, pasted, dropped or picked (RichTextToolbar's picture button), and gives each to
+   * the app to keep; the text writes the address the app gives back, shown through `imageSrc`. Without it the editor
+   * takes no picture file. Read once.
+   */
+  pictures?: RichTextPictures
   className?: string
+}
+
+/** SDK 1.6: how a RichTextEditor hands its pictures to the app (`RichTextEditorProps.pictures`). */
+export interface RichTextPictures {
+  /**
+   * Keeps one picture (its bytes in base64) and resolves to the address the text writes for it (an email's
+   * `cid:…`). Rejects in words for the user ("Pictures are limited to 25 MB in all."): the editor shows them and leaves
+   * the picture out.
+   */
+  add: (picture: { name: string; type: string; data: string }) => Promise<{ src: string }>
+  /** The MIME types it takes; others are refused before `add`. PNG, JPEG, GIF and WebP by default. */
+  accept?: string[]
+  /** The largest picture, in bytes; a larger one is refused before `add`. 10 MB by default. */
+  maxBytes?: number
 }
 
 /** SDK 1.6: how a RichTextEditor asks the agent to write (`RichTextEditorProps.ask`): usually through `write`. */
@@ -489,6 +509,8 @@ export interface RichTextToolbarProps {
   editor: RichTextEditorHandle | null | undefined
   /** Below this width (px) the buttons fold behind "Aa". 420 by default. */
   foldBelow?: number
+  /** SDK 1.6: a picture button (a file picker), when the editor has `pictures`. Shown by default then. */
+  picture?: boolean
   className?: string
 }
 

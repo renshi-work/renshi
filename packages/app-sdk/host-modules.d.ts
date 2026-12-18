@@ -79,6 +79,7 @@ declare module '@renshi/ui' {
   export const RichTextToolbar: ComponentType<RichTextToolbarProps>
   export type {
     RichTextAsk,
+    RichTextPictures,
     RichTextEditorHandle,
     RichTextEditorProps,
     RichTextFormat,
