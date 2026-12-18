@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TranscriptItem } from '../../../shared/core/transcript'
-import { startTurnTrace, type SpanAttributes, type SpanSink, type TurnContext } from './turn-trace'
+import { startTurnTrace, type SpanAttributes, type SpanSink, type TracedItem, type TurnContext } from './turn-trace'
 
 interface Recorded {
   name: string
@@ -53,8 +52,8 @@ const CONTEXT: TurnContext = {
   secrets: []
 }
 
-const answer = (id: string, text: string, streaming?: boolean): TranscriptItem => ({ id, kind: 'assistant', text, ts: 0, ...(streaming ? { streaming } : {}) })
-const tool = (id: string, name: string, more: Partial<Extract<TranscriptItem, { kind: 'tool' }>> = {}): TranscriptItem => ({
+const answer = (id: string, text: string, streaming?: boolean): TracedItem => ({ id, kind: 'assistant', text, ts: 0, ...(streaming ? { streaming } : {}) })
+const tool = (id: string, name: string, more: Partial<Extract<TracedItem, { kind: 'tool' }>> = {}): TracedItem => ({
   id,
   kind: 'tool',
   name,

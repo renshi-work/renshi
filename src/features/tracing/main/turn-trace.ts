@@ -1,7 +1,13 @@
-import type { TurnUsage } from '../../../shared/core/agents'
-import type { TranscriptItem } from '../../../shared/core/transcript'
+import type { AgentItem, TurnUsage } from '../../../shared/core/agents'
 import { cutValue, genAiMessage } from './gen-ai'
 import { redactSecrets } from './redact'
+
+/**
+ * A transcript item as a trace reads it (`TranscriptItem` fits it): the agent's items, the user's message and the
+ * turn's end by kind only. Not the transcript's own type, which reaches the apps feature, itself reaching this one
+ * through the settings (src/architecture.test.ts: no cycle between features).
+ */
+export type TracedItem = AgentItem | { id: string; kind: 'user' | 'turn-end'; ts: number }
 
 /**
  * One turn of a chat (the user's message until the agent stops) as one trace, built as the turn goes from the events
@@ -46,7 +52,7 @@ export interface TurnContext {
 /** One turn being traced. Each call takes "now" in ms. */
 export interface TurnTrace {
   /** A transcript item written (first sight or update): an `assistant`, `tool` or error `notice` item; others are ignored. */
-  item(item: TranscriptItem, at: number): void
+  item(item: TracedItem, at: number): void
   /** Tokens and cost reported (may come several times: summed). */
   usage(usage: TurnUsage): void
   /** The turn ended: every span still open ends here. */
@@ -117,7 +123,7 @@ export function startTurnTrace<S>(sink: SpanSink<S>, context: TurnContext, at: n
     return chat
   }
 
-  const finishTool = (call: { span: S; open: boolean }, item: Extract<TranscriptItem, { kind: 'tool' }>, at: number) => {
+  const finishTool = (call: { span: S; open: boolean }, item: Extract<TracedItem, { kind: 'tool' }>, at: number) => {
     sink.set(call.span, {
       ...(contents
         ? {
@@ -133,7 +139,7 @@ export function startTurnTrace<S>(sink: SpanSink<S>, context: TurnContext, at: n
     call.open = false
   }
 
-  const onItem = (item: TranscriptItem, at: number) => {
+  const onItem = (item: TracedItem, at: number) => {
     switch (item.kind) {
       case 'assistant': {
         const words = item.text.trim()

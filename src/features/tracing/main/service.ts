@@ -2,7 +2,6 @@ import type { Span } from '@opentelemetry/api'
 import { resourceFromAttributes, type Resource } from '@opentelemetry/resources'
 import { BatchSpanProcessor, TracerProvider, type ReadableSpan, type SpanExporter, type SpanProcessor } from '@opentelemetry/sdk-trace'
 import type { TurnUsage } from '../../../shared/core/agents'
-import type { TranscriptItem } from '../../../shared/core/transcript'
 import {
   TRACING_TOOLS,
   destinationUrl,
@@ -21,7 +20,7 @@ import { tracingDestinationOf, tracingKeys, type Destination } from './destinati
 import { EXPORT_TIMEOUT_MS, exportNow, tracingExporter, type ExportOutcome } from './exporter'
 import { otelSink } from './otel-sink'
 import { testTraceSpans } from './test-trace'
-import { startTurnTrace, type TurnContext, type TurnTrace } from './turn-trace'
+import { startTurnTrace, type TracedItem, type TurnContext, type TurnTrace } from './turn-trace'
 
 /** What a chat tells when a turn starts: the turn's context, the place it runs in, the values to mask. */
 export type TurnBegin = Omit<TurnContext, 'includeContents'> & {
@@ -31,7 +30,7 @@ export type TurnBegin = Omit<TurnContext, 'includeContents'> & {
 
 /** A turn being traced, fed by the chat (`ChatHost.app.tracer`); times are taken when each call comes. */
 export interface TracedTurn {
-  item(item: TranscriptItem): void
+  item(item: TracedItem): void
   usage(usage: TurnUsage): void
   end(outcome: 'done' | 'error' | 'interrupted'): void
 }
