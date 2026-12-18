@@ -48,7 +48,7 @@ import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
 import { useSessionLinkBrowsers } from '../../../features/browsers/renderer'
 import { isNoProject } from '../../../shared/core/no-project'
-import { appsClient } from '../../../features/apps/renderer'
+import { appsClient, ScreenContextChip } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
 import { useProjects } from '@/hooks/use-projects'
 import { useSettings } from '@/hooks/use-settings'
@@ -489,6 +489,21 @@ function ChatView({
     // An app's item: its pill where it was dropped.
     onAppObject: (object, at) => void place([appItemTitle(object)], async () => [await appsClient.attachItem(chat.id, object)], dropPosition(at))
   })
+
+  /** What is on screen in an app page of the workspace (the chip's click): its pill at the message's end, its id once kept. */
+  const addScreenItem = (object: Parameters<typeof appsClient.attachItem>[1]) =>
+    new Promise<string | undefined>((resolve) => {
+      void place([appItemTitle(object)], async () => {
+        try {
+          const id = await appsClient.attachItem(chat.id, object)
+          resolve(id)
+          return [id]
+        } catch (err) {
+          resolve(undefined)
+          throw err
+        }
+      })
+    })
 
   // A changed `focusKey` puts the caret at the end of the draft; the value it mounted with does not.
   const focusedFor = useRef(focusKey)
@@ -984,6 +999,8 @@ function ChatView({
                     </span>
                   </div>
                 )}
+                {/* What an app page of this session's workspace shows: offered, never added by itself. */}
+                <ScreenContextChip sessionId={session.id} chatId={chat.id} shown={!hidden} attached={attachedIds} onAdd={addScreenItem} onError={setError} />
                 <MessageEditor
                   content={draft}
                   // Opening a session (a new one included) puts the caret here.

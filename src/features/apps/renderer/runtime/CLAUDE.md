@@ -52,3 +52,5 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   `writeText` down and `writeCancel`) goes only on the user's press or a menu key the page claimed (`AppFrameHost`), main
   checks the manifest (`main/page-write.ts`) and the agents write (`writeText` of `src/features/agents/main/write.ts`).
   The kit's editor reports what the user did with it (`reportWriteOutcome`, `frame/runtime/writes.ts`): `app_write_outcome`.
+- `useScreenContext` and `askAgent` (B): `frame/screen.ts`; Ask agent opens only on the user's press (or ⌘J) in the
+  page, as `askAgent`'s promise says where it went (null when closed).

@@ -34,6 +34,7 @@ export { APP_VIEW_DRAG_TYPE, movedViewOrder, placedViews, viewHistory, type View
 export { pageOnScreen, runCommand as runAppCommand, showShortcuts as showAppShortcuts, usePlaceCommands, type AppPlace } from './commands/store'
 export { AppShortcutsSheet } from './commands/AppShortcutsSheet'
 export { AppKeysSettings } from './commands/AppKeysSettings'
+export { ScreenContextChip } from './screen/ScreenContextChip'
 export type { DeclaredCommand, DeclaredGroup } from '../shared/commands'
 
 // Starting a session on an app's items, dragging them to the composer.

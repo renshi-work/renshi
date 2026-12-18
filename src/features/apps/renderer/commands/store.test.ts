@@ -19,7 +19,10 @@ const mail: DeclaredGroup[] = [
 
 beforeEach(() => {
   saved.clear()
-  for (const place of ['a', 'b', 'c']) closePlace(place)
+  for (const place of ['a', 'b', 'c']) {
+    closePlace(place)
+    store.setScreen(place, null)
+  }
   hideShortcuts()
 })
 
@@ -115,5 +118,46 @@ describe("the window's command store", () => {
     saved.set(savedKeysKey('i2'), '{oops')
     expect(readSavedKeys('i2')).toEqual({ groups: [] })
     expect(mergeKeys({ groups: [] }, [{ title: 'None', commands: [{ id: 'x', label: 'X' }] }])).toEqual({ groups: [] })
+  })
+})
+
+describe('what each place shows (SDK 1.6)', () => {
+  const search = { kind: 'search' as const, label: 'Search in Inbox', count: 248, query: 'invoice', scope: 'Inbox' }
+  const selection = { kind: 'selection' as const, label: '12 selected', count: 12 }
+
+  it('gives a session the screen context of its visible place, none from the sidebar or another session', () => {
+    openPlace('a', { installation: 'i1', name: 'Mail', sessionId: 's1', icon: 'data:x' }, live())
+    openPlace('b', { installation: 'i1', name: 'Mail' }, live())
+    store.setScreen('a', search)
+    store.setScreen('b', selection)
+    expect(store.screenFor('s1')).toEqual({ place: 'a', installation: 'i1', sessionId: 's1', name: 'Mail', icon: 'data:x', context: search })
+    expect(store.screenFor('s2')).toBeUndefined()
+    // The same answer while nothing changed: React's snapshot stays.
+    expect(store.screenFor('s1')).toBe(store.screenFor('s1'))
+    store.setPlaceShown('a', false)
+    expect(store.screenFor('s1')).toBeUndefined()
+    store.setPlaceShown('a', true)
+    store.setScreen('a', null)
+    expect(store.screenFor('s1')).toBeUndefined()
+  })
+
+  it('prefers the place that had the keyboard last, then the latest declared, and forgets a closed one', () => {
+    openPlace('a', { name: 'Mail', sessionId: 's1' }, live({ keyboardAt: 1 }))
+    openPlace('b', { name: 'Linear', sessionId: 's1' }, live({ keyboardAt: 1 }))
+    store.setScreen('a', search)
+    store.setScreen('b', selection)
+    expect(store.screenFor('s1')?.place).toBe('b')
+    openPlace('a', { name: 'Mail', sessionId: 's1' }, live({ keyboardAt: 5 }))
+    expect(store.screenFor('s1')?.place).toBe('a')
+    closePlace('a')
+    expect(store.screenFor('s1')?.place).toBe('b')
+  })
+
+  it("asks the place's page for the item, null once the place is gone", async () => {
+    const object = { title: '12 selected', text: '', source: { kind: 'installation' as const, installationId: 'i1' } }
+    openPlace('a', { name: 'Mail', sessionId: 's1' }, { ...live(), screenItem: () => Promise.resolve(object) })
+    await expect(store.resolveScreen('a')).resolves.toBe(object)
+    closePlace('a')
+    await expect(store.resolveScreen('a')).resolves.toBeNull()
   })
 })

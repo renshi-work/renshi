@@ -68,6 +68,8 @@ export interface ShownAppPage {
   /** The page's own title: the service's words, untrusted for the agent. */
   title?: string
   url?: string
+  /** SDK 1.6: what the page says it shows now (`useScreenContext`): one thing open, a selection, a search. */
+  screen?: { kind: 'item' | 'selection' | 'search'; label: string; count?: number; query?: string; scope?: string }
 }
 
 /** Where a page shows: its app and, in a session's workspace, that session. Renshi's window says it, never the page. */

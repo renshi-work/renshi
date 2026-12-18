@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import type { StartSessionOptions, WriteRequest } from '@renshi/app-sdk'
 import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest, type WriteOutcome } from '../../shared'
-import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import type { FrameAsked, FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
 import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
+import { PageScreen } from '../screen'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
@@ -29,6 +30,11 @@ export function frameLink(
   commands = new PageCommands(
     (groups) => port.tell('commands', { groups }),
     () => port.tell('shortcuts', {})
+  ),
+  screen = new PageScreen(
+    (context) => port.tell('screen', { context }),
+    (answer) => port.tell('screenItem', answer),
+    () => void port.ask('ask', {}).catch(ignore)
   )
 ): FrameLink {
   let state = start.state
@@ -65,6 +71,10 @@ export function frameLink(
   })
   // ⌘K ran one of the page's commands.
   port.on('command', ({ id, group }) => void commands.run(id, group))
+  // SDK 1.6: Renshi takes what is on screen (the chat's suggestion, Ask agent): the item is made now.
+  port.on('screenItem', ({ request }) => void screen.answer(request))
+  // ⌘J claimed by the page: Ask agent on what is on screen, unless an editor with `ask` has the caret (it writes there).
+  port.on('editorKey', ({ key }) => void (key === 'ask' && screen.askKey()))
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })
@@ -153,6 +163,9 @@ export function frameLink(
     },
     dragEnd: ignore,
     commands,
+    screen,
+    ask: (item?: AppItemData, prompt?: string) =>
+      port.ask('ask', { ...(item && { item }), ...(prompt !== undefined && { prompt }) }) as Promise<FrameAsked | null>,
 
     // ---- state kept with Renshi
     readViewState: (name: string) => (viewState.has(name) ? { value: viewState.get(name) } : undefined),

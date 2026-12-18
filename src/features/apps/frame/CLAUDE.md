@@ -50,3 +50,6 @@ notifications).
 - The window runs `BlockingFocusWithoutUserActivation`: it applies only to sandboxed frames (or `allow=
   "focus-without-user-activation 'none'"`), so the app iframe must keep its `sandbox`; artifact iframes are not
   concerned (probed on Electron 45).
+- `screen.ts` (`PageScreen`, SDK 1.6): `useScreenContext`'s latest mounted declaration, clipped, sent up as `screen`;
+  its `item()` made on Renshi's `screenItem` (the chip pressed, Ask agent sending). ⌘J comes down as `editorKey`
+  `ask`: Ask agent opens when the page declares a screen context and no editor marked `data-editor-ask` has the caret.
