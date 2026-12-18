@@ -849,7 +849,7 @@ export class Session {
   /**
    * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): the first time it is shown
    * or sent to this launch (`SessionManager.activate`, `syncCheckedOut`), at each turn's end, when the branch checked
-   * out moves and on Project settings' "Detect again". Saved and shown only when they changed, without bumping the
+   * out moves. Saved and shown only when they changed, without bumping the
    * session; open chats then hear of it with the next message (their "# Automated tests" names the config). One
    * folder walk at a time across sessions; a session asking again before its walk started shares it.
    */

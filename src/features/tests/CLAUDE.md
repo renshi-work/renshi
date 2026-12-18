@@ -7,8 +7,7 @@ a new one's first message; `Session.syncTests` the first time one is shown or se
 when the branch checked out moves): a worktree's branch may have one the project folder lacks. `Project.tests` is the
 project folder's (added, 2 s after launch).
 
-The `detect` call looks for both (`SessionManager.detectTests`). While these tabs stand in for the Testing app, a
-session whose folder has one gets two workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
+While these tabs stand in for the Testing app, a session whose folder has one gets two workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
 (`TestRun`) is one case's verdict in it, with a `TestRunResult` per Playwright project.
 
 ## How
@@ -24,7 +23,7 @@ session whose folder has one gets two workspace tabs, Test Cases and Test Result
 ## Seams
 
 - `shared/`: the types, `isTestBatch` / `isTestCaseSelection`, the kinds, and the IPC contract `testsContract`
-  (`window.api.tests`, in `CONTRACTS`, all `invoke`): `detect(projectPath)`, `list(sessionId, refresh?)`,
+  (`window.api.tests`, in `CONTRACTS`, all `invoke`): `list(sessionId, refresh?)`,
   `run(sessionId, caseIds)` (all when empty), `stop`, `log(sessionId, batchId)` (the last 512 KB),
   `openTrace` / `reveal(sessionId, batchId, file)` (`file` relative to the batch folder), `attach(chatId, caseIds,
   batchId?)`. No event: batches reach the renderer in the session's `artifacts` event (at most every 300 ms while one
@@ -51,8 +50,8 @@ session whose folder has one gets two workspace tabs, Test Cases and Test Result
 - Before Playwright loads the project's code (`run_tests`; `list_test_cases` unless `SessionTests.listed` answers it),
   `approveRun` goes through `Chat.approveProjectCode` (asks once after an agent changed files in the folder). Declined: the tool
   says so, `list_test_cases` answers from the last listing when there is one. Runs started in Test Results never ask.
-- `main/testsHandlers`: main's side of the contract (`tests_run` tracked there); `detect` is core's
-  `SessionManager.detectTests` (saves the projects list, then its sessions), `reveal` Electron's `showItemInFolder`.
+- `main/testsHandlers`: main's side of the contract (`tests_run` tracked there); `reveal` is Electron's
+  `showItemInFolder`.
 - `main/` agent text: `testBatchPrompt` / `testCasesPrompt` (through the kinds), `testCatalogMarkdown`, `batchResult`,
   and `automatedTestsSection(config, cwd)`: the briefing's "# Automated tests", placed by `sessions/briefing.ts` for
   every chat with a profile (only with a config): run_tests whenever the user asks for a run, the shell
@@ -74,7 +73,8 @@ an Alert saying why), the `qa` test tools (mcp.ts) and "# Automated tests" (brie
 server leaves those chats (`chatConnectors`); `appsNow` restarts an open chat when that changes. Never both, nothing
 where Testing is not installed.
 - The config is Testing's setting `config` per project (`testingConfig`); `ProjectSettings.testConfig` was its starting
-  value (`startingSettings`), kept `internal`, its row and `set_test_config` gone.
+  value (`startingSettings`), kept `internal`, its row and `set_test_config` gone. Its choices are the configs of the
+  project folder and of the folders its sessions work in (`settingChoices` of Testing's server.ts, `ServerSession.folder`).
 - Old batches stay this feature's, read-only: Testing reads them through `session.oldTestBatches` (`SessionTests.kept`;
   their folder is one of Testing's files, `appFileRoots`). A pill opens Testing's page, or its "not installed" tab
   (`openTakenOverPage`); while standing in, the old tab.

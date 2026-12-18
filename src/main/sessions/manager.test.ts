@@ -34,8 +34,6 @@ vi.mock('../telemetry', () => ({ track: () => {}, reportError: (err: unknown) =>
 vi.mock('../settings', () => ({ getSettings: () => DEFAULT_SETTINGS, agentEnv: () => ({}), sessionVariableList: () => [], sessionSignIns: () => [], onSettingsChange: (changed: (settings: Settings) => void) => { onSettings.changed = changed; return () => {} }, applySettingsAction: () => {} }))
 vi.mock('../settings/store', () => ({ getSettings: () => DEFAULT_SETTINGS }))
 vi.mock('../../features/notifications/main', () => ({}))
-const { detectProjectTests } = vi.hoisted(() => ({ detectProjectTests: vi.fn(async (path: string) => ({ path, name: 'p', addedAt: 0, git: false })) }))
-vi.mock('../projects/projects', async (importOriginal) => ({ ...(await importOriginal<object>()), detectProjectTests }))
 const { updateMenu } = vi.hoisted(() => ({ updateMenu: vi.fn() }))
 vi.mock('../shell/menu', () => ({ updateMenu }))
 vi.mock('./store', async (importOriginal) => ({
@@ -115,21 +113,6 @@ describe("a session's Playwright configs", () => {
     expect(sync).toHaveBeenCalledOnce()
     await session.syncTests()
     expect(session.meta.tests).toEqual({ framework: 'playwright', configs: [join('e2e', 'playwright.config.ts')] })
-    manager.shutdown()
-  })
-
-  it('"Detect again" looks in the project folder, then in its sessions\' folders', async () => {
-    const manager = new SessionManager(win, hooks())
-    const session = manager.find('s1')!
-    detectProjectTests.mockClear()
-    expect(await manager.detectTests(root)).toMatchObject({ path: root })
-    expect(detectProjectTests).toHaveBeenCalledWith(root)
-    expect(session.meta.tests?.configs).toEqual([join('e2e', 'playwright.config.ts')])
-    rmSync(config)
-    await manager.detectTests('/another/project')
-    expect(session.meta.tests).toBeDefined()
-    await manager.detectTests(root)
-    expect(session.meta.tests).toBeUndefined()
     manager.shutdown()
   })
 })

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatId } from '../../../shared/core/ids'
-import type { Project } from '../../../shared/core/projects'
 import type { TestBatch } from '../shared'
 import { testsHandlers } from './handlers'
 import type { SessionTests } from './session-tests'
@@ -18,15 +17,13 @@ function handlers() {
     file: vi.fn((_id: string, file: string) => `/p/.renshi/sessions/s1/test-batches/b1/${file}`),
     attach: vi.fn(async () => {})
   }
-  const project = { path: '/p', name: 'p', addedAt: 0, git: true } as Project
   const deps = {
     tests: vi.fn(() => tests as unknown as SessionTests),
     chatTests: vi.fn(() => tests as unknown as SessionTests),
-    detect: vi.fn(async () => project),
     showInFolder: vi.fn(),
     track: vi.fn()
   }
-  return { handlers: testsHandlers(deps), deps, tests, batch, project }
+  return { handlers: testsHandlers(deps), deps, tests, batch }
 }
 
 describe('testsHandlers', () => {
@@ -50,12 +47,6 @@ describe('testsHandlers', () => {
     await h.reveal('s1', 'b1', 'output/shot.png')
     expect(tests.file).toHaveBeenCalledWith('b1', 'output/shot.png')
     expect(deps.showInFolder).toHaveBeenCalledWith('/p/.renshi/sessions/s1/test-batches/b1/output/shot.png')
-  })
-
-  it('looks for Playwright in a project again through the projects list', async () => {
-    const { handlers: h, deps, project } = handlers()
-    expect(await h.detect('/p')).toBe(project)
-    expect(deps.detect).toHaveBeenCalledWith('/p')
   })
 
   it('passes list, stop, log and traces to the session', async () => {
