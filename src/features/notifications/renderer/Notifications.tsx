@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { BellIcon, MailOpenIcon, MoreHorizontalIcon, SearchIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
-import { matchesFilter, type NotificationFilter, type NotificationView } from '../shared'
+import { ArchiveIcon, BellIcon, MailOpenIcon, MoreHorizontalIcon, SearchIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
+import type { NotificationFilter, NotificationView } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
@@ -18,6 +18,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { registerFindHost } from '../../find/renderer'
 import {
   ALL_VIEW,
+  ARCHIVED_VIEW,
   appNameOf,
   markRead,
   openNotifications,
@@ -25,7 +26,7 @@ import {
   sameFilter,
   setNotificationsPlace,
   shownNotifications,
-  unreadCount,
+  tabCount,
   useNotificationsPlace
 } from './list'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -94,10 +95,8 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
       empty={
         <Empty className="border-none pt-12">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BellIcon />
-            </EmptyMedia>
-            <EmptyTitle>{narrowed ? 'Nothing matches' : 'No notifications'}</EmptyTitle>
+            <EmptyMedia variant="icon">{view === ARCHIVED_VIEW && !narrowed ? <ArchiveIcon /> : <BellIcon />}</EmptyMedia>
+            <EmptyTitle>{narrowed ? 'Nothing matches' : view === ARCHIVED_VIEW ? 'Nothing archived' : 'No notifications'}</EmptyTitle>
           </EmptyHeader>
         </Empty>
       }
@@ -162,7 +161,7 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
             predefined={predefined}
             saved={saved}
             active={view}
-            count={(v) => (v.id === 'unread' ? 0 : unreadCount(items.filter((n) => matchesFilter(n, v.filter, appNameOf(apps, n.app)))))}
+            count={(v) => tabCount(v, items, apps)}
             onPick={pick}
             onEditFilters={(v) => {
               if (view !== v.id) pick(v)

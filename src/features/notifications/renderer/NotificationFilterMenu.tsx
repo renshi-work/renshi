@@ -44,12 +44,15 @@ export function NotificationFilterMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuCheckboxItem checked={filter.unread} onSelect={stay} onCheckedChange={(unread) => onChange({ ...filter, unread })}>
-          Unread only
-        </DropdownMenuCheckboxItem>
+        {/* Archived ones are all read. */}
+        {filter.archived !== 'only' && (
+          <DropdownMenuCheckboxItem checked={filter.unread} onSelect={stay} onCheckedChange={(unread) => onChange({ ...filter, unread })}>
+            Unread only
+          </DropdownMenuCheckboxItem>
+        )}
         {apps.length > 1 && (
           <>
-            <DropdownMenuSeparator />
+            {filter.archived !== 'only' && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
               <DropdownMenuLabel>App</DropdownMenuLabel>
               {apps.map(({ app, name }) => (
@@ -68,7 +71,7 @@ export function NotificationFilterMenu({
         )}
         {kinds.length > 0 && (
           <>
-            <DropdownMenuSeparator />
+            {(filter.archived !== 'only' || apps.length > 1) && <DropdownMenuSeparator />}
             <DropdownMenuGroup>
               <DropdownMenuLabel>Type</DropdownMenuLabel>
               {kinds.map(({ label, keys }) => (
