@@ -900,7 +900,7 @@ export class Chat implements RunnerHost {
   /** A call's row gets its page, or loses it. */
   private markPage(callId: string, page: ToolPage | undefined) {
     const existing = this.items.find((i) => i.id === callId)
-    if (existing?.kind !== 'tool' || existing.page?.server === page?.server) return
+    if (existing?.kind !== 'tool' || (existing.page?.server === page?.server && existing.page?.title === page?.title)) return
     const { page: _old, ...row } = existing
     this.write(page ? { ...row, page } : row)
   }

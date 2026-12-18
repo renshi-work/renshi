@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { SquareArrowOutUpRightIcon } from 'lucide-react'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { OpenedAppCall } from '../../../interactive-results/shared'
-import { interactiveResultsClient } from '../../../interactive-results/renderer'
-import { previewSource, savedConnectors, type AppSource } from '../../shared'
+import { CallTitle, interactiveResultsClient } from '../../../interactive-results/renderer'
+import { previewSource, savedConnectors, type AppSource, type ForPerson } from '../../shared'
 import type { FrameToolCall } from '../../shared/frame'
 import { Button } from '@renshi/design/components/button'
+import { Spinner } from '@renshi/design/components/spinner'
 import { useSettings } from '@/hooks/use-settings'
 import { cn } from '@/lib/utils'
 import { AppLogo } from '../AppLogo'
@@ -29,10 +31,14 @@ export interface AppResultProps {
   status: 'running' | 'done' | 'error'
   /** The chat's agent is at work (`useChatWorking`). */
   working: boolean
-  /** What was asked, in a few words, until the page names itself (`setTitle`). */
+  /** The call's tool ("Draft replies"), after the app's name, when it has no tabs; the page's `setTitle` follows it. */
+  title?: string
+  /** What was asked, in a few words: shown on hover over the tool's name. */
   asked?: string
-  /** The tabs of the turn's other calls of the same server, in the header. */
+  /** The tabs of the turn's calls of the same server, in the tool's place. */
   tabs?: ReactNode
+  /** The button the tool's answer carries (`AgentAnswer.open`: "Open in Mail"), at the header's end once the call ended. */
+  open?: ForPerson['open']
   /** The words of a page that sends without the user's press (or a preview's) go to the message box. */
   onDraft(text: string): void
   /** The page cannot show (its app was uninstalled, its route is not found): the call shows as its row. */
@@ -58,12 +64,12 @@ function writesOf(connectors: ReturnType<typeof savedConnectors>) {
 
 /**
  * SDK 1.6: the call of an installed app's own tool (`ToolDef.page`) in the chat, drawn by the app's own frame
- * (docs/architecture/mail-next-plan.md, decision 4): Renshi's header and border ("Mail · Reply review"), then the app's
- * page embedded, as tall as it is up to `APP_RESULT_MAX_HEIGHT`. It runs only near the visible area, a few per chat
+ * (docs/architecture/mail-next-plan.md, decision 4): Renshi's header and border ("Mail · Draft replies", the input on
+ * hover, the tool answer's Open button at its end), then the app's page embedded, as tall as it is up to `APP_RESULT_MAX_HEIGHT`. It runs only near the visible area, a few per chat
  * (`useLiveResult`); else its saved height is kept.
  */
-export function AppResult({ chatId, sessionId, callId, opened, status, working, asked, tabs, onDraft, onFailed }: AppResultProps) {
-  const { holder, path, title } = opened.app
+export function AppResult({ chatId, sessionId, callId, opened, status, working, title, asked, tabs, open, onDraft, onFailed }: AppResultProps) {
+  const { holder, path } = opened.app
   const settings = useSettings()
   const installation = settings.apps.find((a) => a.id === holder)
   const app = useApp(installation?.app)
@@ -101,7 +107,7 @@ export function AppResult({ chatId, sessionId, callId, opened, status, working, 
     onEscape: () => section.current?.focus()
   }
 
-  const words = [title, pageTitle ?? asked].filter(Boolean).join(' · ')
+  const words = [opened.app.title ?? title, pageTitle].filter(Boolean).join(' · ')
   const reserved = Math.min(height ?? LOADING_HEIGHT, APP_RESULT_MAX_HEIGHT)
   return (
     <section
@@ -110,11 +116,25 @@ export function AppResult({ chatId, sessionId, callId, opened, status, working, 
       aria-label={`Interactive result from ${name}`}
       className="@container min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <header className="flex h-8 min-w-0 items-center gap-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
+      <header className="flex h-8 min-w-0 items-center gap-1.5 pr-1 pl-3 text-xs text-muted-foreground">
         <AppLogo icon={app?.icon} name={name} size="xs" />
         <span className="max-w-[45%] shrink-0 truncate font-medium text-foreground">{name}</span>
-        <span className="min-w-0 flex-1 truncate">{words}</span>
-        {tabs}
+        {tabs ?? <CallTitle title={words} asked={asked} />}
+        <span className="flex-1" />
+        {!tabs && status === 'running' && <Spinner aria-label="Running" className="size-3 shrink-0" />}
+        {/* A preview's pages are its Artifacts tab's: only an installation's open here. */}
+        {open && installation && (
+          <Button
+            variant="quiet"
+            size="xs"
+            aria-label={open.label}
+            className="shrink-0"
+            onClick={() => showAppPage(sessionId, { installationId: installation.id, path: open.path })}
+          >
+            <SquareArrowOutUpRightIcon data-icon="inline-start" />
+            <span className={cn(tabs && 'hidden @md:inline')}>{open.label}</span>
+          </Button>
+        )}
       </header>
       <div className="px-1.5 pb-1.5">
         <div

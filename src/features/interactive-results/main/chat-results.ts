@@ -103,7 +103,8 @@ export class ChatResults {
     const reading = (async () => {
       const ref = await source.page(call.name).catch(() => undefined)
       if (!ref) return false
-      this.host.mark(call.id, { server: ref.server })
+      const title = 'app' in ref ? ref.app.title : undefined
+      this.host.mark(call.id, { server: ref.server, ...(title && { title }) })
       const input = isObject(call.input) ? call.input : {}
       if ('app' in ref) {
         // SDK 1.6: an app's own tool's call, shown by the app's own page; its data comes with its end.
