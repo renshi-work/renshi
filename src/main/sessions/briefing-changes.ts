@@ -44,7 +44,11 @@ type BookmarkFact = { name: string; url: string; description?: string }
  * order says nothing.
  */
 export type SectionFacts = {
-  browsers: { identities: { name: string; description?: string; bookmarks: BookmarkFact[] }[]; privateBookmarks: BookmarkFact[] }
+  browsers: {
+    /** `extensions`: the ones on, usable by the agent or hidden from it (absent when none). */
+    identities: { name: string; description?: string; bookmarks: BookmarkFact[]; extensions?: { usable: string[]; hidden: string[] } }[]
+    privateBookmarks: BookmarkFact[]
+  }
   /** `pages`: the line on the items the installed apps can show. */
   tools: { connectors: { name: string; label: string; building?: true; about?: string }[]; pages?: string }
   user: { name: string }

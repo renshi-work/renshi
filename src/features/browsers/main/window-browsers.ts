@@ -3,6 +3,7 @@ import type { BrowserId } from '../../../shared/core/ids'
 import { identityPartition, type BrowserState, type ZoomDirection } from '../shared'
 import { BrowserViews } from './browser-views'
 import { clearPartition, focusedContents } from './electron'
+import type { BrowserExtensions } from './extensions'
 import { dropHistory } from './history/store'
 import type { BrowserSettings } from './identities/types'
 import type { SessionBrowsers } from './session-browsers'
@@ -19,6 +20,8 @@ export interface WindowBrowsersHost {
   /** What the menu shows may have changed (the page on screen). */
   menuChanged(): void
   settings(): BrowserSettings
+  /** The identities' Chrome extensions (main/extensions), made by the session manager; absent in the tests. */
+  readonly extensions?: BrowserExtensions
 }
 
 /**
@@ -33,6 +36,8 @@ export class WindowBrowsers {
   fullScreen = false
   /** The identities known when the settings last changed (to tell which ones were deleted). */
   private knownIdentities: Set<string>
+  /** The identities' Chrome extensions, app-wide: loaded into an identity's partition with its first browser. */
+  readonly extensions: BrowserExtensions | null
 
   constructor(
     win: BrowserWindow,
@@ -40,9 +45,21 @@ export class WindowBrowsers {
   ) {
     this.views = new BrowserViews(win, {
       sources: () => this.all().map((b) => ({ tabs: b.tabsIfOpen, onScreen: this.onScreen(b) })),
-      anyActive: () => this.host.activeSessionId() !== null
+      anyActive: () => this.host.activeSessionId() !== null,
+      laidOut: () => this.closeHiddenPopup()
     })
     this.knownIdentities = new Set(host.settings().browserIdentities.map((i) => i.id))
+    this.extensions = host.extensions ?? null
+  }
+
+  /**
+   * An extension's popup belongs over its tab's page: once that page is not on screen (another tab or browser shown,
+   * its session left, the views hidden under a Renshi menu or dialog), the popup closes.
+   */
+  private closeHiddenPopup() {
+    const runtime = this.extensions?.runtime
+    const tab = runtime?.popupTab()
+    if (tab && !this.views.visibleViews().some((view) => view.webContents === tab)) runtime?.closePopup()
   }
 
   private all(): WorkspaceBrowser[] {
@@ -135,6 +152,7 @@ export class WindowBrowsers {
     const now = new Set(settings.browserIdentities.map((i) => i.id))
     const gone = [...this.knownIdentities].filter((id) => !now.has(id))
     this.knownIdentities = now
+    this.extensions?.settingsChanged(settings)
     if (!gone.length) return
     for (const session of this.host.sessions()) session.browsers.closeOrphans(now)
     for (const id of gone) {

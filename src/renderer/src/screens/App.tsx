@@ -93,6 +93,7 @@ export function App() {
     showApp,
     showSettings,
     closeSettings,
+    leaveForSession,
     remove,
     forget
   } = useAppScreen({ sessions, cancel: starter.cancel })
@@ -701,6 +702,7 @@ export function App() {
             onRefreshProviders={refreshProviders}
             onRemoveProject={dialogs.removeProject}
             onNavigate={showSettings}
+            leaveForSession={leaveForSession}
           />
         ) : openMeta ? (
           <SettingsLinkContext.Provider

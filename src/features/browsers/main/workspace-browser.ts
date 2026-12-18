@@ -16,6 +16,7 @@ import {
 import type { BrowserController } from './browser'
 import type { BrowserViews } from './browser-views'
 import { BrowserTabs } from './browser-tabs'
+import type { ExtensionsOwner, TabExtensions } from './extensions/types'
 import { clearAuthCache, popupMenu, setSpellcheckLanguage } from './electron'
 import { deleteHistory, historyPages, historyVisits, PRIVATE_HISTORY, recordVisit, retitleVisit, setFavicon, warmHistory } from './history/store'
 import type { BrowserSettings } from './identities/types'
@@ -52,6 +53,13 @@ export interface WorkspaceBrowserHost {
   defaultBrowserName(): Promise<string | null>
   /** Spelling follows the identity's language off macOS (macOS finds the language by itself). */
   readonly spellcheck: boolean
+  /**
+   * The identity's Chrome extensions, for a browser on it (`BrowserExtensions.forTabs`); absent in the tests' hosts.
+   * `owner`: this browser, where the tabs the extensions open go while it is the identity's last one used.
+   */
+  extensions?(identity: string, owner: ExtensionsOwner): TabExtensions
+  /** A Private browser's tabs are made (`BrowserExtensions.forPrivate`): on a store extension's page they say it has none. */
+  privateStore?(partition: string): void
 }
 
 /**
@@ -65,6 +73,8 @@ export class WorkspaceBrowser {
   private tabListeners = new Set<(wc: WebContents) => void>()
   /** The HTTP sign-ins the browser last answered with (see syncSignIns). */
   private signInsKey: string | null = null
+  /** Its identity's Chrome extensions, once its pages are made (none on a Private or legacy browser). */
+  private extensions: TabExtensions | null = null
 
   constructor(
     readonly meta: SessionBrowser,
@@ -136,7 +146,20 @@ export class WorkspaceBrowser {
     if (this.browserTabs) return this.browserTabs
     const { host } = this
     host.watchDownloads(this.partition)
-    this.browserTabs = new BrowserTabs(this.partition, {
+    const identity = this.meta.kind === 'identity' && !this.meta.legacyPartition ? this.meta.identity : undefined
+    // The browser extensions open tabs in while it is their identity's one used last: these pages, while they last.
+    let made: BrowserTabs | null = null
+    const owner: ExtensionsOwner = {
+      window: host.views.window,
+      openTab: (url) => this.tabs.open(url).view.webContents,
+      controlled: () => !!this.meta.driver,
+      closed: () => !!made && this.browserTabs !== made
+    }
+    const extensions = identity && host.extensions ? host.extensions(identity, owner) : null
+    this.extensions = extensions
+    if (this.meta.kind === 'private' && !this.meta.legacyPartition) host.privateStore?.(this.partition)
+    const tabs = new BrowserTabs(this.partition, {
+      extensions,
       onState: (state) => host.stateChanged(this, state),
       attach: (view) => host.views.attach(view),
       detach: (view) => host.views.detach(view),
@@ -158,6 +181,8 @@ export class WorkspaceBrowser {
       onVisitTitle: (id, title) => retitleVisit(this.historyKey, id, title),
       onFavicon: (pageUrl, dataUrl) => setFavicon(this.historyKey, pageUrl, dataUrl)
     })
+    this.browserTabs = made = tabs
+    this.browserTabs.setControlled(!!this.meta.driver)
     this.applySpellcheck()
     return this.browserTabs
   }
@@ -211,9 +236,15 @@ export class WorkspaceBrowser {
         addImage: (_point, srcURL) => this.host.addImage(this, { srcURL, alt: params.altText, frame: params.frame }),
         addSelection: () => this.host.addSelection(this, params.frame),
         screenshot: () => this.host.takeScreenshot(),
-        defaultBrowser
+        defaultBrowser,
+        extensionItems: this.extensions?.menuItems(tab.view.webContents, params, !!this.meta.driver) ?? []
       })
     )
+  }
+
+  /** Its driver changed (`SessionBrowsers.setDriver`): its extensions without agent access are walled off while a chat drives. */
+  driverChanged() {
+    this.browserTabs?.setControlled(!!this.meta.driver)
   }
 
   /**
@@ -285,6 +316,7 @@ export class WorkspaceBrowser {
     this.tabListeners.clear()
     this.browserTabs?.dispose()
     this.browserTabs = null
+    this.extensions = null
     this.host.stateChanged(this, null)
   }
 }

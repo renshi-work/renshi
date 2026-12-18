@@ -1,5 +1,6 @@
 import { existsSync, rmSync } from 'node:fs'
-import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
+import { basename, join } from 'node:path'
+import { app, dialog, Notification, powerSaveBlocker, type BrowserWindow, type OpenDialogOptions, type WebContents } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CopyBranch, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange, Worktree } from '../../shared/core/sessions'
@@ -17,8 +18,8 @@ import { contextDir, filesDir } from './briefing'
 import { endSessionServers } from '../../features/apps/main'
 import type { EditorKey } from '../../features/apps/shared'
 import { capturesContract } from '../../features/captures/shared'
-import { clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
-import { browsersContract } from '../../features/browsers/shared'
+import { BrowserExtensions, clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
+import { browserExtensionsContract, browsersContract } from '../../features/browsers/shared'
 import type { Chat } from '../chats/chat'
 import { notesFiles } from '../../features/notes/main'
 import { findingsContract } from '../../features/findings/shared'
@@ -72,6 +73,49 @@ export interface SessionManagerHooks {
  */
 function trackSessionCreated(chat: ChatMeta, by: CausedBy) {
   track('session_created', { ...chatTelemetry(chat), model: chat.model, ...profileTelemetry(resolveProfile(getSettings(), chat.profile)), by })
+}
+
+/**
+ * The window's manager the app's extensions reach (its events, its sessions' browsers, its folder picker): the one of
+ * the window open now, null while none is (macOS keeps the app running with its window closed).
+ */
+let extensionsWindow: SessionManager | null = null
+let extensions: BrowserExtensions | null = null
+
+function bindExtensions(manager: SessionManager | null) {
+  extensionsWindow = manager
+}
+
+/**
+ * The identities' Chrome extensions, one for the app's life: Electron keeps an identity's partition, the extensions
+ * loaded in it and electron-chrome-extensions on it (one per session, a second one throws) when the window closes, so
+ * a window opened again (the Dock, macOS) binds to the same instead of making its own (`extensionsWindow`).
+ */
+function appExtensions(): BrowserExtensions {
+  extensions ??= new BrowserExtensions({
+    settings: () => getSettings(),
+    apply: (action) => void applySettingsAction(action),
+    // No window open: nobody to tell; a window opened later reads the lists again.
+    emit: emitter(browserExtensionsContract, (event) => extensionsWindow?.emit(event)),
+    track,
+    folder: join(app.getPath('userData'), 'browser-extensions'),
+    projectNames: (identity) =>
+      Object.entries(getSettings().projects)
+        .filter(([, project]) => project.browserIdentities?.some((i) => i.identity === identity))
+        .map(([path]) => getProject(path)?.name ?? basename(path)),
+    pickFolder: async () => {
+      const win = extensionsWindow?.window
+      const options: OpenDialogOptions = { properties: ['openDirectory'] }
+      const picked = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      return picked.canceled ? null : (picked.filePaths[0] ?? null)
+    },
+    openTab: (identity, url, browserId) => {
+      if (!extensionsWindow) throw new Error('Open Renshi’s window to use a browser on this identity.')
+      return extensionsWindow.openOnIdentity(identity, url, browserId)
+    },
+    browserOf: (wc) => extensionsWindow?.browserOf(wc) ?? null
+  })
+  return extensions
 }
 
 export class SessionManager {
@@ -132,8 +176,12 @@ export class SessionManager {
       activeSessionId: () => this.activeId,
       emitState: (sessionId, browserId, state) => this.events.browsers.state({ sessionId, browserId, state }),
       menuChanged: () => this.updateMenu(),
-      settings: () => getSettings()
+      settings: () => getSettings(),
+      extensions: appExtensions()
     })
+    // The app's extensions reach this window from now on; the settings may have changed while no window was open.
+    bindExtensions(this)
+    this.browsers.extensions?.settingsChanged(getSettings())
     // One session that cannot be built (its folder unreadable, a slice failing) is skipped for this launch, its file
     // left alone for the next: it must not take the window and every other session down with it.
     for (const stored of loadSessions()) {
@@ -263,6 +311,32 @@ export class SessionManager {
   browserSession(id: BrowserId): Session | undefined {
     for (const session of this.sessions.values()) if (session.browsers.has(id)) return session
     return undefined
+  }
+
+  /**
+   * An extension's page (its options, the Chrome Web Store) opens on its identity: in `browserId` when it is open, else
+   * as a link of the session on screen (a browser on the identity no chat drives, else a new one).
+   */
+  openOnIdentity(identity: string, url: string, browserId?: BrowserId): BrowserId {
+    const browser = browserId ? this.browserSession(browserId)?.browsers.get(browserId) : undefined
+    if (browser) {
+      browser.tabs.open(url)
+      return browser.id
+    }
+    const session = this.activeId ? this.sessions.get(this.activeId) : undefined
+    if (!session) throw new Error('Open a session to use a browser on this identity.')
+    return session.browsers.openPage(url, { kind: 'identity', identity }).id
+  }
+
+  /** The browser a page belongs to (the store's tab where "Add to Chrome" was pressed), or null. */
+  browserOf(wc: WebContents): BrowserId | null {
+    for (const session of this.sessions.values()) for (const browser of session.browsers.list()) if (browser.owns(wc)) return browser.id
+    return null
+  }
+
+  /** The window, for a dialog of the app's extensions (Load unpacked's folder picker). */
+  get window(): BrowserWindow {
+    return this.win
   }
 
   /** Sessions can be started: the agents' tool server answers. */
@@ -723,6 +797,9 @@ export class SessionManager {
   contextFolder = (id: string) => contextDir(this.require(id).meta)
 
   shutdown() {
+    // The app's extensions outlive the window (macOS): they stop reaching it, their popup (its child) goes.
+    if (extensionsWindow === this) bindExtensions(null)
+    this.browsers.extensions?.windowClosed()
     this.unsubscribe()
     clearInterval(this.settleTimer)
     for (const s of this.sessions.values()) s.dispose()

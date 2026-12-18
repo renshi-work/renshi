@@ -40,8 +40,16 @@ export default defineConfig({
       // A sandboxed preload can only require `electron`: Sentry's preload is bundled in, and so would be `diff` (behind
       // features/project-files' shared index, which the contracts import) if the preload used it: it is dropped instead.
       externalizeDeps: { exclude: ['@sentry/electron', 'diff'] },
-      // Sandboxed preload scripts must be CommonJS.
-      rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } }
+      // Sandboxed preload scripts must be CommonJS. Besides the window's, the preloads of the identities' Chrome
+      // extensions (features/browsers/main/extensions/preloads.ts): each self-contained, requiring `electron` alone.
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          'extension-namespace': resolve(__dirname, 'src/preload/extensions/browser-namespace.ts'),
+          'extension-walls': resolve(__dirname, 'src/preload/extensions/walls.ts')
+        },
+        output: { format: 'cjs', entryFileNames: '[name].cjs' }
+      }
     }
   },
   renderer: {

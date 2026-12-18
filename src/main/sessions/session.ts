@@ -42,6 +42,7 @@ import {
   clearPartition,
   SessionBrowsers,
   WorkspaceBrowser,
+  type ExtensionsOwner,
   type WorkspaceBrowserHost
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
@@ -223,6 +224,7 @@ export class Session {
       },
       writeContextFile: (name, content) => writeContextFile(this.meta, name, content)
     })
+    const { extensions } = manager.browsers
     const browserHost: WorkspaceBrowserHost = {
       session: this.meta,
       settings: () => getSettings(),
@@ -245,7 +247,11 @@ export class Session {
       addSelection: (browser, frame) => void this.captures.addClip(browser.id, { clip: 'selection', frame }).catch(() => {}),
       takeScreenshot: () => manager.events.system.command({ command: { type: 'take-screenshot' } }),
       defaultBrowserName,
-      spellcheck: !isMac
+      spellcheck: !isMac,
+      ...(extensions && {
+        extensions: (identity: string, owner: ExtensionsOwner) => extensions.forTabs(identity, owner),
+        privateStore: (partition: string) => extensions.forPrivate(partition)
+      })
     }
     this.browsers = new SessionBrowsers({
       meta: this.meta,
@@ -256,6 +262,8 @@ export class Session {
       create: (meta) => new WorkspaceBrowser(meta, browserHost),
       closed: (id, partition, unwatch) => {
         this.captures.browserClosed(id)
+        // The store's "Add to Chrome" it still asks about is refused: nobody will see the question now.
+        extensions?.browserClosed(id)
         if (unwatch) this.downloads.unwatch(partition)
       },
       clearStorage: (partition) => void clearPartition(partition).catch(() => {}),

@@ -1,7 +1,7 @@
 import type { AgentConnection } from '../../../features/agents/shared'
 import type { AppInstallation } from '../../../features/apps/shared'
 import type { AppSkill } from '../../../features/skills/shared'
-import type { Bookmark, BrowserIdentity, ProjectBrowserIdentity } from '../../../features/browsers/shared'
+import type { Bookmark, BrowserIdentity, IdentityExtension, ProjectBrowserIdentity } from '../../../features/browsers/shared'
 import type { ProjectEnvironment, ProjectSettings } from '../../../shared/core/projects'
 import type { Settings } from '../../../shared/app-settings'
 import type { NotificationSettings } from '../../../features/notifications/shared'
@@ -198,8 +198,32 @@ export const IDENTITY_ACCESS = {
   colorScheme: tools('set_browser_identity_pages'),
   /** Field by field: BOOKMARK_ACCESS. */
   bookmarks: tools('set_bookmark', 'remove_bookmark'),
-  description: tools('set_browser_identity')
+  description: tools('set_browser_identity'),
+  /** Field by field: EXTENSION_ACCESS. */
+  extensions: {
+    userOnly:
+      'Extensions run in every browser on the identity and read its pages; which ones an agent meets widens its powers. An agent may only ask (request_browser_extension); the user answers.'
+  }
 } as const satisfies Record<keyof BrowserIdentity, AgentAccess>
+
+const EXTENSION_CHOICE = { userOnly: 'What an extension may do in the identity’s browsers is the user’s choice: an agent never widens its own powers.' } as const
+
+/**
+ * An identity's extension (`BrowserIdentity.extensions`): the user's alone. An agent can ask to add one or to use one
+ * (`request_browser_extension`, a question only the user answers in the chat), never pin, turn off, remove or let agents use one.
+ */
+export const EXTENSION_ACCESS = {
+  id: { internal: 'Chrome’s id of the extension.' },
+  name: { internal: 'From its manifest.' },
+  version: { internal: 'From its manifest; updates are Renshi’s.' },
+  source: EXTENSION_CHOICE,
+  addedAt: { internal: 'Set when it is added.' },
+  off: EXTENSION_CHOICE,
+  pinned: EXTENSION_CHOICE,
+  agents: { userOnly: 'Whether agents meet the extension in the browsers they control (a password manager fills their logins): an agent never widens its own powers.' },
+  granted: { internal: 'The access the user agreed to when adding it.' },
+  pendingUpdate: { internal: 'An update waiting for the user’s review.' }
+} as const satisfies Record<keyof IdentityExtension, AgentAccess>
 
 /** Giving an identity to a project is always asked (`set_browser_identity`): it lets the agent open it without asking. */
 export const PROJECT_IDENTITY_ACCESS = {

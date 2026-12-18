@@ -28,3 +28,6 @@ overrides:
   '@electron/rebuild>node-gyp': 13.2.0
   # electron-updater asks for ~7.7.3.
   'semver@>=7 <7.8.6': ^7.8.6
+  # electron-chrome-web-store 0.13 asks for adm-zip 0.5 (high advisories); 0.6.1 keeps the AdmZip(buffer) and
+  # extractAllTo it uses, and Renshi's installer unpacks extensions itself anyway.
+  'adm-zip@<0.6.1': 0.6.1

@@ -1,5 +1,6 @@
 import type { PermissionRequest } from '../../../../shared/core/transcript'
 import { isRoutineAsk } from '../../../../features/routines/shared'
+import { isExtensionAsk } from '../../../../features/browsers/shared'
 import { toolLabel } from '@/chat/transcript/tool-labels'
 
 /** A permission request as the prompt and the browser-mode bar show it. */
@@ -54,6 +55,18 @@ export function permissionDetail(request: PermissionRequest): PermissionDetail {
       summary: `${confirm.toLowerCase()} a routine`,
       args: [title, ...lines].join('\n'),
       argsLine: [title, ...lines].join(' ').replace(/\s+/g, ' ')
+    }
+  }
+  // An agent's ask about a browser extension: the question, what it can do or the warning, the identity.
+  if (isExtensionAsk(request.input)) {
+    const { kind, extension, identity, can, warning } = request.input
+    const question = request.questions?.[0]?.question ?? `${kind === 'add' ? 'Add' : 'Let agents use'} ${extension.name} on ${identity.name}?`
+    const lines = [question, ...(warning ? [warning.title] : []), ...can]
+    return {
+      tool: toolLabel(request.toolName),
+      summary: kind === 'add' ? `add ${extension.name} to ${identity.name}` : `let agents use ${extension.name} on ${identity.name}`,
+      args: lines.join('\n'),
+      argsLine: lines.join(' ').replace(/\s+/g, ' ')
     }
   }
   const input = request.input && typeof request.input === 'object' ? (request.input as Record<string, unknown>) : null

@@ -72,6 +72,7 @@ export function chatHost(session: Session, manager: SessionManager, chat: ChatMe
       connectors: (provider, profile, env) => chatConnectors(provider, profile, manager.tools.urlsFor(session.meta.id, chat.id).apps, session.meta, env),
       apps: (provider, profile, env) => chatApps(provider, profile, session.meta.project, env),
       browsers: () => session.browsers,
+      extensions: () => manager.browsers.extensions,
       browserServer: (target, secrets) => manager.playwright.createServer(target, session.meta.cwd, playwrightOutputDir(session.meta), secrets)
     },
     emit: manager.events.chats,

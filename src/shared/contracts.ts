@@ -13,7 +13,7 @@ import { changesContract } from '../features/changes/shared'
 import { terminalContract } from '../features/terminal/shared'
 import { agentArtifactsContract } from '../features/agent-artifacts/shared'
 import { capturesContract } from '../features/captures/shared'
-import { browsersContract } from '../features/browsers/shared'
+import { browserExtensionsContract, browsersContract } from '../features/browsers/shared'
 import { notificationsContract } from '../features/notifications/shared'
 import { routinesContract } from '../features/routines/shared'
 import { appsContract } from '../features/apps/shared'
@@ -58,6 +58,7 @@ export const CONTRACTS = {
   agentArtifacts: agentArtifactsContract,
   captures: capturesContract,
   browsers: browsersContract,
+  browserExtensions: browserExtensionsContract,
   notifications: notificationsContract,
   routines: routinesContract,
   apps: appsContract,

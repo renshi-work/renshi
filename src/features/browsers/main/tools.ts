@@ -54,4 +54,26 @@ export function registerBrowserTools(server: McpServer, { browsers, signal }: Br
     { browser: z.string().describe('Its name or id, from list_browsers') },
     async ({ browser }) => text(browsers.close(browser))
   )
+
+  tool(
+    'ask_user_to_sign_in',
+    'At a sign-in page you cannot pass with the project\'s variables, hand your current browser to the user: they take it back, sign in (their password manager is there for them, never for you) and give it back. It returns at once: end your turn then with one short sentence saying what to sign in to and why. Their next message says "Signed in … Go on." and the browser is yours again. Never type the user\'s own passwords.',
+    {
+      site: z.string().optional().describe('The site to sign in to, e.g. "github.com"; the current page\'s by default'),
+      why: z.string().describe('What you were doing that needs the sign-in, in a few words')
+    },
+    async ({ site }) => text(browsers.askSignIn(site))
+  )
+
+  tool(
+    'request_browser_extension',
+    "Ask the user to add a Chrome extension from the Chrome Web Store to one of the project's identities, or to let you use one already there (extensions are hidden in the browsers you control unless the user lets agents use them). Only the user answers, in a card in this chat; the call waits for the answer. Ask only when the user's request needs the extension, never just to get past a sign-in (call ask_user_to_sign_in).",
+    {
+      identity: z.string().describe("The identity's name, from list_browsers, e.g. \"Work\""),
+      extension: z.string().describe('Its Chrome Web Store link (chromewebstore.google.com/detail/…) or its 32-letter id'),
+      agents: z.boolean().optional().describe('To add one: you would use it too (else it is for the user only)'),
+      why: z.string().describe('Why the task needs it, in one sentence: say it in your message too, before you call')
+    },
+    async ({ identity, extension, agents }) => text(await browsers.requestExtension({ identity, extension, agents }, signal))
+  )
 }

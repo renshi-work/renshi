@@ -75,6 +75,10 @@ registers the shown browser as the `workspace` find host (features/find).
 - History (⌘Y): this browser's history by day, scoped to the project or every project for an identity; "Clear all…"
   asks inside the workspace.
 
+## Extensions (`extensions/`)
+
+The toolbar's pinned icons and puzzle, the adding rows, an identity's Extensions in Settings: `extensions/CLAUDE.md`.
+
 ## Settings
 
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
@@ -86,6 +90,7 @@ bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Priv
 (`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
 
 Project settings → Browser
-(`ProjectBrowserIdentities`): the identities given to the project, read only, each row opening its page, and "Manage
-identities…"; then its views (`ProjectSiteViews`), each with Rename and Remove. `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
+(`ProjectBrowserIdentities`): the identities given to the project, read only, each with its extensions and what agents
+meet of each (6c), each row opening its page, and "Manage identities…"; then its views (`ProjectSiteViews`), each with
+Rename and Remove. `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

@@ -15,11 +15,11 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   (`window.api.browsers`).
   `BrowserKind` and `ViewportPreset` live in `src/shared/core/browsers.ts` so captures need not reach here.
 - `main/`: a session's browsers, a chat's side of them, the window's browsers, tabs, the Playwright bridge, the agent
-  in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks) and
-  `main/history/` (the history store), each with its own CLAUDE.md.
+  in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks),
+  `main/history/` (the history store) and `main/extensions/` (identities' Chrome extensions), each with its own CLAUDE.md.
 - `renderer/`: the workspace's browsers (`useWorkspaceBrowsers`; their pills are core's `WorkspacePills`),
   `BrowserPanel` (pages, toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
-  project page's Browser tab (`renderer/CLAUDE.md`).
+  project page's Browser tab (`renderer/CLAUDE.md`; extensions: `renderer/extensions/CLAUDE.md`).
 
 ## Seams
 
@@ -61,6 +61,22 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   tooltip, only an `aria-label`; Renshi's own tools (viewport, comment, screenshot, record, DevTools, Full screen) keep
   theirs.
 - The session store stays at version 2: `browsers` is optional in `SessionMeta`.
+
+## The agent's asks (boards 5c–5g)
+
+It never widens its own access: it asks, only the user answers, never Renshi (Full access included).
+- Sign-in hand-off: `ask_user_to_sign_in` returns at once (the agent ends its turn), setting `SessionBrowser.handOff`
+  (a host only) on its current browser. The chat's composer shows `HandOffCard`: Take back marks it `taken`; "Give
+  back and go on" (`SessionBrowsers.handOffDone`) gives the browser back with no note and sends the chat "Signed in to
+  ‹site› in ‹identity›. Go on." as the user's message (`ChatBrowsers.signedIn`); × drops it. Given to another chat, or
+  let go of by its chat, it ends. Telemetry: `sign_in_hand_off`.
+- `request_browser_extension` (`main/extension-asks.ts`): a Chrome Web Store link or id (never a folder), on an
+  identity of the project. Missing: read first (`installer.prepare`), then the 5f card; there but hidden from agents:
+  the 5g card with `agentAccessWarning`. The card is `ExtensionAsk` as the `input` of one question
+  (`Chat.askQuestions`), answered with `EXTENSION_ASK_ANSWERS` (`ExtensionAskBody` in core's `AskCard`). Only an
+  answer installs (`agents` per answer) or turns "Agents can use it" on (`extension.set`, applied by main, only if the
+  record is still the one the card showed); no answer changes nothing. The card's focus (↵) is on the refusal. Off,
+  or an update waiting: only the user turns it on, the agent is told so.
 
 ## Still outside this folder
 

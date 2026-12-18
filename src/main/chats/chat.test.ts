@@ -989,6 +989,21 @@ describe('what the sidebar reads off the chat', () => {
     expect(t.meta.waitingFor).toBeUndefined()
   })
 
+  it('asks a tool’s own card as a question, in Full access too, the answers its labels', async () => {
+    const t = open({ chat: { permissionMode: 'bypass' } })
+    await t.chat.send([{ text: 'Go' }], BOX)
+    const input = { extensionAsk: true, kind: 'agents' }
+    const asked = t.chat.askQuestions([{ question: 'Let agents use 1Password in Work?', options: [{ label: 'Don’t allow' }, { label: 'Let agents use it' }] }], new AbortController().signal, undefined, {
+      toolName: 'mcp__qa__request_browser_extension',
+      input
+    })
+    const [pending] = t.chat.permissions.values()
+    expect(pending.request).toMatchObject({ toolName: 'mcp__qa__request_browser_extension', input, questions: [{ question: 'Let agents use 1Password in Work?' }] })
+    expect(t.meta.waitingFor).toBe('question')
+    pending.resolve({ answers: [['Let agents use it']] })
+    expect(await asked).toEqual([['Let agents use it']])
+  })
+
   it('times the turn: set when it starts, kept while it runs, cleared when it stops', async () => {
     const t = open()
     vi.setSystemTime(1_000)

@@ -52,6 +52,8 @@ export class SessionBrowsers {
     )
     for (const meta of host.meta.browsers) {
       if (!open(meta.driver)) delete meta.driver
+      // A sign-in hand-off lives while the chat that asked is open.
+      if (meta.handOff && !open(meta.handOff.chat)) delete meta.handOff
       // Saved before a take-back made a browser the user's: one its opener no longer drives is theirs.
       if (meta.openedBy !== 'user' && meta.openedBy !== meta.driver) meta.openedBy = 'user'
       this.browsers.set(meta.id, host.create(meta))
@@ -133,6 +135,11 @@ export class SessionBrowsers {
    */
   openLink(url: string, on: LinkBrowser, prefer?: BrowserId): WorkspaceBrowser {
     if (!isWebUrl(url)) throw new Error('Only web links can be opened.')
+    return this.openPage(url, on, prefer)
+  }
+
+  /** As `openLink`, for any address: an extension's page (its options, a tab it opens) on its identity. Main's only. */
+  openPage(url: string, on: LinkBrowser, prefer?: BrowserId): WorkspaceBrowser {
     const own = this.list().filter((b) => !b.driver && !b.meta.legacyPartition && sameKind(b.meta, on))
     const browser = own.find((b) => b.id === prefer) ?? own[0]
     if (!browser) return this.open({ ...on, url })
@@ -218,11 +225,57 @@ export class SessionBrowsers {
     if (before?.running && browser.agentActive) throw new Error(`Chat ${before.slot}'s agent is using ${browser.name}. Stop it first.`)
     if (next) browser.meta.driver = next.chatId
     else delete browser.meta.driver
+    browser.driverChanged()
     // Taken from the chat whose agent opened it: the user's from now on, whoever drives it next (Give to chat holds).
     if (browser.meta.openedBy !== 'user' && browser.meta.openedBy !== next?.chatId) browser.meta.openedBy = 'user'
+    const handOff = browser.meta.handOff
+    // The user takes the browser to sign in, as the chat asked (5c → 5d): its card now offers "Give back and go on".
+    const signingIn = handOff && !next && !opts.quiet && before?.chatId === handOff.chat ? before : undefined
+    if (handOff && signingIn) {
+      handOff.taken = true
+      signingIn.handOffTaken()
+    } else if (handOff && (next ? next.chatId !== handOff.chat : opts.quiet)) {
+      // Given to another chat, or its chat let go of it (closing): the hand-off is over.
+      delete browser.meta.handOff
+    }
     if (before && !opts.quiet) before.taken(browser)
     else if (before) before.closed(browser)
     if (next && !opts.requested) next.given(browser)
+    this.host.changed()
+  }
+
+  /**
+   * A chat's agent stopped at a sign-in and asks the user to do it (`ask_user_to_sign_in`, 5c): the browser it drives
+   * gets `handOff`, which its chat's composer shows as a card (Take back, then "Give back and go on").
+   */
+  askSignIn(id: BrowserId, chatId: ChatId, site?: string) {
+    const browser = this.require(id)
+    if (browser.driver !== chatId) throw new Error(`${browser.name} is not this chat's browser.`)
+    browser.meta.handOff = { chat: chatId, ...(site && { site }) }
+    this.host.changed()
+  }
+
+  /**
+   * The sign-in hand-off's card is done (`SessionBrowser.handOff`). `goOn` ("Give back and go on", 5d → 5e): the
+   * browser goes back to the chat that asked, which is sent "Signed in to ‹site› in ‹identity›. Go on."; else (×) the
+   * card goes and the browser stays as it is.
+   */
+  handOffDone(id: BrowserId, goOn: boolean) {
+    const browser = this.require(id)
+    const handOff = browser.meta.handOff
+    if (!handOff) return
+    const chat = goOn ? this.host.chat(handOff.chat) : undefined
+    if (goOn && !chat) throw new Error('The chat that asked is closed.')
+    if (chat && browser.driver && browser.driver !== chat.chatId) {
+      const other = this.host.chat(browser.driver)
+      throw new Error(`${other ? `Chat ${other.slot}` : 'Another chat'} controls ${browser.name} now. Take it back first.`)
+    }
+    delete browser.meta.handOff
+    if (chat) {
+      // Asked for by the chat itself (`requested`): no "the user gave you" note, the message says it.
+      if (browser.driver !== chat.chatId) this.setDriver(id, chat.chatId, { requested: true })
+      chat.signedIn(browser, handOff.site)
+    }
     this.host.changed()
   }
 

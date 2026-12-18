@@ -67,6 +67,11 @@ export function browsersHandlers(deps: BrowsersHandlersDeps): Handlers<BrowsersC
       found.session.setDriver(id, chatId)
     },
     clearIdentity: (id) => deps.clearIdentity(id),
+    handOffDone(id, goOn) {
+      const found = deps.find(id)
+      if (!found) throw new Error('That browser is closed.')
+      found.session.handOffDone(id, goOn)
+    },
     show: (id) => deps.show(id),
     setBounds: (rect) => deps.setBounds(rect),
     setHidden: (hidden) => deps.setHidden(hidden),

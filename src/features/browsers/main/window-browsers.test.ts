@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type { BrowserId } from '../../../shared/core/ids'
+import type { BrowserExtensions } from './extensions'
 import type { SessionBrowsers } from './session-browsers'
 import type { WorkspaceBrowser } from './workspace-browser'
 
@@ -56,7 +57,7 @@ function fakeSession(id: string, browsers: FakeBrowser[]) {
   }
 }
 
-function setup() {
+function setup(extensions?: unknown) {
   const a1 = fakeBrowser('a1', 's1')
   const a2 = fakeBrowser('a2', 's1', 'admin')
   const b1 = fakeBrowser('b1', 's2', 'admin')
@@ -73,7 +74,8 @@ function setup() {
     activeSessionId: () => active,
     emitState: vi.fn(),
     menuChanged: vi.fn(),
-    settings: () => settings
+    settings: () => settings,
+    ...(extensions ? { extensions: extensions as BrowserExtensions } : {})
   }
   const browsers = new WindowBrowsers(win as unknown as BrowserWindow, host)
   const asBrowser = (b: FakeBrowser) => b as unknown as WorkspaceBrowser
@@ -236,5 +238,29 @@ describe('WindowBrowsers', () => {
     expect(a2.tab.reload).toHaveBeenCalled()
     expect(b1.tab.reload).toHaveBeenCalled()
     expect(a1.tab.reload).not.toHaveBeenCalled()
+  })
+
+  it('closes an extension’s popup once its tab’s page leaves the screen: another browser, no session, the views hidden', () => {
+    let popupTab: unknown = null
+    const runtime = { popupTab: () => popupTab, closePopup: vi.fn(() => void (popupTab = null)) }
+    const { browsers, a1, a2, setActive } = setup({ runtime, settingsChanged: vi.fn(), identitiesGone: vi.fn() })
+    browsers.views.setBounds({ x: 0, y: 0, width: 300, height: 200 })
+    browsers.show(a2.id)
+    popupTab = a2.tab.view.webContents
+    browsers.views.layout()
+    expect(runtime.closePopup).not.toHaveBeenCalled()
+    browsers.show(a1.id)
+    expect(runtime.closePopup).toHaveBeenCalledOnce()
+
+    for (const leave of [() => setActive(null), () => browsers.views.setHidden(true)]) {
+      runtime.closePopup.mockClear()
+      setActive('s1')
+      browsers.views.setHidden(false)
+      browsers.show(a2.id)
+      popupTab = a2.tab.view.webContents
+      leave()
+      browsers.views.layout()
+      expect(runtime.closePopup).toHaveBeenCalled()
+    }
   })
 })

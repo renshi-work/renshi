@@ -66,6 +66,7 @@ describe('Settings page registry', () => {
       'browser#browser-identities',
       'browser#open-links-in',
       'browser#bookmarks-bar',
+      'browser#identity-extensions',
       'browser#private-bookmarks',
       'agents#agent-status',
       'agents#agent-executable',

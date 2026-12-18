@@ -28,22 +28,51 @@ export type LeasedPage = Pick<WebContents, 'isDestroyed'> & {
   debugger: Pick<Debugger, 'isAttached' | 'attach' | 'detach' | 'sendCommand' | 'on' | 'removeListener'>
 }
 
+/** What the leases of one page share. */
+interface Hold {
+  count: number
+  /** A debugger event is being handled in this turn: commands wait for the next one (`queue`). */
+  inEvent: boolean
+  /** Commands sent during an event's turn, in order, run on the next turn. */
+  queue: (() => void)[]
+}
+
 /** The leases held on each page. */
-const holds = new WeakMap<LeasedPage, { count: number }>()
+const holds = new WeakMap<LeasedPage, Hold>()
 
 /**
  * Takes a lease on `page`'s debugger, shared by everyone who uses it: the first command attaches it, the last release
  * detaches it. The detach waits for the next turn (`setImmediate`): Electron crashes when a debugger detaches inside
- * its own `message` or `detach` handler, and a release can come from a promise settled there.
+ * its own `message` or `detach` handler, and a release can come from a promise settled there. Commands too: one sent
+ * while an event of the page's debugger is handled (by a listener, or a promise it settled) waits for the next turn,
+ * in order with the ones sent after it (the POC of browser extensions saw Electron crash once on such a command).
  */
 export function debuggerLease(page: LeasedPage): DebuggerLease {
   const dbg = page.debugger
   let hold = holds.get(page)
-  if (!hold) holds.set(page, (hold = { count: 0 }))
+  if (!hold) holds.set(page, (hold = { count: 0, inEvent: false, queue: [] }))
   const shared = hold
   shared.count++
   let held = true
   const listeners = new Map<(...args: never[]) => void, 'message' | 'detach'>()
+
+  /** An event of the debugger is handled now: what is sent until the turn ends goes out on the next one. */
+  const eventTurn = () => {
+    if (shared.inEvent) return
+    shared.inEvent = true
+    setImmediate(() => {
+      shared.inEvent = false
+      for (const run of shared.queue.splice(0)) run()
+    })
+  }
+  const command = <T>(method: string, params: Record<string, unknown> | undefined, sessionId: string | undefined): Promise<T> => {
+    try {
+      if (!dbg.isAttached()) dbg.attach('1.3')
+    } catch (err) {
+      return Promise.reject(err)
+    }
+    return dbg.sendCommand(method, params ?? {}, sessionId) as Promise<T>
+  }
 
   const off = (wrapped: (...args: never[]) => void) => {
     const name = listeners.get(wrapped)
@@ -58,21 +87,28 @@ export function debuggerLease(page: LeasedPage): DebuggerLease {
     },
     send<T>(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<T> {
       if (!held) return Promise.reject(new Error('This debugger lease was released.'))
-      try {
-        if (!dbg.isAttached()) dbg.attach('1.3')
-      } catch (err) {
-        return Promise.reject(err)
-      }
-      return dbg.sendCommand(method, params ?? {}, sessionId) as Promise<T>
+      if (!shared.inEvent && !shared.queue.length) return command<T>(method, params, sessionId)
+      return new Promise<T>((resolve, reject) => {
+        shared.queue.push(() => {
+          if (page.isDestroyed()) return reject(new Error('The page went away.'))
+          command<T>(method, params, sessionId).then(resolve, reject)
+        })
+      })
     },
     onEvent(listener: CdpListener) {
-      const wrapped = (_event: unknown, method: string, params: unknown, sessionId?: string) => listener(method, params as never, sessionId)
+      const wrapped = (_event: unknown, method: string, params: unknown, sessionId?: string) => {
+        eventTurn()
+        listener(method, params as never, sessionId)
+      }
       listeners.set(wrapped, 'message')
       dbg.on('message', wrapped as never)
       return () => off(wrapped)
     },
     onDetach(listener: () => void) {
-      const wrapped = () => listener()
+      const wrapped = () => {
+        eventTurn()
+        listener()
+      }
       listeners.set(wrapped, 'detach')
       dbg.on('detach', wrapped)
       return () => off(wrapped)

@@ -26,7 +26,7 @@ import { ChatResults } from '../../features/interactive-results/main'
 import { appRepository, briefingOf, contextDir, skillsPluginDir } from '../sessions/briefing'
 import { briefingChanges, briefingText, changesNote, factsOf, withChanges, withoutSecrets, type Briefing, type BriefingChange, type SectionId } from '../sessions/briefing-changes'
 import { summarize } from '../../features/findings/main'
-import { ChatBrowsers } from '../../features/browsers/main'
+import { ChatBrowsers, extensionAsksOf } from '../../features/browsers/main'
 import { agentEnv, getSettings, sessionVariableList, sessionVariables } from '../settings'
 import type { ChatConnectors, ChatHost, ChatKnowledge, StoredChat } from './host'
 import { skillTelemetry } from '../../shared/telemetry'
@@ -199,8 +199,22 @@ export class Chat implements RunnerHost {
         const secrets: Record<string, string> = {}
         for (const v of sessionVariableList(this.session.project, this.session.environment?.id)) if (v.secret && v.value) secrets[v.key] = v.value
         return this.host.agent.browserServer(target, secrets)
-      }
+      },
+      extensions: () => {
+        const extensions = this.host.agent.extensions()
+        return extensions && extensionAsksOf(extensions)
+      },
+      askCard: (toolName, input, questions, signal) => this.askQuestions(questions, signal, undefined, { toolName, input }),
+      sendAsUser: (text) => this.sendAsUser(text),
+      signInHandOff: (step) => track('sign_in_hand_off', { step })
     })
+  }
+
+  /** A message Renshi sends for the user from something they pressed (the sign-in hand-off's "Give back and go on"). */
+  private async sendAsUser(text: string) {
+    const origin: MessageOrigin = { by: 'user' }
+    if (this.meta.status === 'running') return this.enqueue([{ text }], origin)
+    return this.deliver([{ text }], { own: true, origin })
   }
 
   /** Whether the profile had a browser when last looked at (see syncProfile). */
@@ -1231,16 +1245,21 @@ export class Chat implements RunnerHost {
     return 'allow'
   }
 
-  async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string): Promise<string[][] | null> {
+  /**
+   * The agent's questions in the composer's card, answered with labels (null: skipped, or aborted). `card`: a tool of
+   * Renshi's asks with a card of its own drawn from `input` (an `ExtensionAsk`), answered the same way.
+   */
+  async askQuestions(questions: AgentQuestion[], signal: AbortSignal, toolUseId?: string, card?: { toolName: string; input: unknown }): Promise<string[][] | null> {
     const usable = questions.filter((q) => q.question.trim())
     if (!usable.length) return null
-    const tool = toolUseId ?? this.items.findLast((i) => i.kind === 'tool' && i.status === 'running' && ASK_TOOLS.has(i.name))?.id
+    // A card's tool keeps its own row: the answers are its result.
+    const tool = card ? undefined : (toolUseId ?? this.items.findLast((i) => i.kind === 'tool' && i.status === 'running' && ASK_TOOLS.has(i.name))?.id)
     const request: PermissionRequest = {
       id: randomUUID(),
       sessionId: this.session.id,
       chatId: this.id,
-      toolName: 'AskUserQuestion',
-      input: undefined,
+      toolName: card?.toolName ?? 'AskUserQuestion',
+      input: card?.input,
       canAlwaysAllow: false,
       questions: usable
     }
