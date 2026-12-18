@@ -35,6 +35,7 @@ export function ProjectFilePage({
   onOpenFolder,
   onShowDiff,
   editing,
+  focusText,
   onRename,
   onDelete,
   onClose
@@ -61,6 +62,8 @@ export function ProjectFilePage({
   onShowDiff: (path: string) => void
   /** Its name typed in the header (Rename while the list is not on screen). */
   editing: NameEditing | null
+  /** Just made: the caret goes in it. */
+  focusText?: boolean
   onRename: () => void
   onDelete: () => void
   /** It was deleted, and the user closed it. */
@@ -104,6 +107,7 @@ export function ProjectFilePage({
       id={path}
       path={path}
       goTo={goTo}
+      focusText={focusText}
       header={{
         path: segments,
         leading,

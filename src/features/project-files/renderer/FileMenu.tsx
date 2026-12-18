@@ -1,4 +1,4 @@
-import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon, PaperclipIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { CopyIcon, ExternalLinkIcon, FilePlusIcon, FolderOpenIcon, FolderPlusIcon, GitCompareIcon, PaperclipIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { IS_WINDOWS } from '../../../shared/core/platform'
 import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
@@ -30,7 +30,8 @@ export function FileMenu({
   changed,
   onShowDiff,
   onRename,
-  onDelete
+  onDelete,
+  onCreate
 }: {
   row: FileRow
   sessionId: string
@@ -43,6 +44,8 @@ export function FileMenu({
   onShowDiff: (path: string) => void
   onRename: (path: string, folder: boolean) => void
   onDelete: (path: string, folder: boolean) => void
+  /** A folder's New file, New folder: made inside it. */
+  onCreate: (parent: string, kind: 'file' | 'folder') => void
 }) {
   const { path, dir } = row.entry
   const canOpenIn = useCanOpenIn(dir)
@@ -51,6 +54,12 @@ export function FileMenu({
   const absolute = pathInFolder(cwd, path)
   return (
     <>
+      {onDisk && dir && (
+        <>
+          <NewEntryItems onCreate={(kind) => onCreate(path, kind)} />
+          <ContextMenuSeparator />
+        </>
+      )}
       {onDisk && (
         <>
           <ContextMenuGroup>
@@ -130,5 +139,21 @@ export function FileMenu({
         </>
       )}
     </>
+  )
+}
+
+/** New file, New folder: a folder's menu, the room under the rows. */
+export function NewEntryItems({ onCreate }: { onCreate: (kind: 'file' | 'folder') => void }) {
+  return (
+    <ContextMenuGroup>
+      <ContextMenuItem onSelect={() => onCreate('file')}>
+        <FilePlusIcon />
+        New file
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => onCreate('folder')}>
+        <FolderPlusIcon />
+        New folder
+      </ContextMenuItem>
+    </ContextMenuGroup>
   )
 }

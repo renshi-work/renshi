@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitFileStatus } from '../../changes/shared'
 import type { DirEntry } from '../shared'
-import { fileRows, foldersOf, parentOf, underPath } from './file-rows'
+import { fileRows, foldersOf, parentOf, underPath, withDraft, DRAFT_KEY } from './file-rows'
 
 const file = (path: string): DirEntry => ({ name: path.split('/').at(-1)!, path, dir: false })
 const dir = (path: string): DirEntry => ({ ...file(path), dir: true })
@@ -58,5 +58,31 @@ describe('what a rename or a deletion takes along', () => {
   it('knows the folder holding a path', () => {
     expect(parentOf('a/b/c.md')).toBe('a/b')
     expect(parentOf('README.md')).toBe('')
+  })
+})
+
+describe('the row of a file or folder being made', () => {
+  const tree = () => fileRows(listed, new Set(['', 'src', 'src/promo']), new Map())
+  const draftAt = (parent: string, kind: 'file' | 'folder', rows = tree()) => {
+    const all = withDraft(rows, { parent, kind })
+    const at = all.findIndex((r) => r.key === DRAFT_KEY)
+    return { before: all[at - 1]?.key ?? null, after: all[at + 1]?.key ?? null, level: all[at].level }
+  }
+
+  it('puts a file first among its folder\'s files, after the folders and what they show', () => {
+    expect(draftAt('src', 'file')).toEqual({ before: 'src/promo', after: 'src/cart.ts', level: 2 })
+    expect(draftAt('', 'file')).toEqual({ before: 'src/cart.ts', after: 'README.md', level: 1 })
+  })
+
+  it('puts a folder first among its folders', () => {
+    expect(draftAt('src', 'folder')).toEqual({ before: 'src', after: 'src/promo', level: 2 })
+    expect(draftAt('', 'folder')).toEqual({ before: null, after: 'docs', level: 1 })
+  })
+
+  it('opens an empty folder, an empty project, and an unlisted folder', () => {
+    expect(draftAt('src/promo', 'file')).toEqual({ before: 'src/promo', after: 'src/cart.ts', level: 3 })
+    expect(draftAt('', 'file', [])).toEqual({ before: null, after: null, level: 1 })
+    // A closed folder's rows are not there: the caller opens it first; meanwhile nothing is drawn.
+    expect(withDraft(tree(), { parent: 'docs/inner', kind: 'file' }).some((r) => r.draft)).toBe(false)
   })
 })

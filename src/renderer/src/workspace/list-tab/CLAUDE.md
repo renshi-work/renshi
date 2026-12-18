@@ -44,7 +44,7 @@ feature's CLAUDE.md.
 `TreeRow` (28 px, 14 px a level, 13 px names, its marks at the end) and `useTreeKeys` (one tab stop, arrows, Home / End,
 type-ahead, ↵; the moves are `tree-keys.ts`, pure and tested; a row that leaves gives the focus to the next) make every
 `role="tree"`: `ItemTree` here, `FileTree` in Files. `RowTooltip` has the path of a name that is cut, `TreeMenu` is the
-right-click menu of all the rows.
+right-click menu of all the rows, and of the room around them with a `blankMenu` (Files: it covers the scroll area).
 
 `NameField` is a name typed in place (Files and Artifacts: a rename, a new entry), as a row's name (`TreeRow`'s
 `editing`) or `FileHeader`'s last segment: Enter takes it when `validate` lets it, Esc cancels, leaving takes a valid

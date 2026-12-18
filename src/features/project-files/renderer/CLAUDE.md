@@ -15,9 +15,14 @@
   comments added up, or a ring for changes (`folderMarks`). The rest is in the row's tooltip (`fileFacts`).
 - A folder picked in the path's menus opens in the tree, which shows and takes the keyboard (`shownFolder`).
 
-## Rename and Delete
+## New, Rename and Delete
 
-`use-entry-actions.ts`, from a row (its menu, F2, Delete or Mod+Backspace; never a struck row) or the page's ⋯. The unsaved
+`use-entry-actions.ts`. New file and New folder: the list's + (in the folder of the row with the keyboard, a file's
+folder, else the open file's, else the top), a folder's menu (inside it), the room under the rows (the top). The name
+is typed in a draft row (`withDraft`: first among the folder's files or folders); a path makes the folders on the way.
+A file made opens with the caret in it (`focusText`); a folder made takes the keyboard.
+
+Rename and Delete come from a row (its menu, F2, Delete or Mod+Backspace; never a struck row) or the page's ⋯. The unsaved
 edits of the file, or of any file under the folder, are asked about first (`askToSave`, `underPath`).
 - Rename: the name is typed in the row (`NameField`, Files' name rule `projectFileHidden`), or in the page's header when
   ⋯ asked while the tree is not on screen. The open files and the selection follow (`OpenFiles.renamePrefix`); the

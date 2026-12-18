@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsDownUpIcon, FolderIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ChevronsDownUpIcon, FilePlusIcon, FolderIcon, FolderPlusIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FoundFiles } from '../shared'
 import { Button } from '@renshi/design/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
-import { baseName, FoundName, ListLayoutMenu, type NameEditing } from '@/workspace/list-tab'
+import { baseName, FoundName, ListLayoutMenu, TreeMenu, type NameEditing } from '@/workspace/list-tab'
 import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
-import { fileRows, type FileRow } from './file-rows'
+import { fileRows, parentOf, withDraft, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
 import type { useFolders } from './use-folders'
-import type { FocusRequest } from './use-entry-actions'
+import type { DraftEditing, FocusRequest } from './use-entry-actions'
+import { NewEntryItems } from './FileMenu'
 
 /** How long typing rests before the files are searched. */
 const SEARCH_MS = 80
 
 /**
- * The Files list: its header (the search field, Collapse all, where the list sits) over the session's folder as a tree,
+ * The Files list: its header (the search field, + for a new file or folder, Collapse all, where the list sits) over the session's folder as a tree,
  * or, while something is searched, the files found as a flat list. The folders open stay so while another tab shows.
  */
 export function FileList({
@@ -30,6 +32,7 @@ export function FileList({
   selected,
   shownFolder,
   editing,
+  draft,
   focus,
   onSelect,
   ...menu
@@ -44,11 +47,14 @@ export function FileList({
   shownFolder: { folder: string } | null
   /** The name field open on a row of the list. */
   editing: { path: string; field: NameEditing } | null
+  /** The file or folder being made, named in its row. */
+  draft: DraftEditing | null
   /** A row to give the keyboard to once it is listed. */
   focus: FocusRequest | null
   onSelect: (path: string) => void
   onRename: (path: string, folder: boolean) => void
   onDelete: (path: string, folder: boolean) => void
+  onCreate: (parent: string, kind: 'file' | 'folder') => void
   sessionId: string
   chatId: ChatId
   cwd: string
@@ -79,10 +85,18 @@ export function FileList({
     setQuery('')
     field.current?.focus()
   }
-  const rows = searching ? foundRows(found?.files ?? [], states) : fileRows(folders.listed, folders.open, states.changes)
+  const rows = searching ? foundRows(found?.files ?? [], states) : withDraft(fileRows(folders.listed, folders.open, states.changes), draft)
   useFocusRequest(root, rows, focus)
   const error = !searching && folders.error
   const empty = !searching && !rows.length && folders.listed.has('')
+  // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
+  const [focusKey, setFocusKey] = useState<string | null>(null)
+  const { onCreate } = menu
+  const createHere = (kind: 'file' | 'folder') => {
+    const row = rows.find((r) => r.key === focusKey && !r.draft)
+    onCreate(row ? (row.entry.dir ? row.key : parentOf(row.key)) : selected ? parentOf(selected) : '', kind)
+  }
+  const blankMenu = searching ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -116,6 +130,28 @@ export function FileList({
             </InputGroupAddon>
           )}
         </InputGroup>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
+                  <PlusIcon className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">New file or folder</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuItem onSelect={() => createHere('file')}>
+              <FilePlusIcon />
+              New file
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => createHere('folder')}>
+              <FolderPlusIcon />
+              New folder
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -136,14 +172,20 @@ export function FileList({
       {error ? (
         <p className="p-4 text-xs text-destructive">{error}</p>
       ) : empty ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderIcon />
-            </EmptyMedia>
-            <EmptyTitle>No files yet</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <TreeMenu menuOf={() => null} blankMenu={blankMenu}>
+          {() => (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FolderIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>No files yet</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          )}
+        </TreeMenu>
       ) : (
         <FileTree
           label={searching ? 'Files found' : 'Files'}
@@ -153,7 +195,10 @@ export function FileList({
           nameOf={searching ? (row) => <FoundName path={row.key} query={query} /> : undefined}
           note={!searching || !found ? undefined : !found.files.length ? 'No files found' : found.more ? `The first ${found.files.length} files` : undefined}
           editing={editing}
+          draft={searching ? null : draft}
+          blankMenu={blankMenu}
           onSelect={onSelect}
+          onFocusKey={setFocusKey}
           onFold={folders.fold}
           {...menu}
         />

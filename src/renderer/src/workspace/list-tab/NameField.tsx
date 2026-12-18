@@ -26,7 +26,18 @@ const stop = (e: SyntheticEvent) => e.stopPropagation()
  * lets it, Esc cancels, leaving it takes a valid change and cancels anything else. Read-only while `submit` runs. The
  * reason a name is refused shows under it, or goes to `onMessage` where there is no room under it (the header).
  */
-export function NameField({ editing, onMessage, className }: { editing: NameEditing; onMessage?: (message: string | null) => void; className?: string }) {
+export function NameField({
+  editing,
+  onMessage,
+  onChange,
+  className
+}: {
+  editing: NameEditing
+  onMessage?: (message: string | null) => void
+  /** What is typed, as it is typed (a new file's icon follows its extension). */
+  onChange?: (value: string) => void
+  className?: string
+}) {
   const { initial, label, select, validate, submit, onCancel } = editing
   const [value, setValue] = useState(initial)
   const [failed, setFailed] = useState('')
@@ -109,6 +120,7 @@ export function NameField({ editing, onMessage, className }: { editing: NameEdit
         onChange={(e) => {
           setValue(e.target.value)
           setFailed('')
+          onChange?.(e.target.value)
         }}
         onKeyDown={(e) => {
           stop(e)

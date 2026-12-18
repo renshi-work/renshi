@@ -15,7 +15,17 @@ export interface FileRow {
   parent: string | null
   /** Git has it, the disk does not: its row stays until the deletion is committed, and opens nothing. */
   deleted?: boolean
+  /** The row of a file or folder being made: its name typed in place (`withDraft`). */
+  draft?: true
 }
+
+/** A file or folder being made in `parent` ("" at the top). */
+export interface Draft {
+  parent: string
+  kind: 'file' | 'folder'
+}
+
+export const DRAFT_KEY = 'draft:'
 
 const byName = (a: DirEntry, b: DirEntry) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1)
 
@@ -66,3 +76,32 @@ export const underPath = (ids: readonly string[], path: string): string[] => ids
 
 /** The folder holding a path, "" at the top. */
 export const parentOf = (path: string): string => path.split('/').slice(0, -1).join('/')
+
+/**
+ * `rows` with the row of `draft` in its folder (whose rows must be there: the caller opens it first), one level deeper:
+ * a folder first among its folders, a file first among its files (after the folders and what they show).
+ */
+export function withDraft(rows: FileRow[], draft: Draft | null): FileRow[] {
+  if (!draft) return rows
+  const { parent, kind } = draft
+  const at = parent ? rows.findIndex((r) => r.key === parent) : -1
+  if (parent && at < 0) return rows
+  const level = parent ? rows[at].level + 1 : 1
+  // The parent's rows: from after it to the first row back at its level or above.
+  let end = at + 1
+  while (end < rows.length && rows[end].level >= level) end++
+  let index = at + 1
+  if (kind === 'file') {
+    index = rows.findIndex((r, i) => i > at && i < end && r.level === level && !r.entry.dir)
+    if (index < 0) index = end
+  }
+  const row: FileRow = {
+    key: DRAFT_KEY,
+    entry: { name: '', path: DRAFT_KEY, dir: kind === 'folder' },
+    name: '',
+    level,
+    parent: parent || null,
+    draft: true
+  }
+  return [...rows.slice(0, index), row, ...rows.slice(index)]
+}

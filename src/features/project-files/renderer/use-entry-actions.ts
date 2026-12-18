@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import { entryNameError, projectFileHidden, type EntrySibling } from '../../files/shared'
+import { useEffect, useRef, useState } from 'react'
+import { entryNameError, newEntryPathError, projectFileHidden, type EntrySibling } from '../../files/shared'
 import { askToSave } from '../../files/renderer'
 import { showError } from '@/lib/report'
 import { baseName, nameSelection, type NameEditing } from '@/workspace/list-tab'
 import type { DirEntry } from '../shared'
 import { projectFilesClient as client } from './client'
-import { parentOf, underPath } from './file-rows'
+import { foldersOf, parentOf, underPath, type Draft } from './file-rows'
 import { filesKey, sessionFiles } from './session-files'
 import { listFoldersAgain } from './use-folders'
 
@@ -15,6 +15,11 @@ export interface EntryEditing {
   path: string
   /** Asked from the page's ⋯: typed in the header while the list is not on screen. */
   fromMenu: boolean
+  field: NameEditing
+}
+
+/** A file or folder being made: its row (`withDraft`) holds the name field. */
+export interface DraftEditing extends Draft {
   field: NameEditing
 }
 
@@ -32,33 +37,79 @@ export const siblingsIn = (listed: ReadonlyMap<string, DirEntry[]>, folder: stri
 let requests = 0
 
 /**
- * Rename and Delete in the Files tab, from a row (its menu, F2, Delete) or the open file's ⋯: the unsaved edits of what
- * they touch are asked about first, then the name is typed in place or the deletion asked; once main did it, the list
- * is read again and the open files follow.
+ * New file, New folder, Rename and Delete in the Files tab, from the list (its +, a row's menu, the room under the rows,
+ * F2, Delete) or the open file's ⋯. Rename and Delete ask about the unsaved edits of what they touch first, then the name
+ * is typed in place or the deletion asked; once main did it, the list is read again and the open files follow.
  */
 export function useEntryActions({
   sessionId,
   listed,
   selected,
-  onSelect
+  onSelect,
+  open
 }: {
   sessionId: string
   /** The tree's folders as listed: the names beside the one typed. */
   listed: ReadonlyMap<string, DirEntry[]>
   selected: string | null
   onSelect: (path: string | null) => void
+  /** Opens these folders of the tree. */
+  open: (folders: string[]) => void
 }) {
   const [editing, setEditing] = useState<EntryEditing | null>(null)
   const [deleting, setDeleting] = useState<{ path: string; folder: boolean } | null>(null)
   const [focus, setFocus] = useState<FocusRequest | null>(null)
+  const [draft, setDraft] = useState<DraftEditing | null>(null)
+  /** A file just made: its page takes the caret. */
+  const [fresh, setFresh] = useState<string | null>(null)
+  // The names beside the one typed are read as it is typed: the list may be read again meanwhile.
+  const folders = useRef(listed)
+  useEffect(() => void (folders.current = listed), [listed])
   const files = sessionFiles(sessionId)
   const goTo = (path: string, nearest?: boolean) => setFocus({ path, n: ++requests, nearest })
 
   /** Saved or dropped, as the user says, before what holds them moves or goes; false: they cancelled. */
   const settled = (path: string) => askToSave([{ key: filesKey(sessionId), files, ids: underPath(files.unsaved(), path) }])
 
+  /** A file or folder made in `parent` ("" at the top), named in a row of the tree; a typed path makes its folders. */
+  const create = (parent: string, kind: Draft['kind']) => {
+    setEditing(null)
+    if (parent) open([...foldersOf(parent), parent])
+    const cancel = () => {
+      setDraft(null)
+      if (parent) goTo(parent)
+    }
+    setDraft({
+      parent,
+      kind,
+      field: {
+        key: `draft:${++requests}`,
+        label: kind === 'file' ? 'New file name' : 'New folder name',
+        initial: '',
+        validate: (value) => newEntryPathError(value, siblingsIn(folders.current, parent), projectFileHidden),
+        submit: async (value) => {
+          const path = parent ? `${parent}/${value}` : value
+          try {
+            await client.create(sessionId, path, kind)
+          } finally {
+            listFoldersAgain()
+          }
+          setDraft(null)
+          open(kind === 'folder' ? [...foldersOf(path), path] : foldersOf(path))
+          // A file opens with the caret in it (its row, now selected, comes into view); a folder's row takes the keyboard.
+          if (kind === 'file') {
+            setFresh(path)
+            onSelect(path)
+          } else goTo(path)
+        },
+        onCancel: cancel
+      }
+    })
+  }
+
   const rename = async (path: string, folder: boolean, fromMenu = false) => {
     if (!(await settled(path))) return
+    setDraft(null)
     const name = baseName(path)
     const parent = parentOf(path)
     const close = () => {
@@ -73,7 +124,7 @@ export function useEntryActions({
         label: `Rename ${name}`,
         initial: name,
         select: nameSelection(name, folder),
-        validate: (value) => entryNameError(value, name, siblingsIn(listed, parent), projectFileHidden),
+        validate: (value) => entryNameError(value, name, siblingsIn(folders.current, parent), projectFileHidden),
         submit: async (value) => {
           const to = parent ? `${parent}/${value}` : value
           try {
@@ -110,7 +161,7 @@ export function useEntryActions({
     goTo(path, true)
   }
 
-  return { editing, setEditing, deleting, setDeleting, focus, goTo, rename, remove, trash }
+  return { editing, draft, fresh, deleting, setDeleting, focus, create, rename, remove, trash }
 }
 
 export type EntryActions = ReturnType<typeof useEntryActions>

@@ -54,7 +54,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
   const selected = selection.selected
   const [shownFolder, setShownFolder] = useState<{ folder: string } | null>(null)
   const folders = useFolders(meta.id, states.changes, selected, shownFolder)
-  const actions = useEntryActions({ sessionId: meta.id, listed: folders.listed, selected, onSelect })
+  const actions = useEntryActions({ sessionId: meta.id, listed: folders.listed, selected, onSelect, open: folders.openAll })
   const { editing } = actions
   /** The tree is not on screen: hidden, or under the page in a narrow tab (`stacked`). */
   const covered = (stacked: boolean) => (stacked ? !!selected : listHidden)
@@ -114,10 +114,12 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           shownFolder={shownFolder}
           // From ⋯ while the tree is not on screen, the name is typed in the header.
           editing={editing && !(editing.fromMenu && covered(stacked)) ? editing : null}
+          draft={actions.draft}
           focus={actions.focus}
           onSelect={onSelect}
           onRename={rename}
           onDelete={remove}
+          onCreate={actions.create}
           sessionId={meta.id}
           chatId={ctx.chat.id}
           cwd={meta.cwd}
@@ -142,6 +144,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           onOpenFolder={showFolder}
           onShowDiff={showDiff}
           editing={editing?.fromMenu && editing.path === id && (onBack ? true : listHidden) ? editing.field : null}
+          focusText={actions.fresh === id}
           onRename={() => void actions.rename(id, false, true)}
           onDelete={() => remove(id, false)}
           onClose={() => {
