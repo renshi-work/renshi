@@ -8,9 +8,16 @@ export type NoteFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'link' | '
 export const TEXT_SIZES = [
   { label: 'Small', value: '13px' },
   { label: 'Normal', value: '' },
-  { label: 'Large', value: '18px' },
-  { label: 'Huge', value: '24px' }
+  { label: 'Large', value: '18px' }
 ] as const
+
+/** A size the formatting row no longer offers, still named where text was written in it. */
+export const OLD_TEXT_SIZES = [{ label: 'Huge', value: '24px' }] as const
+
+/** What the formatting row calls a size: one of its own, Huge, else the size as written ("15px"). */
+export function sizeLabel(size: string): string {
+  return [...TEXT_SIZES, ...OLD_TEXT_SIZES].find((s) => s.value === size)?.label ?? size
+}
 
 /**
  * A mail editor's text colours: mid-tones that read on a light and a dark page alike, written into the email itself

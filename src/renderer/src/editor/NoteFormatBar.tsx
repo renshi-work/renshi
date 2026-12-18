@@ -6,24 +6,27 @@ import {
   ItalicIcon,
   LinkIcon,
   ListIcon,
+  ChevronDownIcon,
   ListOrderedIcon,
-  MoreHorizontalIcon,
   RemoveFormattingIcon,
+  SignatureIcon,
   TextQuoteIcon,
   UnderlineIcon,
   type LucideIcon
 } from 'lucide-react'
+import { Button } from '@renshi/design/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Separator } from '@renshi/design/components/separator'
 import { Toggle } from '@renshi/design/components/toggle'
-import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { cn } from '@/lib/utils'
 import { shortcutLabel } from '@/lib/shortcuts'
-import { applyFormat, TEXT_COLOURS, TEXT_SIZES, textStyleOf, type NoteFormat } from './format'
+import { applyFormat, sizeLabel, TEXT_COLOURS, TEXT_SIZES, textStyleOf, type NoteFormat } from './format'
 import { LinkField } from './LinkField'
-import { pastePlain } from './plain-paste'
+import { SignatureMenu } from './NoteSignatureMenu'
+import type { NoteSignatures } from './signature-block'
 
 /** A press on the bar leaves the selection, and the focus, in the text. */
 const keep = (e: MouseEvent) => e.preventDefault()
@@ -88,39 +91,53 @@ function LinkButton({ editor, href }: { editor: Editor | null; href: string | nu
   )
 }
 
-/** ⋯: text size, colour, paste as plain text. */
-function MoreButton({ editor, size, color }: { editor: Editor | null; size: string; color: string }) {
+/** Text size: Small, Normal, Large (a text already written Huge, or in another size, says so). */
+function SizeButton({ editor, size }: { editor: Editor | null; size: string }) {
+  const label = sizeLabel(size)
+  const own = TEXT_SIZES.some((s) => s.value === size)
+  return (
+    <DropdownMenu>
+      <Named name="Text size">
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" disabled={!editor} aria-label={`Text size: ${label}`} onMouseDown={keep}>
+            {label}
+            <ChevronDownIcon data-icon="inline-end" />
+          </Button>
+        </DropdownMenuTrigger>
+      </Named>
+      <DropdownMenuContent side="top" align="start" className="w-36" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuRadioGroup value={size || 'normal'} onValueChange={(value) => editor && applyFormat(editor, 'size', value === 'normal' ? '' : value)}>
+          {!own && <DropdownMenuRadioItem value={size}>{label}</DropdownMenuRadioItem>}
+          {TEXT_SIZES.map((s) => (
+            <DropdownMenuRadioItem key={s.label} value={s.value || 'normal'}>
+              {s.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Text colour: the swatches, the selection's own marked; the button shows it under its "A". */
+function ColourButton({ editor, color }: { editor: Editor | null; color: string }) {
   const [open, setOpen] = useState(false)
+  const name = TEXT_COLOURS.find((c) => c.value === color)?.label ?? color
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Named name="More formatting">
+      <Named name="Text colour">
         <PopoverTrigger asChild>
-          <Toggle size="icon-sm" pressed={open} disabled={!editor} aria-label="More formatting" onMouseDown={keep}>
-            <MoreHorizontalIcon />
+          <Toggle size="icon-sm" pressed={open} disabled={!editor} aria-label={`Text colour: ${name}`} onMouseDown={keep}>
+            <span className="flex flex-col items-center leading-none">
+              <span className="text-sm font-semibold">A</span>
+              {/* The colour the email will carry, not a theme token: shown as it will read. */}
+              <span className={cn('h-0.5 w-3.5 rounded-full', color ? 'bg-(--swatch)' : 'bg-foreground')} style={color ? ({ '--swatch': color } as CSSProperties) : undefined} />
+            </span>
           </Toggle>
         </PopoverTrigger>
       </Named>
-      <PopoverContent side="top" align="end" padding="sm" className="w-60" onCloseAutoFocus={(e) => e.preventDefault()}>
-        <div className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Text size</div>
-        <div className="px-1.5">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            spacing={0}
-            className="w-full"
-            value={size || 'normal'}
-            onValueChange={(value) => editor && value && applyFormat(editor, 'size', value === 'normal' ? '' : value)}
-          >
-            {TEXT_SIZES.map((s) => (
-              <ToggleGroupItem key={s.label} value={s.value || 'normal'} className="flex-1" onMouseDown={keep}>
-                {s.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className="px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground">Colour</div>
-        <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-0.5 px-1.5 pb-1.5">
+      <PopoverContent side="top" align="start" padding="sm" className="w-auto" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-0.5">
           {TEXT_COLOURS.map((c) => (
             <Named key={c.label} name={c.label}>
               <button
@@ -129,13 +146,15 @@ function MoreButton({ editor, size, color }: { editor: Editor | null; size: stri
                 aria-checked={color === c.value}
                 aria-label={c.label}
                 onMouseDown={keep}
-                onClick={() => editor && applyFormat(editor, 'color', c.value)}
+                onClick={() => {
+                  if (editor) applyFormat(editor, 'color', c.value)
+                  setOpen(false)
+                }}
                 className={cn(
                   'flex size-6.5 items-center justify-center rounded-md border border-transparent text-sm font-semibold hover:bg-accent',
                   c.value && 'text-(--swatch)',
                   color === c.value && 'border-foreground'
                 )}
-                // The colour the email will carry, not a theme token: shown as it will read.
                 style={c.value ? ({ '--swatch': c.value } as CSSProperties) : undefined}
               >
                 A
@@ -143,22 +162,14 @@ function MoreButton({ editor, size, color }: { editor: Editor | null; size: stri
             </Named>
           ))}
         </div>
-        <Separator className="my-1" />
-        <button
-          type="button"
-          onMouseDown={keep}
-          onClick={() => {
-            if (editor) pastePlain(editor.view)
-            setOpen(false)
-          }}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-        >
-          <span className="flex-1 text-left">Paste as plain text</span>
-          <span className="text-xs text-muted-foreground">{shortcutLabel('mod+shift+v')}</span>
-        </button>
       </PopoverContent>
     </Popover>
   )
+}
+
+/** What the bar's Signature button changes: an editor's signature block (`SignatureMenu`). */
+export interface NoteFormatSignature {
+  signatures: NoteSignatures | undefined
 }
 
 /** What the bar's picture button adds: the files picked, of these types. */
@@ -170,8 +181,11 @@ export interface NoteFormatPicture {
   add: (files: File[]) => void
 }
 
-/** The buttons themselves, in a line. `choose`: opens the file picker of the picture button (none without one). */
-function FormatButtons({ editor, choose }: { editor: Editor | null; choose?: () => void }) {
+/**
+ * The buttons themselves, in a line. `choose`: opens the file picker of the picture button (none without one);
+ * `signature`: the Signature button at the end.
+ */
+function FormatButtons({ editor, choose, signature }: { editor: Editor | null; choose?: () => void; signature?: NoteFormatSignature }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -209,7 +223,20 @@ function FormatButtons({ editor, choose }: { editor: Editor | null; choose?: () 
           <RemoveFormattingIcon />
         </Toggle>
       </Named>
-      <MoreButton editor={editor} size={state?.size ?? ''} color={state?.color ?? ''} />
+      <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
+      <SizeButton editor={editor} size={state?.size ?? ''} />
+      <ColourButton editor={editor} color={state?.color ?? ''} />
+      {signature && editor && (
+        <>
+          <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
+          <SignatureMenu editor={editor} signatures={signature.signatures} side="top">
+            <Button variant="ghost" size="sm" aria-label="Signature" onMouseDown={keep}>
+              <SignatureIcon data-icon="inline-start" />
+              Signature
+            </Button>
+          </SignatureMenu>
+        </>
+      )}
     </>
   )
 }
@@ -234,11 +261,23 @@ function PictureInput({ picture, input }: { picture: NoteFormatPicture; input: R
 
 /**
  * A mail editor's formatting buttons, for its footer beside Send: B, I, U, Link, (with `picture`) Add picture,
- * bulleted, numbered, quote, clear, and ⋯ (text size, colour, paste as plain text). Where its place is narrower than
- * `foldBelow` they fold behind "Aa", which opens them as a line above. Without an editor (not shown yet) they wait,
- * disabled.
+ * bulleted, numbered, quote, clear, text size (Small, Normal, Large) and colour, then (with `signature`) Signature.
+ * Paste as plain text is ⇧⌘V. Where its place is narrower than `foldBelow` they fold behind "Aa", which opens them as
+ * a line above. Without an editor (not shown yet) they wait, disabled.
  */
-export function NoteFormatBar({ editor, foldBelow = 420, picture, className }: { editor: Editor | null; foldBelow?: number; picture?: NoteFormatPicture; className?: string }) {
+export function NoteFormatBar({
+  editor,
+  foldBelow = 420,
+  picture,
+  signature,
+  className
+}: {
+  editor: Editor | null
+  foldBelow?: number
+  picture?: NoteFormatPicture
+  signature?: NoteFormatSignature
+  className?: string
+}) {
   const [element, setElement] = useState<HTMLElement | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const width = usePlaceWidth(element)
@@ -253,7 +292,7 @@ export function NoteFormatBar({ editor, foldBelow = 420, picture, className }: {
   if (!folded) {
     return (
       <span ref={setElement} role="toolbar" aria-label="Formatting" className={cn('flex items-center gap-px', className)}>
-        <FormatButtons editor={editor} choose={choose} />
+        <FormatButtons editor={editor} choose={choose} signature={signature} />
         {picker}
       </span>
     )
@@ -269,7 +308,7 @@ export function NoteFormatBar({ editor, foldBelow = 420, picture, className }: {
         </PopoverTrigger>
         <PopoverContent side="top" align="start" padding="sm" className="w-auto" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
           <span role="toolbar" aria-label="Formatting" className="flex items-center gap-px">
-            <FormatButtons editor={editor} choose={choose} />
+            <FormatButtons editor={editor} choose={choose} signature={signature} />
           </span>
         </PopoverContent>
       </Popover>

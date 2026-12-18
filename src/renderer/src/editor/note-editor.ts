@@ -15,7 +15,7 @@ import {
   TextQuoteIcon,
   type LucideIcon
 } from 'lucide-react'
-import type { NoteMode } from './note-schema'
+import { isEmailMode, type NoteMode } from './note-schema'
 import { cellAt, cellBelow, filterTableActions, tableActions, tableCommand, type TableMode, type TableOp } from './note-table'
 
 /** A kind of block the "/" menu (and the drag handle's +) can insert or turn the current block into. */
@@ -105,7 +105,7 @@ const NOT_IN_MAIL = new Set(['todo', 'code', 'table'])
 
 /** The blocks matching what was typed after "/": titles first, then other words. */
 export function filterNoteBlocks(query: string, mode: NoteMode = 'notes'): NoteBlock[] {
-  const blocks = mode === 'mail' ? NOTE_BLOCKS.filter((b) => !NOT_IN_MAIL.has(b.id)) : NOTE_BLOCKS
+  const blocks = isEmailMode(mode) ? NOTE_BLOCKS.filter((b) => !NOT_IN_MAIL.has(b.id)) : NOTE_BLOCKS
   const q = query.trim().toLowerCase()
   if (!q) return blocks
   const byTitle = blocks.filter((b) => b.title.toLowerCase().split(' ').some((word) => word.startsWith(q)) || b.title.toLowerCase().startsWith(q))

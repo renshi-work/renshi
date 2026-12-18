@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/react'
 import { keepSpaces } from './markdown-link'
 import { mediaKindOfAddress } from '../../../shared/core/media'
 import type { MediaAttrs } from './media-view'
+import { cleanStyle } from './html-tree'
 
 /*
  * Media tags in markdown: `<img>`, `<picture>`, `<video>` and `<audio>` are read as media nodes (markdown-image.ts) that
@@ -50,7 +51,15 @@ export function mediaFromHtml(html: string): MediaNodeAttrs | null {
   // A picture's other sources are for other screens; its image says what it shows.
   const own = tags.find((t) => t.tag === (player ?? 'img'))?.attrs
   const get = (name: string) => own?.get(name) || null
-  const image = { kind: player ?? ('image' as const), src: get('src'), alt: get('alt') ?? get('aria-label'), title: get('title'), width: get('width'), height: get('height') }
+  const image = {
+    kind: player ?? ('image' as const),
+    src: get('src'),
+    alt: get('alt') ?? get('aria-label'),
+    title: get('title'),
+    width: get('width'),
+    height: get('height'),
+    style: cleanStyle(get('style')) || null
+  }
   if (!player) return image
   const sources = tags.flatMap((t) => (t.tag === 'source' && t.attrs.get('src')) || [])
   return { ...image, sources: sources.length ? sources : null, poster: get('poster'), loop: !!own?.has('loop'), muted: !!own?.has('muted') }
@@ -67,6 +76,7 @@ export function mediaToHtml(attrs: MediaAttrs): string {
     title: attrs.title,
     width: attrs.width,
     height: attrs.height,
+    style: attrs.style && cleanStyle(attrs.style),
     poster: attrs.poster && keepSpaces(attrs.poster)
   }
   const written = Object.entries(values).flatMap(([name, value]) => (value ? [` ${name}="${encode(value)}"`] : []))

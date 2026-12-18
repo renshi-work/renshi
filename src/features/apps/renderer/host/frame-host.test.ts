@@ -34,6 +34,7 @@ const apps = vi.hoisted(() => ({
   write: vi.fn((_source: unknown, _request: unknown, _name: string) => new Promise((resolve) => writeDone.set(_name, resolve))),
   writeCancel: vi.fn(),
   tool: vi.fn(async () => ({ ok: true })),
+  webPictures: vi.fn(async (_source: unknown, urls: string[]) => urls.map((url) => ({ url, ok: false, error: 'x.example did not answer.' }))),
   on: vi.fn(hear('apps'))
 }))
 const writeDone = vi.hoisted(() => new Map<string, (outcome: unknown) => void>())
@@ -838,6 +839,19 @@ describe('AppFrameHost: what the page shows, and Ask agent (SDK 1.6)', () => {
     const { raw } = await frame(linear, { onAsk, userActed: () => true })
     await rawAsk(raw, { op: 'ask', id: 3, item: { title: 'Re: Q3', text: 'Hi', source: jira } })
     expect(onAsk).toHaveBeenCalledWith(expect.objectContaining({ object: expect.objectContaining({ title: 'Re: Q3', source: linear }), screen: null }))
+  })
+})
+
+describe("SDK 1.6: a paste's web pictures (RichTextPictures.web)", () => {
+  it("are fetched only on the user's act in the frame, as the frame's own app", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const urls = ['https://harbourline.example/logo.png']
+    expect(await rawAsk(raw, { op: 'webPictures', id: 1, urls })).toMatchObject({ ok: false, code: 'needs-press' })
+    expect(apps.webPictures).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { op: 'webPictures', id: 2, urls, source: jira })).toMatchObject({ ok: true, value: [{ url: urls[0], ok: false }] })
+    expect(apps.webPictures).toHaveBeenCalledWith(linear, urls)
   })
 })
 

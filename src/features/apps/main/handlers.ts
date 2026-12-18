@@ -35,6 +35,8 @@ import {
 } from './marketplace/marketplace'
 import { appFetch, appFetchDataUrl, NoKeyError } from './server/fetch'
 import { pageFetchScope } from './server/server'
+import { fetchWebPictures } from './server/web-pictures'
+import { PICTURE_GRANT_USES } from '../shared/frame'
 import { callFromPage, pageClosed, toolFromPage } from './page-calls'
 import { testsRunEvent } from './testing'
 import type { SessionAppItems } from './session-items'
@@ -81,10 +83,8 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     showInFolder: async (place, path) => showPageFile(place, path),
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
-    // STUB (docs/architecture/mail-signatures-plan.md, task A): main fetches each picture with its limits.
-    webPictures: async () => {
-      throw new Error('webPictures is not built yet.')
-    },
+    // SDK 1.6: the page's paste was checked by the frame's parent (`AppFrameHost`, on the user's act); main's limits here.
+    webPictures: (_source, urls) => fetchWebPictures(Array.isArray(urls) ? urls.slice(0, PICTURE_GRANT_USES).map(String) : []),
     sql: (source, request) => appSql(source, request),
     call: async (source, name, args, from) => {
       const result = await callFromPage(source, name, args, from)

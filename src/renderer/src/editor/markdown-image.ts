@@ -32,7 +32,7 @@ const inLink = (tag: string) => tag.replace(/[[\]`]/g, (c) => `&#${c.charCodeAt(
 
 /** `attrs.link`: the link around the node (`liftMediaMarks`). */
 function toMarkdown(attrs: MediaNodeAttrs & { link?: { href?: string; title?: string | null } }): string {
-  const simple = (!attrs.kind || attrs.kind === 'image') && !attrs.width && !attrs.height
+  const simple = (!attrs.kind || attrs.kind === 'image') && !attrs.width && !attrs.height && !attrs.style
   const alt = (attrs.alt ?? '').replace(/\s+/g, ' ').replace(/([\\[\]])/g, '\\$1')
   const media = attrs.raw ?? (simple ? `![${alt}](${markdownAddress(attrs.src ?? '')}${markdownTitle(attrs.title)})` : mediaToHtml(attrs))
   return attrs.link ? `[${IN_LINK.test(media) ? media : inLink(media.startsWith('<') ? media : mediaToHtml(attrs))}](${markdownAddress(attrs.link.href ?? '')}${markdownTitle(attrs.link.title)})` : media
@@ -101,6 +101,7 @@ export const MarkdownImage = Image.extend<MarkdownImageOptions>({
       title: attribute(true),
       width: attribute(true),
       height: attribute(true),
+      style: attribute(true),
       raw: attribute(false),
       kind: attribute(false),
       sources: attribute(false),

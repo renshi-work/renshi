@@ -24,7 +24,7 @@ export function plainPasteTr(state: EditorState, text: string): Transaction | nu
   return state.tr.setStoredMarks([]).replaceSelection(plainSlice(state.schema, text)).scrollIntoView()
 }
 
-/** Paste as plain text (Mod-Shift-v, and the formatting bar's ⋯): the clipboard's text, its formatting left out. */
+/** Paste as plain text (Mod-Shift-v): the clipboard's text, its formatting left out. */
 export function pastePlain(view: { state: EditorState; dispatch: (tr: Transaction) => void; editable: boolean }) {
   if (!view.editable || typeof navigator === 'undefined') return
   navigator.clipboard
