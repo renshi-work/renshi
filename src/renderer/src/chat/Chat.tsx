@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { AppWindowIcon, ArrowUpIcon, SquareIcon, XIcon } from 'lucide-react'
+import { AppWindowIcon, ArrowUpIcon, ListEndIcon, SquareIcon, XIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
@@ -786,6 +786,7 @@ function ChatView({
   }
 
   const sendKey = sendWith === 'enter' ? 'Enter' : shortcutLabel('mod+enter')
+  const sendLabel = buttons.queue ? 'Add to queue' : 'Send'
   const userName = settings.userName?.trim()
   const greeting = userName ? `Let’s get things done, ${userName}.` : 'Let’s get things done.'
   const placeholder = profile.placeholder ?? 'Tell the agent what to do'
@@ -1063,7 +1064,7 @@ function ChatView({
                   <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={session.draft ? undefined : onOpenFile} />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {/* While the agent works Stop always shows; Add to queue joins it once the box holds something. */}
                     {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -1080,12 +1081,12 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" shape="pill" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
-                            {creating ? <Spinner /> : <ArrowUpIcon className="size-4" />}
+                          <Button size="icon-sm" shape="pill" aria-label={sendLabel} disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                            {creating ? <Spinner /> : buttons.queue ? <ListEndIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top">
-                          Send
+                          {sendLabel}
                           <Kbd>{sendKey}</Kbd>
                         </TooltipContent>
                       </Tooltip>
