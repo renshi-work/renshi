@@ -32,7 +32,7 @@ import { conversationLines } from './chats/handover'
 import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
-import { createTracing, tracingHandlers } from '../features/tracing/main'
+import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { addProject, cloneProject, detectAllProjectTests, detectProjectTests, getProject, listProjects, noProjectDir, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
 import { isNoProject } from '../shared/core/no-project'
@@ -444,14 +444,9 @@ const tracing = createTracing({
   // The agents' keys never reach a trace, even when a tool's output quotes one.
   heldKeys: () => agentSecrets.ids().flatMap((id) => agentSecrets.get(id) ?? [])
 })
-// What is ready leaves before Renshi quits, 2 s at most (once: the second quit goes through).
-let tracesFlushed = false
-app.on('before-quit', (event) => {
-  if (tracesFlushed || !tracing.active()) return
-  tracesFlushed = true
-  event.preventDefault()
-  void tracing.flush(2000).finally(() => app.quit())
-})
+// What is ready leaves before Renshi quits, 2 s at most, once the quit is settled (will-quit: after the unsaved files).
+const tracesOnQuit = quitFlush(tracing, () => app.quit())
+app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
 
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
@@ -467,7 +462,7 @@ const updater = createUpdater({
   changed: (update) => events.updates.changed({ update }),
   track,
   mayQuit,
-  flush: () => Promise.all([flushTelemetry(), tracing.flush(2000)]),
+  flush: () => Promise.all([flushTelemetry(), tracesOnQuit.beforeUpdate()]),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   setInterval: (fn, ms) => setInterval(fn, ms)
 })

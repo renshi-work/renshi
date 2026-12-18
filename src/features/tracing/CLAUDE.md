@@ -46,8 +46,8 @@ off no turn is traced and nothing leaves.
 - `createTracing` holds one `TracerProvider` per destination, never registered globally (Sentry has its own; each
   span's parent is passed explicitly). A turn's spans wait in `TurnBuffer` until its root ends, then go to a
   `BatchSpanProcessor` (5 s, 2,048 queued, 10 s a send): turning tracing or the project off drops the turns under way;
-  a new tool or address starts a new provider. Quit (`before-quit`, once, only when something was traced) and an update
-  (`UpdaterHost.flush`) end the open turns as interrupted and flush, 2 s at most. Nothing is kept on disk.
+  a new tool or address starts a new provider. Quit (`quitFlush` on `will-quit`, after the unsaved files, once, only when something was traced) and an update
+  (`UpdaterHost.flush`, `beforeUpdate`: its quit then goes through) end the open turns as interrupted and flush, 2 s at most. Nothing is kept on disk.
 
 ## Status and the test
 
