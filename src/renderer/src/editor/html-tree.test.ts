@@ -9,6 +9,34 @@ describe('cleanStyle', () => {
     expect(cleanStyle('color: red; font-size: 9px; font-weight: bold', ['color', 'font-size'])).toBe('font-weight: bold')
     expect(cleanStyle(null)).toBe('')
   })
+
+  it('keeps no property that takes a picture, and no value that could load one, however it is written', () => {
+    const loads = [
+      "border-image: image-set('https://t.example/p.png' 1x) 1",
+      "-webkit-border-image: url('https://t.example/p.png') 30",
+      "BORDER-IMAGE: IMAGE-SET('https://t.example/p.png' 1x) 1",
+      'border-image-source: url(https://t.example/p.png)',
+      "border-color: -webkit-image-set('https://t.example/p.png' 1x)",
+      "border-left: 10px solid cross-fade(url(a.png), url(b.png), 50%)",
+      'border-right: 4px solid image(https://t.example/p.png)',
+      'border-bottom: 4px solid element(#x)',
+      'border: 4px solid paint(x)',
+      "border: 1px solid im\\61ge-set('https://t.example/p.png' 1x)",
+      "border: 1px solid \\75rl(https://t.example/p.png)",
+      "border: 1px solid image-set/**/('https://t.example/p.png' 1x)",
+      "border: 1px /* x */ solid red",
+      "border-top: 1px solid 'red'",
+      'list-style-type: "→"',
+      'list-style-image: url(a.png)',
+      'background-image: linear-gradient(red, blue)',
+      'font-family: url(https://t.example/f.woff)'
+    ]
+    for (const style of loads) expect(cleanStyle(`color: red; ${style}`), style).toBe('color: red')
+    // What loads nothing stays: colours in functions, grid repeats, a font's quoted names.
+    expect(cleanStyle('COLOR: RGB(1, 2, 3); grid-template-columns: repeat(2, minmax(0, 1fr)); font-family: "Segoe UI", \'Helvetica Neue\', Arial; border-top: 1px solid #ccc')).toBe(
+      'color: RGB(1, 2, 3); grid-template-columns: repeat(2, minmax(0, 1fr)); font-family: "Segoe UI", \'Helvetica Neue\', Arial; border-top: 1px solid #ccc'
+    )
+  })
 })
 
 describe('htmlTree', () => {

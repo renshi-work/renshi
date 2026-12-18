@@ -867,6 +867,39 @@ describe('signatures', () => {
       expect(cleanSignature(html, save).html).toBe(html)
     })
 
+    it('keeps no CSS property that takes a picture, and no value that could load one, however it is written, saving or sending', () => {
+      const loads = [
+        "border-image: image-set('https://t.example/p.png' 1x) 1",
+        "-webkit-border-image: url('https://t.example/p.png') 30",
+        "BORDER-IMAGE: IMAGE-SET('https://t.example/p.png' 1x) 1",
+        'border-image-source: url(https://t.example/p.png)',
+        "border-color: -webkit-image-set('https://t.example/p.png' 1x)",
+        'border-left: 10px solid cross-fade(url(a.png), url(b.png), 50%)',
+        'border-right: 4px solid image(https://t.example/p.png)',
+        'border-bottom: 4px solid element(#x)',
+        'border: 4px solid paint(x)',
+        "border: 1px solid im\\61ge-set('https://t.example/p.png' 1x)",
+        'border: 1px solid \\75rl(https://t.example/p.png)',
+        "border: 1px solid image-set/**/('https://t.example/p.png' 1x)",
+        'border: 1px /* x */ solid red',
+        "border-top: 1px solid 'red'",
+        'list-style-type: "→"',
+        'list-style-image: url(a.png)',
+        'background-image: linear-gradient(red, blue)',
+        'font-family: url(https://t.example/f.woff)'
+      ]
+      for (const style of loads) {
+        const html = `<p style="${style.replace(/"/g, '&quot;')}; color: red">a</p>`
+        expect(cleanSignature(html, save).html, style).toBe('<p style="color: red">a</p>')
+        expect(cleanSignature(html, { for: 'send', pictures: new Set() }).html, style).toBe('<p style="color: red">a</p>')
+      }
+      // A font's colour and face go through the same list.
+      expect(cleanSignature(`<font face="x, image-set('https://t.example/p.png' 1x)" color="red">a</font>`, save).html).toBe('<span style="color: red">a</span>')
+      // What loads nothing stays: colours in functions, grid repeats, a font's quoted names.
+      const kept = 'color: rgb(1, 2, 3); grid-template-columns: repeat(2, 1fr); font-family: &quot;Segoe UI&quot;, Arial; border-top: 1px solid #ccc'
+      expect(cleanSignature(`<div style="${kept}">a</div>`, save).html).toBe(`<div style="${kept}">a</div>`)
+    })
+
     it('keeps a picture as the mailbox’s or the draft’s, never one from the web when sending', () => {
       const owned: string[] = []
       const own = (type: string, base64: string) => (owned.push(`${type};${base64.length}`), 'cid:new@renshi')

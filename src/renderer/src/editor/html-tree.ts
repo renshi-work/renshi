@@ -117,12 +117,71 @@ export function htmlTree(html: string): HtmlElement {
 
 // ---- styles -------------------------------------------------------------------------------------
 
-/** The CSS properties a signature keeps (the cleaner's list, `signature.ts` of Mail). */
-const KEPT_PROPERTY =
-  /^(?:color|background-color|background|font(?:-[a-z]+)*|line-height|letter-spacing|text-align|text-decoration(?:-[a-z]+)*|text-transform|vertical-align|white-space|margin(?:-[a-z]+)?|padding(?:-[a-z]+)?|border(?:-[a-z]+)*|width|height|min-width|max-width|max-height|display|grid-template-columns|column-gap|gap|list-style-type)$/
+/**
+ * The CSS properties a signature keeps (the cleaner's list, `signature.ts` of Mail), each by its whole name: none that
+ * takes a picture (`background-image`, `border-image*`, `list-style-image`, `content`, `mask*`…), prefixed or not.
+ */
+const SIDES = ['top', 'right', 'bottom', 'left']
+const KEPT_PROPERTIES = new Set([
+  'color',
+  'background-color',
+  'background',
+  'font',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'font-variant',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'text-decoration',
+  'text-decoration-line',
+  'text-decoration-color',
+  'text-decoration-style',
+  'text-decoration-thickness',
+  'text-transform',
+  'vertical-align',
+  'white-space',
+  'margin',
+  ...SIDES.map((s) => `margin-${s}`),
+  'padding',
+  ...SIDES.map((s) => `padding-${s}`),
+  'border',
+  'border-width',
+  'border-style',
+  'border-color',
+  ...SIDES.flatMap((s) => [`border-${s}`, `border-${s}-width`, `border-${s}-style`, `border-${s}-color`]),
+  'border-radius',
+  ...['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((c) => `border-${c}-radius`),
+  'border-collapse',
+  'border-spacing',
+  'width',
+  'height',
+  'min-width',
+  'max-width',
+  'max-height',
+  'display',
+  'grid-template-columns',
+  'column-gap',
+  'gap',
+  'list-style-type'
+])
 const DISPLAYS = /^(?:block|inline|inline-block|table|inline-table|table-row|table-cell|table-row-group|table-header-group|table-footer-group|table-column|table-column-group|table-caption|flex|inline-flex|grid|inline-grid|none)$/
-/** What a value never holds: what loads or runs. */
-const UNSAFE_VALUE = /url\s*\(|expression\s*\(|var\s*\(|\\|@import|javascript:|behavior|-moz-binding|[<>{}]/i
+/** What a value never holds: an escape or a comment that could hide a name, a rule's or a tag's characters, a script. */
+const UNSAFE_VALUE = /[\\<>{}@;]|\/\*|javascript:/i
+/** The only functions a value may call: none of them loads anything (`url`, `image-set`, `cross-fade`… do). */
+const SAFE_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'calc', 'repeat', 'minmax'])
+/** A font family list, its names bare or quoted: the one value that may hold a quoted string. */
+const FONT_FAMILIES = /^\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
+
+/** Whether a value loads nothing: no function but `SAFE_FUNCTIONS`, no quoted string but a font's names. */
+function safeValue(property: string, value: string): boolean {
+  if (UNSAFE_VALUE.test(value)) return false
+  for (const [, name] of value.matchAll(/([a-z0-9_-]*)\s*\(/gi)) if (!SAFE_FUNCTIONS.has(name.toLowerCase())) return false
+  if (/["']/.test(value)) return property === 'font-family' && FONT_FAMILIES.test(value)
+  return true
+}
 /** A background as a colour only. */
 const COLOUR = /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d.,%\s/]+\))$/i
 
@@ -145,7 +204,7 @@ export function styleDeclarations(style: string | null | undefined): [string, st
 
 /** Whether a signature keeps this declaration (the cleaner's rules). */
 export function keptDeclaration(property: string, value: string): boolean {
-  if (!KEPT_PROPERTY.test(property) || UNSAFE_VALUE.test(value)) return false
+  if (!KEPT_PROPERTIES.has(property) || !safeValue(property, value)) return false
   if (property === 'display') return DISPLAYS.test(value.toLowerCase())
   if (property === 'background') return COLOUR.test(value)
   return true
@@ -182,8 +241,8 @@ function fontStyle(attrs: Map<string, string>): string {
   const face = attrs.get('face')?.trim()
   const size = Number(attrs.get('size')?.trim())
   const parts = [
-    ...(color && !UNSAFE_VALUE.test(color) ? [`color: ${color}`] : []),
-    ...(face && !UNSAFE_VALUE.test(face) ? [`font-family: ${face}`] : []),
+    ...(color && keptDeclaration('color', color) ? [`color: ${color}`] : []),
+    ...(face && keptDeclaration('font-family', face) ? [`font-family: ${face}`] : []),
     ...(size >= 1 && size <= 7 ? [`font-size: ${FONT_SIZES[size]}`] : []),
     ...(attrs.get('style') ? [attrs.get('style')!] : [])
   ]

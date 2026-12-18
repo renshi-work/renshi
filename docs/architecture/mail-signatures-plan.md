@@ -72,12 +72,17 @@ Pure, read tag by tag like `mailHtml` (never a pattern replaced in place), its o
   `on*` attributes ("event handlers"), `javascript:` and other links ("a link to javascript:…").
 - Attributes: `style` (filtered), `width height align valign bgcolor border cellpadding cellspacing colspan rowspan dir
   title`; `a href` http, https, mailto, tel; `img src alt width height style`. `class`, `id` and `data-*` go silently.
-- CSS properties kept: colours (`color`, `background-color`, `background` as a colour only), `font*`, `line-height`,
-  `letter-spacing`, `text-align`, `text-decoration`, `text-transform`, `vertical-align`, `white-space`, `margin*`,
-  `padding*`, `border*`, `border-radius`, `border-collapse`, `border-spacing`, `width`, `height`, `min-/max-width`,
-  `max-height`, `display` (block, inline, inline-block, table values, flex, grid, none), `grid-template-columns`,
-  `column-gap`, `gap`, `list-style-type`. Any value with `url(`, `expression(`, `var(`, `\`, `@import` or `javascript:`
-  goes.
+- CSS properties kept, each by its whole name (no prefix match, so `border-image*` and every property that takes a
+  picture go): colours (`color`, `background-color`, `background` as a colour only), `font`, `font-family`, `-size`,
+  `-style`, `-weight`, `-variant`, `line-height`, `letter-spacing`, `text-align`, `text-decoration` (and its `-line`,
+  `-color`, `-style`, `-thickness`), `text-transform`, `vertical-align`, `white-space`, `margin` and `padding` (and
+  their four sides), `border`, its `-width`, `-style`, `-color`, its four sides (and theirs), `border-radius` (and its
+  corners), `border-collapse`, `border-spacing`, `width`, `height`, `min-/max-width`, `max-height`, `display` (block,
+  inline, inline-block, table values, flex, grid, none), `grid-template-columns`, `column-gap`, `gap`,
+  `list-style-type`. A value goes when it calls any function but `rgb[a]`, `hsl[a]`, `calc`, `repeat`, `minmax` (so
+  `url(`, `image-set(`, `-webkit-image-set(`, `cross-fade(`, `image(`, `element(`, `paint(`, `var(`…), holds a quoted
+  string (but `font-family`'s names), a `\`, a comment, `@`, `<`, `>`, `{`, `}` or `javascript:`. The editor's
+  `cleanStyle` (`html-tree.ts`) keeps the same list.
 - Pictures: `save`: `cid:` of the mailbox's kept, `http(s):` kept (a web picture not fetched yet: never sent), `data:`
   made the mailbox's (`own`) else its alt; `send`: only `cid:` of the draft's.
 - Output ≤ 100 KB, else `saveSignature` refuses in words.

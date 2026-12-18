@@ -93,18 +93,45 @@ const ATTRIBUTES: Record<string, RegExp> = {
   title: /^[^<>]*$/
 }
 
-/** CSS properties kept, by name or by start (`font*`, `margin*`, `padding*`, `border*`). */
+/**
+ * CSS properties kept, each by its whole name: none that takes a picture (`background-image`, `border-image*`,
+ * `list-style-image`, `content`, `cursor`, `mask*`…), so a name the list lacks, prefixed or not, goes.
+ */
+const SIDES = ['top', 'right', 'bottom', 'left']
 const CSS_NAMES = new Set([
   'color',
   'background-color',
   'background',
+  'font',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-weight',
+  'font-variant',
   'line-height',
   'letter-spacing',
   'text-align',
   'text-decoration',
+  'text-decoration-line',
+  'text-decoration-color',
+  'text-decoration-style',
+  'text-decoration-thickness',
   'text-transform',
   'vertical-align',
   'white-space',
+  'margin',
+  ...SIDES.map((s) => `margin-${s}`),
+  'padding',
+  ...SIDES.map((s) => `padding-${s}`),
+  'border',
+  'border-width',
+  'border-style',
+  'border-color',
+  ...SIDES.flatMap((s) => [`border-${s}`, `border-${s}-width`, `border-${s}-style`, `border-${s}-color`]),
+  'border-radius',
+  ...['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((c) => `border-${c}-radius`),
+  'border-collapse',
+  'border-spacing',
   'width',
   'height',
   'min-width',
@@ -116,10 +143,21 @@ const CSS_NAMES = new Set([
   'gap',
   'list-style-type'
 ])
-const CSS_STARTS = ['font', 'margin', 'padding', 'border']
 const DISPLAY = /^(block|inline|inline-block|table|inline-table|table-row|table-cell|table-row-group|table-header-group|table-footer-group|table-column|table-column-group|table-caption|flex|inline-flex|grid|inline-grid|none|list-item)$/i
-/** What no kept value holds: an address to load, a script, an escape that could hide either. */
-const CSS_UNSAFE = /url\s*\(|expression\s*\(|var\s*\(|\\|@import|javascript:|[<>]/i
+/** What no kept value holds: an escape or a comment that could hide a name, a rule's or a tag's characters, a script. */
+const CSS_UNSAFE = /[\\<>{}@;]|\/\*|javascript:/i
+/** The only functions a kept value may call: none of them loads anything (`url`, `image-set`, `cross-fade`… do). */
+const CSS_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'calc', 'repeat', 'minmax'])
+/** A font family list, its names bare or quoted: the one value that may hold a quoted string. */
+const FONT_FAMILIES = /^\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+)(?:\s*,\s*(?:"[^"]*"|'[^']*'|[a-z0-9 _-]+))*\s*$/i
+
+/** Whether a kept property's value loads nothing: no function but `CSS_FUNCTIONS`, no quoted string but a font's names. */
+export function safeCssValue(property: string, value: string): boolean {
+  if (CSS_UNSAFE.test(value)) return false
+  for (const [, name] of value.matchAll(/([a-z0-9_-]*)\s*\(/gi)) if (!CSS_FUNCTIONS.has(name.toLowerCase())) return false
+  if (/["']/.test(value)) return property === 'font-family' && FONT_FAMILIES.test(value)
+  return true
+}
 
 /** A tag's attributes, in order, their values decoded (`null`: written without one). */
 function attributesOf(attrs: string): [string, string | null][] {
@@ -141,8 +179,7 @@ export function signatureStyle(style: string): string {
     if (colon < 0) continue
     const name = part.slice(0, colon).trim().toLowerCase()
     const value = part.slice(colon + 1).trim()
-    if (!value || CSS_UNSAFE.test(value) || !/^[a-z-]+$/.test(name)) continue
-    if (!CSS_NAMES.has(name) && !CSS_STARTS.some((start) => name === start || name.startsWith(`${start}-`))) continue
+    if (!value || !CSS_NAMES.has(name) || !safeCssValue(name, value)) continue
     if (name === 'background' && !COLOR.test(value)) continue
     if (name === 'display' && !DISPLAY.test(value)) continue
     kept.push(`${name}: ${value}`)
@@ -277,7 +314,7 @@ function openTag(name: string, attrs: [string, string | null][], options: CleanO
   if (!KEPT.has(kept)) return null
   const written: string[] = []
   const styles: string[] = []
-  if (name === 'font') styles.push(fontStyle(attrs))
+  if (name === 'font') styles.push(signatureStyle(fontStyle(attrs)))
   if (name === 'center') styles.push('text-align: center')
   for (const [n, value] of attrs) {
     if (value === null) continue
