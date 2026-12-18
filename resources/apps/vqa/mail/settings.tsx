@@ -182,7 +182,7 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
   const own: MailboxPrefs =
     id === FIRST_ACCOUNT
       ? { name: prefs.name, signature: prefs.signature, mailboxName: prefs.mailboxName }
-      : (prefs.accounts?.[id] ?? { name: account?.name ?? '', signature: account?.signature ?? '', mailboxName: account?.mailboxName })
+      : (prefs.accounts?.[id] ?? { name: account?.name ?? '', mailboxName: account?.mailboxName })
   const changeMailbox = (patch: Partial<MailboxPrefs>) => change(mailboxPatch(prefs, id, patch))
   return (
     <>
@@ -223,7 +223,7 @@ function PrefsFields({ saved, accounts, account, onAccount }: { saved: Prefs; ac
       </Field>
       <Field>
         <FieldLabel htmlFor="mail-signature">Signature</FieldLabel>
-        <Textarea id="mail-signature" rows={3} className="min-h-20" value={own.signature} onChange={(e) => changeMailbox({ signature: e.target.value })} />
+        <Textarea id="mail-signature" rows={3} className="min-h-20" value={own.signature ?? ''} onChange={(e) => changeMailbox({ signature: e.target.value })} />
       </Field>
       <Field>
         <FieldLabel id="mail-images">Remote images</FieldLabel>

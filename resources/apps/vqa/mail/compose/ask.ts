@@ -68,7 +68,8 @@ export function capText(text: string, max: number): string {
 
 /** The signature a draft of this mailbox gets (the first mailbox's in `prefs`, the others' in `prefs.accounts`). */
 export function signatureOf(prefs: Pick<Prefs, 'signature' | 'accounts'>, account: string | undefined): string {
-  if (!account || account === FIRST_ACCOUNT) return prefs.signature
+  // STUB (mail-signatures plan, task C): v1's text until the block replaces it.
+  if (!account || account === FIRST_ACCOUNT) return prefs.signature ?? ''
   return prefs.accounts?.[account]?.signature ?? ''
 }
 

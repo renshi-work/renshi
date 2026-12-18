@@ -116,6 +116,30 @@ export const draftFiles = sqliteTable('draft_files', {
   addedAt: integer('added_at')
 })
 
+/**
+ * The pictures of a mailbox's signatures (`signature.ts`; Mail writes no file): each by its Content-ID, written
+ * `cid:…` in the signature's HTML. Put in a message, a signature's pictures are copied into its `draft_files` with the
+ * same `cid` (`signatureBlock`), so only a draft's own pictures are ever sent. `forgetMailbox` drops a mailbox's; one no
+ * signature shows any more goes at the next save, once older than a few minutes (a deleted signature's Undo).
+ */
+export const signatureFiles = sqliteTable(
+  'signature_files',
+  {
+    id: text('id').primaryKey(),
+    account: text('account').notNull(),
+    /** Its Content-ID, bare (`<uuid>@renshi`). */
+    cid: text('cid').notNull(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    size: integer('size').notNull(),
+    data: blob('data').notNull(),
+    /** Where it came from when fetched from the web on a paste (its address), else null. */
+    source: text('source'),
+    addedAt: integer('added_at').notNull()
+  },
+  (t) => [index('signature_files_account_cid').on(t.account, t.cid)]
+)
+
 /** People written to or from: the To field's suggestions. */
 export const contacts = sqliteTable('contacts', {
   address: text('address').primaryKey(),

@@ -81,6 +81,10 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     showInFolder: async (place, path) => showPageFile(place, path),
     fetch: (source, request) => keyed(appFetch(request, pageFetchScope(source, fetchScope(source)))),
     fetchDataUrl: (source, request) => keyed(appFetchDataUrl(request, pageFetchScope(source, fetchScope(source)))),
+    // STUB (docs/architecture/mail-signatures-plan.md, task A): main fetches each picture with its limits.
+    webPictures: async () => {
+      throw new Error('webPictures is not built yet.')
+    },
     sql: (source, request) => appSql(source, request),
     call: async (source, name, args, from) => {
       const result = await callFromPage(source, name, args, from)

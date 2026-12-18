@@ -379,7 +379,13 @@ describe('places of several mailboxes', () => {
         { id: '1', label: 'sam@harbourline.example', values: { MAIL_ADDRESS: 'sam@harbourline.example', IMAP_SERVER: 'imap.h.example:993' }, state: 'connected' },
         { id: 'k3x9q2ab', values: { MAIL_ADDRESS: 'support@harbourline.example' }, state: 'refused', line: 'Wrong password' }
       ],
-      { name: 'Sam', signature: '—Sam', mailboxName: 'Work', accounts: { k3x9q2ab: { name: 'Support', signature: '', mailboxName: ' ' } }, defaultAccount: 'k3x9q2ab' }
+      {
+        name: 'Sam',
+        signatures: [{ id: 's1', name: 'Full', html: '<p>—Sam</p>' }],
+        mailboxName: 'Work',
+        accounts: { k3x9q2ab: { name: 'Support', mailboxName: ' ' } },
+        defaultAccount: 'k3x9q2ab'
+      }
     )
     expect(views.map((v) => [v.id, v.address, v.mailboxName, v.name, v.default, v.color, v.state])).toEqual([
       ['1', 'sam@harbourline.example', 'Work', 'Sam', false, 0, 'connected'],
@@ -387,6 +393,11 @@ describe('places of several mailboxes', () => {
     ])
     expect(views[0].imap).toBe('imap.h.example:993')
     expect(views[1].line).toBe('Wrong password')
+    // Each one's signatures by name, the first the default when none is chosen.
+    expect(views.map((v) => [v.signatures, v.defaultSignature])).toEqual([
+      [[{ id: 's1', name: 'Full' }], 's1'],
+      [[], undefined]
+    ])
     expect(accountViewsOf([])).toEqual([])
   })
 

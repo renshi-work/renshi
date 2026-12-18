@@ -35,10 +35,14 @@ import {
 export const DEFAULT_PREFS: Prefs = { name: '', signature: '', images: 'ask', imagesFrom: [], undoSend: DEFAULT_UNDO_SEND }
 export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...pref<Partial<Prefs>>('prefs', {}) })
 
-/** A mailbox's prefs (the user's name, signature, its name in Mail): the first one's are `Prefs`' top fields. */
-export function accountPrefs(account: AccountId, all = prefs()): Required<MailboxPrefs> {
-  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature, mailboxName: all.mailboxName ?? '' }
-  return { name: '', signature: '', mailboxName: '', ...all.accounts?.[account] }
+/**
+ * A mailbox's prefs (the user's name, signature, its name in Mail): the first one's are `Prefs`' top fields.
+ * STUB (mail-signatures plan, task B): `signature` is v1's text until the signatures replace it here.
+ */
+export function accountPrefs(account: AccountId, all = prefs()): { name: string; signature: string; mailboxName: string } {
+  if (account === FIRST_ACCOUNT) return { name: all.name, signature: all.signature ?? '', mailboxName: all.mailboxName ?? '' }
+  const own: MailboxPrefs | undefined = all.accounts?.[account]
+  return { name: own?.name ?? '', signature: own?.signature ?? '', mailboxName: own?.mailboxName ?? '' }
 }
 
 /** A mailbox as texts name it (`mailboxLabel`: its name in Mail, else its address); undefined when it has neither. */

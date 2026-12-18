@@ -502,6 +502,10 @@ export class AppFrameHost {
         return this.grantPress()
       case 'picturePress':
         return this.picturePress(op.count)
+      case 'webPictures':
+        // SDK 1.6: a fetch beyond the app's hosts, only on the user's paste (or Try again) in this frame, checked now.
+        this.needPress('webPictures')
+        return calls.webPictures(op.urls)
       case 'saveFile':
         this.pressed('saveFile', op.grant)
         return calls.saveFile(op.file)

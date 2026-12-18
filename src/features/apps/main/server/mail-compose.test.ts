@@ -97,7 +97,7 @@ describe('Mail writing', () => {
       address: `${id}@harbourline.example`,
       ...(mailboxName && { mailboxName }),
       name: 'Sam Okafor',
-      signature: '',
+      signatures: [],
       state,
       default: false,
       color: 1

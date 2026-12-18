@@ -19,10 +19,15 @@ import {
   type BulkStep,
   type ConversationText,
   type ListQuery,
+  type MailboxSignatures,
   type Place,
   type Prefs,
-  type Problem
+  type Problem,
+  type SavedSignature,
+  type SaveSignatureOptions,
+  type Signature
 } from './types'
+import { signaturesOf } from './signature'
 
 export {
   addAttachment,
@@ -143,6 +148,55 @@ export const setDefaultAccount = (account: AccountId) => chooseDefault(account)
 export const prefs = (): Prefs => readPrefs()
 export function setPrefs(change: Partial<Prefs>) {
   setPref('prefs', { ...DEFAULT_PREFS, ...readPrefs(), ...change })
+}
+
+// ---- signatures (docs/architecture/mail-signatures-plan.md). STUBS but `signatures`: task B builds them.
+
+/** A mailbox's signatures, in order, and its default. */
+export const signatures = (account: AccountId): MailboxSignatures => signaturesOf(readPrefs(), account)
+
+/**
+ * Saves one signature of a mailbox (added when its id is new: at `at`, else at the end), cleaned (`cleanSignature`,
+ * `save`): what was kept, what the cleaner removed, the list after it. Its `data:` pictures become the mailbox's.
+ */
+export function saveSignature(_account: AccountId, _signature: Signature, _options: SaveSignatureOptions = {}): SavedSignature {
+  throw new Error('saveSignature is not built yet.')
+}
+
+/** Deletes one (the page's Undo saves it again, `at` its place); the default goes to the first one left. */
+export function deleteSignature(_account: AccountId, _id: string): MailboxSignatures {
+  throw new Error('deleteSignature is not built yet.')
+}
+
+/** Makes one the default: the one a new message, reply and forward from this mailbox start with. */
+export function setDefaultSignature(_account: AccountId, _id: string): MailboxSignatures {
+  throw new Error('setDefaultSignature is not built yet.')
+}
+
+/**
+ * Keeps a picture of a signature (pasted, dropped, picked, or fetched from the web on a paste) with the mailbox
+ * (`signature_files`): the `cid:` address its text writes. PNG, JPEG, GIF or WebP up to 10 MB; refused in words.
+ */
+export function addSignaturePicture(_account: AccountId, _picture: { name: string; type: string; data: string }): { src: string } {
+  throw new Error('addSignaturePicture is not built yet.')
+}
+
+/** A signature's picture as the Settings editor shows it: its `cid:` read from the mailbox's as a `data:` address, else ''. */
+export function signaturePicture(_account: AccountId, _src: string): string {
+  throw new Error('signaturePicture is not built yet.')
+}
+
+/**
+ * The inside of a message's signature block (SDK 1.6 `RichTextSignatures.block`): signature `id` of the draft's
+ * mailbox, cleaned for sending, its pictures copied into the draft's files with their `cid`s; null when it is gone.
+ */
+export function signatureBlock(_draftId: string, _id: string): string | null {
+  throw new Error('signatureBlock is not built yet.')
+}
+
+/** A mailbox's colour, 0 to `MAILBOX_COLORS - 1` (its page's Colour). */
+export function setMailboxColor(_account: AccountId, _color: number): void {
+  throw new Error('setMailboxColor is not built yet.')
 }
 
 /** The settings page's Servers: where a mailbox is (the first without one), as Renshi names the servers it signed in to. */

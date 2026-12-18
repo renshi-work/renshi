@@ -258,11 +258,66 @@ export interface HeldSend {
   thread?: string
 }
 
+/**
+ * One of a mailbox's signatures: HTML cleaned at each save (`signature.ts` `cleanSignature`, its own allow-list: tables,
+ * inline styles, links, pictures), its pictures `cid:` of `signature_files` (a web picture not fetched yet stays at
+ * its `https:` address, never sent). Saved by `saveSignature` only, never by `setPrefs`.
+ */
+export interface Signature {
+  /** Its id in the mailbox (a UUID; `v1` for the one migrated from v1's plain text). */
+  id: string
+  /** "Full", "Short": the list's and the message's menu's name. */
+  name: string
+  html: string
+  /** When it was last saved (ms): "Saved 14:46". */
+  savedAt?: number
+}
+
+/** A mailbox's signatures as the pages list them (`AccountView`, the message's menu): no HTML. */
+export interface SignatureChoice {
+  id: string
+  name: string
+}
+
+/** A mailbox's signatures, in order, and the default one (always one of them while there are any). */
+export interface MailboxSignatures {
+  signatures: Signature[]
+  defaultSignature?: string
+}
+
+/** What `saveSignature` kept: the signature as cleaned, and what the cleaner took out, in words ("a script (…/track.js)"). */
+export interface SavedSignature {
+  signature: Signature
+  /** One line each, for "Mail removed 3 things from the pasted signature"; [] when nothing went. */
+  removed: string[]
+  /** The mailbox's list after it. */
+  list: MailboxSignatures
+}
+
+/**
+ * Where a signature goes in `saveSignature`: `at` (its place in the list, a deleted one's on Undo; the end by default),
+ * `makeDefault` (also the default; the first signature of a mailbox always is).
+ */
+export interface SaveSignatureOptions {
+  at?: number
+  makeDefault?: boolean
+}
+
+/** The block a message's signature is in its HTML (SDK 1.6 `RichTextSignatures`): `<div data-renshi-signature="id" …>`. */
+export const SIGNATURE_BLOCK_ATTRIBUTE = 'data-renshi-signature'
+/** The block's name attribute: the signature's name when it was put in. */
+export const SIGNATURE_NAME_ATTRIBUTE = 'data-renshi-signature-name'
+
 /** One mailbox's own prefs (the first one's are `Prefs`' top fields, v1's). */
 export interface MailboxPrefs {
   /** "Your name": the From's name, shown to the people written to. */
   name: string
-  signature: string
+  /** v1's plain-text signature: read once, by the migration to `signatures` (`signature.ts` `migrateSignatures`), then gone. */
+  signature?: string
+  /** Its signatures, in order (`MailboxSignatures`; written by `saveSignature` and the calls beside it). */
+  signatures?: Signature[]
+  /** The id of the one a new message, reply and forward start with. */
+  defaultSignature?: string
   /** Its name in Mail ("Work"), the user's alone: without one, its address stands for it (`mailboxLabel`). */
   mailboxName?: string
 }
@@ -270,7 +325,12 @@ export interface MailboxPrefs {
 export interface Prefs {
   /** "Your name": the From's name (the first mailbox's; the others' in `accounts`). */
   name: string
-  signature: string
+  /** v1's plain-text signature of the first mailbox (`MailboxPrefs.signature`): read once by the migration. */
+  signature?: string
+  /** The first mailbox's signatures (`MailboxPrefs.signatures`). */
+  signatures?: Signature[]
+  /** The first mailbox's default signature (`MailboxPrefs.defaultSignature`). */
+  defaultSignature?: string
   /** The first mailbox's name in Mail (`MailboxPrefs.mailboxName`). */
   mailboxName?: string
   /** The other mailboxes' prefs, by account. */
@@ -285,6 +345,9 @@ export interface Prefs {
   undoSend?: UndoSendSeconds
 }
 
+/** The colours a mailbox's initial takes (`AccountView.color`): 8 of them, chosen in its page (`setMailboxColor`). */
+export const MAILBOX_COLORS = 8
+
 /** What the settings page shows of where the mailbox is. */
 export interface Account {
   address?: string
@@ -298,9 +361,12 @@ export interface AccountView {
   address: string
   /** Its name in Mail ("Work"), when the user gave one: shown for it, else the address (`mailboxLabel`). */
   mailboxName?: string
-  /** The user's name shown to others, and the signature. */
+  /** The user's name shown to others. */
   name: string
-  signature: string
+  /** Its signatures' names, in order (the HTML: `signatures(account)`, a message's block: `signatureBlock`). */
+  signatures: SignatureChoice[]
+  /** The one a new message, reply and forward start with; absent when it has none. */
+  defaultSignature?: string
   /** Renshi's word on its keys (`AppAccountInfo.state`): a refused one cannot send. */
   state: 'connected' | 'refused' | 'missing' | 'unchecked'
   /** Refused: the server's words. */

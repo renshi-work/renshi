@@ -1,4 +1,5 @@
 import { format, isSameDay, isSameYear } from 'date-fns'
+import { signatureFields, signaturesOf } from './signature'
 import { FIRST_ACCOUNT, mailboxLabel, personName, UNDO_SEND_SECONDS, type AccountId, type AccountView, type Action, type Box, type MailboxPrefs, type MessageView, type Person, type Place, type Prefs } from './types'
 
 /**
@@ -123,16 +124,16 @@ export interface AccountInfo {
  * The mailboxes as the pages show them, from Renshi's accounts alone: until (or where) server.ts's `accountsView`
  * answers. Each keeps its place's colour; the default is the first.
  */
-export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signature' | 'mailboxName' | 'accounts' | 'defaultAccount'>): AccountView[] {
+export function accountViewsOf(infos: AccountInfo[], prefs?: Pick<Prefs, 'name' | 'signatures' | 'defaultSignature' | 'mailboxName' | 'accounts' | 'defaultAccount'>): AccountView[] {
   const fallback = prefs?.defaultAccount && infos.some((a) => a.id === prefs.defaultAccount) ? prefs.defaultAccount : infos[0]?.id
   return infos.map((a, i) => {
-    const own: MailboxPrefs | undefined = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, signature: prefs.signature, mailboxName: prefs.mailboxName } : prefs?.accounts?.[a.id]
+    const own: MailboxPrefs | undefined = a.id === FIRST_ACCOUNT ? prefs && { name: prefs.name, mailboxName: prefs.mailboxName } : prefs?.accounts?.[a.id]
     return {
       id: a.id,
       address: a.label ?? a.values.MAIL_ADDRESS ?? '',
       ...(own?.mailboxName?.trim() && { mailboxName: own.mailboxName.trim() }),
       name: own?.name ?? '',
-      signature: own?.signature ?? '',
+      ...signatureFields(signaturesOf(prefs ?? {}, a.id)),
       state: a.state,
       ...(a.line !== undefined && { line: a.line }),
       ...(a.values.IMAP_SERVER && { imap: a.values.IMAP_SERVER }),

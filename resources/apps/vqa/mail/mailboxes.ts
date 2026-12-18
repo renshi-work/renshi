@@ -1,5 +1,6 @@
 import { db } from '@renshi/server'
 import { forgetAccountItems } from './agent-sets'
+import { signatureFields, signaturesOf } from './signature'
 import { accountPrefs, defaultAccount, prefs } from './compose'
 import { accountIds, dropImap, incomingServer, mailAccounts, myAddress, outgoingServer, problemOf } from './imap'
 import { folderOf, placeAccounts, placeFolders, pref, setPref } from './store'
@@ -100,14 +101,14 @@ export function accountsView(): AccountView[] {
   const chosen = defaultAccount()
   const color = colors()
   return mailAccounts().map((a) => {
-    const { name, signature, mailboxName } = accountPrefs(a.id, all)
+    const { name, mailboxName } = accountPrefs(a.id, all)
     const problem = problems.get(a.id)
     return {
       id: a.id,
       address: a.label || a.values.MAIL_ADDRESS || '',
       ...(mailboxName.trim() && { mailboxName: mailboxName.trim() }),
       name,
-      signature,
+      ...signatureFields(signaturesOf(all, a.id)),
       state: a.state,
       ...(a.line && { line: a.line }),
       ...(a.values.IMAP_SERVER && { imap: a.values.IMAP_SERVER }),

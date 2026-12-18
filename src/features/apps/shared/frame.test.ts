@@ -74,6 +74,7 @@ describe('parseFrameOp', () => {
       saveFiles: { files: [{ name: 'a.pdf', data: 'JVBERi0=' }] },
       filePress: {},
       picturePress: { count: 2 },
+      webPictures: { urls: ['https://harbourline.example/logo.png'] },
       openFile: { file: { name: 'a.pdf', data: 'JVBERi0=' } },
       setCount: { count: 3 },
       setTitle: { title: 'Issues' },

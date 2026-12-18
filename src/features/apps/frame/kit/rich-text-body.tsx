@@ -88,7 +88,13 @@ function handleOf(editor: Editor): RichTextEditorHandle {
         editor.on('transaction', check)
         editor.on('destroy', check)
         check()
-      })
+      }),
+    // STUB (docs/architecture/mail-signatures-plan.md, task A): SDK 1.6's web pictures and signature block.
+    fetchWebPictures: () => Promise.reject(new Error('fetchWebPictures is not built yet.')),
+    choosePicture: () => {
+      throw new Error('choosePicture is not built yet.')
+    },
+    setSignature: () => Promise.reject(new Error('setSignature is not built yet.'))
   }
 }
 
@@ -163,7 +169,8 @@ export default function RichTextBody({
       placeholder={placeholder}
       mentions={mentions}
       blockHandle={blockHandle}
-      mode={mode}
+      // STUB (mail-signatures plan, task A): `signature` is mail mode until its own schema lands.
+      mode={mode === 'signature' ? 'mail' : mode}
       ask={asked}
       proposals
       compact

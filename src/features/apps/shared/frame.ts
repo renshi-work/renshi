@@ -64,6 +64,12 @@ export const NEEDS_PRESS = 'needs-press'
 /** The most pictures one paste, drop or pick may keep on one `picturePress`. */
 export const PICTURE_GRANT_USES = 20
 
+/**
+ * SDK 1.6 (`RichTextPictures.web`): one picture of the web a paste brought, as main fetched it on the user's act
+ * (`webPictures`): its bytes in base64, or why not, in words for the user.
+ */
+export type WebPictureResult = { url: string; ok: true; name: string; type: string; data: string } | { url: string; ok: false; error: string }
+
 /** An item's set (SDK 1.6, `AppItemSet`): a selection or a search, its first rows, its ids, the tool that lists the rest. */
 const itemSet = z.object({
   of: z.enum(['selection', 'search']),
@@ -254,6 +260,12 @@ export const FRAME_OPS = {
    * needed). Refused (`NEEDS_PRESS`) in a chat without the user's act.
    */
   picturePress: z.object({ count: z.number().int().min(1).max(PICTURE_GRANT_USES) }),
+  /**
+   * SDK 1.6: the pictures of the web a paste brought into a RichTextEditor with `pictures.web` (or its
+   * `fetchWebPictures`), fetched by main on the user's act only, asked at once (http(s), no address of this computer or
+   * its network, PNG, JPEG, GIF or WebP up to 10 MB, 15 s each). Answers `WebPictureResult[]`, in order.
+   */
+  webPictures: z.object({ urls: z.array(text(8_000)).min(1).max(PICTURE_GRANT_USES) }),
   saveFiles: z.object({ files: appFilesSchema, grant: text(64).optional() }),
   openFile: z.object({ file: appFileSchema, grant: text(64).optional() }),
   setCount: z.object({ count: z.number().optional() }),
@@ -386,6 +398,7 @@ export const ASKING_OPS: ReadonlySet<FrameOpName> = new Set([
   'attach',
   'filePress',
   'picturePress',
+  'webPictures',
   'saveFile',
   'saveFiles',
   'openFile',
