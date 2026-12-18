@@ -27,10 +27,13 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
 - Size: attachments and pictures go up to 25 MB in all (`draftBytes`): a picture counts while the saved text shows it,
   or for 5 minutes after it was added (the text is saved after it). One taken out of the text stays (the editor's Undo
   brings it back), is not sent, and goes with the draft when it is sent or discarded: nothing is pruned on save.
-- Sent: `mailHtml` keeps an `<img>` only when its `cid:` is one of the draft's (its `alt`, digit `width`/`height`);
+- Sent: `mailHtml` keeps an `<img>` only when its `cid:` is one of the draft's (its `alt`, a `width`/`height` of 16 to
+  4000);
   `emailHtml` gives it `max-width:100%`; `mailOptions` adds those the text shows with nodemailer's `cid` (inline), so
   HTML and pictures go as `multipart/related`; `emailText` writes `[image: alt]`. The Drafts copy carries them alike,
-  and `draftFromMessage` makes them pictures again with their Content-IDs, the text as written.
+  and `draftFromMessage` makes them pictures again with their Content-IDs, the text as written; its
+  `data:` pictures become the draft's own (`ownDataPictures`, within the limits; one past them leaves its alt), as the
+  editor shows only `cid:`.
 
 ## Revisions
 
@@ -46,6 +49,10 @@ in the review, sends `by: 'user'` without `previous`: the version is the user's,
 `sendDraft` holds a draft `undoSeconds()` (Settings' Undo send: 5, 10, 20 or 30 s, `setPrefs`), whoever pressed Send:
 `drafts.send_at` locks it (`HELD`: saves, `update_draft`, another send refused) until `undoSend`, or until it went. The
 server process's timer sends it (`sendDue`, also at each start and each minute: one held when the app quit goes then).
-A failure brings it back unlocked with `send_error`, kept in Drafts, notified (`unsent:<id>`). The pages: the toast
-"Sending in 8 s" with Undo, then Sent, or the writer again saying Not sent (`compose.tsx`); `SendingLine` (`held.tsx`)
-in the conversation and the review; "Sending…" for its copy in Drafts (`sending` of `lists.ts`' rows and messages).
+
+Once the server took it, the draft and its files leave the database at once, before its copy in Sent and Drafts' are
+tidied (`tidySent`): a process stopped meanwhile never sends it twice. `background` starts `sendDue` without waiting.
+A failure brings it back unlocked with `send_error`, kept in Drafts, notified (`unsent:<id>`); a Send then is a hold of
+its own. The pages: the toast "Sending in 8 s" with Undo, then Sent, or the writer again saying Not sent
+(`compose.tsx`); `SendingLine` (`held.tsx`) in the conversation and the review; "Sending…" for its copy in Drafts
+(`sending` of `lists.ts`' rows and messages).

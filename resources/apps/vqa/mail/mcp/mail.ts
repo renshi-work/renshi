@@ -332,12 +332,14 @@ export const review_status = tool({
     return found
   },
   forAgent: (set) => {
+    // A reply held for Undo is counted as its line says it: sending, not open.
+    const stateOf = (i: AgentSet['items'][number]) => (i.state !== 'sent' && i.sendAt != null ? 'sending' : i.state)
     const counts = new Map<string, number>()
-    for (const i of set.items) counts.set(i.state, (counts.get(i.state) ?? 0) + 1)
+    for (const i of set.items) counts.set(stateOf(i), (counts.get(stateOf(i)) ?? 0) + 1)
     const lines = set.items.map((i, n) => {
       const d = i.draft ? draftOf(i.draft) : undefined
       const text = d ? htmlText(d.html).slice(0, 2000) : ''
-      const state = i.state !== 'sent' && i.sendAt != null ? 'sending' : i.state
+      const state = stateOf(i)
       return `## ${n + 1}. ${i.thread}: ${state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}${picturesLine(d)}` : 'No draft.'}`
     })
     return { text: `# ${set.title} (set ${set.id})\n${[...counts].map(([s, n]) => `${n} ${s}`).join(' · ')}\n\n${lines.join('\n\n')}` }

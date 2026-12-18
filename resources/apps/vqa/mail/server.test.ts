@@ -419,12 +419,12 @@ describe('undo after Send', () => {
     await vi.advanceTimersByTimeAsync(4999)
     expect(host.outbox).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1)
-    // The timer's send, as it runs.
+    // The timer's send, as it runs: out of the database once it went, then out of Drafts.
     await server.sendDue()
     expect(host.outbox).toHaveLength(1)
     expect(host.outbox[0].mail.html).toContain('Thanks, Nadia.')
     expect(server.draftOf(draft.id)).toBeUndefined()
-    expect(second.subjects('Drafts')).toEqual([])
+    await vi.waitFor(() => expect(second.subjects('Drafts')).toEqual([]))
     expect(second.subjects('Sent')).toEqual(['Re: Crane 4 report'])
     expect(() => server.undoSend(draft.id)).toThrow('It was already sent.')
   })
@@ -458,8 +458,9 @@ describe('undo after Send', () => {
     const hold = host.client.prepare('UPDATE drafts SET send_at = ? WHERE id = ?')
     hold.run(Date.now() - 60_000, overdue.id)
     hold.run(Date.now() + 3000, later.id)
+    // The minute's check starts them, without waiting for them.
     await server.background.run()
-    expect(host.outbox.map((o) => o.mail.subject)).toEqual(['Re: Crane 4 report'])
+    await vi.waitFor(() => expect(host.outbox.map((o) => o.mail.subject)).toEqual(['Re: Crane 4 report']))
     expect(server.draftOf(later.id)!.sendAt).toBeDefined()
     await vi.advanceTimersByTimeAsync(3000)
     await server.sendDue()
@@ -494,6 +495,62 @@ describe('undo after Send', () => {
     expect(host.sent.at(-1)).toMatchObject({ id: `unsent:${another.id}`, page: '/drafts' })
   })
 
+  /** The fake server's appends to `folder` wait until `release`d (a copy in Sent, or in Drafts, going slowly). */
+  function slowAppend(server: FakeMailServer, folder: string) {
+    let release = () => undefined as void
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    const append = server.append.bind(server)
+    vi.spyOn(server, 'append').mockImplementation(async (path, raw, flags) => {
+      if (path === folder) await waiting
+      return append(path, raw, flags)
+    })
+    return () => release()
+  }
+
+  it('sends it once when the process stops after the server took it, while it tidies', async () => {
+    const draft = await written()
+    const release = slowAppend(second, 'Sent')
+    await server.sendDraft(draft.id)
+    const going = flush()
+    await vi.waitFor(() => expect(host.outbox).toHaveLength(1))
+    // Taken as sent at once: nothing held is left for the next start to send.
+    expect(server.draftOf(draft.id)).toBeUndefined()
+    expect(host.client.prepare('SELECT COUNT(*) AS n FROM drafts WHERE send_at IS NOT NULL').get()).toEqual({ n: 0 })
+    // The next start: a fresh module, nothing of this one's runs in memory, sends what the database holds.
+    const restarted = (await import(/* @vite-ignore */ `./compose.ts?restart=${Date.now()}`)) as typeof import('./compose')
+    await Promise.race([restarted.sendDue(Number.MAX_SAFE_INTEGER), new Promise((resolve) => setTimeout(resolve, 200))])
+    expect(host.outbox).toHaveLength(1)
+    // The tidying ends as before: in Sent, out of Drafts.
+    release()
+    await going
+    expect(second.subjects('Sent')).toEqual(['Re: Crane 4 report'])
+    expect(second.subjects('Drafts')).toEqual([])
+    expect(host.outbox).toHaveLength(1)
+  })
+
+  it('holds a Send pressed just after a failure on its own: Undo works, and it goes at its time', async () => {
+    const draft = await written()
+    host.smtpError = 'smtp.b2c3d4e5.example refused the message: 451 Try again later'
+    // The failure's copy in Drafts is saved slowly.
+    const release = slowAppend(second, 'Drafts')
+    await server.sendDraft(draft.id)
+    const failing = flush()
+    await vi.waitFor(() => expect(server.draftOf(draft.id)!.sendError).toBe(host.smtpError))
+    host.smtpError = undefined
+    // Sent again at once: its own hold, which Undo takes back.
+    await server.sendDraft(draft.id)
+    expect(server.undoSend(draft.id).sendAt).toBeUndefined()
+    // Sent again, its time comes: it goes now, not when the failure's tidying ends.
+    await server.sendDraft(draft.id)
+    const sending = flush()
+    await vi.waitFor(() => expect(host.outbox).toHaveLength(1))
+    release()
+    await Promise.all([failing, sending])
+    expect(server.draftOf(draft.id)).toBeUndefined()
+    expect(second.subjects('Sent')).toEqual(['Re: Crane 4 report'])
+    expect(host.outbox).toHaveLength(1)
+  })
+
   it('tells the agent it is held, and lets only the user undo it from the review', async () => {
     await server.sync()
     const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
@@ -507,6 +564,8 @@ describe('undo after Send', () => {
     expect(told).toContain('You cannot undo it')
     const status = await said(tools.review_status, await tools.review_status.run({ set: set.id }, agent()))
     expect(status).toContain(`${crane}: sending`)
+    // Counted as its line says: sending, not open or skipped.
+    expect(status).toMatch(/\)\n1 sending\n/)
     expect(status).toContain('being sent: it goes at')
     // No tool of the agent's takes it back: Undo is the pages' only.
     expect(Object.entries(tools).filter(([name, t]) => /undo/.test(name) && !(t as { visibility?: string[] }).visibility?.includes('model'))).toHaveLength(2)
@@ -600,6 +659,11 @@ describe('pictures in a reply', () => {
     expect(mailHtml(`<img src="${kept}" alt="x"><img src="cid:other@renshi"><img src="https://evil.example/t.gif"><img src="data:image/png;base64,${PNG}">`, { pictures: new Set([cidIn(kept)]) })).toBe(
       `<img src="${kept}" alt="x">`
     )
+    // A size another mail program wrote stays when a picture is seen at it: never shrunk to nothing, nor blown up.
+    const own = { pictures: new Set([cidIn(kept)]) }
+    expect(mailHtml(`<img src="${kept}" width="0" height="0">`, own)).toBe(`<img src="${kept}" alt="">`)
+    expect(mailHtml(`<img src="${kept}" width="15" height="4001">`, own)).toBe(`<img src="${kept}" alt="">`)
+    expect(mailHtml(`<img src="${kept}" width="16" height="4000">`, own)).toBe(`<img src="${kept}" alt="" width="16" height="4000">`)
     // RFC 2392: the address is the Content-ID URL-encoded.
     expect(mailHtml('<IMG SRC="cid:a%20b@x" ALT=\'<b>\'>', { pictures: new Set(['a b@x']) })).toBe('<img src="cid:a%20b@x" alt="&lt;b&gt;">')
   })
@@ -651,6 +715,31 @@ describe('pictures in a reply', () => {
     await server.sendDraft(opened.id)
     await flush()
     expect((host.outbox[0].mail.attachments as { cid?: string }[]).map((a) => a.cid)).toEqual([cidIn(src), undefined])
+  })
+
+  it('makes the data: pictures of a draft written elsewhere its own, and drops one past the limit keeping its alt', async () => {
+    await server.sync()
+    const big = Buffer.alloc(10 * MB + 1, 1).toString('base64')
+    const html = `<p>The crane:</p><p><img alt="Crane 4" width="320" src="data:image/png;base64,${PNG}"></p><p><img src="data:image/png;base64,${big}" alt="Too big"><img src="data:image/svg+xml;base64,${PNG}" alt="svg"></p>`
+    const raw = ['From: ops@quay.example', 'To: nadia@quay-logistics.example', 'Subject: Crane photo', 'Message-ID: <elsewhere@quay.example>', `Date: ${at(40)}`, 'MIME-Version: 1.0', 'Content-Type: text/html; charset=utf-8', '', html].join('\r\n')
+    await second.append('Drafts', raw, ['\\Draft'])
+    await server.sync({ box: 'drafts', account: 'b2c3d4e5' })
+    const row = (await rows({ box: 'drafts', account: 'b2c3d4e5' })).find((r) => r.subject === 'Crane photo')!
+    const message = (await server.conversation(row.thread, inbox)).messages.find((m) => m.draft)!
+    const opened = await server.draftFromMessage(message.id)
+    const src = /<img alt="Crane 4" width="320" src="(cid:[0-9a-f-]{36}@renshi)">/.exec(opened.html)?.[1]
+    expect(src).toBeDefined()
+    // The one past 10 MB is its alt; one of a kind the editor never shows stays as it was (shown and sent as nothing).
+    expect(opened.html).toContain('<p>Too big<img src="data:image/svg+xml')
+    expect(opened.html).not.toMatch(/data:image\/png/)
+    expect(opened.attachments).toEqual([])
+    expect(server.picture(opened.id, src!)).toBe(`data:image/png;base64,${PNG}`)
+    // Sent, it goes as the editor showed it: the picture with its Content-ID.
+    await server.sendDraft(opened.id)
+    await flush()
+    const mail = host.outbox[0].mail as { html: string; attachments: { cid?: string; contentType: string }[] }
+    expect(mail.attachments).toMatchObject([{ cid: cidIn(src!), contentType: 'image/png' }])
+    expect(mail.html).toContain(`<img style="max-width:100%;height:auto" src="${src}" alt="Crane 4" width="320">`)
   })
 
   it('lets the agent keep the user’s pictures but add none, and reads a picture as its words', async () => {

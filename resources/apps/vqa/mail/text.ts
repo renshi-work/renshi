@@ -170,15 +170,40 @@ export function cidOf(src: string): string | undefined {
 /** A Content-ID as the text writes it: `cid:` and the id URL-encoded (RFC 2392), its `@` kept. */
 export const cidUrl = (cid: string) => `cid:${encodeURIComponent(cid).replace(/%40/g, '@')}`
 
+/** A picture's tag and its attributes. */
+const IMG_TAG = /<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi
+
 /** The Content-IDs of the pictures an HTML shows, in order, once each. */
 export function pictureCids(html: string): string[] {
   const found = new Set<string>()
-  for (const m of html.matchAll(/<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi)) {
+  for (const m of html.matchAll(IMG_TAG)) {
     const cid = cidOf(attributeOf(m[1], 'src') ?? '')
     if (cid) found.add(cid)
   }
   return [...found]
 }
+
+/** A `data:` picture of a kind mail programs show, its bytes as base64. */
+const DATA_PICTURE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([a-z0-9+/=\s]*)$/i
+
+/**
+ * HTML whose `data:` pictures (PNG, JPEG, GIF, WebP; another mail program's) are each made a draft's own by `own`, given
+ * its type and base64: it answers the `cid:` address the text writes, or undefined when the picture cannot be kept,
+ * which then leaves its alt as text. Every other picture stays as it is.
+ */
+export function ownDataPictures(html: string, own: (type: string, base64: string) => string | undefined): string {
+  return html.replace(IMG_TAG, (whole, attrs: string) => {
+    const src = attributeOf(attrs, 'src')
+    const found = src ? DATA_PICTURE.exec(src.trim()) : null
+    if (!src || !found) return whole
+    const url = own(found[1].toLowerCase(), found[2].replace(/\s+/g, ''))
+    if (url) return whole.replace(src, () => url)
+    return escapeHtml(decodeEntities(attributeOf(attrs, 'alt') ?? '').trim())
+  })
+}
+
+/** The sizes a picture keeps when sent, in pixels: one outside them (`width="0"`) is the picture's own size. */
+const PICTURE_SIZE = { min: 16, max: 4000 }
 
 /** What `mailHtml` keeps besides text: the Content-IDs of the draft's own pictures (none: every picture dropped). */
 export interface MailHtmlOptions {
@@ -191,7 +216,10 @@ function mailTag(name: string, closing: boolean, attrs: string, { pictures }: Ma
     const cid = closing ? undefined : cidOf(attributeOf(attrs, 'src') ?? '')
     if (!cid || !pictures?.has(cid)) return ''
     const alt = decodeEntities(attributeOf(attrs, 'alt') ?? '')
-    const size = (['width', 'height'] as const).map((n) => [n, attributeOf(attrs, n)?.trim()] as const).filter(([, v]) => v && /^\d{1,5}$/.test(v))
+    // A size another mail program wrote, kept when it is one a picture is seen at (never shrunk to nothing).
+    const size = (['width', 'height'] as const)
+      .map((n) => [n, attributeOf(attrs, n)?.trim()] as const)
+      .filter(([, v]) => v && /^\d{1,5}$/.test(v) && Number(v) >= PICTURE_SIZE.min && Number(v) <= PICTURE_SIZE.max)
     return `<img src="${escapeHtml(cidUrl(cid))}" alt="${escapeHtml(alt)}"${size.map(([n, v]) => ` ${n}="${v}"`).join('')}>`
   }
   if (name === 'br' || name === 'hr') return closing ? '' : `<${name}>`
@@ -210,7 +238,7 @@ function mailTag(name: string, closing: boolean, attrs: string, { pictures }: Ma
 /**
  * HTML reduced to what an email's text holds, read tag by tag (never a pattern replaced in place, which a split tag
  * such as `<<x>img …>` gets through): the editor's tags rebuilt with their safe attributes only (a link's http, https or
- * mailto address; a span's colour and size; a picture's `cid:` of one of `pictures`, its alt and digit sizes), every
+ * mailto address; a span's colour and size; a picture's `cid:` of one of `pictures`, its alt and sizes of 16 to 4000 pixels), every
  * other tag dropped (its text kept, but a script's, a style's…), and any `<` or `>` left in the text escaped. The
  * agent's HTML goes through it, and every draft's as it is sent, so what goes is what the editor showed.
  */

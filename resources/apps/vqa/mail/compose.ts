@@ -6,7 +6,7 @@ import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
-import { cidOf, cidUrl, decodeEntities, escapeHtml, forwardSubject, mailHtml, pictureCids, pictureText, replySubject, textHtml } from './text'
+import { cidOf, cidUrl, decodeEntities, escapeHtml, forwardSubject, mailHtml, ownDataPictures, pictureCids, pictureText, replySubject, textHtml } from './text'
 import {
   DEFAULT_UNDO_SEND,
   FIRST_ACCOUNT,
@@ -324,10 +324,22 @@ export async function discardDraft(id: string): Promise<void> {
 async function dropDraft(id: string): Promise<void> {
   // A save still going would put a copy back after this.
   await serverSaves.get(id)?.catch(() => undefined)
+  await dropCopies(forgetDraft(id))
+}
+
+/** Takes a draft and its files out of the database (at once): what it was, for its copies in Drafts (`dropCopies`). */
+function forgetDraft(id: string): DraftRecord | undefined {
   const record = draftRecord(id)
   db.run('DELETE FROM drafts WHERE id = ?', [id])
   db.run('DELETE FROM draft_files WHERE draft = ?', [id])
+  return record
+}
+
+/** A forgotten draft's copies in its mailbox's Drafts, deleted once any save still going ended. */
+async function dropCopies(record: DraftRecord | undefined): Promise<void> {
   if (!record) return
+  await serverSaves.get(record.id)?.catch(() => undefined)
+  const id = record.id
   const account = record.account
   if (record.uid != null && record.folder) {
     await withFolder(account, record.folder, (f) => f.messageDelete(String(record.uid), { uid: true }))
@@ -382,6 +394,8 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
     const name = a.filename || `${picture ? 'picture' : 'attachment'}-${index + 1}`
     db.run('INSERT INTO draft_files (id, draft, name, type, size, data, cid, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [randomUUID(), draft.id, name, type, data.length, data, picture, Date.now()])
   })
+  // Pictures written into its text (`data:`, as some mail programs do) are made its own, so they show and go.
+  draft.html = ownPictures(draft.id, html)
   await saveDraft(draft)
   db.run('UPDATE drafts SET account = ?, folder = ?, uid = ? WHERE id = ?', [message.account, message.folder, message.uid, draft.id])
   return draftOf(draft.id)!
@@ -438,10 +452,30 @@ export function addPicture(draftId: string, picture: { name: string; type: strin
   if (!data.length) throw new Error('This picture could not be read.')
   if (data.length > MAX_PICTURE_BYTES) throw new Error('A picture goes up to 10 MB.')
   if (draftBytes(draft) + data.length > MAX_ATTACHMENTS_BYTES) throw new Error(TOO_LARGE)
+  return { src: keepPicture(draftId, picture.name, type, data) }
+}
+
+/** A picture kept in a draft's files as its text's (a new `cid`): the address its text writes. */
+function keepPicture(draftId: string, name: string, type: string, data: Buffer): string {
   const cid = `${randomUUID()}@renshi`
-  const name = picture.name.trim() || `picture.${type.slice('image/'.length).replace('jpeg', 'jpg')}`
-  db.run('INSERT INTO draft_files (id, draft, name, type, size, data, cid, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [randomUUID(), draftId, name, type, data.length, data, cid, Date.now()])
-  return { src: cidUrl(cid) }
+  const named = name.trim() || `picture.${type.slice('image/'.length).replace('jpeg', 'jpg')}`
+  db.run('INSERT INTO draft_files (id, draft, name, type, size, data, cid, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [randomUUID(), draftId, named, type, data.length, data, cid, Date.now()])
+  return cidUrl(cid)
+}
+
+/**
+ * A draft's text read in from elsewhere, its `data:` pictures made its own (`keepPicture`, as `addPicture` keeps them)
+ * within the limits `addPicture` holds to: one past them is dropped, its alt left as text. Its text then shows `cid:`
+ * only, as the editor writes it: what it shows is what goes (`mailHtml`).
+ */
+function ownPictures(draftId: string, html: string): string {
+  let bytes = db.query<{ bytes: number | null }>('SELECT SUM(size) AS bytes FROM draft_files WHERE draft = ?', [draftId])[0]?.bytes ?? 0
+  return ownDataPictures(html, (type, base64) => {
+    const data = Buffer.from(base64, 'base64')
+    if (!data.length || data.length > MAX_PICTURE_BYTES || bytes + data.length > MAX_ATTACHMENTS_BYTES) return undefined
+    bytes += data.length
+    return keepPicture(draftId, '', type, data)
+  })
 }
 
 /**
@@ -577,7 +611,12 @@ export async function sendDue(until = Date.now()): Promise<void> {
 function goNow(id: string): Promise<void> {
   const already = going.get(id)
   if (already) return already
-  const run = (async () => {
+  let run: Promise<void> | undefined
+  /** This run no longer holds the draft: a Send after it is a hold of its own (another run, its own Undo). */
+  const release = () => {
+    if (run && going.get(id) === run) going.delete(id)
+  }
+  run = (async () => {
     clearTimeout(timers.get(id))
     timers.delete(id)
     const record = draftRecord(id)
@@ -586,16 +625,18 @@ function goNow(id: string): Promise<void> {
     try {
       await deliver(fromRecord(record))
     } catch (err) {
-      await failed(record, err instanceof Error ? err.message : String(err))
+      await failed(record, err instanceof Error ? err.message : String(err), release)
     }
-  })().finally(() => going.delete(id))
+  })().finally(release)
   going.set(id, run)
   return run
 }
 
-async function failed(record: DraftRecord, why: string) {
+/** Brings a draft back unlocked with its error; `release`d at once, before its copy in Drafts is saved and told. */
+async function failed(record: DraftRecord, why: string, release: () => void) {
   const draft = fromRecord(record)
   db.run('UPDATE drafts SET send_at = NULL, send_error = ? WHERE id = ?', [why, record.id])
+  release()
   await keepOnServer(record.id).catch(() => undefined)
   const from = accountIds().length > 1 ? mailboxLabelOf(draft.account) : undefined
   notifications.send({
@@ -607,7 +648,7 @@ async function failed(record: DraftRecord, why: string) {
   })
 }
 
-/** Sends a draft, then keeps it in Sent (Gmail does it itself) and takes it out of Drafts. */
+/** Sends a draft, takes it out of the database at once, then keeps it in Sent and takes it out of Drafts (`tidySent`). */
 async function deliver(draft: Draft): Promise<void> {
   const id = draft.id
   const account = draft.account
@@ -633,10 +674,19 @@ async function deliver(draft: Draft): Promise<void> {
   } finally {
     transport.close()
   }
-  // It went: what follows only tidies, and never brings it back.
+  // It went: kept so at once, before anything slower. The draft and its files leave the database now, so nothing sends
+  // it again (the next start, the minute's `sendDue`), even when this process stops while it tidies; `mail` holds what
+  // the copy in Sent needs. What follows only tidies, never throws and never brings it back.
+  const record = forgetDraft(id)
   // Every agent's set that holds it says so (`agent-sets.ts`).
   db.run("UPDATE agent_set_items SET state = 'sent' WHERE draft = ?", [id])
   noteSent([...draft.to, ...draft.cc, ...draft.bcc])
+  await tidySent(draft, mail, record).catch(() => undefined)
+}
+
+/** After a draft went: its copy in Sent (Gmail keeps its own), its message `\Answered`, its copies in Drafts gone. */
+async function tidySent(draft: Draft, mail: Awaited<ReturnType<typeof mailOptions>>, record: DraftRecord | undefined) {
+  const account = draft.account
   const sent = folderOf(account, 'sent')?.path
   try {
     const flow = await imap(account)
@@ -648,7 +698,7 @@ async function deliver(draft: Draft): Promise<void> {
     const about = messageRecord(draft.about)
     if (about) await withFolder(about.account, about.folder, (f) => f.messageFlagsAdd(String(about.uid), ['\\Answered'], { uid: true })).catch(() => undefined)
   }
-  await dropDraft(id).catch(() => db.run('DELETE FROM drafts WHERE id = ?', [id]))
+  await dropCopies(record).catch(() => undefined)
   if (sent) await syncFolder(account, sent).catch(() => undefined)
 }
 
