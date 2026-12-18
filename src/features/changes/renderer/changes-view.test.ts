@@ -24,7 +24,9 @@ describe('which changes the tab shows', () => {
     expect(shownView('all', 1, changes({ files: [] }))).toBe('uncommitted')
     expect(shownView('all', 1, changes({ files: [], error: 'gone' }))).toBe('all')
     expect(shownView('uncommitted', 1, changes())).toBe('uncommitted')
-    expect(shownView('uncommitted', 0, changes())).toBe('all')
+    // Picked, Uncommitted stays on a clean tree: an empty list, until the user picks another.
+    expect(shownView('uncommitted', 0, changes())).toBe('uncommitted')
+    expect(shownView('uncommitted', 0, undefined)).toBe('uncommitted')
     expect(shownView(commitView('c1'), 2, changes())).toBe('commit:c1')
     expect(shownView(commitView('c1'), 2, undefined)).toBe('commit:c1')
     // No longer listed (pushed, in the project folder): its files can still be read.
