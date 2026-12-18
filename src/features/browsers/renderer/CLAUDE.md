@@ -70,6 +70,15 @@ registers the shown browser as the `workspace` find host (features/find).
 - History (⌘Y): this browser's history by day, scoped to the project or every project for an identity; "Clear all…"
   asks inside the workspace.
 
+## Extensions in the panel (`extensions/`)
+
+- `toolbar-extensions.ts` (pure, tested) says what shows: pinned icons, then the puzzle (`ExtensionsMenu`), on an
+  identity browser with any; none on a Private one (⋯ says why). Narrow, the icons fold into the puzzle. While a chat
+  drives the browser, what agents can't use is grey with a mark (its popover: Take back). A popup opens once no
+  overlay is open, anchored to its icon; any overlay closes it.
+- `ExtensionRows` (a row under the toolbar, per browser): adding, added, failed, and the Private browser's store row
+  ("Open in" an identity). The hook asks the store's consent (`ExtensionConsentDialog`) and Remove inside the workspace.
+
 ## Settings
 
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
