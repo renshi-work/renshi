@@ -19,6 +19,8 @@ import { ApprovalElsewherePill } from '@/chat/ApprovalElsewherePill'
 import { placeName, recentProjects } from '@/lib/sessions'
 import { Chat } from '@/chat/Chat'
 import { PlaceLine, type PlacePicking } from '@/chat/composer/PlaceLine'
+import { useTracingState } from '../../../features/tracing/renderer'
+import { isTraced } from '../../../features/tracing/shared'
 import { sessionBrowsers, browsersClient } from '../../../features/browsers/renderer'
 import { ChatTabs } from '@/chat/ChatTabs'
 import { ClosedChatsMenu } from '@/chat/ClosedChatsMenu'
@@ -138,6 +140,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   const chats = openChats(meta)
   const chat = activeChat(meta)
   const settings = useSettings()
+  const tracingState = useTracingState()
   const projects = useProjects()
   const project = projects.find((p) => p.path === meta.project)
   const liveBrowsers = useOpenBrowsers()
@@ -440,6 +443,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
       onShowChanges={showChanges}
     />
   ) : null
+  // Follows the project picked, before the first message too.
+  const traced = isTraced(settings, meta.project, !!tracingState?.configured)
   const placeLine = (picking: PlacePicking) => (
     <PlaceLine
       meta={meta}
@@ -449,6 +454,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
       place={place}
       picking={picking}
       status={branchStatus}
+      onTracing={traced ? () => onSettings(isNoProject(meta.project) ? 'tracing' : projectPage(meta.project), isNoProject(meta.project) ? undefined : 'tab:tracing') : undefined}
     />
   )
   // The chat side of the session bar: pills from two chats on, else "New chat" by name; then Closed chats.

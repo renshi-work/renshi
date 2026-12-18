@@ -123,7 +123,9 @@ export const SETTINGS_ACCESS = {
   defaultProfile: { userOnly: 'Which profile new chats start with ("No profile" has none of the app’s tools): an agent never widens its own powers.' },
   autoPermissionDefault: { internal: 'Whether this settings file had its Ask first default moved to Auto once.' },
   starterProfiles: { internal: 'The starter profiles this settings file was given once.' },
-  onboarded: { internal: 'Whether the first-launch onboarding was done.' }
+  onboarded: { internal: 'Whether the first-launch onboarding was done.' },
+  // Tracing
+  tracing: { userOnly: 'An address the conversations are sent to, with the user’s own keys: only they set it, in Settings → Tracing.' }
 } as const satisfies Record<keyof Settings, AgentAccess>
 
 /** Each project's settings (`Settings.projects`). */
@@ -144,7 +146,8 @@ export const PROJECT_ACCESS = {
   browserIdentities: tools('set_browser_identity'),
   siteViews: { userOnly: 'The user’s own shortcuts to sites, opened on an identity: tools for the agent can come later.' },
   avatar: tools('set_project_avatar'),
-  pinned: tools('set_project_pinned')
+  pinned: tools('set_project_pinned'),
+  traced: { userOnly: 'Whether the project’s conversations are sent to the user’s tracing tool: only they decide, in Settings → Tracing.' }
 } as const satisfies Record<keyof ProjectSettings, AgentAccess>
 
 const INSTALLED = { userOnly: 'Only the user installs apps and places their views; the agent builds and previews them.' } as const

@@ -3,6 +3,7 @@ import { agentsSettingRows, agentsSettingsPage, modelsSettingRows, modelsSetting
 import { browserSettingRows, browserSettingsPage } from '../../../features/browsers/renderer'
 import { notificationsSettingRows, notificationsSettingsPage } from '../../../features/notifications/renderer'
 import { skillsSettingRows, skillsSettingsPage } from '../../../features/skills/renderer'
+import { tracingSettingRows, tracingSettingsPage } from '../../../features/tracing/renderer'
 import { updatesSettingRow } from '../../../features/updates/renderer'
 import type { Settings } from '../../../shared/app-settings'
 import { projectName } from '@/lib/sessions'
@@ -36,6 +37,7 @@ export const SETTINGS_PAGE_ENTRIES = {
   environment: environmentPage,
   profiles: profilesPage,
   skills: skillsSettingsPage,
+  tracing: tracingSettingsPage,
   advanced: advancedPage
 } satisfies { [K in StaticSettingsPageId]: SettingsPageEntry<K> }
 
@@ -65,7 +67,7 @@ function withFeatureRows(core: SettingEntry[], rows: SettingRowEntry[]): Setting
 }
 
 /** The searchable rows of the pages features own, each page's rows a list. */
-const FEATURE_PAGE_ROWS: SettingEntry[][] = [notificationsSettingRows, modelsSettingRows, browserSettingRows, agentsSettingRows, skillsSettingRows]
+const FEATURE_PAGE_ROWS: SettingEntry[][] = [notificationsSettingRows, modelsSettingRows, browserSettingRows, agentsSettingRows, skillsSettingRows, tracingSettingRows]
 
 /** A feature page's rows after the rows of the pages before it in the sidebar. */
 function withPageRows(core: SettingEntry[], pages: SettingEntry[][]): SettingEntry[] {

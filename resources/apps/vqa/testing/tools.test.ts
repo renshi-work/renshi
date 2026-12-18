@@ -40,7 +40,8 @@ describe("the agent's tools", () => {
     const result = await tools.run_tests.run({ caseIds: cases.tests.map((t) => t.id) }, agent)
     expect(result.view).toMatchObject({ number: 1, status: 'failed', startedBy: 'agent', counts: { total: 2, failed: 1, passed: 1 } })
     const answer = await said(tools.run_tests, result)
-    expect(answer.text).toContain('# Test batch 1: All tests. 1 of 2 failed\nStarted by an agent.')
+    // A slow machine adds how long it took (from 0.1 s).
+    expect(answer.text).toMatch(/# Test batch 1: All tests. 1 of 2 failed\nStarted by an agent(, in [\d.]+ s)?\./)
     expect(answer.text).toContain('## The heading “Thank you” never appeared\n- Pays (tests/pay.spec.ts:1, id ')
     expect(answer.text).toContain(`- Everything Playwright printed: ${session.filesDir}/batches/`)
     expect(answer.open).toEqual({ label: 'Show in Testing', path: '/batches/1' })

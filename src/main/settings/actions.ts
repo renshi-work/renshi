@@ -9,6 +9,7 @@ import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } fr
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
+import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
   addSiteView,
@@ -65,6 +66,9 @@ const HANDLERS: Handlers = {
   'notification.alerts': (s, a) => notificationAlerts(s, a.app, a.kind, a.patch),
   'notification.view.save': (s, a) => saveNotificationView(s, a.view),
   'notification.view.remove': (s, a) => removeNotificationView(s, a.id),
+  'tracing.set': (s, a) => tracingSet(s, a.patch),
+  'tracing.destination': (s, a) => tracingDestination(s, a.tool, a.destination),
+  'tracing.project': (s, a) => tracingProject(s, a.project, a.traced) as Partial<Settings>,
   'agent-connection': (s, a) => agentConnectionPatch(s, a.provider, a.method, a.values),
   'agent-models': (s, a) => agentModelsPatch(s, a.provider, a.method, a.models),
   'default-permissions': (_s, a) => defaultPermissionsPatch(a.mode),

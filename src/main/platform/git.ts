@@ -155,6 +155,24 @@ export async function worktreeBase(root: string, configured?: string): Promise<s
   return base === 'HEAD' ? git(root, ['rev-parse', '--verify', 'HEAD^{commit}']) : base
 }
 
+/** A branch name as the lists show it, without "origin/". */
+export const branchLabel = (ref: string) => ref.replace(/^origin\//, '')
+
+/**
+ * What a new branch starts from when the user picked `name` (as the lists show it): on origin and locally, origin's
+ * unless the local one has commits origin lacks; on one side only, that side. Throws when it is on neither.
+ */
+export async function pickedBase(root: string, name: string): Promise<string> {
+  const [local, remote] = await Promise.all([verify(root, `refs/heads/${name}`), verify(root, `refs/remotes/origin/${name}`)])
+  if (local && remote) {
+    const ahead = await git(root, ['rev-list', '--count', `refs/remotes/origin/${name}..refs/heads/${name}`]).catch(() => '0')
+    return Number(ahead) > 0 ? name : `origin/${name}`
+  }
+  if (remote) return `origin/${name}`
+  if (local) return name
+  throw new Error(`The branch ${name} to start from no longer exists. Choose another one.`)
+}
+
 /** False for a repository with no commit yet (`git init` only): no branch to make a worktree from. */
 export const hasCommits = (root: string) => verify(root, 'HEAD')
 
@@ -180,6 +198,39 @@ export async function listBranches(root: string): Promise<string[]> {
   return [...new Set(names)].sort((a, b) => a.localeCompare(b))
 }
 
+/** A branch name as the branch lists show it (no "origin/"), and where it is. */
+export interface BranchRef {
+  name: string
+  /** `refs/heads/<name>` exists. */
+  local: boolean
+  /** `refs/remotes/origin/<name>` exists. */
+  remote: boolean
+}
+
+/** Local and origin branches, sorted by name; rejects with git's words (unlike `listBranches`). */
+export async function branchRefs(root: string): Promise<BranchRef[]> {
+  const out = await git(root, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
+  const refs = new Map<string, BranchRef>()
+  for (const line of out.split(/\r?\n/)) {
+    const ref = line.trim()
+    const local = ref.startsWith('refs/heads/')
+    const name = local ? ref.slice('refs/heads/'.length) : ref.startsWith('refs/remotes/origin/') ? ref.slice('refs/remotes/origin/'.length) : ''
+    if (!name || (!local && name === 'HEAD')) continue
+    const row = refs.get(name) ?? { name, local: false, remote: false }
+    if (local) row.local = true
+    else row.remote = true
+    refs.set(name, row)
+  }
+  return [...refs.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** `git fetch origin` (remote branches only, nothing pruned, no local branch moved); whether the remote answered. */
+export const fetchOrigin = (root: string): Promise<boolean> =>
+  git(root, ['fetch', '--no-prune', 'origin'], 20_000).then(
+    () => true,
+    () => false
+  )
+
 export const branchExists = (root: string, branch: string) =>
   git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).then(
     () => true,
@@ -192,30 +243,68 @@ export async function createBranch(root: string, branch: string, base: string): 
   await git(root, ['branch', '--no-track', branch, base])
 }
 
-/** Checks `branch` out in `path`, a new or empty folder. */
-export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
-  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads.
-  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', path, branch], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
+/**
+ * Checks `branch` out in `path`, a new or empty folder; with `track` (a remote branch), makes `branch` there first,
+ * following it. Never forced: git refuses a branch checked out elsewhere.
+ */
+export async function addWorktree(root: string, path: string, branch: string, { track }: { track?: string } = {}): Promise<void> {
+  const args = track ? ['--track', '-b', branch, path, track] : [path, branch]
+  // In English whatever the user's language: git translates the lock's reason, which `worktreeAt` reads, and its refusals, which `pickUpWorktree` reads.
+  await runTool('git', ['-C', root, 'worktree', 'add', '--quiet', ...args], undefined, { timeout: 120_000, env: { LANGUAGE: 'en' } })
+}
+
+/** A real path, or undefined when nothing is there. */
+const realPath = (p: string) => {
+  try {
+    return realpathSync.native(p)
+  } catch {
+    return undefined
+  }
+}
+
+/** One of a repository's worktrees, the main folder included (`git worktree list`). */
+export interface WorktreeEntry {
+  /** Its folder, links resolved (git's own path when the folder is gone). */
+  path: string
+  /** The branch checked out there; none when detached or bare. */
+  branch?: string
+  detached: boolean
+  /** Its folder is gone: git still holds its branch until it is pruned. */
+  prunable: boolean
+  /** Why git locked it ("initializing" while it is made); undefined when not locked or locked with no reason. */
+  locked?: string
+}
+
+/** Every worktree of the repository, the main folder first. Rejects with git's words. */
+export async function listWorktrees(root: string): Promise<WorktreeEntry[]> {
+  const out = await git(root, ['worktree', 'list', '--porcelain'])
+  return out
+    .split(/\r?\n\r?\n/)
+    .map((entry) => entry.split(/\r?\n/))
+    .flatMap((lines) => {
+      const value = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1)
+      const has = (key: string) => lines.some((l) => l === key || l.startsWith(`${key} `))
+      // Git lists real paths, with forward slashes on Windows too.
+      const listed = value('worktree')
+      if (!listed) return []
+      return [
+        {
+          path: realPath(listed) ?? listed,
+          branch: value('branch')?.replace('refs/heads/', ''),
+          detached: has('detached'),
+          prunable: has('prunable'),
+          locked: value('locked')
+        }
+      ]
+    })
 }
 
 /** The worktree of the repository at that folder, if it is one. `unfinished`: git stopped while making it. */
 export async function worktreeAt(root: string, path: string): Promise<{ branch?: string; unfinished: boolean } | undefined> {
-  // Git lists real paths, with forward slashes on Windows too.
-  const real = (p: string) => {
-    try {
-      return realpathSync.native(p)
-    } catch {
-      return undefined
-    }
-  }
-  const at = real(path)
+  const at = realPath(path)
   if (!at) return undefined
-  for (const entry of (await git(root, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/)) {
-    const lines = entry.split(/\r?\n/)
-    const value = (key: string) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1)
-    if (real(value('worktree') ?? '') === at) return { branch: value('branch')?.replace('refs/heads/', ''), unfinished: value('locked') === 'initializing' }
-  }
-  return undefined
+  const found = (await listWorktrees(root)).find((w) => w.path === at)
+  return found && { branch: found.branch, unfinished: found.locked === 'initializing' }
 }
 
 /** The worktree holds changes, or git could not tell (kept, to be safe). A folder removed outside Renshi holds nothing. */

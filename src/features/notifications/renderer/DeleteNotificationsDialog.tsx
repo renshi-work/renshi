@@ -12,7 +12,7 @@ import {
 } from '@renshi/design/components/alert-dialog'
 import { deleteNotifications, serviceNames } from './list'
 
-/** Delete all and Delete all read ask first: how many, and where else they go. Cancel has the focus. */
+/** Every delete asks first (one, several, all, all read): how many, that it can't be undone, where else they go. Cancel has the focus. */
 export function DeleteNotificationsDialog({
   asked,
   apps,
@@ -39,10 +39,10 @@ export function DeleteNotificationsDialog({
       <AlertDialogContent size="sm" container={container}>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            Delete {count} {shown?.read ? 'read ' : ''}notification{count === 1 ? '' : 's'}?
+            {count === 1 && !shown?.read ? 'Delete notification?' : `Delete ${count} ${shown?.read ? 'read ' : ''}notification${count === 1 ? '' : 's'}?`}
           </AlertDialogTitle>
-          <AlertDialogDescription className={elsewhere.length ? undefined : 'sr-only'}>
-            {elsewhere.length ? `Also deleted in ${serviceNames(elsewhere)}.` : 'They leave the list.'}
+          <AlertDialogDescription>
+            This can&apos;t be undone.{elsewhere.length ? ` Also deleted in ${serviceNames(elsewhere)}.` : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

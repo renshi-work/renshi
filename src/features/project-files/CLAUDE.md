@@ -7,18 +7,18 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 ## Behaviour
 
 - The Files tab, its page and the unsaved edits: `renderer/CLAUDE.md`.
-- Right-click (`FileMenu`): Attach to chat, the paths, Show diff, Open in ▸, Show in the file manager. Rows drag
-  onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
+- Right-click (`FileMenu`): Attach to chat, Rename, the paths, Show diff, Open in ▸, Show in the file manager, Delete.
+  Rows drag onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
 - The list's search (`find`, `findProjectFiles`): the @ search's files and ranking, the session's folder only, no folders,
   at most 200; letters merely in order along a path only when nothing holds the query.
 - @ search (`searchProjectFiles`): `git ls-files --cached --others --exclude-standard` of the session's folder, else a
   breadth-first walk (links not followed, at most 20,000 files), plus the folders holding them, then the app
   repository's under its name; `.git`, `.renshi`, `.context`, `node_modules`, `.DS_Store` never offered. A folder's list
   is reused for 10 s while the user types. Ranked by `mentionRank` (shared/core/mentions.ts), then shorter paths, files
-  before folders; a query ending in "/" lists that folder's own contents. 8 results.
+  before folders; a query ending in "/" lists that folder. 8 results.
 - A FileRef is single-use (swept when taken off unsent) but not chat-bound: a path is a path, so its pill pasted into
   another chat stays a pill. Attaching the same path twice to one message gives the same ref. Its pill opens the file
-  in Files when it is inside the session's folder (the app repository's are not listed there). The agent reads
+  in Files when it is inside the session's folder. The agent reads
   "File of the project: …" with its path (`fileRefPrompt`).
 
 ## Editing, main side
@@ -42,7 +42,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
   other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
   saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
-- `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch (no unchanged line between them).
+- `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch.
+- `main/entries.ts`: create (folders on the way), rename in its folder, trash only (never for good); each marks the session.
 - `addMedia`: a copy in `media/` beside the document (`src/features/files/CLAUDE.md`), never in `.git` or `.renshi`; one
   made marks the session (`edited`).
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
@@ -69,8 +70,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
   `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `find(sessionId, query)`, and by `(sessionId, path)` `list`, `read`, `open`, `reveal`,
-  `readText`, `write`, `addMedia`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`, then `PageCommentCalls` (paths relative to the session's folder,
-  refused when they leave it).
+  `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
+  then `PageCommentCalls` (paths relative to the session's folder, refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the
   session's `cwd`, its project's app repository, `agentWorking`, the events, the session file's `fileComments` and `save`. Session hooks: `beforeSend`, `turnEnded`, `dispose`.

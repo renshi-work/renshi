@@ -13,6 +13,7 @@ import { DraftTextarea } from '@/settings/DraftTextarea'
 import { ProjectBrowserIdentities, ProjectSiteViews } from '../../../features/browsers/renderer'
 import { ProjectEnvironments } from '@/settings/ProjectEnvironments'
 import { ProjectSkills } from '../../../features/skills/renderer'
+import { ProjectTracingTab } from '../../../features/tracing/renderer'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingRows } from '@/settings/SettingsPage'
 import type { AvailableVariable } from '@/settings/VariableSelect'
@@ -27,12 +28,12 @@ import { cn } from '@/lib/utils'
 import { projectsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
-type ProjectTab = 'project' | 'variables' | 'browser'
+type ProjectTab = 'project' | 'variables' | 'browser' | 'tracing'
 
 /**
  * Where a settings link lands: `var:<NAME>:<scope>` opens that cell of the Variables tab,
  * `tab:variables` and `project-env` (settings search) the tab, `tab:browser` and the `project-identities` rows
- * the Browser tab, any other row the Project tab.
+ * the Browser tab, `tab:tracing` and the `project-tracing` rows the Tracing tab, any other row the Project tab.
  */
 function parseTarget(id: string, nonce: number): { tab: ProjectTab; focus?: VariableFocus } {
   if (id.startsWith('var:')) {
@@ -43,6 +44,7 @@ function parseTarget(id: string, nonce: number): { tab: ProjectTab; focus?: Vari
     return { tab: 'variables', focus: { key, scope, nonce } }
   }
   if (id === 'tab:browser' || id.startsWith('project-identities')) return { tab: 'browser' }
+  if (id === 'tab:tracing' || id.startsWith('project-tracing')) return { tab: 'tracing' }
   return { tab: id === 'tab:variables' || id === 'project-env' ? 'variables' : 'project' }
 }
 
@@ -133,7 +135,11 @@ export function ProjectSettingsPage({
             {missing > 0 && <Badge variant="warning">{missing}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="browser">Browser</TabsTrigger>
+          <TabsTrigger value="tracing">Tracing</TabsTrigger>
         </TabsList>
+        <TabsContent value="tracing">
+          <ProjectTracingTab cwd={cwd} onOpenTracing={() => onNavigate('tracing')} />
+        </TabsContent>
         <TabsContent value="browser">
           <SettingRows>
             <SettingRow id="project-identities" stacked label="Identities">

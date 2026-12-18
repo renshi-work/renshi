@@ -22,6 +22,7 @@ import {
 import type { AttachablesView } from '../../../main/attachables/kind'
 import { ProjectFileComments, type ProjectFileCommentsData } from './comments'
 import { isProtected } from './disk'
+import { createEntry, isFolder, renameEntry, trashEntry, type EntryKind } from './entries'
 import { ProjectFileEdits } from './edits'
 import { listDir } from './list'
 import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
@@ -136,15 +137,44 @@ export class SessionProjectFiles {
       root: cwd,
       document: relative(cwd, this.path(rel)).split(sep).join('/'),
       into: 'media' as const,
-      check: () => {
-        if (this.disposed) throw new Error('This session is closed.')
-        if (!existsSync(cwd)) throw new Error('The folder this session works in is no longer there.')
-      },
+      check: () => this.check(),
       isProtected: (path: string, real: string) => isProtected(cwd, path, real)
     }
     const { src, made } = await addMedia(home, media, get)
     if (made && !this.disposed) this.host.edited()
     return { src }
+  }
+
+  /** Makes an empty file or folder at `rel` and the folders missing on the way (`createEntry`); never replaces. */
+  async create(rel: string, kind: EntryKind): Promise<void> {
+    this.check()
+    await createEntry(this.host.cwd(), rel, kind)
+    this.host.edited()
+  }
+
+  /** Renames a file or folder in its own folder (`renameEntry`); its comments stay with the old path. */
+  async rename(from: string, to: string): Promise<void> {
+    this.check()
+    await renameEntry(this.host.cwd(), from, to)
+    this.host.edited()
+  }
+
+  /** Moves a file or folder to the system's trash (`trashItem`, Electron's); never deletes it for good. */
+  async trash(rel: string, trashItem: (path: string) => Promise<void>): Promise<void> {
+    this.check()
+    await trashEntry(this.host.cwd(), rel, trashItem)
+    this.host.edited()
+  }
+
+  /** Whether `rel` is a folder now; false when it is not there. */
+  isFolder(rel: string): Promise<boolean> {
+    return isFolder(this.host.cwd(), rel)
+  }
+
+  /** Nothing is made or changed once the session is closed or its folder gone (that would make the folder again). */
+  private check() {
+    if (this.disposed) throw new Error('This session is closed.')
+    if (!existsSync(this.host.cwd())) throw new Error('The folder this session works in is no longer there.')
   }
 
   keepUnsaved(rel: string, edits: Omit<UnsavedEdits, 'path'> | null) {

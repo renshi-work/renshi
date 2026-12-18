@@ -19,6 +19,7 @@ export function notificationsHandlers(center: NotificationCenter, previews: Noti
     state: () => center.state(),
     toOpen: () => toOpen(),
     mark: (ids, read) => both(ids, (on, some) => on.mark(some, read)),
+    archive: (ids, archived) => both(ids, (on, some) => on.archive(some, archived)),
     delete: (ids) => both(ids, (on, some) => on.delete(some)),
     runAction: (ids, action, option) => both(ids, (on, some) => on.runAction(some, action, option)),
     check: (installation) => (previews.has(installation) ? previews : center).checkNow(installation),

@@ -24,6 +24,11 @@ One conversation with one agent inside a **Session**.
 One exchange in a **Chat**, from a message the agent gets to the moment it stops working.
 _Avoid_: run (that is a **Routine**'s)
 
+**Trace**:
+One **Turn** as the user's own tracing tool shows it (Settings → Tracing): the turn, each model call and each tool call,
+with their times. Sent only for the projects the user chose, never to the Renshi team.
+_Avoid_: telemetry, log
+
 **Queued message**:
 A message the user sent while the agent worked; it goes out when the **Turn** ends, unless the queue is paused.
 
@@ -147,6 +152,10 @@ _Avoid_: connector (in the interface; the code keeps it for a vendor's own serve
 **App's skill**:
 A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
 _Avoid_: plugin skill
+
+**Notification archive**:
+The notifications of installed apps the user archived: out of Inbox, read, kept by Renshi after their app stops listing them, found again in the Notifications screen's All and Archived tabs. Unrelated to a **Settled** **Session**.
+_Avoid_: settled, deleted (Delete removes a notification)
 
 ### Interactive results
 

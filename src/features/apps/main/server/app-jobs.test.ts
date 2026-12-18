@@ -309,6 +309,9 @@ describe.skipIf(!NODE)('an app and its jobs in sessions', { timeout: 40_000 }, (
     sessions.delete('s2')
     gone.jobs.dispose()
     await gone.jobs.ended()
+    // The app records the end from its own process, reading the job's log in the session's files: once it has, the
+    // session goes (its links with it). Deleting first races that read (DUC-1595).
+    await vi.waitFor(async () => expect(await runs()).toMatchObject({ [inDeleted]: { end: { stopped: true } } }), 5_000)
     await tellAppsSessionDeleted('s2')
     await vi.waitFor(async () => expect(await runs()).toMatchObject({ [inDeleted]: { end: { stopped: true } }, deleted: 's2' }), 5_000)
     expect(existsSync(linked('s2'))).toBe(false)

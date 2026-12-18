@@ -22,7 +22,7 @@ function setup(options: { alerts?: NotificationSettings['apps'][string]; focused
   /** How often the renderer was told the list changed. */
   const screen = { changed: 0 }
   const settingsListeners: (() => void)[] = []
-  const told: { read: [string, unknown][]; deleted: string[] } = { read: [], deleted: [] }
+  const told: { read: [string, unknown][]; deleted: string[]; actions: string[] } = { read: [], deleted: [], actions: [] }
   let source: NotificationSource = { id: 'i1', app: 'acme/app', name: 'Acme', signature: 'v1', ...(options.paused && { paused: true }) }
   const settings = { notifications: { apps: { 'acme/app': options.alerts ?? { banner: true, sound: true } }, views: [] }, notificationSound: 'Glass' as const }
   const exports = {
@@ -36,6 +36,7 @@ function setup(options: { alerts?: NotificationSettings['apps'][string]; focused
       }
     },
     notificationKinds: { mention: { label: 'Mentions' } } as Record<string, unknown>,
+    notificationActions: [{ id: 'snooze', label: 'Snooze', run: (n: SentNotification) => void told.actions.push(n.id) }],
     onNotification: {
       read: (n: SentNotification, read: unknown) => {
         if (n.id === 'stubborn') throw new Error('refused')
@@ -197,6 +198,179 @@ describe('what the user does', () => {
     vi.setSystemTime(NOW + 2 * MINUTE)
     await pass(MINUTE)
     expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:a'])
+  })
+})
+
+describe('the archive', () => {
+  const file = (s: { dir: string }) => JSON.parse(readFileSync(join(s.dir, 'notifications.json'), 'utf8'))
+  const item = (s: { center: NotificationCenter }, id: string) => s.center.state().items.find((x) => x.id === id)
+
+  it('archiving reads it, tells the service only for unread ones, saves it; one refused comes back as it was', async () => {
+    const s = await started({}, [n('a'), n('b', { read: true }), n('stubborn')])
+    expect(await s.center.archive(['i1:a', 'i1:b', 'i1:stubborn'], true)).toBe(1)
+    expect(s.told.read).toEqual([['a', true]])
+    expect(item(s, 'i1:a')).toMatchObject({ archived: true, read: true })
+    expect(item(s, 'i1:b')).toMatchObject({ archived: true, read: true })
+    expect(item(s, 'i1:stubborn')).toMatchObject({ read: false })
+    expect(item(s, 'i1:stubborn')!.archived).toBeUndefined()
+    expect(file(s).items.filter((x: { archived?: true }) => x.archived)).toHaveLength(2)
+  })
+
+  it('keeps an archived one after its app stops listing it', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE }), n('b', { at: NOW - MINUTE })])
+    await s.center.archive(['i1:a'], true)
+    s.serve([])
+    await pass(MINUTE)
+    expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:a'])
+  })
+
+  it('leaves an archived one as it was when the list brings it with the same date, whatever it says now', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE })])
+    await s.center.archive(['i1:a'], true)
+    s.serve([n('a', { at: NOW - MINUTE, text: 'Rewritten', read: false })])
+    await pass(MINUTE)
+    expect(s.center.state().items).toEqual([expect.objectContaining({ id: 'i1:a', text: 'Maya mentioned you', read: true, archived: true })])
+    expect(s.banners).toEqual([])
+  })
+
+  it('newer activity on an archived one is a new notification with a banner, the archived copy kept as it was', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE })])
+    await s.center.archive(['i1:a'], true)
+    vi.setSystemTime(NOW + MINUTE)
+    s.serve([n('a', { at: NOW + MINUTE / 2, text: 'Sam replied' })])
+    await pass(MINUTE)
+    expect(s.center.state().items).toEqual([
+      expect.objectContaining({ id: 'i1:a', text: 'Sam replied', read: false }),
+      expect.objectContaining({ id: `i1:a~${NOW - MINUTE}`, text: 'Maya mentioned you', read: true, archived: true })
+    ])
+    expect(item(s, 'i1:a')!.archived).toBeUndefined()
+    expect(s.banners).toEqual(['Issue a'])
+    // The copy is the user's own: it stays once the app's list moves on.
+    s.serve([])
+    await pass(MINUTE)
+    expect(s.center.state().items.map((x) => x.id)).toEqual([`i1:a~${NOW - MINUTE}`])
+  })
+
+  it('unarchiving puts it back read, tells no service, and keeps it when its app drops it', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE })])
+    await s.center.archive(['i1:a'], true)
+    s.told.read.length = 0
+    expect(await s.center.archive(['i1:a'], false)).toBe(0)
+    expect(s.told.read).toEqual([])
+    expect(item(s, 'i1:a')).toMatchObject({ read: true })
+    expect(item(s, 'i1:a')!.archived).toBeUndefined()
+    s.serve([])
+    await pass(MINUTE)
+    expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:a'])
+    // Listed again with newer activity: it updates in place, and is still kept.
+    vi.setSystemTime(NOW + 2 * MINUTE)
+    s.serve([n('a', { at: NOW + MINUTE, text: 'Sam replied' })])
+    await pass(MINUTE)
+    s.serve([])
+    await pass(MINUTE)
+    expect(s.center.state().items).toEqual([expect.objectContaining({ id: 'i1:a', text: 'Sam replied' })])
+  })
+
+  it('mark unread leaves an archived one read', async () => {
+    const s = await started({}, [n('a')])
+    await s.center.archive(['i1:a'], true)
+    s.told.read.length = 0
+    expect(await s.center.mark(['i1:a'], false)).toBe(0)
+    expect(item(s, 'i1:a')).toMatchObject({ read: true, archived: true })
+    expect(s.told.read).toEqual([])
+  })
+
+  it('deleting a frozen copy tells its service nothing and keeps nothing away', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE })])
+    await s.center.archive(['i1:a'], true)
+    s.serve([n('a', { at: NOW })])
+    await pass(MINUTE)
+    const copy = `i1:a~${NOW - MINUTE}`
+    expect(await s.center.delete([copy])).toBe(0)
+    expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:a'])
+    expect(file(s).dismissed).toEqual({})
+  })
+
+  it('gives each frozen copy its own id, when an archived one comes back to the same date', async () => {
+    const s = await started({}, [n('a', { at: NOW - 2 * MINUTE })])
+    const again = async (at: number) => {
+      s.serve([n('a', { at })])
+      await pass(MINUTE)
+    }
+    await s.center.archive(['i1:a'], true)
+    await again(NOW - MINUTE)
+    // The service's row falls back to its older date, and is archived again; then newer activity once more.
+    await again(NOW - 2 * MINUTE)
+    await s.center.archive(['i1:a'], true)
+    await again(NOW)
+    const ids = s.center.state().items.map((x) => x.id)
+    expect(ids).toEqual(['i1:a', `i1:a~${NOW - 2 * MINUTE}`, `i1:a~${NOW - 2 * MINUTE}~2`])
+    // Both copies stay through the next checks.
+    await again(NOW)
+    expect(s.center.state().items.map((x) => x.id)).toEqual(ids)
+  })
+
+  it('one sent on its own and archived: sent again at the same date it stays; newer, it is a new one with a banner', async () => {
+    const s = await started()
+    const send = (over: Partial<SentNotification>) => s.center.serverNotifications('i1').send(n('a', over))
+    send({ at: NOW - MINUTE, read: true })
+    await s.center.archive(['i1:a'], true)
+    send({ at: NOW - MINUTE, text: 'Rewritten' })
+    expect(s.center.state().items).toEqual([expect.objectContaining({ id: 'i1:a', text: 'Maya mentioned you', read: true, archived: true })])
+    expect(s.banners).toEqual([])
+    send({ at: NOW, text: 'Sam replied' })
+    expect(s.center.state().items).toEqual([
+      expect.objectContaining({ id: 'i1:a', text: 'Sam replied', read: false }),
+      expect.objectContaining({ id: `i1:a~${NOW - MINUTE}`, text: 'Maya mentioned you', archived: true })
+    ])
+    expect(s.banners).toEqual(['Issue a'])
+  })
+
+  it('runs no app action on an archived one or a frozen copy', async () => {
+    const s = await started({}, [n('a', { at: NOW - MINUTE }), n('b', { at: NOW - MINUTE })])
+    expect(await s.center.runAction(['i1:b'], 'snooze')).toBe(0)
+    expect(s.told.actions).toEqual(['b'])
+    await s.center.archive(['i1:a'], true)
+    expect(await s.center.runAction(['i1:a'], 'snooze')).toBe(1)
+    s.serve([n('a', { at: NOW })])
+    await pass(MINUTE)
+    expect(await s.center.runAction([`i1:a~${NOW - MINUTE}`], 'snooze')).toBe(1)
+    expect(s.told.actions).toEqual(['b'])
+  })
+
+  it('keeps 500 archived and 200 live ones of an app, apart', async () => {
+    const s = await started()
+    const send = (id: string, at: number) => s.center.serverNotifications('i1').send(n(id, { at, read: true }))
+    // Archived 100 at a time: more live ones than 200 would not all be kept to archive.
+    for (let i = 0; i < 501; i++) {
+      send(`old${i}`, NOW - (1000 - i) * MINUTE)
+      if (i % 100 === 99 || i === 500) await s.center.archive(s.center.state().items.filter((x) => !x.archived).map((x) => x.id), true)
+    }
+    for (let i = 0; i < 201; i++) send(`new${i}`, NOW - (201 - i) * MINUTE)
+    const items = s.center.state().items
+    expect(items.filter((x) => x.archived)).toHaveLength(500)
+    expect(items.filter((x) => !x.archived)).toHaveLength(200)
+    expect(items.some((x) => x.id === 'i1:old0' || x.id === 'i1:new0')).toBe(false)
+  })
+
+  it('lets no archived one leave after 30 days, sent on its own or not', async () => {
+    const s = await started()
+    s.center.serverNotifications('i1').send(n('old'))
+    await s.center.archive(['i1:old'], true)
+    vi.setSystemTime(NOW + 31 * 24 * 60 * MINUTE)
+    s.center.serverNotifications('i1').send(n('new'))
+    expect(s.center.state().items.map((x) => x.id)).toEqual(['i1:new', 'i1:old'])
+  })
+
+  it('loads a file written before the archive as it was', async () => {
+    const s = setup()
+    dirs.push(s.dir)
+    const old = { id: 'i1:a', installation: 'i1', app: 'acme/app', kind: 'mention', title: 'Issue a', text: 'Hi', at: NOW - MINUTE, read: false }
+    writeFileSync(join(s.dir, 'notifications.json'), JSON.stringify({ items: [old], since: { i1: NOW - MINUTE }, dismissed: {} }))
+    s.serve([n('a', { at: NOW - MINUTE, text: 'Hi' })])
+    s.center.start()
+    await pass()
+    expect(s.center.state().items).toEqual([old])
   })
 })
 

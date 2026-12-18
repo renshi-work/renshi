@@ -15,6 +15,7 @@ export function dataFileKind(file: string): string {
     'projects.json': 'projects',
     'agent-secrets.json': "agents' keys",
     'app-secrets.json': "apps' keys",
+    'tracing-secrets.json': "tracing tools' keys",
     'notifications.json': 'notifications',
     'routines.json': 'routines'
   }

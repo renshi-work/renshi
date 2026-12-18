@@ -117,6 +117,8 @@ export interface FakeChatHostOptions {
   beforeSend?: (ids: string[]) => void
   /** The slices' Catch-up notes at each message (`ChatSessionHost.sliceNotes`); none by default. */
   sliceNotes?: () => string
+  /** Its turns are traced: the tracer's calls are recorded (`tracer.begin`, `tracer.item`, `tracer.usage`, `tracer.end`). Not traced by default. */
+  traced?: boolean
   /** `ChatSessionHost.othersStarted`: another chat of the session had a message. */
   othersStarted?: boolean
   /** The session's saved pages and results (`ChatSessionHost.results`); a test that shows none gets a store that throws. */
@@ -252,6 +254,17 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       notify: (kind, text) => call('app.notify', { kind, text }),
       onScreen: () => onScreen,
       activityChanged: () => call('app.activityChanged'),
+      tracer: {
+        begin: (turn) => {
+          if (!options.traced) return undefined
+          call('tracer.begin', turn)
+          return {
+            item: (item) => call('tracer.item', item),
+            usage: (usage) => call('tracer.usage', usage),
+            end: (outcome) => call('tracer.end', outcome)
+          }
+        }
+      },
       wentOn: (text) => call('app.wentOn', { text }),
       allowance: (toolName, input) => options.allowance?.(toolName, input),
       allow: (toolName, input) => call('app.allow', { toolName, input })

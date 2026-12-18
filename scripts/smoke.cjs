@@ -18,11 +18,11 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
   fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
   const errors = []
   const app = await launchApp(data, fakeAgents(data))
-  // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below; the Test Cases tab's listing
+  // Electron logs every refused invoke. Refused on purpose: the agentArtifacts call below, the projectFiles.entries move (and the trash, on a tmpfs); the Test Cases tab's listing
   // (the throwaway project has no Playwright installed). Known, harmless (the page drops it): closing a browser sends
   // its null state before the strip drops it, so its panel's new-tab page asks for the closed browser's history.
   // The fake Copilot only prints and exits: its sign-in check and its models fail.
-  const expected = /That artifact no longer exists|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)|Codex did not list its workspaces/
+  const expected = /That artifact no longer exists|Moving files is not supported|Trashing on|trash directory|Failed to move item to trash|'tests:list'.*Playwright is not installed|Copilot (sign-in check failed: Error: CLI server exited|did not list its models)|Codex did not list its workspaces/
   app.process().stderr.on('data', (d) => { const s = String(d); if (/error|uncaught|contract/i.test(s) && !/GPU|gles|Autofill|DevTools/i.test(s) && !expected.test(s)) errors.push('main: ' + s.trim()) })
   const win = await app.firstWindow()
   win.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
@@ -78,6 +78,25 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
         if (!saved.ok || stale.ok || stale.disk.version !== saved.version || image !== 1 || heard.length) throw new Error(JSON.stringify({ saved, stale, image, heard }))
         return saved
       },
+      // Files and folders of the same session: made (with the folders on the way), renamed in place, a move refused,
+      // then trashed: a tmpfs (or a session without a desktop) has no trash, so its refusal passes too (and what is left goes after the calls).
+      'projectFiles.entries': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        const api = window.api.projectFiles
+        await api.create(meta.id, 'notes/a/b.md', 'file')
+        await api.create(meta.id, 'drafts', 'folder')
+        const top = (await api.list(meta.id, '')).map((e) => e.name)
+        await api.rename(meta.id, 'notes/a/b.md', 'notes/a/c.md')
+        const moved = await api.rename(meta.id, 'notes/a/c.md', 'notes/c.md').then(() => 'moved', (e) => e.message)
+        const inA = (await api.list(meta.id, 'notes/a')).map((e) => e.name)
+        const trashed = await api.trash(meta.id, 'notes').then(() => 'trashed', (e) => (/Trashing on|trash directory|Failed to move item to trash/i.test(e.message) ? 'refused' : e.message))
+        const after = (await api.list(meta.id, '')).map((e) => e.name)
+        const ok = top.includes('notes') && top.includes('drafts') && moved === 'Moving files is not supported.' && inA.join() === 'c.md' &&
+          (trashed === 'refused' || (trashed === 'trashed' && !after.includes('notes')))
+        if (!ok) throw new Error(JSON.stringify({ top, moved, inA, trashed, after }))
+        return trashed
+      },
       // The same blank session (quickStart gives it again): its folder's git status, null outside git.
       'changes.status': async () => {
         const [p] = await window.api.projects.list()
@@ -124,6 +143,8 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
     out.apiKeys = Object.keys(window.api).length
     return out
   }, { extra: JSON.parse(process.argv[2] || '[]'), project })
+  // What projectFiles.entries left (the trash refused, or the empty folder): never through a trash.
+  for (const name of ['notes', 'drafts']) fs.rmSync(path.join(project, name), { recursive: true, force: true })
   const started = Date.now()
   const ui = await walk(app, win, errors, page)
   ui.seconds = Math.round((Date.now() - started) / 1000)

@@ -21,8 +21,8 @@ export function useTreeKeys({
   activeKey: string | null
   onFold: (key: string, open: boolean) => void
   onActivate: (key: string) => void
-  /** Another key on a row (F2); true when it was handled. */
-  onKey?: (key: string, rowKey: string) => boolean
+  /** Another key on a row (F2; `e` for its modifiers); true when it was handled. */
+  onKey?: (key: string, rowKey: string, e: KeyboardEvent<HTMLElement>) => boolean
 }) {
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const elements = useRef(new Map<string, HTMLElement>())
@@ -60,7 +60,7 @@ export function useTreeKeys({
       if ('focus' in move) focus(move.focus)
       else if ('fold' in move) onFold(move.fold, move.open)
       else onActivate(move.activate)
-    } else if (!onKey?.(e.key, rowKey)) {
+    } else if (!onKey?.(e.key, rowKey, e)) {
       if (!letter) return
       const text = (e.timeStamp - typed.current.at < TYPEAHEAD_MS ? typed.current.text : '') + e.key
       typed.current = { text, at: e.timeStamp }
@@ -81,5 +81,6 @@ export function useTreeKeys({
     }
   }
 
-  return { tabStop, setFocusKey, register, onKeyDown }
+  /** The row with the keyboard, while it is shown. */
+  return { tabStop, focusKey: shown(focusKey) ? focusKey : null, setFocusKey, focus, register, onKeyDown }
 }

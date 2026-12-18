@@ -117,6 +117,9 @@ interface MainEvents {
   artifact_comment_added: { target: CaptureTarget }
   artifact_entry_renamed: { folder: boolean }
   file_comment_added: { target: CaptureTarget }
+  project_file_created: { folder: boolean }
+  project_file_renamed: { folder: boolean }
+  project_file_trashed: { folder: boolean }
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }

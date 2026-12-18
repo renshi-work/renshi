@@ -25,6 +25,8 @@ export interface ProjectFilesHandlersDeps {
   webGet: WebGet
   /** For telemetry: where a comment's file went (the chat on screen, another, a new one). */
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
+  /** Moves a file or folder to the system's trash (Electron's `shell.trashItem`). */
+  trash(path: string): Promise<void>
   track: Track
 }
 
@@ -39,6 +41,22 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     readText: (sessionId, path) => deps.files(sessionId).readText(path),
     write: (sessionId, path, text, base) => deps.files(sessionId).write(path, text, base),
     addMedia: (sessionId, path, media) => deps.files(sessionId).addMedia(path, media, deps.webGet),
+    async create(sessionId, path, kind) {
+      await deps.files(sessionId).create(path, kind)
+      deps.track('project_file_created', { folder: kind === 'folder' })
+    },
+    async rename(sessionId, from, to) {
+      const files = deps.files(sessionId)
+      const folder = await files.isFolder(from)
+      await files.rename(from, to)
+      deps.track('project_file_renamed', { folder })
+    },
+    async trash(sessionId, path) {
+      const files = deps.files(sessionId)
+      const folder = await files.isFolder(path)
+      await files.trash(path, deps.trash)
+      deps.track('project_file_trashed', { folder })
+    },
     async keepUnsaved(sessionId, path, edits) {
       deps.files(sessionId).keepUnsaved(path, edits)
     },
