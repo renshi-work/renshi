@@ -302,11 +302,13 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     const list = (await page.evaluate(() => window.api.sessions.list())).find((m) => m.id === session.id).browsers
     const priv = list.find((b) => b.kind === 'private')
     await page.evaluate(([id, url]) => window.api.browsers.navigate(id, url), [priv.id, UBLOCK_LITE])
-    await sleep(7000)
+    await sleep(5000)
+    await rejectCookies(app, UBLOCK_LITE)
+    await sleep(5000)
     await shot('private-store-page')
     record('private store page has chrome.webstorePrivate', await app.evaluate(({ webContents }) => {
-      const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('chromewebstore.google.com') && !w.session.isPersistent())
-      return wc?.executeJavaScript('typeof chrome !== "undefined" && !!chrome.webstorePrivate', true)
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('https://chromewebstore.google.com/') && !w.session.isPersistent())
+      return wc ? wc.executeJavaScript('typeof chrome !== "undefined" && !!chrome.webstorePrivate', true) : 'no tab'
     }))
     await page.getByRole('tab', { name: /^Private/ }).first().click()
     await sleep(800)
@@ -413,6 +415,23 @@ module.exports = async ({ app, page, shot, step, openSettings, dump, project, ou
     }
   })
   site.close()
+}
+
+/** Google's cookie question before the store (a browser with no cookies yet): rejected, until the store's page shows. */
+async function rejectCookies(app, url) {
+  const id = url.split('/').at(-1)
+  for (let i = 0; i < 20; i++) {
+    const r = await app.evaluate(async ({ webContents }, id) => {
+      const wc = webContents.getAllWebContents().find((w) => /^https:\/\/(chromewebstore|consent)\.google\.com\//.test(w.getURL()) && w.getURL().includes(id) && !w.session.isPersistent())
+      if (!wc) return 'no tab'
+      if (wc.getURL().startsWith('https://chromewebstore.google.com/')) return 'store'
+      return wc.executeJavaScript(`(() => { const b = [...document.querySelectorAll('button')].find((b) => /^Reject all$/i.test(b.innerText.trim())); if (b) b.click(); return b ? 'rejected' : 'waiting' })()`, true).catch((e) => 'error ' + e.message)
+    }, id)
+    console.log('[check] cookies: ' + r)
+    if (r === 'store') return
+    await new Promise((res) => setTimeout(res, 1500))
+  }
+  throw new Error('the store page did not show')
 }
 
 /** Presses the store page's "Add to Chrome" (named after the app) through the page itself, past Google's cookie question. */
