@@ -31,8 +31,9 @@ interface FramesProps {
 
 /**
  * The pages one MCP server shipped in a turn: one frame, a tab for each call in its header named by its tool (what it
- * was asked on hover), above the answer and outside the fold (opening it would load them again). A new call adds a tab and moves nothing: the first
- * stays selected, and the frame keeps the tallest height it had. A call whose page cannot show takes its place below:
+ * was asked on hover), above the answer and outside the fold (opening it would load them again). The latest call's tab
+ * is selected (a search, then the replies drafted from it: the replies) until the user picks one, which then stays; the
+ * frame keeps the tallest height it had. A call whose page cannot show takes its place below:
  * its row, or its saved images.
  */
 export const ResultFrames = memo(function ResultFrames({ chatId, sessionId, cwd, group }: FramesProps) {
@@ -42,8 +43,8 @@ export const ResultFrames = memo(function ResultFrames({ chatId, sessionId, cwd,
   const [tallest, setTallest] = useState(0)
   const server = serverName(group.server)
   const shown = group.calls.filter((call) => !failed[call.id])
-  const selected = shown.find((call) => call.id === picked) ?? shown[0]
-  const tabs = shown.length > 1 ? <Tabs calls={shown} selected={selected.id} onSelect={setPicked} /> : undefined
+  const selected = shown.find((call) => call.id === picked) ?? shown.at(-1)
+  const tabs = selected && shown.length > 1 ? <Tabs calls={shown} selected={selected.id} onSelect={setPicked} /> : undefined
   const fail = (callId: string, reason: ResultFailure | 'missing') => setFailed((all) => ({ ...all, [callId]: reason }))
   const retry = (callId: string) => {
     setFailed(({ [callId]: _gone, ...rest }) => rest)
