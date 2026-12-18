@@ -40,6 +40,10 @@ export function setServerLists(sessions: () => ServerSession[], projects: () => 
   listProjects = projects
 }
 
+/** `sessions()` as a server.ts gets it: the folders they work in only for an app that works in sessions (`"session": true`, its host has jobs). */
+export const serverSessions = (inSessions: boolean): ServerSession[] =>
+  inSessions ? listSessions() : listSessions().map(({ id, title, project }) => ({ id, title, project }))
+
 /** What was chosen of the settings Renshi draws for an app (`settingValues`). */
 let settingsOf: (source: AppSource) => AppSettingValues | undefined = () => undefined
 /** Where that is read (the host, `configureApps`). */
@@ -252,8 +256,7 @@ function hostFor(code: AppSource | undefined, holder: AppSource | undefined, dat
     jobs,
     lists: () => ({
       projects: listProjects(),
-      // The folders sessions work in only for an app that works in sessions (`jobs`: `"session": true`).
-      sessions: jobs ? listSessions() : listSessions().map(({ id, title, project }) => ({ id, title, project })),
+      sessions: serverSessions(!!jobs),
       ...(fields?.length && { settings: { fields, values: holder && settingsOf(holder) } })
     }),
     refusedPorts: renshiPorts,

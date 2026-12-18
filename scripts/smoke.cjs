@@ -47,8 +47,8 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
       'links.defaultBrowser': () => window.api.links.defaultBrowser(),
       'notes.get': () => window.api.notes.get('no-such-session'),
       'attachables.image': () => window.api.attachables.image('no-such-session', 'no-such-artifact', 'step.png'),
-      // A throwaway project holding a Playwright config: added, then looked at again.
-      'tests.detect': () => window.api.projects.add(project).then((p) => window.api.tests.detect(p.path)),
+      // A throwaway project holding a Playwright config.
+      'projects.add': () => window.api.projects.add(project),
       // A blank session in that project (its folder, not git): its files listed and searched.
       'projectFiles.search': async () => {
         const [p] = await window.api.projects.list()
