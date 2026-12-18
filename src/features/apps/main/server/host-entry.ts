@@ -126,10 +126,10 @@ function sessionOf({ grant, ...session }: NonNullable<WireContext['session']>): 
   }
 }
 
-function contextOf(id: number, { caller, session }: WireContext): ToolContext {
+function contextOf(id: number, { caller, session, asked }: WireContext): ToolContext {
   const controller = new AbortController()
   signals.set(id, controller)
-  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal }
+  return { ...(session && { session: sessionOf(session) }), caller, signal: controller.signal, ...(asked && caller.kind === 'agent' && { asked: true }) }
 }
 
 /** Mail connections main signed in to, by this child's id for them (`mailConnection`). */

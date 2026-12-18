@@ -676,7 +676,7 @@ function moduleOf(runtime: AppRuntime) {
     useStored,
     server,
     mcp,
-    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md): contracts only, each built by its wave-1 task.
+    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md).
     // A: the installation's accounts, pushed in `FrameState` (`accountInfos`: never a secret).
     useAccounts: (): AppAccountInfo[] => link.useAccounts(),
     /** Renshi's dialog for an account: add (none named), change, or remove; only from the user's press (else null). */
@@ -685,12 +685,12 @@ function moduleOf(runtime: AppRuntime) {
     useScreenContext,
     // B Ask agent (op `ask`, on the user's press)
     askAgent,
-    // wave 1: C own-tool pages (op `toolCall`, down `toolCall`)
-    useToolCall: <Data = unknown>(): PageToolCall<Data> | undefined => undefined,
-    // wave 1: C own-tool pages (ops `chatMessage`, `modelContext`)
-    chat: NO_CHAT,
-    // wave 1: C own-tool pages (`FrameState.chatWorking`)
-    useChatWorking: () => false,
+    // C own-tool pages (op `toolCall`, down `toolCall`: `tool-call.ts`)
+    useToolCall: <Data = unknown>(): PageToolCall<Data> | undefined => (link.chatPage ?? NO_CHAT_PAGE).useToolCall() as PageToolCall<Data> | undefined,
+    // C own-tool pages (ops `chatMessage`, `modelContext`)
+    chat: link.chatPage ? { send: link.chatPage.send, setContext: link.chatPage.setContext } : NO_CHAT,
+    // C own-tool pages (`FrameState.chatWorking`)
+    useChatWorking: () => (link.chatPage ?? NO_CHAT_PAGE).useWorking(),
     // D1 writing help (ops `write`, `writeCancel`, down `writeText`)
     write: (request: WriteRequest, options?: WriteOptions) => pageWrite(link, request, options),
     /**
@@ -706,7 +706,10 @@ function moduleOf(runtime: AppRuntime) {
   } satisfies AppModule
 }
 
-/** Outside a chat (and until wave 1 C builds it): nothing to send, nothing to tell. */
+/** A link without a chat's page (Renshi's window, tests): no call, never working. */
+const NO_CHAT_PAGE = { useToolCall: () => undefined, useWorking: () => false }
+
+/** A link without a chat's page: nothing to send, nothing to tell (in a frame the parent refuses them outside a chat). */
 const NO_CHAT: PageChat = {
   send: () => Promise.reject(new Error('chat.send works only in a page that shows in a chat.')),
   setContext: () => {}

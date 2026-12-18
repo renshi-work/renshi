@@ -533,7 +533,7 @@ export async function checkAgent(id: ProviderId, override: string | undefined, s
         const row = calls.flatMap(([name, item]) => (name === 'upsert' && (item as AgentItem).kind === 'tool' && (item as ToolRow).name.endsWith(PAGE_TOOL) ? [item as ToolRow] : []))[0]
         if (!row) throw new Error(`the model's call of ${PAGE_TOOL} has no row`)
         const ref = await source.page(row.name)
-        if (!ref) throw new Error(`no page for ${row.name}: does the CLI still say it shows pages, and give the tool's _meta.ui?`)
+        if (!ref || !('uri' in ref)) throw new Error(`no page for ${row.name}: does the CLI still say it shows pages, and give the tool's _meta.ui?`)
         const resource = await source.read(ref.server, ref.uri)
         if (!JSON.stringify(resource).includes(PAGE_HTML)) throw new Error(`the page was not read: ${JSON.stringify(resource).slice(0, 300)}`)
         const result = calls.flatMap(([name, callId, r]) => (name === 'toolEnded' && callId === row.id ? [r as ToolResult] : []))[0]

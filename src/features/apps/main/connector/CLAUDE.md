@@ -13,43 +13,38 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
 - `package-source.ts`: `packageSource`, a package's program (`program.ts`: its `bin`, run by Renshi's own Node over stdio, from
   the installed `dependencies`). One per session that calls it, in the holder's `files/`; ended with the session
   (`endSessionServers`), 5 minutes after its last call, by `resetConnector` (awaited before an uninstall deletes), at quit
-  (`endPrograms`), with what it started (its process group). Listing starts one for that alone; the list is kept until a
-  reset (`steady`), as listing again would end the sessions' programs.
-- A program starts only for `trustedCode`: an installation (`renshi.system` not false), a preview once allowed. It gets the
-  MCP SDK's few variables and the entry's `env` (`filledEnv`). Why it did not start is its last error on stderr
-  (`lastWords`) through `AppsHost.cleanError` (the chat list's), never logged; its answers have their keys put back as `{{NAME}}`. Its failures are
-  `SourceError`s: the source goes on, for the other sessions too; any other throw resets it.
-- `own-source.ts`: `ownSource`, the app's own tools (`tools`, written with `tool()` of `@renshi/server`, run in its program:
-  `../server/CLAUDE.md`). Listed from the build (`appToolListing`), so a chat that starts starts nothing; a call is the
-  chat's (`agentCall`): `asks: 'command'` asks for the project's code through `ToolCall.approveJob` (Allow: unasked on
-  the session's environment), never per call. `checkedAnswer` keeps only the app's files (`existingAppFile`); `files` and
+  (`endPrograms`), with its process group. Listing starts one for that alone; the list is kept until a reset (`steady`).
+- A program starts only for `trustedCode` (an installation, a preview once allowed), with the MCP SDK's few variables
+  and the entry's `env` (`filledEnv`). Why it did not start: its last stderr error (`lastWords`) through
+  `AppsHost.cleanError`, never logged; its answers get `{{NAME}}` back for keys. Its failures are `SourceError`s (the
+  source goes on); any other throw resets it.
+- `own-source.ts`: `ownSource`, the app's own tools (`tool()` of `@renshi/server`, run in its program:
+  `../server/CLAUDE.md`), listed from the build (`appToolListing`); a call is the chat's (`agentCall`): `asks: 'command'`
+  asks for the project's code through `ToolCall.approveJob` (Allow: unasked), never per call. `checkedAnswer` keeps only the app's files (`existingAppFile`); `files` and
   `open` reach the chat's row (`ChatApps.answered`, taken by `Chat.ended`; served by `appToolFile`), never the agent.
-- `connector.ts`: the sources at work, by holder and server, so one that is down or reset touches no other. Tools are
-  listed at install (`createInstallation` waits for it), 6 s after launch (`refreshConnectors`), on a key change and when a
-  vendor's listing is over 10 min old, never for a server turned off or lacking a key it names (`serverKeys`).
+- `connector.ts`: the sources at work, by holder and server (one down or reset touches no other). Tools are listed at
+  install, 6 s after launch (`refreshConnectors`), on a key change and when a vendor's listing is 10 min old, never for a
+  server off or lacking a key it names (`serverKeys`).
 - What is kept: `AppInstallation.connectors` by server name (`AppConnectorState`: tools without schemas, `readOnly` from
   `readOnlyHint`, `addedAt` for "New", `access` per tool, `agents`, `error`, `off`). `connector` is the `default` one again,
   for an older Renshi: read only without `connectors` (`savedConnectors`), always written (`connectorsToSave`).
 - `connectorServer` is the proxy the agent talks to (ToolServer route `app/<holder>/<server>/<name>`, checked by
-  `connectorRefusal`; any profile but "No profile"). Off tools are not listed; Ask tools go through
-  `ChatApps.approveTool` (the AskCard; "Allow for this chat" = that tool for that chat; nothing asked in Full access). A
-  server down gives one notice (`ChatApps.connectorDown`).
-- After a call that worked, `noteCall` tells the window (`AppsHost.connectorUsed`): `wrote` (the tool is not
-  `readOnlyHint`: the installation's pages refresh) and `links`, the app's items the answer names (`item-links.ts`: 200 KB
-  read, 50 links, matched by the manifest's `pages`). Installations only, after the answer left; never logged.
-- A 404 or 405 from the url is `error: 'missing'` (no MCP server there: an Odoo before 19.4): no tools, no notice, left
-  out of the chats (`chatConnectors`); the Tools tab says "No MCP server at this address".
-- Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask, an own tool's `asks` first (`never` Allow);
+  `connectorRefusal`; any profile but "No profile"). Off tools are not listed; Ask ones go through `ChatApps.approveTool`
+  (the AskCard; none in Full access). A server down gives one notice (`ChatApps.connectorDown`).
+- After a call that worked, `noteCall` tells the window (`AppsHost.connectorUsed`): `wrote` (not `readOnlyHint`: the
+  pages refresh) and `links`, the app's items the answer names (`item-links.ts`: 200 KB read, 50 links, by the manifest's
+  `pages`). Installations only; never logged.
+- A 404 or 405 from the url is `error: 'missing'` (an Odoo before 19.4): no tools, no notice, out of the chats
+  (`chatConnectors`); the Tools tab says "No MCP server at this address".
+- Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask, an own tool's `asks` first;
   `connectorSummary` words them ("Reads freely · asks before 30 changes"), `command` tools apart (`toolGroup`).
-- Accepted risk: a vendor whose writing tool says `readOnlyHint` gets it run unasked. The user trusted the vendor at
-  Install, and Ask by default would change the apps experience.
+- Accepted risk: a vendor's writing tool that says `readOnlyHint` runs unasked (the user trusted the vendor at Install).
 
 ## Names
 
 `connectorServerName`: the installation's short name and the server's (`release_desk_linear`), or the first alone for
-`default` ("Linear · Globex" → `linear_globex`). With its longest tool it stays within 55 characters (Copilot cuts at 64):
-the installation's part is cut, to 8 characters at least. A tool longer than what is left (`toolNameMax`) is named by
-`check_app`. People read "Linear · Release desk" (`ServerNames`).
+`default` (`linear_globex`). With its longest tool it stays within 55 characters (Copilot cuts at 64), the installation's
+part cut to 8 at least; `check_app` names a longer tool (`toolNameMax`). People read "Linear · Release desk" (`ServerNames`).
 
 ## Which agent gets which
 
@@ -82,3 +77,8 @@ the installation's part is cut, to 8 characters at least. A tool longer than wha
   `ui://` reads and the page's calls, per server. The proxy notes each call of the agent (`called`) and its answer; a row
   takes it by the id the agent sent (`CALL_ID_META`: Claude Code, Copilot), else by server, tool and arguments (Codex,
   DeepSeek): the first running row of them at the call, the first call left at the row's end. `pnpm check:agents` proves each.
+- SDK 1.6, an own tool's `page` (`toolPage`): `ConnectorPages.page` gives `{ server, app }`, the app's frame draws the call
+  in the chat (`AppResult`) with what `run` gave (`ToolCall.forPage`). `visibility` is `_meta.ui.visibility`
+  (`forAgent`; the child checks it too). `asks: 'always'` asks each call, in Full access too, without "Allow for this
+  chat"; `ToolContext.asked` says so. An `untrusted` answer is fenced (`withUntrustedRule`). `ChatApps.contextNote`
+  gives the next message what the pages said (`chat.setContext`: 5 calls at most, each "as of" its time, fenced).

@@ -767,7 +767,12 @@ function registerIpc() {
     resultsHandlers({
       chat: (chatId) => {
         const chat = sessions().chat(chatId)
-        return { sessionId: chat.session.id, results: chat.results }
+        return {
+          sessionId: chat.session.id,
+          results: chat.results,
+          send: (callId, text) => chat.sendFromPage(callId, text),
+          context: (callId, text) => chat.pageContext(callId, text)
+        }
       },
       pages: resultPages
     })

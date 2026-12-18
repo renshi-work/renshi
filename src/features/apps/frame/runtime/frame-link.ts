@@ -10,6 +10,7 @@ import type { LegacyApiHost } from './legacy-api'
 import type { PageLink, ViewDraft } from './page-link'
 import { SharedQueryCache } from './shared-queries'
 import { setWriteOutcomes, type WriteUse } from './writes'
+import { chatPageLink } from './tool-call'
 
 const ignore = () => undefined
 const NO_ACCOUNTS: AppAccountInfo[] = []
@@ -206,6 +207,7 @@ export function frameLink(
       caches.set(build, cache)
       return cache
     },
+    chatPage: chatPageLink(port, () => state, subscribe),
     legacy: (refused: (message: string) => void): LegacyApiHost => ({
       homeDir: start.homeDir,
       listProjects: () => read('listProjects'),

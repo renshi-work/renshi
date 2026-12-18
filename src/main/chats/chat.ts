@@ -4,7 +4,7 @@ import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, Permiss
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
-import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import type { MessageFrom, MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { COMMAND_PREFIX, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, plainSkillNames, sessionDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
@@ -200,7 +200,10 @@ export class Chat implements RunnerHost {
     askKeys: (appKey, title, signal) =>
       this.ask({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName: 'check_app', input: undefined, canAlwaysAllow: false, appKey }, signal, title),
     notice: (text) => this.notice('info', text),
-    briefingsChanged: () => this.host.session.briefingsChanged('all')
+    briefingsChanged: () => this.host.session.briefingsChanged('all'),
+    // SDK 1.6: what the apps' pages in it tell its agent (features/interactive-results keeps it with each call).
+    pageContexts: () => this.results.pendingContexts(this.pageCalls()),
+    contextTold: (callIds) => this.results.told(callIds)
   })
 
   /** The list of its MCP servers: what its agent was given and says of them (features/mcp-servers). */
@@ -228,6 +231,33 @@ export class Chat implements RunnerHost {
     mark: (callId, page) => this.markPage(callId, page),
     track: (event, properties) => track(event, { agent: this.meta.provider, ...properties })
   })
+
+  /** SDK 1.6: its latest calls shown by a page (`AgentItem.page`), for what an app's page tells the agent. */
+  private pageCalls(): string[] {
+    return this.items.flatMap((i) => (i.kind === 'tool' && i.page ? [i.id] : [])).slice(-50)
+  }
+
+  /**
+   * SDK 1.6: an installed app's page in the chat sent the user's message (`chat.send`, on their press there): it goes out
+   * as theirs, tagged "via ‹app›"; queued while the agent works.
+   */
+  async sendFromPage(callId: string, text: string) {
+    const saved = await this.results.call(callId)
+    const app = saved?.app && this.apps.pageApp(saved.app.holder)
+    if (!app) throw new Error('Only an installed app’s page in this chat sends a message.')
+    const from = { app, callId }
+    if (this.meta.status === 'running') return this.enqueue([{ text }], from)
+    return this.deliver([{ text }], { own: true, from })
+  }
+
+  /** SDK 1.6: an app's page told the agent something for the next message (`chat.setContext`): the Context tab reads again. */
+  async pageContext(callId: string, text: string) {
+    const saved = await this.results.call(callId)
+    // A preview's page is the agent's own code: it tells the agent nothing.
+    if (!saved?.app || !this.apps.pageApp(saved.app.holder) || !(await this.results.setContext(callId, text)))
+      throw new Error('Only an installed app’s page in this chat tells the agent.')
+    this.contextChanged()
+  }
 
   /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
   private turn?: { start: number; from: number; usage?: TurnUsage }
@@ -341,13 +371,14 @@ export class Chat implements RunnerHost {
    * Keeps a message written while the agent works. Its attachments leave the draft with it: those placed in the text
    * stay in place, the others (attached from a tab meanwhile) are put at its end.
    */
-  private enqueue(parts: MessagePart[]) {
+  private enqueue(parts: MessagePart[], from?: MessageFrom) {
     const kept = parts.filter(queuedPart)
     const inline = new Set(kept.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
-    const others = this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
-    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now() }
+    // A page's message (`from`) takes none of the draft's attachments.
+    const others = from ? [] : this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
+    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), ...(from && { from }) }
     if (!message.parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
-    this.attached.splice(0)
+    if (!from) this.attached.splice(0)
     this.queue.push(message)
     this.host.session.activity('sent')
     this.emitQueue()
@@ -649,7 +680,8 @@ export class Chat implements RunnerHost {
   private pending({ now, changes }: BriefingNews): ContextChange[] {
     const { knowledge } = this.data
     if (!knowledge) return this.knowsLegacyBriefing() ? [] : [{ label: 'Instructions' }]
-    const pending = changes.flatMap((c) => c.pending)
+    // SDK 1.6: what the apps' pages in the chat tell the agent with the next message.
+    const pending = [...changes.flatMap((c) => c.pending), ...this.apps.pendingContext()]
     const set = outgoing.changedVariables(this.variableValues, sessionVariables(this.session.project, this.session.environment?.id))
     const secrets = set.filter((key) => !tellsValue(knowledge.known, now, key))
     if (!secrets.length) return pending
@@ -1228,7 +1260,10 @@ export class Chat implements RunnerHost {
    * the draft's stay. `itemId`: the message is in the transcript already (`sendFirst`), so no error gives it back.
    * `resumed`: no message, the variables the user entered (`continueWithVariables`).
    */
-  private async deliver(parts: MessagePart[], { queued, own = !!queued, itemId, resumed }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[] } = {}) {
+  private async deliver(
+    parts: MessagePart[],
+    { queued, own = !!queued, itemId, resumed, from = queued?.from }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; from?: MessageFrom } = {}
+  ) {
     // A Stop while its session was being made counts.
     if (!itemId) this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
@@ -1258,7 +1293,8 @@ export class Chat implements RunnerHost {
               text,
               ts: Date.now(),
               artifacts: artifacts.length ? artifacts : undefined,
-              parts: hasInlineAttachments(parts) ? parts : undefined
+              parts: hasInlineAttachments(parts) ? parts : undefined,
+              ...(from && { from })
             }
       )
       opened = true
@@ -1291,7 +1327,7 @@ export class Chat implements RunnerHost {
       this.given ??= { connectors: news.connectors, apps: this.appsNow() }
       const command = COMMAND_PREFIX[this.meta.provider] === '/' ? COMMAND.exec(text)?.[1] : undefined
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
+      const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.apps.contextNote(), this.host.session.sliceNotes()]
       // The servers this process has: an app item's set names the one that reads the rest.
       const servers = this.given.connectors.servers.map(({ installationId, server, name }) => ({ installationId, server, name }))
       const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, notes, command: !!command })

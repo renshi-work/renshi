@@ -74,6 +74,8 @@ export interface WireError {
 /** Who called, and from which session: the host makes server.ts's `ToolContext` of it. */
 export interface WireContext {
   caller: ToolCaller
+  /** SDK 1.6: the user was asked before this agent's call and allowed it (`ToolContext.asked`). */
+  asked?: boolean
   /** `grant`: how the child names this session back to main, which alone knows what it stands for (`app-jobs.ts`). */
   session?: SessionInfo & { grant: string; folder: string; filesDir: string }
 }
@@ -106,8 +108,11 @@ export interface ToolListing {
   problems: string[]
 }
 
-/** What a tool's call gives: the data to a page, the answer to an agent. */
-export type ToolOutcome = { data: unknown } | { answer: unknown }
+/**
+ * What a tool's call gives: the data to a page, the answer to an agent; with it the data too when the tool has a page
+ * that shows the call in the chat (SDK 1.6, `ToolDef.page`).
+ */
+export type ToolOutcome = { data: unknown } | { answer: unknown; data?: unknown }
 
 /** Main to the host. */
 export type ToHost =

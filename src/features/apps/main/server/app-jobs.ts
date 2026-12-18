@@ -26,7 +26,7 @@ export interface AppHostSession {
 }
 
 /** Who calls a function of server.ts: a page (the user's own press), or an agent's chat with how its user is asked (`Chat.approveJob`). */
-export type AppCaller = { kind: 'page' } | { kind: 'agent'; chat: string; approve(ask: JobAsk): Promise<boolean> }
+export type AppCaller = { kind: 'page' } | { kind: 'agent'; chat: string; approve(ask: JobAsk): Promise<boolean>; /** SDK 1.6: the user was asked before this call and allowed it. */ asked?: boolean }
 
 /** What a call of server.ts comes with: its `ToolContext`, the last argument of the function. */
 export interface AppCall {
@@ -48,9 +48,15 @@ export const TOOL_TIMEOUT = 900_000
 export function agentCall(
   chat: { id: string; sessionId: string; approveJob(toolName: string, ask: JobAsk, signal: AbortSignal): Promise<boolean> },
   toolName: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  asked = false
 ): AppCall {
-  return { caller: { kind: 'agent', chat: chat.id, approve: (ask) => chat.approveJob(toolName, ask, signal) }, session: chat.sessionId, signal, timeout: TOOL_TIMEOUT }
+  return {
+    caller: { kind: 'agent', chat: chat.id, approve: (ask) => chat.approveJob(toolName, ask, signal), ...(asked && { asked }) },
+    session: chat.sessionId,
+    signal,
+    timeout: TOOL_TIMEOUT
+  }
 }
 
 /** What a holder's jobs need from the feature. */

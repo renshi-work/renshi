@@ -20,6 +20,7 @@ const TOOLS = [
 vi.mock('../keys/holders', () => ({ holder: () => ({ connectors: state.connector && { default: state.connector } }) }))
 vi.mock('./connector', () => ({
   asksOf: () => undefined,
+  forAgent: (tool: { _meta?: { ui?: { visibility?: string[] } } }) => !tool._meta?.ui?.visibility || tool._meta.ui.visibility.includes('model'),
   connectorLive: async () => ({ tools: TOOLS }),
   readConnectorResource: async (id: string, server: string, uri: string, sessionId: string) => ({ contents: [{ uri, text: `${id} ${server} ${sessionId}` }] }),
   callConnectorTool: async (...args: unknown[]) => (state.calls.push(args), { content: [{ type: 'text', text: 'saved' }], _meta: { x: 1 } })

@@ -100,7 +100,7 @@ function startFrame(shown: Mounted, port: MessagePort, start: { source: AppSourc
  * The frame is a spare booted ahead when there is one: prepared (connected, its code loaded), it starts at once, and
  * main's build, asked again meanwhile, replaces its code only if it changed. Its ops run as this app (`AppFrameHost`).
  */
-export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project }: AppHostProps) {
+export function AppFrame({ source, version, onCount, path = '/', slot, bar = {}, onPath, onLeave, webUrl, onMissing, inScroller = false, sessionId, project, result }: AppHostProps) {
   const key = appKey(source)
   const sourceKey = JSON.stringify(source)
   const builtIn = source.kind === 'artifact' ? source.sessionId : undefined
@@ -146,15 +146,30 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
   useLayoutEffect(() => setText(inheritedText(placeRef.current!)), [])
   /** The app's settings as a build declares them, here. */
   const settingsOf = (of: Build | null) => settingsFor(of?.fields, settingValues(settings, source), project ?? currentProject)
-  // SDK 1.6: the installation's accounts (`useAccounts`), never a secret.
   const accounts = useAccountInfos(source, build?.built)
-  const state: Omit<FrameState, 'hidden'> = { sessions, projects, views, chats, chatOnScreen, currentProject, settings: settingsOf(build), theme, text, session: build?.session ? session : undefined, opaque: theme !== renshiTheme, accounts }
+  const state: Omit<FrameState, 'hidden'> = {
+    sessions,
+    projects,
+    views,
+    chats,
+    chatOnScreen,
+    currentProject,
+    settings: settingsOf(build),
+    theme,
+    text,
+    session: build?.session ? session : undefined,
+    opaque: theme !== renshiTheme,
+    // SDK 1.6: the installation's accounts (`useAccounts`), never a secret.
+    accounts,
+    // SDK 1.6, a page in a chat (`useChatWorking`).
+    ...(result && { chatWorking: result.working })
+  }
   const pushed = useRef<Record<string, string>>({})
 
   // The latest props and helpers, for the page's ops (they arrive any time).
-  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session })
+  const latest = useRef({ onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session, result })
   useLayoutEffect(() => {
-    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session }
+    latest.current = { onCount, onPath, onLeave, onMissing, slot, opener, state, settingsOf, build, session, result }
   })
   /** The page's start: what it reads of Renshi now, remembered as pushed. */
   const startState = (place: HTMLElement, build: Build) => {
@@ -180,6 +195,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
         else if (view) setViewCount(view, count)
       },
       onTitle: (title) => {
+        latest.current.result?.onTitle?.(title)
         updatePlace(placeId, { title })
         if (latest.current.slot) setPageTitle(latest.current.slot, title)
       },
@@ -200,7 +216,12 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       grantFocus: () => mount.current?.place.grantFocus() ?? false,
       userActed: () => mount.current?.place.userActed() ?? false,
       onOverlay: (overlay) => mount.current?.place.setOverlay(overlay),
-      onHeight: (height) => mount.current?.place.setHeight(height),
+      onHeight: (height) => {
+        mount.current?.place.setHeight(height)
+        latest.current.result?.onHeight?.(height)
+      },
+      // SDK 1.6: the own tool's call a page in a chat shows.
+      result: () => latest.current.result,
       onKey: (pressed) => mount.current?.place.key(pressed),
       onHistory: (action) => mount.current?.place.history(action),
       onModality: pageModality,
@@ -285,6 +306,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
       const app = JSON.parse(sourceKey) as AppSource
       const frame = adopt(takeSpare(app, version) ?? pageFrame(app), place)
       mount.current = { frame, place: new FramePlace(place, frame.element, inScroller, setPopup) }
+      // A page in a chat hears none of Renshi's keys: they are the chat's (and its question cards').
+      mount.current.place.keysOff = !!result
       mount.current.place.sync(true)
       // A prepared spare starts now, on the build it loaded: the page shows in the next frames.
       const ready = frame.prepared
@@ -418,6 +441,17 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     if (Object.keys(changed).length) running.push(changed)
   })
 
+  // SDK 1.6: the call a page in a chat shows, down as it changes (its data came, it failed).
+  const callJson = result && JSON.stringify(result.call)
+  const sentCall = useRef<string>(undefined)
+  useEffect(() => {
+    const running = host()
+    if (!started || !running || !callJson || sentCall.current === callJson) return
+    sentCall.current = callJson
+    const call = latest.current.result?.call
+    if (call) running.post({ type: 'toolCall', call })
+  }, [started, callJson])
+
   // Once as it mounts (its slot may still say what the last frame found), then each change: an effect an <Activity> runs
   // again says nothing new.
   const toldMissing = useRef<boolean>(undefined)
@@ -489,7 +523,7 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
           P: the iframe goes here (FramePlace), pulled out to the window's size, the page box back on P. Under the cover it
           keeps its size but is not seen: no press, focus or overlay of the page reaches the user.
         */}
-        <div ref={placeRef} className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', missing && 'invisible')} />
+        <div ref={placeRef} data-app-frame="" className={cn('relative min-w-0 overflow-clip', inScroller ? cn('shrink-0', !rendered && 'min-h-44') : 'min-h-0 flex-1', missing && 'invisible')} />
         {missing && <MissingCover appName={build?.name} webUrl={webUrl} onRetry={() => host()?.reload()} />}
         {asking && (
           <AskAgentBox

@@ -294,6 +294,10 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
       lines.push(`${server}: ${own ? 'built' : 'connected'}, ${state.tools.length} tools (${reads} read-only). The user sees them in the app's Tools tab.`)
       // What is wrong in the module of its own tools: an export the agents do not get, an input that is no object.
       if (own) for (const problem of (await appToolListing(source).catch(() => undefined))?.[name]?.problems ?? []) lines.push(`${server} (${def.tools}): ${problem}`)
+      // SDK 1.6: the pages its tools show in the chat; a route the app lacks shows its not-found page there.
+      const paged = state.tools.filter((t) => t.page)
+      if (paged.length)
+        lines.push(`${server}: in the chat, ${paged.map((t) => `${t.name} shows ${t.page}`).join(', ')} (reading the call with useToolCall()): render each with check_app's page to check it.`)
       const max = toolNameMax(name)
       const unfit = state.tools.filter((t) => t.name.length > max || !/^[\w-]+$/.test(t.name)).map((t) => t.name)
       if (unfit.length) lines.push(`${server}: the agents cannot call ${unfit.join(', ')}: a tool's name here takes at most ${max} characters, of a-z, 0-9 and _.`)

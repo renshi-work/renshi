@@ -24,6 +24,10 @@ export interface ToolCall {
   approveJob(ask: JobAsk, signal: AbortSignal): Promise<boolean>
   /** What an answer gives the person alone (`AgentAnswer.files`, `open`), for the chat's row of this call. */
   person?(extras: ForPerson): void
+  /** SDK 1.6: the user was asked before this call and allowed it (`ToolContext.asked`). */
+  asked?: boolean
+  /** SDK 1.6: what `run` gave, for the app's page that shows this call in the chat (`ToolDef.page`). */
+  forPage?(data: unknown): void
 }
 
 /**

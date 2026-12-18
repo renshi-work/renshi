@@ -556,6 +556,8 @@ export function startServerHost(options: ServerHostOptions): ServerHost {
       const { caller, session } = from
       wire = {
         caller: caller.kind === 'page' ? { kind: 'page' } : { kind: 'agent', chat: caller.chat },
+        // SDK 1.6: the user was asked before the agent's call (`ToolContext.asked`).
+        ...(caller.kind === 'agent' && caller.asked && { asked: true }),
         ...(session !== undefined && run.link && { session: await run.link.open({ ...from, session }) })
       }
     }
