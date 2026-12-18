@@ -175,9 +175,13 @@ export function signatureFixTr(state: EditorState): Transaction | null {
 const DROPPED = 'script,style,link,meta,base,head,title,iframe,frame,frameset,object,embed,applet,form,input,button,select,textarea,option,noscript,template,svg,math,video,audio,source,picture,canvas'
 const LINK = /^\s*(?:https?|mailto|tel):/i
 
-/** The shadow root's rules: white as an email shows, its own text, nothing of the page's. */
+/**
+ * The shadow root's rules: white as an email shows, its own text, nothing of the page's. Never edited, it shows no text
+ * selection: a selection around it (the block selected, the editor then left) would grey it all, its outline says it.
+ */
 const BLOCK_CSS = `
 :host { display: block; background: #ffffff; color: #1f2933; color-scheme: light; padding: 10px 12px; border-radius: 6px; font: 14px/1.4 system-ui, sans-serif; overflow-wrap: anywhere; }
+::selection { background: transparent; }
 img { max-width: 100%; }
 img[data-empty], img[data-loading] { display: inline-block; min-width: 24px; min-height: 24px; outline: 1px dashed #b8c0c8; outline-offset: -1px; }
 a { cursor: default; }
