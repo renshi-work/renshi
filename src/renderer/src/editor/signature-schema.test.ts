@@ -146,6 +146,18 @@ describe('signature mode', () => {
     expect(out).toBe('<div>Ann</div><p>Acme</p><div><br></div><div>Call me</div>')
   })
 
+  it('holds a grid as editable columns and writes it back as pasted: the same layout, nothing lost (onFit says it fits)', () => {
+    const grid = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div>Sam Okafor</div><div>Harbourline Shipping</div></div>'
+    const box = parsed(schema, grid)
+    expect(box).toMatchObject({ name: 'signatureBox', attrs: { style: 'display: grid; grid-template-columns: 1fr 1fr; gap: 8px' } })
+    const columns = parsed(schema, '<div>Sam Okafor</div>')
+    expect(columns).toMatchObject({ name: 'paragraph', attrs: { tag: 'div' } })
+    const held = doc({ type: 'signatureBox', attrs: box!.attrs, content: [line(columns!.attrs, text('Sam Okafor')), line(columns!.attrs, text('Harbourline Shipping'))] })
+    const out = signatureOutput(writtenHtml(html(held)))
+    expect(out).toBe('<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><div>Sam Okafor</div><div>Harbourline Shipping</div></div>')
+    expect(sameLayout(out, grid)).toBe(true)
+  })
+
   it('reads a line from a <div> without blocks, and a box from a <div> that holds some', () => {
     expect(parsed(schema, '<div style="color: red">Ann</div>')).toMatchObject({ name: 'paragraph', attrs: { tag: 'div', style: 'color: red' } })
     expect(parsed(schema, '<p>Ann</p>')).toMatchObject({ name: 'paragraph', attrs: { tag: 'p' } })
