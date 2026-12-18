@@ -131,4 +131,38 @@ describe('debuggerLease', () => {
     await nextTurn()
     expect(other.log).not.toContain('detach')
   })
+
+  it('sends a command asked for while an event is handled on the next turn, in order with the later ones', async () => {
+    const { page, log, emit, detachUnder } = fakePage()
+    const bridge = debuggerLease(page)
+    const walls = debuggerLease(page)
+    await bridge.send('Page.enable')
+    log.length = 0
+    const answered: string[] = []
+    bridge.onEvent((method) => {
+      void bridge.send('Fetch.continueRequest').then(() => answered.push('continue'))
+      // A promise settled in the handler: still inside it for Electron.
+      void Promise.resolve().then(() => walls.send('DOM.getDocument').then(() => answered.push('document')))
+      expect(method).toBe('Fetch.requestPaused')
+    })
+    emit('Fetch.requestPaused', {})
+    await Promise.resolve()
+    expect(log).toEqual([])
+    // Sent after the event's turn but before the deferred ones ran: it waits behind them.
+    void walls.send('DOM.setAttributeValue').then(() => answered.push('attribute'))
+    expect(log).toEqual([])
+    await nextTurn()
+    expect(log).toEqual(['Fetch.continueRequest', 'DOM.getDocument', 'DOM.setAttributeValue'])
+    await Promise.resolve()
+    expect(answered).toEqual(['continue', 'document', 'attribute'])
+    // Out of any event, at once.
+    await bridge.send('Page.reload')
+    expect(log.at(-1)).toBe('Page.reload')
+    // The detach handler too.
+    bridge.onDetach(() => void bridge.send('Target.getTargetInfo'))
+    detachUnder()
+    expect(log.at(-1)).toBe('Page.reload')
+    await nextTurn()
+    expect(log.slice(-2)).toEqual(['attach', 'Target.getTargetInfo'])
+  })
 })

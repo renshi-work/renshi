@@ -21,10 +21,9 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## A chat's side (`chat-browsers.ts`)
 
 - The current browser is the one its agent's tools act on, else the first it drives. A browser call with none opens a
-  Private one ("open the page" just works); the first call after the user took the current one back is refused ("The
-  user took back…").
-- Report and bug screenshots never open a browser.
-- Browsers given or taken since the last message become a note before the agent's next one.
+  Private one; the first call after the user took the current one back is refused ("The user took back…").
+- Report and bug screenshots never open a browser. Browsers given or taken since the last message become a note
+  before the agent's next one.
 - Each Playwright MCP call marks the agent as acting in the current browser until 30 s without one (`BROWSER_QUIET_MS`)
   or the turn's end: the page's frame glows, the overlay below shows, downloads count as the agent's, the page menu is
   off and the browser cannot be taken.
@@ -34,9 +33,8 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - `views` (`browser-views.ts`) places every tab's native view and its DevTools. All stay attached (background tabs
   keep rendering) and share the bounds the renderer reports (CSS px × the window's zoom factor). All are hidden while
   no session is on screen; only the shown browser of that session shows its DevTools.
-- `show(id)`: the browser the workspace shows, whatever chat is active. Its pages open if needed, its active tab is
-  raised. `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's
-  "Screenshot the page".
+- `show(id)`: the browser the workspace shows, whatever chat is active. It opens its pages, raises its active tab.
+  `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's "Screenshot the page".
 - `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so; pages live on.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
@@ -51,9 +49,10 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   leaves a blank one.
 - Playwright connects to `CdpBridge` (`cdp-bridge.ts`): a loopback `ws` server behind a random path (one client, no
   `Origin`) holding only the tabs `pageFor` exposes, never the app window, each on its own CDP session. Only that
-  session's and its children's events go out; a page gets no `Target.*` but `setAutoAttach` / `getTargetInfo`.
-- One context for all: `scopeToTabs` shows each Playwright MCP server its browser's tabs; `hookPage` replaces
-  `bringToFront` (show the tab) and `screenshot` (no agent overlay) once per page.
+  session's and its children's events go out, no extension's; a page gets no `Target.*` but `setAutoAttach` /
+  `getTargetInfo`; screenshots go through its `capture`.
+- One context for all: `scopeToTabs` shows each Playwright MCP server its browser's tabs (`agentTabs`); `hookPage`
+  replaces `bringToFront` (show the tab) once per page.
 - A chat's Playwright connection is one proxy server forwarding each call to a server bound to its current browser
   (one per browser, made on its first call): switching or handing over a browser re-binds the agent without a new
   connection. Listing the tools opens no browser.
@@ -77,7 +76,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - The favicon comes through the tab's own session as a data URL (the renderer's CSP allows only `data:` images),
   dropped over 64 KB.
 - A tab's `webContents.debugger` is used only through a `debuggerLease` (its emulation, recordings, the picker,
-  `CdpBridge`): the last release detaches it a turn later (a detach inside its events crashes Electron).
+  `CdpBridge`): commands sent inside its events and the last release's detach go out a turn later (crashes).
 - DevTools: a fresh view per opening through `setDevToolsWebContents`; closing tears it down here
   (`closeDevTools()` emits no `devtools-closed`). The console count resets on navigation.
 - Find is per tab; it searches the new page after a navigation and clears its highlights for bug-report screenshots.
