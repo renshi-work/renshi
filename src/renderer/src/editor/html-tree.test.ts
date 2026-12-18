@@ -43,6 +43,11 @@ describe('sameLayout', () => {
     expect(sameLayout('<p>Ann <i>Lee</i></p>', '<p>Ann  <em>Lee</em></p>')).toBe(true)
   })
 
+  it('reads a colour as the browser writes it back, and the CSSOM’s trailing semicolon', () => {
+    expect(sameLayout('<td style="color: #333; border-right: 2px solid #1A73E8">A</td>', '<td style="color: rgb(51, 51, 51); border-right: 2px solid rgb(26, 115, 232);">A</td>')).toBe(true)
+    expect(sameLayout('<td style="color: #333">A</td>', '<td style="color: rgb(51, 51, 52)">A</td>')).toBe(false)
+  })
+
   it('reads a cell’s text and the same text in a div alike', () => {
     expect(sameLayout('<table><tr><td>Ann</td></tr></table>', '<table><tbody><tr><td><div>Ann</div></td></tr></tbody></table>')).toBe(true)
   })

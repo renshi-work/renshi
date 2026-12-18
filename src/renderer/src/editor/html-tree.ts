@@ -250,9 +250,22 @@ const TABLE_SECTIONS = new Set(['thead', 'tbody', 'tfoot'])
 
 const WEIGHTS: Record<string, string> = { bold: 'bold', bolder: 'bold', '600': 'bold', '700': 'bold', '800': 'bold', '900': 'bold', normal: 'normal', '400': 'normal' }
 
-/** One declaration as compared: lower-case, spaces and quotes aside, a weight by its word. */
+/** A hex colour as the browser writes it back (`rgb(…)`): ProseMirror sets a node's style through the CSSOM. */
+function rgbOf(hex: string): string {
+  const digits = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex
+  const [r, g, b, a] = (digits.match(/../g) ?? []).map((pair) => parseInt(pair, 16))
+  return a === undefined || a === 255 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${Number((a / 255).toFixed(3))})`
+}
+
+/** One declaration as compared: lower-case, spaces and quotes aside, a colour as `rgb()`, a weight by its word. */
 function normalDeclaration(property: string, value: string): [string, string] {
-  let v = value.toLowerCase().replace(/["']/g, '').replace(/\s*([,/()])\s*/g, '$1').replace(/\s+/g, ' ').trim()
+  let v = value
+    .toLowerCase()
+    .replace(/["']/g, '')
+    .replace(/#([\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/g, (_, hex: string) => rgbOf(hex))
+    .replace(/\s*([,/()])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (property === 'font-weight') v = WEIGHTS[v] ?? v
   return [property, v]
 }
