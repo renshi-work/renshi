@@ -35,7 +35,7 @@ notifications).
   are checked (`pictureRefusal`), handed to the app in base64 and shown before they go in; refusals and the app's
   rejections are toasts. A drop holding any other file is left to the page (its attachments). In `mail` mode, web
   pictures a paste brings are left out, said once (`withoutWebPictures`). `<input type="file">` and file drops need
-  nothing of the sandbox (`allow-scripts allow-same-origin…`) or the CSP (`img-src data: blob:`).
+  no sandbox flag or CSP source beyond today's (Mail's attachments use both).
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the
