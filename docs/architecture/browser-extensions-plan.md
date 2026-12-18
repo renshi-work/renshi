@@ -1,6 +1,7 @@
 # Browser extensions: the build plan
 
-Status: wave 0 done on `feature/browser-extensions` (from `rc`), 2026-12-18; wave 1 next. Design: "Browser extensions",
+Status: waves 0, 1 and 2 done on `feature/browser-extensions` (from `rc`), 2026-12-18; the review and Anouar's
+1Password test next (what is left: the end of "Wave 2"). Design: "Browser extensions",
 https://claude.ai/artifact/HmNdwvRPpifEmPwvAcmfhp (39 boards in 6 rows, ids 1a–6e below; generator and plain HTML of
 each board: `~/renshi/design-sources/browser-extensions/`, `gen.py` + `ext.py`, `out/preview/<Board>.html`). Mechanics:
 the POC, branch `poc/browser-extensions` (9153d9a3, 622d63d7; `src/features/browsers/main/extensions.ts`,
@@ -319,21 +320,26 @@ Boards: 2b, 2f (the consent dialog), 4a–4k, 6c, 6d.
 
 Tests: the row line per state, the switches' asks, the project tab's words (helpers in Node, static markup).
 
-## Wave 2: integration (lead, `feature/browser-extensions`)
+## Wave 2: integration (lead, `feature/browser-extensions`), done
 
-1. Merge A–F; `pnpm check`, `pnpm build`, `pnpm smoke`.
-2. `pnpm try` checks, kept in the repository as `scripts/try-examples/browser-extensions*.cjs` (ported from
-   `scripts/fixtures/browser-extensions/poc/`, using Load unpacked through the contract and `try-tools` for the agent's
-   Playwright calls; fake agents proven first, as the POC's check does): Fake Vault added from its folder with the
-   consent; pinned; its popup opens under its icon (native screenshot); its mark in the login site's fields; a fill
-   POSTs the fake password; the browser given to a chat: mark gone, `walls` refuse the attack page's calls, the
-   agent's snapshot and screenshot hold no extension frame, `tabs.query` shows no URL; taken back: all back; agent
-   access on: stays; the hand-off card's flow; the ask card's answers.
-3. The matrix as a repeatable script (`scripts/try-examples/browser-extensions-matrix.sh`): walls × agent flag × a
-   second browser on the identity, with the results JSON compared to the expected table.
-4. A packaged build once (`pnpm dist:mac`): the preloads and the two libraries' own preloads load from the asar.
-5. Store flows against the real store (network): Dark Reader from its page, from a pasted link; an update with more
-   permissions simulated with a local update server.
+1. A–F merged; `pnpm check`, `pnpm build`, `pnpm smoke` pass. The integration notes are in the code: the runtime tells
+   `installer.loaded`, awaits `setUpStore`, loads once (Reload: `again`); the store page's "Remove from Chrome"
+   removes the record too; an off extension shows its manifest icon; Options opens through `host.openTab` with no
+   browser; progress carries `identity`/`browserId` and a held store consent reaches a window later (`consents`); the
+   puzzle folds into ⋯ below 480 px; 5g uses `ExtensionCallout` and the extension's icon.
+2. `pnpm try` checks in `scripts/try-examples/` (fake agents proven first): `browser-extensions-walls.cjs` (Fake Vault
+   through the contract as Load unpacked, the walls' rows), `browser-extensions-flows.cjs` (Dark Reader from a pasted
+   link: consent, pinned, popup, works; Fake Vault from its folder; switches and asks; Options; narrow toolbar;
+   Remove; the project page; Private; the store page's Add and Remove in an identity browser; a relaunch), and
+   `browser-extensions-asks.cjs` (5f added for me only, 5g allowed, 5f declined, the hand-off's Take back and Give
+   back). The flows and asks checks use the real store (network).
+3. `scripts/try-examples/browser-extensions-matrix.sh`: 37/37 rows with "Agents can use it" off and on (the walls'
+   preload runs before the library's).
+
+Left, not done in wave 2:
+- A packaged build (`pnpm dist:mac`): the preloads and the two libraries' own preloads loading from the asar.
+- An update asking for more permissions (`RENSHI_EXTENSION_STORE` and `fake-store.cjs`) in the built app: unit-tested
+  only.
 
 **Needs Anouar's real 1Password account** (never automated, never in CI): 1Password added from the store, signed in
 in its popup (3a), locked/unlocked (3b, 3c), the inline menu filling GitHub (3d), Save in 1Password (3e), the hand-off

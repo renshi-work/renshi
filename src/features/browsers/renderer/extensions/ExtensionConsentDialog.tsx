@@ -46,6 +46,14 @@ export function ExtensionConsentDialog({
   const words = consent ? consentWords(consent) : null
   const finish = async (add: boolean) => {
     if (!prepared) return
+    // A store extension's download (the store's button) or move shows as its row, which says a failure too: the
+    // dialog goes at once rather than wait over it (an update's review and a folder are answered here).
+    if (add && prepared.consent.extension.source === 'store' && !prepared.consent.update) {
+      setError('')
+      onClose(true)
+      void browserExtensionsClient.install(prepared.token).catch(() => {})
+      return
+    }
     setBusy(true)
     try {
       if (add) await browserExtensionsClient.install(prepared.token)

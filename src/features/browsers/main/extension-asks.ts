@@ -6,6 +6,7 @@ import {
   storeExtensionId,
   type ExtensionAsk,
   type ExtensionFrom,
+  type ExtensionId,
   type IdentityExtension,
   type PreparedExtension
 } from '../shared'
@@ -25,6 +26,8 @@ export interface ExtensionAsksDeps {
   apply(action: ExtensionSettingsAction): void
   /** The names of the projects the identity is given to (the warning's "in harbour-ops and …"). */
   projectNames(identity: string): string[]
+  /** The icon of an extension the identity has (5g's card), from its manifest. */
+  icon?(identity: string, id: ExtensionId): Promise<string | undefined>
   readonly track: Track
 }
 
@@ -39,6 +42,7 @@ export function extensionAsksOf(extensions: BrowserExtensions): ExtensionAsksDep
     cancel: (token) => installer.cancel(token).catch(() => {}),
     apply: (action) => host.apply(action),
     projectNames: (identity) => host.projectNames(identity),
+    icon: (identity, id) => installer.icon(identity, id).catch(() => undefined),
     track: host.track
   }
 }
@@ -111,11 +115,12 @@ async function askAgents(
   if (extension.agents) return `${name} is already on ${identity.name} and you can use it: it is in the ${identity.name} browsers you control.`
   const warning = agentAccessWarning(extension, identity.name, deps.projectNames(identity.id))
   const answers = EXTENSION_ASK_ANSWERS.agents
+  const icon = await deps.icon?.(identity.id, extension.id)
   const input: ExtensionAsk = {
     extensionAsk: true,
     kind: 'agents',
     identity: { id: identity.id, name: identity.name },
-    extension: { id: extension.id, name, version: extension.version },
+    extension: { id: extension.id, name, version: extension.version, ...(icon && { icon }) },
     can: warning.lines,
     ...(warning.heading && { warning: { title: warning.heading, body: warning.lines.join(' ') } })
   }

@@ -77,8 +77,8 @@ loaded one the settings lack (fail closed). A change reaches every worker and ma
   hides every extension for the agent's screenshots.
 - The bridge (`../cdp-bridge.ts`, always): no extension targets, frames, contexts, requests, Fetch pauses, URLs in DOM
   attributes; no navigating to one. `agentTabs` lists no such tab.
-- Check: `scripts/try-examples/browser-extensions-matrix.sh` (after `pnpm build`): the matrix of
-  `scripts/try-examples/browser-extensions-walls.cjs`, switch off and on (`walls-try.ts`, `RENSHI_TRY_WALLS` only).
+- Checks, `scripts/try-examples/`: `browser-extensions-matrix.sh` runs `browser-extensions-walls.cjs` twice
+  (`RENSHI_TRY_WALLS`: `walls-try.ts`); `browser-extensions-flows.cjs`, `browser-extensions-asks.cjs`.
 
 Still visible in a controlled tab: content scripts run (read the page, share `chrome.storage` and cookies);
 script-drawn UI naming no extension file; the extensions' elements to the page and `browser_evaluate`;

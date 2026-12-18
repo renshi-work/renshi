@@ -46,6 +46,7 @@ function setup(opts: { extensions?: IdentityExtension[]; answer?: string | null;
     cancel: vi.fn(async () => {}),
     apply: (action: ExtensionSettingsAction) => void applied.push(action),
     projectNames: () => ['harbour-ops', 'harbourline-website'],
+    icon: vi.fn(async () => 'data:image/png;base64,OP'),
     track: vi.fn()
   }
   const host: ExtensionAskHost = {
@@ -130,7 +131,7 @@ describe('request_browser_extension', () => {
     expect(yes.deps.prepare).not.toHaveBeenCalled()
     expect(yes.cards[0].input).toMatchObject({
       kind: 'agents',
-      extension: { id: OP, name: '1Password' },
+      extension: { id: OP, name: '1Password', icon: 'data:image/png;base64,OP' },
       warning: { title: 'An agent could sign in with your passwords' }
     })
     expect(yes.cards[0].question.question).toBe('Let agents use 1Password in Work?')
