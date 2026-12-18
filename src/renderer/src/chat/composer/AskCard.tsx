@@ -13,6 +13,8 @@ import { FieldGroup } from '@renshi/design/components/field'
 import { AppKeyFields, useAppKeys, keyRefusedLine, keyWithArticle, keyHostsLine, appsClient } from '../../../../features/apps/renderer'
 import { isRoutineAsk } from '../../../../features/routines/shared'
 import { RoutineAskBody } from '../../../../features/routines/renderer'
+import { isExtensionAsk } from '../../../../features/browsers/shared'
+import { ExtensionAskBody } from '../../../../features/browsers/renderer'
 import { serverName } from '../../../../features/interactive-results/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
 import { isPermission, isTextField, permissionKey, pressesOnEnter, userKey } from '@/chat/composer/ask-keys'
@@ -130,6 +132,9 @@ export function AskCard({
     >
       {request.appKey ? (
         <KeyBody key={request.id} requestId={request.id} ask={request.appKey} count={count} leaveLater={leaveLater} />
+      ) : request.questions && isExtensionAsk(request.input) ? (
+        // An agent's ask about a browser extension (request_browser_extension): its own card, answered as its one question.
+        <ExtensionAskBody key={request.id} ask={request.input} question={request.questions[0]} count={count} onAnswer={(answers) => thenLeave(() => onAnswer(request, answers))} />
       ) : request.questions ? (
         <QuestionsBody key={request.id} questions={request.questions} count={count} onAnswer={(answers) => thenLeave(() => onAnswer(request, answers))} />
       ) : isRoutineAsk(request.input) ? (

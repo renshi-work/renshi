@@ -8,7 +8,8 @@ export { BrowserViews } from './browser-views'
 export { WindowBrowsers, type WindowBrowsersHost } from './window-browsers'
 export { PlaywrightBridge, type BrowserTarget } from './playwright'
 export { registerBrowserTools, type BrowserToolsContext } from './tools'
-export { agentBrowserKinds, bookmarksLines, browserBriefing, type BrowserBriefingInput } from './briefing'
+export { extensionAsksOf, requestBrowserExtension, type ExtensionAskHost, type ExtensionAsksDeps } from './extension-asks'
+export { agentBrowserKinds, bookmarksLines, browserBriefing, extensionsLines, identityExtensionFacts, type BrowserBriefingInput } from './briefing'
 export { browsersHandlers, type BrowsersHandlersDeps } from './handlers'
 export {
   BrowserExtensions,

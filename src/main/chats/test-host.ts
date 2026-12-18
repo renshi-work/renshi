@@ -271,6 +271,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       connectors: () => ({ servers: (typeof options.connectors === 'function' ? options.connectors() : options.connectors) ?? [], exclude: [] }),
       apps: () => [],
       browsers: () => ({}) as SessionBrowsers,
+      extensions: () => null,
       browserServer: (target: BrowserTarget) => {
         call('agent.browserServer', target)
         return Promise.reject(new Error('No browser in this test.'))

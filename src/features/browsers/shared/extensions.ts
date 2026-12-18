@@ -180,6 +180,8 @@ export interface ExtensionAsk {
   can: string[]
   /** For `agents`: the honest warning, as the switch's own (4f): "An agent could sign in with your passwords". */
   warning?: { title: string; body: string }
+  /** For `add`: what does not work in Renshi, as the consent says it (2b, 2f). */
+  gaps?: ExtensionGap[]
 }
 
 /** The labels of the card's answers, which come back as the question's answer (`answerQuestions`). */

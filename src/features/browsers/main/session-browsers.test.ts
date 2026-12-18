@@ -76,6 +76,8 @@ function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browse
   const session = new SessionBrowsers(host)
   const asks: string[] = []
   let answer: 'allow' | 'always' | 'deny' = 'allow'
+  const sent: { chat: ChatId; text: string }[] = []
+  const handOffs: string[] = []
   for (const c of chatMetas) {
     chats.set(
       c.id,
@@ -96,7 +98,11 @@ function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browse
         },
         closeTools: vi.fn(),
         agentWrote: vi.fn(),
-        createServer: vi.fn()
+        createServer: vi.fn(),
+        extensions: () => null,
+        askCard: async () => null,
+        sendAsUser: async (text) => void sent.push({ chat: c.id, text }),
+        signInHandOff: (step) => void handOffs.push(step)
       })
     )
   }
@@ -106,6 +112,8 @@ function setup(opts: { browsers?: SessionBrowser[]; chats?: { id: ChatId; browse
     created,
     settings,
     asks,
+    sent,
+    handOffs,
     answer: (a: typeof answer) => (answer = a),
     chat: (id: ChatId) => chats.get(id)!,
     meta: (id: ChatId) => chatMetas.find((c) => c.id === id)!
@@ -441,5 +449,90 @@ describe('AgentBrowsers', () => {
     expect(() => chat(C1).agent.close('Yours')).toThrow('"Yours" is not one you opened: the user gave it to you; leave it open.')
     expect(chat(C1).agent.close('Mine')).toBe('Closed "Mine".')
     expect(session.has(own.id)).toBe(false)
+  })
+})
+
+describe('the sign-in hand-off (5c–5e)', () => {
+  /** Chat 1's agent on the Admin login page, in a browser it opened. */
+  const atLogin = () => {
+    const t = setup()
+    const browser = t.session.open({ kind: 'identity', identity: 'admin', driver: t.chat(C1) })
+    return { ...t, browser }
+  }
+
+  it('asks on the chat’s current browser with the site, returning at once, and refuses without a browser', () => {
+    const { chat, browser, host, handOffs } = atLogin()
+    const said = chat(C1).agent.askSignIn('https://github.com/login?return_to=/keys')
+    expect(said).toMatch(/^Asked: .*sign in to github\.com .*End your turn now/)
+    expect(browser.meta.handOff).toEqual({ chat: C1, site: 'github.com' })
+    expect(host.changed).toHaveBeenCalled()
+    expect(handOffs).toEqual(['asked'])
+    // Never a path, a query or another scheme on the card.
+    chat(C1).agent.askSignIn('javascript:alert(1)')
+    expect(browser.meta.handOff).toEqual({ chat: C1 })
+    expect(() => chat(C2).agent.askSignIn('github.com')).toThrow(/no browser to hand over/)
+  })
+
+  it('marks it taken when the user takes the browser back, then gives it back and sends the chat “Go on”', () => {
+    const { session, chat, browser, sent, handOffs } = atLogin()
+    chat(C1).agent.askSignIn('github.com')
+    session.setDriver(browser.id, null)
+    expect(browser.meta.handOff).toEqual({ chat: C1, site: 'github.com', taken: true })
+    expect(browser.driver).toBeUndefined()
+    session.handOffDone(browser.id, true)
+    expect(browser.meta.handOff).toBeUndefined()
+    expect(browser.driver).toBe(C1)
+    expect(chat(C1).current()).toBe(browser)
+    expect(sent).toEqual([{ chat: C1, text: 'Signed in to github.com in Admin. Go on.' }])
+    expect(handOffs).toEqual(['asked', 'taken', 'given_back'])
+    // The agent's next browser call runs, and nothing says the browser was taken: the message says it all.
+    expect(chat(C1).forAgent()).toBe(browser)
+    expect(chat(C1).note()).toBe('')
+  })
+
+  it('× drops the card and leaves the browser as it is', () => {
+    const { session, chat, browser, sent } = atLogin()
+    chat(C1).agent.askSignIn(undefined)
+    session.setDriver(browser.id, null)
+    session.handOffDone(browser.id, false)
+    expect(browser.meta.handOff).toBeUndefined()
+    expect(browser.driver).toBeUndefined()
+    expect(sent).toEqual([])
+    expect(chat(C1).note()).toBe('The user took back the browser "Admin": you no longer drive it.')
+  })
+
+  it('ends when the browser goes to another chat or its chat lets go of it, and never gives it to another chat', () => {
+    const t = atLogin()
+    t.chat(C1).agent.askSignIn('github.com')
+    t.session.setDriver(t.browser.id, null)
+    t.session.setDriver(t.browser.id, C2)
+    expect(t.browser.meta.handOff).toBeUndefined()
+
+    const u = atLogin()
+    u.chat(C1).agent.askSignIn('github.com')
+    u.session.setDriver(u.browser.id, null)
+    u.session.setDriver(u.browser.id, C2)
+    u.browser.meta.handOff = { chat: C1, taken: true }
+    expect(() => u.session.handOffDone(u.browser.id, true)).toThrow(/Chat 2 controls Admin now/)
+    expect(u.browser.driver).toBe(C2)
+
+    const v = setup()
+    const given = v.session.open({ kind: 'identity', identity: 'admin' })
+    v.session.setDriver(given.id, C1)
+    v.chat(C1).agent.askSignIn('github.com')
+    v.chat(C1).release()
+    expect(given.meta.handOff).toBeUndefined()
+  })
+
+  it('on load forgets a hand-off whose chat is closed', () => {
+    const { session } = setup({
+      chats: [{ id: C1 }],
+      browsers: [
+        { id: 'b1' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 1, createdAt: 0, openedBy: 'user', handOff: { chat: C2, site: 'github.com' } },
+        { id: 'b2' as BrowserId, kind: 'identity', identity: 'admin', ordinal: 2, createdAt: 0, openedBy: 'user', handOff: { chat: C1, taken: true } }
+      ]
+    })
+    session.load()
+    expect(session.list().map((b) => b.meta.handOff)).toEqual([undefined, { chat: C1, taken: true }])
   })
 })
