@@ -13,7 +13,6 @@ import {
   archivableRead,
   archiveNotifications,
   attachNotifications,
-  deleteNotifications,
   markRead,
   runAction,
   startFromNotifications
@@ -215,11 +214,8 @@ export function NotificationsPane({
         archive(live.length ? live : of, !!live.length)
       }
     }),
-    remove: () => {
-      if (of.length > 1) return void askDelete(of, false)
-      leave(of)
-      void deleteNotifications(of)
-    },
+    // Deleting asks first, one too: it can't be undone.
+    remove: () => void askDelete(of, false),
     start: () => void startFromNotifications(of),
     attach: (chat, name) => void attachNotifications(of, chat, name),
     act: (action, option) => {
