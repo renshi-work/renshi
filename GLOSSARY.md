@@ -144,6 +144,10 @@ _Avoid_: connector (in the interface; the code keeps it for a vendor's own serve
 A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
 _Avoid_: plugin skill
 
+**Notification archive**:
+The notifications of installed apps the user archived: out of Inbox, read, kept by Renshi after their app stops listing them, found again in the Notifications screen's All and Archived tabs. Unrelated to a **Settled** **Session**.
+_Avoid_: settled, deleted (Delete removes a notification)
+
 ### Interactive results
 
 **Interactive result**:

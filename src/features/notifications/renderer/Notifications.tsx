@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { BellIcon, MailOpenIcon, MoreHorizontalIcon, SearchIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
-import { matchesFilter, type NotificationFilter, type NotificationView } from '../shared'
+import { ArchiveIcon, BellIcon, MailOpenIcon, MoreHorizontalIcon, SearchIcon, SettingsIcon, Trash2Icon } from 'lucide-react'
+import type { NotificationFilter, NotificationView } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
@@ -18,14 +18,16 @@ import { useSettings } from '@/hooks/use-settings'
 import { registerFindHost } from '../../find/renderer'
 import {
   ALL_VIEW,
+  ARCHIVED_VIEW,
   appNameOf,
+  archivableRead,
   markRead,
   openNotifications,
   predefinedViews,
   sameFilter,
   setNotificationsPlace,
   shownNotifications,
-  unreadCount,
+  tabCount,
   useNotificationsPlace
 } from './list'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -86,6 +88,8 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
       place={place}
       setPlace={setNotificationsPlace}
       onOpen={(n) => appParts.open(n.installation, n.page)}
+      archivable
+      marksArchived={filter.archived === 'any'}
       renderPage={(installation, path) => {
         const found = settings.apps?.find((a) => a.id === installation)
         return found ? <appParts.AppPage installation={installation} version={found.updatedAt ?? 0} path={path} /> : null
@@ -93,14 +97,12 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
       empty={
         <Empty className="pt-12">
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BellIcon />
-            </EmptyMedia>
-            <EmptyTitle>{narrowed ? 'Nothing matches' : 'No notifications'}</EmptyTitle>
+            <EmptyMedia variant="icon">{view === ARCHIVED_VIEW && !narrowed ? <ArchiveIcon /> : <BellIcon />}</EmptyMedia>
+            <EmptyTitle>{narrowed ? 'Nothing matches' : view === ARCHIVED_VIEW ? 'Nothing archived' : 'No notifications'}</EmptyTitle>
           </EmptyHeader>
         </Empty>
       }
-      head={({ askDelete, narrow }) => (
+      head={({ askDelete, archiveRead, narrow }) => (
         <>
           <header className="flex h-11 shrink-0 items-center gap-0.5 border-b pr-2 app-drag">
             <SidebarToggle />
@@ -112,11 +114,17 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
                     <MoreHorizontalIcon />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuContent align="start" className="w-64">
                   <DropdownMenuItem disabled={!unread.length} onSelect={() => void markRead(unread, true)}>
                     <MailOpenIcon />
                     Mark all as read
                     <DropdownMenuShortcut>{shortcutLabel('alt+u')}</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={!archivableRead(shown).length} onSelect={archiveRead}>
+                    <ArchiveIcon />
+                    Archive all read
+                    <DropdownMenuShortcut>{shortcutLabel('shift+e')}</DropdownMenuShortcut>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={!shown.length} onSelect={() => askDelete(shown, false)}>
@@ -161,7 +169,7 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
             predefined={predefined}
             saved={saved}
             active={view}
-            count={(v) => (v.id === 'unread' ? 0 : unreadCount(items.filter((n) => matchesFilter(n, v.filter, appNameOf(apps, n.app)))))}
+            count={(v) => tabCount(v, items, apps)}
             onPick={pick}
             onEditFilters={(v) => {
               if (view !== v.id) pick(v)

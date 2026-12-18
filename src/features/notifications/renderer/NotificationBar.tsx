@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, BellIcon, MailIcon, MailOpenIcon, MoreHorizontalIcon, PaperclipIcon, PlayIcon, Trash2Icon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowLeftIcon, BellIcon, MailIcon, MailOpenIcon, MoreHorizontalIcon, PaperclipIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 import { ATTACH_TO_CHAT, START_SESSION, type AppNotification, type NotificationApp } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
@@ -36,7 +36,10 @@ export function NotificationBar({
   const chats = useAttachableChats()
   const [n] = notifications
   const several = notifications.length > 1
-  const read = notifications.every((m) => m.read)
+  const live = notifications.filter((m) => !m.archived)
+  const read = live.every((m) => m.read)
+  /** All archived: Unarchive stands for both the read icon and Archive. */
+  const archiveLabel = `${live.length ? 'Archive' : 'Unarchive'}${several ? ' notifications' : ''}`
   const attachable = notifications.every((m) => m.item)
   const quick = quickOf(app, notifications)
   return (
@@ -59,9 +62,16 @@ export function NotificationBar({
             <BellIcon />
           </ToolbarButton>
         )}
-        <ToolbarButton side="bottom" tooltip={read ? 'Mark as unread' : 'Mark as read'} aria-label={read ? 'Mark as unread' : 'Mark as read'} onClick={on.toggleRead}>
-          {read ? <MailIcon /> : <MailOpenIcon />}
-        </ToolbarButton>
+        {(live.length > 0 || !on.archive) && (
+          <ToolbarButton side="bottom" tooltip={read ? 'Mark as unread' : 'Mark as read'} aria-label={read ? 'Mark as unread' : 'Mark as read'} onClick={on.toggleRead}>
+            {read ? <MailIcon /> : <MailOpenIcon />}
+          </ToolbarButton>
+        )}
+        {on.archive && (
+          <ToolbarButton side="bottom" tooltip={archiveLabel} aria-label={archiveLabel} onClick={on.archive}>
+            {live.length ? <ArchiveIcon /> : <ArchiveRestoreIcon />}
+          </ToolbarButton>
+        )}
         <ToolbarButton side="bottom" tooltip={several ? 'Delete notifications' : 'Delete notification'} aria-label={several ? 'Delete notifications' : 'Delete notification'} onClick={on.remove}>
           <Trash2Icon />
         </ToolbarButton>
@@ -113,7 +123,7 @@ export function NotificationBar({
               <MoreHorizontalIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-64">
             <NotificationMenuItems notifications={notifications} app={app} menu="dropdown" openLabel={openLabel} on={on} />
           </DropdownMenuContent>
         </DropdownMenu>

@@ -25,6 +25,11 @@ export interface NotificationsCalls {
   toOpen(): Promise<string | null>
   /** Read or unread, here at once and then in their service. Resolves with how many their service refused (back in the list). */
   mark(ids: string[], read: boolean): Promise<number>
+  /**
+   * Archives them (read, here and then in their service, as `mark` does) or unarchives them (back in Inbox, read,
+   * no service told). Resolves with how many their service refused (back as they were).
+   */
+  archive(ids: string[], archived: boolean): Promise<number>
   /** Deletes them here and in their service when the app can. Resolves with how many were refused. */
   delete(ids: string[]): Promise<number>
   /** One of the app's own actions ("Snooze"), with the option picked in its submenu. Resolves with how many were refused. */
@@ -55,6 +60,7 @@ export const notificationsContract = defineContract<NotificationsCalls, Notifica
     state: 'invoke',
     toOpen: 'invoke',
     mark: 'invoke',
+    archive: 'invoke',
     delete: 'invoke',
     runAction: 'invoke',
     check: 'invoke',
