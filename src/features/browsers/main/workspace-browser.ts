@@ -69,6 +69,8 @@ export class WorkspaceBrowser {
   private tabListeners = new Set<(wc: WebContents) => void>()
   /** The HTTP sign-ins the browser last answered with (see syncSignIns). */
   private signInsKey: string | null = null
+  /** Its identity's Chrome extensions, once its pages are made (none on a Private or legacy browser). */
+  private extensions: TabExtensions | null = null
 
   constructor(
     readonly meta: SessionBrowser,
@@ -131,12 +133,18 @@ export class WorkspaceBrowser {
     const { host } = this
     host.watchDownloads(this.partition)
     const identity = this.meta.kind === 'identity' && !this.meta.legacyPartition ? this.meta.identity : undefined
-    const extensions =
-      identity && host.extensions
-        ? host.extensions(identity, { window: host.views.window, openTab: (url) => this.tabs.open(url).view.webContents })
-        : null
+    // The browser extensions open tabs in while it is their identity's one used last: these pages, while they last.
+    let made: BrowserTabs | null = null
+    const owner: ExtensionsOwner = {
+      window: host.views.window,
+      openTab: (url) => this.tabs.open(url).view.webContents,
+      controlled: () => !!this.meta.driver,
+      closed: () => !!made && this.browserTabs !== made
+    }
+    const extensions = identity && host.extensions ? host.extensions(identity, owner) : null
+    this.extensions = extensions
     if (this.meta.kind === 'private' && !this.meta.legacyPartition) host.privateStore?.(this.partition)
-    this.browserTabs = new BrowserTabs(this.partition, {
+    const tabs = new BrowserTabs(this.partition, {
       extensions,
       onState: (state) => host.stateChanged(this, state),
       attach: (view) => host.views.attach(view),
@@ -159,6 +167,7 @@ export class WorkspaceBrowser {
       onVisitTitle: (id, title) => retitleVisit(this.historyKey, id, title),
       onFavicon: (pageUrl, dataUrl) => setFavicon(this.historyKey, pageUrl, dataUrl)
     })
+    this.browserTabs = made = tabs
     this.browserTabs.setControlled(!!this.meta.driver)
     this.applySpellcheck()
     return this.browserTabs
@@ -211,7 +220,8 @@ export class WorkspaceBrowser {
         openTab: (url) => void this.tabs.open(url, { background: true }),
         comment: (point) => this.host.comment(this, point),
         screenshot: () => this.host.takeScreenshot(),
-        defaultBrowser
+        defaultBrowser,
+        extensionItems: this.extensions?.menuItems(tab.view.webContents, params, !!this.meta.driver) ?? []
       })
     )
   }
@@ -279,6 +289,7 @@ export class WorkspaceBrowser {
     this.tabListeners.clear()
     this.browserTabs?.dispose()
     this.browserTabs = null
+    this.extensions = null
     this.host.stateChanged(this, null)
   }
 }

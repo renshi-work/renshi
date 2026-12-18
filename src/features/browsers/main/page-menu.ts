@@ -1,4 +1,4 @@
-import { clipboard, shell, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron'
+import { clipboard, shell, type ContextMenuParams, type MenuItem, type MenuItemConstructorOptions } from 'electron'
 import { isWebUrl } from '../../../shared/core/links'
 import type { BrowserController } from './browser'
 
@@ -15,7 +15,15 @@ export interface PageMenuActions {
   screenshot(): void
   /** The computer's default browser by name, for "Open Link in …". */
   defaultBrowser: string | null
+  /**
+   * The identity's extensions' items (`chrome.contextMenus`, built by electron-chrome-extensions), none of one hidden in
+   * a browser a chat controls; before Inspect, as in Chrome.
+   */
+  extensionItems?: MenuItem[]
 }
+
+/** One entry of the menu: Renshi's own as a template, an extension's as the library built it. */
+export type PageMenuItem = MenuItemConstructorOptions | MenuItem
 
 /**
  * The right-click menu of a page, shown as the OS's own menu (Menu.popup): it draws above the native page view, so
@@ -23,14 +31,14 @@ export interface PageMenuActions {
  * or the bare page); Renshi adds Comment on This Element everywhere and Take Screenshot on the bare page, and every
  * variant ends with Inspect.
  */
-export function pageMenu(tab: BrowserController, params: ContextMenuParams, actions: PageMenuActions): MenuItemConstructorOptions[] {
+export function pageMenu(tab: BrowserController, params: ContextMenuParams, actions: PageMenuActions): PageMenuItem[] {
   const wc = tab.view.webContents
   const link = isWebUrl(params.linkURL) ? params.linkURL : ''
   const image = params.mediaType === 'image' && params.srcURL ? params.srcURL : ''
   const selection = params.selectionText.trim()
   const bare = !link && !image && !params.isEditable && !selection
   const flags = params.editFlags
-  const groups: MenuItemConstructorOptions[][] = []
+  const groups: PageMenuItem[][] = []
 
   if (params.isEditable && params.misspelledWord) {
     groups.push([
@@ -79,6 +87,7 @@ export function pageMenu(tab: BrowserController, params: ContextMenuParams, acti
     ...(bare ? [{ label: 'Take Screenshot', enabled: !tab.recording, click: () => actions.screenshot() }] : [])
   ])
   if (bare) groups.push([{ label: 'Print…', click: () => tab.print() }])
+  if (actions.extensionItems?.length) groups.push(actions.extensionItems)
   groups.push([{ label: 'Inspect', click: () => tab.inspect(params.x, params.y) }])
 
   return groups.flatMap((group, i) => (i === 0 ? group : [{ type: 'separator' as const }, ...group]))

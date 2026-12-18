@@ -45,10 +45,21 @@ export class WindowBrowsers {
   ) {
     this.views = new BrowserViews(win, {
       sources: () => this.all().map((b) => ({ tabs: b.tabsIfOpen, onScreen: this.onScreen(b) })),
-      anyActive: () => this.host.activeSessionId() !== null
+      anyActive: () => this.host.activeSessionId() !== null,
+      laidOut: () => this.closeHiddenPopup()
     })
     this.knownIdentities = new Set(host.settings().browserIdentities.map((i) => i.id))
     this.extensions = host.extensions ?? null
+  }
+
+  /**
+   * An extension's popup belongs over its tab's page: once that page is not on screen (another tab or browser shown,
+   * its session left, the views hidden under a Renshi menu or dialog), the popup closes.
+   */
+  private closeHiddenPopup() {
+    const runtime = this.extensions?.runtime
+    const tab = runtime?.popupTab()
+    if (tab && !this.views.visibleViews().some((view) => view.webContents === tab)) runtime?.closePopup()
   }
 
   private all(): WorkspaceBrowser[] {

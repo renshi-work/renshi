@@ -21,6 +21,30 @@ A browser on an identity reaches them through `TabExtensions` (`WorkspaceBrowser
 tabs' first page waits for `ready`, each tab is told to the library, `setControlled` follows the driver
 (`WorkspaceBrowser.driverChanged`). `handlers.ts` routes the contract's calls to the part that does each.
 
+## Run time (`runtime.ts`)
+
+- `prepare` runs once per launch per identity, with its first browser: `walls.prepare`, `installer.setUpStore`, then,
+  only when `installer.loadable` lists some, the library (`electron.ts` imports it then), the namespace preload
+  (`NAMESPACE_PRELOAD_IDS`, after the library's own) and the extensions in the toolbar's order. `ready` is null for an
+  identity with none; the library comes with its first extension, given the tabs open so far. `walls.prepare` comes
+  before the library: a preload registered there runs before the library's. Loads and unloads go one at a time; a failure is kept (`error`) and not retried
+  from the same folder until `load` is called, which rejects with it. A folder holding another id than its record is refused.
+- `settingsChanged` brings what is loaded in line with `loadable` (off, waiting for a review, removed: unloaded; a new
+  folder: loaded again); every change tells the toolbars (`onChange`) and the lists (`changed` event).
+- Tabs an extension opens (`chrome.tabs.create`, a window's addresses) go to `pickOwner`: the identity's browser used
+  last, open, that no chat controls; none: `ExtensionsHost.openTab`, whose new tab is caught as it opens.
+- The toolbar's state (`state`): the records, each loaded one with its action for the active tab from
+  `action-state.ts`, the only file reaching the library's private parts (`library-shape.test.ts` reads the pinned
+  dist). The page menu gets the extensions' items there too, none of one hidden in that browser.
+- Popups (`popup.ts`): one at a time, opened through the library's `activateClick` under the icon (CSS px × the app's
+  zoom, bottom left); again on the same icon closes it, as do `closePopup`, its tab closing, its extension unloading and
+  its page leaving the screen (`WindowBrowsers` after each layout: another tab or browser, no session, the views
+  hidden under a Renshi menu or dialog). On macOS one that got no preferred size is shown at `FIXED_POPUP_SIZE`.
+  A popup is a window of its own, a child of the app's: main finds the app window as the one with no parent
+  (`appContents` in `src/main/index.ts`), or every call from it would be refused while one is open.
+- The namespace workaround: `src/preload/extensions/browser-namespace.ts` (its test runs the function as
+  `executeInMainWorld` does).
+
 ## Rules a change keeps
 
 - An extension belongs to one identity (`BrowserIdentity.extensions`). Private and legacy browsers have none: an
