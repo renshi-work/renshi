@@ -4,11 +4,12 @@ import { registerFindHost, type FindCommand } from '../../find/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
 import type { BrowserTool, WorkspaceRequest } from '@/lib/workspace'
-import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type ExtensionId, type PreparedExtension, type SessionBrowser } from '../shared'
+import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type ExtensionId, type SessionBrowser } from '../shared'
 import type { AddressFocus, BrowserPanel } from './BrowserPanel'
 import type { PanelExtensions } from './extensions/ToolbarExtensions'
 import { projectIdentities } from './identities'
 import { BrowserMenuItems } from './BrowserMenuItems'
+import { consentAnswered, consentsIn, queueConsent, type HeldConsent } from './extensions/consent-queue'
 import {
   browserTabValue,
   inIdentityOrder,
@@ -145,25 +146,29 @@ export function useWorkspaceBrowsers<C extends StripChat>({
   )
   // Extensions: the store's "Add to Chrome" pressed in one of this session's browsers asks here (2b), and Remove… from
   // the toolbar's menus (4j); both inside the workspace.
-  const [consenting, setConsenting] = useState<PreparedExtension | null>(null)
+  // One at a time, the others waiting behind it (`consent-queue.ts`): each is answered, none replaced.
+  const [consents, setConsents] = useState<HeldConsent[]>([])
   const [removing, setRemoving] = useState<{ identity: { id: string; name: string }; extension: { id: ExtensionId; name: string } } | null>(null)
   const ours = useRef(new Set<BrowserId>())
   useEffect(() => {
     ours.current = new Set(list.map((b) => b.id))
   })
-  useEffect(() => browserExtensionsClient.on('consent', ({ browserId, prepared }) => ours.current.has(browserId) && setConsenting(prepared)), [])
-  // One pressed while this session was not on screen: main held it, asked once its browser is here.
+  const ask = (held: HeldConsent) => setConsents((queue) => queueConsent(queue, held))
+  useEffect(() => browserExtensionsClient.on('consent', (held) => ours.current.has(held.browserId) && setConsents((queue) => queueConsent(queue, held))), [])
+  // One pressed while this session was not on screen: main held it, asked once its browser is here. One of a browser
+  // closed meanwhile leaves the queue (main refused it).
   const browserIds = list.map((b) => b.id).join(' ')
   useEffect(() => {
     let gone = false
+    setConsents((queue) => consentsIn(queue, ours.current))
     void browserExtensionsClient.consents().then((held) => {
-      const ask = held.find((c) => ours.current.has(c.browserId))
-      if (!gone && ask) setConsenting((now) => now ?? ask.prepared)
+      if (!gone) setConsents((queue) => held.filter((c) => ours.current.has(c.browserId)).reduce(queueConsent, queue))
     }, () => {})
     return () => {
       gone = true
     }
   }, [browserIds])
+  const consenting = consents.find((c) => list.some((b) => b.id === c.browserId))?.prepared ?? null
   /** What the shown browser's panel needs of its identity's extensions (none on a Private one: it says why). */
   const extensionsOf = (browser: WorkspaceBrowser): PanelExtensions => {
     const found = browser.kind === 'identity' && !browser.meta.legacyPartition ? settings.browserIdentities.find((i) => i.id === browser.meta.identity) : undefined
@@ -175,7 +180,7 @@ export function useWorkspaceBrowsers<C extends StripChat>({
       onShowChat,
       onManage: () => onSettings('browser', `identity:${identity?.id ?? ''}`),
       onRemove: (extension) => identity && setRemoving({ identity, extension }),
-      onConsent: setConsenting,
+      onConsent: (prepared) => ask({ browserId: browser.id, prepared }),
       openIn: {
         project: meta.project,
         identities: projectIdentities(settings, meta.project).map(({ identity }) => ({ id: identity.id, name: identity.name })),
@@ -325,7 +330,10 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     clearing,
     stopClearing: () => setClearing(null),
     consenting,
-    stopConsenting: () => setConsenting(null),
+    stopConsenting: () => {
+      const token = consenting?.token
+      if (token) setConsents((queue) => consentAnswered(queue, token))
+    },
     removing,
     stopRemoving: () => setRemoving(null),
     error,

@@ -74,8 +74,9 @@ It never widens its own access: it asks, only the user answers, never Renshi (Fu
   identity of the project. Missing: read first (`installer.prepare`), then the 5f card; there but hidden from agents:
   the 5g card with `agentAccessWarning`. The card is `ExtensionAsk` as the `input` of one question
   (`Chat.askQuestions`), answered with `EXTENSION_ASK_ANSWERS` (`ExtensionAskBody` in core's `AskCard`). Only an
-  answer installs (`agents` per answer) or turns "Agents can use it" on (`extension.set`, applied by main); no answer
-  changes nothing. Off, or an update waiting: only the user turns it on, the agent is told so.
+  answer installs (`agents` per answer) or turns "Agents can use it" on (`extension.set`, applied by main, only if the
+  record is still the one the card showed); no answer changes nothing. The card's focus (↵) is on the refusal. Off,
+  or an update waiting: only the user turns it on, the agent is told so.
 
 ## Still outside this folder
 

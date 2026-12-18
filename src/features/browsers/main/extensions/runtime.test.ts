@@ -14,6 +14,10 @@ function fakeSession(partition: string) {
   return {
     partition,
     loaded,
+    /** Its `extension-unloaded` listeners. */
+    unloaded,
+    /** A load that waits until its promise resolves. */
+    holds: new Map<string, Promise<void>>(),
     failing: new Set<string>(),
     manifests: new Map<string, object>(),
     registerPreloadScript(script: { id: string; type: string }) {
@@ -25,6 +29,7 @@ function fakeSession(partition: string) {
         const session = sessions.get(partition)!
         const id = path.split('/').at(-1)!
         calls.log.push(`load ${id}`)
+        await session.holds.get(id)
         if (session.failing.has(id)) throw new Error(`Manifest file is missing or unreadable`)
         const actual = session.manifests.has(`${id}:as`) ? (session.manifests.get(`${id}:as`) as { id: string }).id : id
         const ext = { id: actual, name: id, manifest: session.manifests.get(id) ?? {}, path }
@@ -66,14 +71,36 @@ class FakeLibrary {
     },
     contextMenus: { menus: new Map<string, unknown>() }
   }
-  constructor(readonly options: { session: ReturnType<typeof fakeSession>; createTab(d: object): Promise<[unknown, unknown]>; createWindow(d: object): Promise<unknown> }) {
+  /** Its private context: the API router's `windows.*` handlers (as the library's do, on Renshi's window) and its store. */
+  ctx = {
+    router: { handlers: new Map<string, { callback: (event: { extension?: { id: string } }, ...args: unknown[]) => unknown; permission?: string }>() },
+    store: {} as { lastFocusedWindowId?: number }
+  }
+  constructor(
+    readonly options: {
+      session: ReturnType<typeof fakeSession>
+      createTab(d: object): Promise<[unknown, unknown]>
+      createWindow(d: object): Promise<unknown>
+      removeWindow?(window: unknown): void
+    }
+  ) {
     calls.log.push('library')
     options.session.registerPreloadScript({ id: 'crx-mv2-preload', type: 'frame' })
     options.session.registerPreloadScript({ id: 'crx-mv3-preload', type: 'service-worker' })
+    const { handlers } = this.ctx.router
+    handlers.set('windows.get', { callback: (_event, id) => ({ id, state: 'normal' }) })
+    handlers.set('windows.update', { callback: (_event, id) => void calls.log.push(`window ${id} minimized`) })
+    handlers.set('windows.remove', { callback: (_event, id) => void calls.log.push(`window ${id} destroyed`) })
+    handlers.set('windows.create', { callback: async (_event, details) => ({ id: ((await options.createWindow(details as object)) as { id: number }).id }), permission: 'tabs' })
     FakeLibrary.made.push(this)
   }
-  addTab(tab: unknown) {
+  addTab(tab: unknown, window: { id: number }) {
     this.tabs.push(tab)
+    this.ctx.store.lastFocusedWindowId ??= window.id
+  }
+  /** An extension calls `chrome.windows.<name>` (through the router, as its preload does). */
+  windows(name: string, extensionId: string, ...args: unknown[]) {
+    return this.ctx.router.handlers.get(`windows.${name}`)!.callback({ extension: { id: extensionId } }, ...args)
   }
   selectTab(tab: unknown) {
     this.selected.push(tab)
@@ -124,14 +151,16 @@ type FakeContents = ReturnType<typeof contents>
 const asWc = (wc: FakeContents) => wc as unknown as WebContents
 
 const win = { id: 1 } as unknown as BaseWindow
-function owner(name: string) {
-  const state = { controlled: false, closed: false, opened: [] as string[] }
+function owner(name: string, window: BaseWindow = win) {
+  const state = { controlled: false, closed: false, opened: [] as string[], tabs: [] as FakeContents[] }
   const made: ExtensionsOwner = {
-    window: win,
+    window,
     openTab: (url) => {
       state.opened.push(url)
       calls.log.push(`${name} opens ${url}`)
-      return asWc(contents())
+      const tab = contents()
+      state.tabs.push(tab)
+      return asWc(tab)
     },
     controlled: () => state.controlled,
     closed: () => state.closed
@@ -338,6 +367,26 @@ describe('following the settings', () => {
     expect(calls.log).toEqual(['remove vault', 'remove reader'])
   })
 
+  it('stops loading a deleted identity’s extensions mid-way and unloads what it loaded', async () => {
+    const { runtime, settings, session } = setup([ext('vault'), ext('reader'), ext('notes')])
+    let release = () => {}
+    runtime.prepare('work', owner('a'))
+    session().holds.set('vault', new Promise<void>((resolve) => (release = resolve)))
+    const ready = runtime.prepare('work', owner('a'))
+    await flush()
+    expect(calls.log.at(-1)).toBe('load vault')
+    settings.browserIdentities = []
+    runtime.settingsChanged(settings)
+    release()
+    await ready
+    await runtime.unload('work', 'none')
+    expect(calls.log.filter((l) => l.startsWith('load') || l.startsWith('remove'))).toEqual(['load vault', 'remove vault'])
+    expect(session().loaded.size).toBe(0)
+    expect(runtime.isLoaded('work', 'vault')).toBe(false)
+    await runtime.load('work', 'reader')
+    expect(session().loaded.size).toBe(0)
+  })
+
   it('tells the toolbars of every change: pin, agents, load', async () => {
     const { runtime, set } = setup()
     const heard = vi.fn()
@@ -394,6 +443,27 @@ describe('where an extension opens a tab', () => {
     const [tab] = await library.options.createTab({ url: 'https://site.test' })
     expect(host.openTab).toHaveBeenCalledWith('work', 'https://site.test')
     expect(tab).toBe(opened)
+  })
+
+  it('asks the host for a browser when none on the identity is open, and gives the library the window it opened in', async () => {
+    const { runtime, host } = setup()
+    const a = owner('a')
+    await runtime.prepare('work', a)
+    a.state.closed = true
+    const library = FakeLibrary.made[0]
+    const other = { id: 2 } as unknown as BaseWindow
+    const opened = contents()
+    const c = owner('c', other)
+    host.openTab.mockImplementation(() => {
+      runtime.prepare('work', c)
+      runtime.tabOpened('work', asWc(opened), () => {}, c)
+    })
+    expect(await library.options.createTab({ url: 'https://site.test' })).toEqual([opened, other])
+    c.state.closed = true
+    host.openTab.mockImplementation(() => {
+      throw new Error('Open a session to use a browser on this identity.')
+    })
+    await expect(library.options.createTab({ url: 'https://two.test' })).rejects.toThrow('Open a session')
   })
 
   it('opens each address of chrome.windows.create as a tab', async () => {
@@ -552,6 +622,19 @@ describe('popups', () => {
     expect(runtime.popupTab()).toBeNull()
   })
 
+  it('closes, not opens again, on a press of its icon that took the popup’s focus (the library closed it on blur)', async () => {
+    const { runtime, tab, popup, library } = await opened()
+    const anchor = { x: 0, y: 0, width: 1, height: 1 }
+    await runtime.openPopup('work', asWc(tab), 'vault', anchor)
+    popup.destroy()
+    await runtime.openPopup('work', asWc(tab), 'vault', anchor)
+    expect(library.api.browserAction.activateClick).toHaveBeenCalledOnce()
+    expect(runtime.popupTab()).toBeNull()
+    popup.destroyed = false
+    await runtime.openPopup('work', asWc(tab), 'vault', anchor)
+    expect(library.api.browserAction.activateClick).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses one turned off or not on the identity', async () => {
     const { runtime, tab, set } = await opened()
     set([ext('vault', { off: true })])
@@ -566,5 +649,57 @@ describe('popups', () => {
     set([ext('vault', { off: true })])
     await runtime.unload('work', 'vault')
     expect(runtime.popupTab()).toBeNull()
+  })
+})
+
+describe('Renshi’s window, as extensions reach it', () => {
+  it('never minimizes, resizes or closes it: windows.update reads it, windows.remove closes the tabs the extension opened', async () => {
+    const { runtime } = setup()
+    const a = owner('a')
+    await runtime.prepare('work', a)
+    const library = FakeLibrary.made[0]
+    expect(await library.windows('update', 'vault', 1, { state: 'minimized' })).toEqual({ id: 1, state: 'normal' })
+    await library.windows('remove', 'vault', 1)
+    expect(calls.log.filter((l) => l.startsWith('window'))).toEqual([])
+    library.options.removeWindow?.(win)
+    // A "window" the extension made is its tabs: its windows.remove closes them, another extension's closes nothing.
+    await library.windows('create', 'vault', { url: ['https://a.test', 'https://b.test'] })
+    await library.options.createTab({ url: 'https://mine.test' })
+    await library.windows('remove', 'reader', 1)
+    expect(a.state.tabs.map((t) => t.close.mock.calls.length)).toEqual([0, 0, 0])
+    await library.windows('remove', 'vault', 1)
+    expect(a.state.tabs.map((t) => t.close.mock.calls.length)).toEqual([1, 1, 0])
+    await library.windows('remove', 'vault', 1)
+    expect(a.state.tabs.map((t) => t.close.mock.calls.length)).toEqual([1, 1, 0])
+  })
+
+  it('is the same after the window closed and opened again (macOS): no second library, the new window is the current one', async () => {
+    const { runtime, session, host } = setup()
+    const a = owner('a')
+    await runtime.prepare('work', a)
+    const tab = contents()
+    runtime.tabOpened('work', asWc(tab), () => {}, a)
+    expect(FakeLibrary.made[0].ctx.store.lastFocusedWindowId).toBe(1)
+    // The window closes: its browsers and their tabs go, the app (and the partition's extensions) stays.
+    a.state.closed = true
+    tab.destroy()
+    runtime.closePopup()
+    const reopened = { id: 2 } as unknown as BaseWindow
+    const b = owner('b', reopened)
+    const ready = runtime.prepare('work', b)
+    await ready
+    const next = contents()
+    runtime.tabOpened('work', asWc(next), () => {}, b)
+    runtime.tabSelected('work', asWc(next), b)
+    expect(FakeLibrary.made).toHaveLength(1)
+    expect(calls.log.filter((l) => l === 'library' || l.startsWith('load'))).toEqual(['library', 'load vault', 'load reader'])
+    expect(session().unloaded).toHaveLength(1)
+    const library = FakeLibrary.made[0]
+    expect(library.tabs.at(-1)).toBe(next)
+    expect(library.ctx.store.lastFocusedWindowId).toBe(2)
+    const [, window] = await library.options.createTab({ url: 'https://after.test' })
+    expect(window).toBe(reopened)
+    expect(b.state.opened).toEqual(['https://after.test'])
+    expect(host.openTab).not.toHaveBeenCalled()
   })
 })

@@ -144,7 +144,6 @@ export class WindowBrowsers {
     const gone = [...this.knownIdentities].filter((id) => !now.has(id))
     this.knownIdentities = now
     this.extensions?.settingsChanged(settings)
-    if (gone.length) this.extensions?.identitiesGone(gone)
     if (!gone.length) return
     for (const session of this.host.sessions()) session.browsers.closeOrphans(now)
     for (const id of gone) {

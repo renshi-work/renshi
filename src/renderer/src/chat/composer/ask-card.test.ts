@@ -68,10 +68,12 @@ describe('AskCard with an agent’s ask about an extension', () => {
     expect(text(html)).toContain('7.0.1, from the Chrome Web Store')
     expect(text(html)).toContain('It can Read and change your data on every site you open in Work')
     expect(text(html)).toContain('Doesn’t work in Renshi Its panel in DevTools. Renshi’s DevTools load no extension.')
-    expect(buttons(html)).toEqual(['Don’t add Esc', 'Add for me only', 'Add and let agents use it ↵'])
+    expect(buttons(html)).toEqual(['Don’t add Esc', 'Add for me only', 'Add and let agents use it'])
     // Never the generic questions' list nor a typed answer.
     expect(html).not.toContain('Something else')
-    expect(html).toMatch(/data-ask-default[^>]*>Add and let agents use it/)
+    // The focus, so ↵, is on the refusal: no stray Enter adds or grants anything.
+    expect(html).toMatch(/data-ask-default[^>]*>Don’t add/)
+    expect(html.match(/data-ask-default/g)).toHaveLength(1)
   })
 
   it('draws 5g: the warning of the switch and the two answers', () => {
@@ -81,7 +83,8 @@ describe('AskCard with an agent’s ask about an extension', () => {
     expect(html).toContain('role="note"')
     expect(text(html)).toContain('An agent could sign in with your passwords')
     expect(text(html)).toContain('For every chat, until you turn it off in Settings.')
-    expect(buttons(html)).toEqual(['Don’t allow Esc', 'Let agents use it ↵'])
+    expect(buttons(html)).toEqual(['Don’t allow Esc', 'Let agents use it'])
+    expect(html).toMatch(/data-ask-default[^>]*>Don’t allow/)
   })
 
   it('reads in one line where a request is summed up', () => {

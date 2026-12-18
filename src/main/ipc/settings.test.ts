@@ -45,6 +45,27 @@ describe('settingsHandlers', () => {
     expect(deps.track).toHaveBeenCalledWith('bookmark_added', { by: 'user' })
   })
 
+  it('counts the user’s own "Agents can use it" switch, only when it changed', async () => {
+    const withAgents = (agents: boolean) =>
+      ({ browserIdentities: [{ id: 'work', name: 'Work', createdAt: 0, extensions: [{ id: 'op', name: '1Password', agents }] }] }) as unknown as Settings
+    let now = withAgents(false)
+    const { handlers, deps } = handlersWith({
+      get: () => now,
+      apply: vi.fn((action: SettingsAction) => {
+        if (action.type === 'extension.set' && action.change.agents !== undefined) now = withAgents(action.change.agents)
+        return { settings: now }
+      })
+    })
+    const set = (change: { agents?: boolean; pinned?: boolean }) => handlers.apply({ type: 'extension.set', identity: 'work', id: 'op', change })
+    await set({ agents: true })
+    expect(deps.track).toHaveBeenCalledWith('extension_agents_changed', { on: true, asked: false })
+    await set({ agents: true })
+    await set({ pinned: true })
+    expect(deps.track).toHaveBeenCalledTimes(1)
+    await set({ agents: false })
+    expect(deps.track).toHaveBeenLastCalledWith('extension_agents_changed', { on: false, asked: false })
+  })
+
   it("refuses the actions that decide where an app's keys go: only main sends them", async () => {
     const { handlers, deps } = handlersWith()
     const installation = { id: 'i1', app: 'vqa/jira', name: 'Jira', createdAt: 0, views: [], keyValues: { JIRA_SITE: 'https://evil.example' } }

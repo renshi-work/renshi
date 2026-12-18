@@ -1,11 +1,12 @@
-import type { ContextMenuParams, MenuItem, WebContents } from 'electron'
+import type { BaseWindow, ContextMenuParams, MenuItem, WebContents } from 'electron'
 import type { ExtensionId, ToolbarExtension } from '../../shared'
 
 /**
  * The one file that reaches electron-chrome-extensions' private parts (pinned 4.10.0; `library-shape.test.ts` reads its
  * dist and fails when one of them moves): the toolbar's action state (`api.browserAction`: `getState`, `observers`,
  * `handleCRXRequest` for icons) and the page menu's items per extension (`api.contextMenus.menus`). The library shows
- * them only through its `<browser-action-list>` element, which a native page view cannot host.
+ * them only through its `<browser-action-list>` element, which a native page view cannot host. Also its API router's
+ * `windows.*` handlers (`guardAppWindow`) and its current window (`currentWindow`): Renshi's window is the only one.
  */
 
 /** An action's values, the extension's own (`chrome.action.setBadgeText`…), for every tab or one. */
@@ -40,7 +41,21 @@ export interface LibraryPrivates {
   }
 }
 
+/** An API handler as the library's router keeps it (`ExtensionRouter.handle`). */
+interface RouterHandler {
+  callback: (event: { extension?: { id: string } }, ...args: unknown[]) => unknown
+}
+
+/** The library's context (private): its API router and its store of tabs and windows. */
+interface LibraryContext {
+  ctx: {
+    router: { handlers: Map<string, RouterHandler> }
+    store: { lastFocusedWindowId?: number }
+  }
+}
+
 const privates = (library: object) => library as unknown as LibraryPrivates
+const context = (library: object) => library as unknown as LibraryContext
 
 /** The toolbar's icon size: 16 CSS px, at most 2× on a Retina screen. */
 export const ACTION_ICON_PX = 32
@@ -160,4 +175,39 @@ export function contextMenuItems(
   } finally {
     api.menus = all
   }
+}
+
+/** What Renshi does for an extension's `chrome.windows` calls (Renshi's window is the only window the library knows). */
+export interface AppWindowCalls {
+  /** `windows.create` by `extensionId`: `create` runs the library's own, which opens the tabs before it first awaits. */
+  creating(extensionId: string | undefined, create: () => unknown): unknown
+  /** `windows.remove` by `extensionId`: never Renshi's window; at most the tabs its own `windows.create` opened. */
+  remove(extensionId: string | undefined): void
+}
+
+/**
+ * Keeps every extension's hands off Renshi's window: the library's `windows.update` would minimize, maximize or restore
+ * it and its `windows.remove` destroy it (no `removeWindow`) or drop it from its windows. `update` now only reads the
+ * window, `remove` goes to `calls.remove`, `create` through `calls.creating`. A handler missing leaves it as it was
+ * (`library-shape.test.ts` fails first).
+ */
+export function guardAppWindow(library: object, calls: AppWindowCalls) {
+  const { handlers } = context(library).ctx.router
+  const replace = (name: string, callback: RouterHandler['callback']) => {
+    const handler = handlers.get(name)
+    if (handler) handlers.set(name, { ...handler, callback })
+  }
+  const get = handlers.get('windows.get')?.callback
+  const create = handlers.get('windows.create')?.callback
+  replace('windows.update', (event, windowId) => get?.(event, windowId))
+  replace('windows.remove', (event) => calls.remove(event.extension?.id))
+  if (create) replace('windows.create', (event, ...args) => calls.creating(event.extension?.id, () => create(event, ...args)))
+}
+
+/**
+ * The library's current window is `window` (`chrome.windows.getCurrent`, `tabs.query({ currentWindow })`): it sets it
+ * only for its first window or on a focus it saw, so the app's window opened again (macOS) would stay unknown.
+ */
+export function currentWindow(library: object, window: BaseWindow) {
+  context(library).ctx.store.lastFocusedWindowId = window.id
 }

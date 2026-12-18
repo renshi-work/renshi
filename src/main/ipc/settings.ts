@@ -44,8 +44,14 @@ export function settingsHandlers(deps: SettingsHandlersDeps): Handlers<SettingsC
       // Where an app's keys go is main's to write (saveHolder): the window renames with `app.rename`.
       // An identity's extensions are added and removed by the installer (their files are main's): the window has `browserExtensions`.
       if (MAIN_ONLY_APP_ACTIONS.includes(action.type) || MAIN_ONLY_EXTENSION_ACTIONS.includes(action.type)) throw new Error(`${action.type} is applied by Renshi itself, not from the window.`)
+      const agentsBefore = action.type === 'extension.set' ? extensionAgents(deps.get(), action) : undefined
       const { settings } = deps.apply(action)
       if (action.type === 'bookmark.set' && !action.bookmark.id) deps.track('bookmark_added', { by: 'user' })
+      // The user's own "Agents can use it" switch (an agent's ask answered is told by main: `asked: true`).
+      if (action.type === 'extension.set') {
+        const agents = extensionAgents(settings, action)
+        if (agents !== agentsBefore) deps.track('extension_agents_changed', { on: agents, asked: false })
+      }
       return settings
     },
     reset: () => deps.reset(),
@@ -87,4 +93,9 @@ function targetPath(target: OpenTarget, deps: SettingsHandlersDeps): string {
       // Copilot CLI's user MCP servers (the CLI's own home; COPILOT_HOME, also from Settings, moves it).
       return join(deps.copilotHome() || join(deps.home, '.copilot'), 'mcp-config.json')
   }
+}
+
+/** Whether agents can use the extension `action` names, in `settings`. */
+function extensionAgents(settings: Settings, action: Extract<SettingsAction, { type: 'extension.set' }>): boolean {
+  return !!settings.browserIdentities?.find((i) => i.id === action.identity)?.extensions?.find((e) => e.id === action.id)?.agents
 }
