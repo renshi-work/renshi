@@ -32,6 +32,9 @@ export type PaletteOnly =
   /** The Terminal, or an app's view (its workspace tab's value), shown in the workspace. */
   | { type: 'open-terminal' }
   | { type: 'open-view'; value: string }
+  /** A site view of the project in a new browser; the page on screen added as one. */
+  | { type: 'open-site-view'; id: string }
+  | { type: 'add-site-view' }
   | { type: 'open-artifact'; id: string }
   | { type: 'reload-page' }
   | { type: 'find-in-page' }
@@ -249,6 +252,10 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.post({ kind: 'chat', command })
     case 'reload-page':
       return p.post({ kind: 'reload-browser' })
+    case 'open-site-view':
+      return p.post({ kind: 'open-site-view', id: command.id })
+    case 'add-site-view':
+      return p.post({ kind: 'add-site-view' })
     case 'find-in-page':
       return p.post({ kind: 'find-in-page' })
     case 'app-command':
@@ -268,6 +275,9 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
     case 'open-artifact':
       return p.post({ kind: 'open-artifact', id: command.id })
     // The palette's, run by the workspace like the menu's (it lists the page ones with a browser on screen only).
+    // Main reads the focused page's selection itself (src/main/index.ts): the command never comes here.
+    case 'add-selection-to-chat':
+      return
     case 'show-browser':
     case 'new-browser-tab':
     case 'toggle-devtools':

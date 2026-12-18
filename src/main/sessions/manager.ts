@@ -327,6 +327,11 @@ export class SessionManager {
     }
   }
 
+  /** Gives the app window's page the keyboard (from a browser's page, as a screenshot's shortcut does). */
+  focusApp() {
+    if (!this.win.isDestroyed()) this.win.webContents.focus()
+  }
+
   /** Tells the user about a chat of `session`: a sound if they want one, a banner when they are not looking at it. */
   notify(owner: Session, chat: ChatMeta, kind: 'finish' | 'approval', body: string) {
     if (kind === 'finish' && this.shown(owner, chat.id) && !this.windowVisible()) this.unseen = chat.id

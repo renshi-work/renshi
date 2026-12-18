@@ -58,6 +58,8 @@ export const SHORTCUTS = {
   takeScreenshot: { label: 'Take screenshot', keys: 'mod+shift+s', command: { type: 'take-screenshot' } },
   commentElement: { label: 'Comment on an element', keys: 'mod+shift+k', command: { type: 'comment-element' } },
   toggleRecording: { label: 'Start or stop recording', keys: 'mod+shift+y', command: { type: 'toggle-recording' } },
+  // ⌘⇧Q is macOS's Log Out, so ⌃⇧Q there.
+  addSelectionToChat: { label: 'Add selection to chat', keys: keys('ctrl+shift+q', 'mod+shift+q'), command: { type: 'add-selection-to-chat' } },
   newBrowserTab: { label: 'New browser tab', keys: 'mod+t', command: { type: 'new-browser-tab' } },
   closeBrowserTab: { label: 'Close browser tab', keys: 'mod+w', command: { type: 'close-browser-tab' } },
   // The file on screen that saves by hand (the Files tab).

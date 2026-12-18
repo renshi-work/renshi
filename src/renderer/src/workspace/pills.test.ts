@@ -272,6 +272,15 @@ describe('launchItems', () => {
     expect(keys([]).slice(3, 9)).toEqual(['tab:uploads', 'tab:tests', 'tab:batches', 'app:v1', 'app:v2', 'tab:files'])
     expect(keys(['files', 'changes', 'notes', 'context']).slice(-2)).toEqual(['app:v1', 'app:v2'])
   })
+  it('lists the project’s site views after the apps’ views, before Files', () => {
+    const tidemail = { id: 'v1', identity: 'work', url: 'https://tidemail.example/', name: 'Tidemail' }
+    const items = launchItems({ unoffered: ['tests', 'batches'], appViews: [{ value: 'app:mail' }], siteViews: [tidemail], withRun: true })
+    const rows = items.map((i) => (i.kind === 'tab' || i.kind === 'app' ? i.key : i.kind === 'site-view' ? `site:${i.view.name}` : i.kind))
+    expect(rows.slice(4, 8)).toEqual(['tab:uploads', 'app:mail', 'site:Tidemail', 'tab:files'])
+    // With nothing after them, they come last before Terminal.
+    const last = launchItems({ unoffered: ['files', 'changes', 'notes', 'context'], appViews: [], siteViews: [tidemail] })
+    expect(last.slice(-2).map((i) => i.kind)).toEqual(['site-view', 'terminal'])
+  })
   it('adds Run for the + menu', () => {
     const items = launchItems({ unoffered: [], appViews: [], withRun: true })
     expect(items.slice(-2).map((i) => i.kind)).toEqual(['terminal', 'run'])

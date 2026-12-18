@@ -89,6 +89,7 @@ export function projectSettingRows(cwd: string): SettingEntry[] {
       label: 'Browser identities',
       keywords: `${cwd} browser identity sign-ins signed in login account role admin customer manage`
     },
+    { id: 'project-site-views', page, label: 'Views', keywords: `${cwd} browser site views add as a view shortcut page website saved rename remove` },
     { id: 'project-tracing', page, label: 'Trace this project', keywords: `${cwd} tracing traces langfuse langsmith phoenix otel observability` },
     { id: 'project-skills', page, label: 'Skills', keywords: `${cwd} skill values parameters placeholders prompt` },
     { id: 'project-app-repo', page, label: 'App repository', keywords: `${cwd} source code application repo folder investigate` },

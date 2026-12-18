@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-g
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
 import { DraftInput } from '@/settings/DraftInput'
 import { DraftTextarea } from '@/settings/DraftTextarea'
-import { ProjectBrowserIdentities } from '../../../features/browsers/renderer'
+import { ProjectBrowserIdentities, ProjectSiteViews } from '../../../features/browsers/renderer'
 import { ProjectEnvironments } from '@/settings/ProjectEnvironments'
 import { ProjectSkills } from '../../../features/skills/renderer'
 import { ProjectTracingTab } from '../../../features/tracing/renderer'
@@ -144,6 +144,14 @@ export function ProjectSettingsPage({
           <SettingRows>
             <SettingRow id="project-identities" stacked label="Identities">
               <ProjectBrowserIdentities cwd={cwd} onOpen={(identity) => onNavigate('browser', identity && `identity:${identity}`)} />
+            </SettingRow>
+            <SettingRow
+              id="project-site-views"
+              stacked
+              label="Views"
+              description="Pages saved with Add as a view, in a browser on an identity. They are listed in the workspace’s + menu; each click opens a new browser on that identity, on that page."
+            >
+              <ProjectSiteViews cwd={cwd} />
             </SettingRow>
           </SettingRows>
         </TabsContent>

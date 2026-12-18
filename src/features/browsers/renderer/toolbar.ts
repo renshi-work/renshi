@@ -21,6 +21,8 @@ export interface ToolbarPlaces {
   screenshot: boolean
   /** The address keeps its least width: in a narrow panel Stop, its time and its chat come first. */
   addressFloor: boolean
+  /** "Add as a view" is at the address bar's end (it is always in ⋯ too): not in a narrow panel while recording. */
+  siteView: boolean
 }
 
 export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }: { pages: number; compact: boolean; fullScreen: boolean; picking: boolean; recording: boolean }): ToolbarPlaces {
@@ -30,12 +32,13 @@ export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }
     comment: !compact || picking,
     viewport: !compact,
     screenshot: !compact || !(picking || recording),
-    addressFloor: !compact || !recording
+    addressFloor: !compact || !recording,
+    siteView: !compact || !recording
   }
 }
 
 /** A control that can go away while it has the focus, as its element says it (`data-focus-part`). `tab`: a page's, or its ×. */
-export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'more'
+export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'site-view' | 'more'
 
 const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   tab: ['tab', 'new-tab'],
@@ -43,6 +46,7 @@ const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   'full-screen': ['full-screen', 'more'],
   comment: ['comment', 'more'],
   viewport: ['viewport', 'more'],
+  'site-view': ['site-view', 'more'],
   more: ['more']
 }
 

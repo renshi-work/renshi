@@ -86,11 +86,15 @@ An **Attachable** the user gives from their computer: a copy of a file, a folder
 One file or folder inside an uploaded folder, attached on its own.
 
 **Capture**:
-An **Attachable** the user takes in one of the **Session**'s browsers: a **Screenshot**, an **Element comment** or a **Recording**.
+An **Attachable** the user takes in one of the **Session**'s browsers: a **Screenshot**, an **Element comment**, a **Recording** or a **Clip**.
 _Avoid_: comment (on its own)
 
 **Element comment**:
 A **Capture** pointing at one element of a page, with the user's words about it.
+
+**Clip**:
+A **Capture** of something on a page, added to the chat from the page's right-click menu: an image, or a selection of text with its pictures. It carries the browser it came from, which sending gives to the chat.
+_Avoid_: snippet, quote (a quote replies on a passage of the chat)
 
 **Reference**:
 An **Attachable** that points at something kept elsewhere (an **Agent artifact** or a part of one, an **Upload part**, a **Project file**, a test case selection, an app's item). It lives for one message and is discarded if taken off unsent.
@@ -173,6 +177,10 @@ A named set of sign-ins kept on this computer, shared by every project that uses
 
 **Driver**:
 The one **Chat** whose agent may act in a **Session browser**; a browser without one is the user's own.
+
+**Site view**:
+A page saved on a **Browser identity** as a shortcut of a project ("Add as a view"), listed with the apps' **View**s in the workspace. Each click opens a new **Session browser** on it. The UI says "view".
+_Avoid_: bookmark (a bookmark belongs to an identity, in every project), pinned site
 
 ### Tests
 

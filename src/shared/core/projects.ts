@@ -1,7 +1,7 @@
 /**
  * Projects, their environments and variables, and their settings.
  */
-import type { ProjectBrowserIdentity } from '../../features/browsers/shared'
+import type { ProjectBrowserIdentity, SiteView } from '../../features/browsers/shared'
 import type { ProjectTests } from '../../features/tests/shared'
 
 /** A folder the user added. Sessions in a git repository get their own worktree. */
@@ -113,6 +113,8 @@ export interface ProjectSettings {
   skillValues?: Record<string, Record<string, string>>
   /** The app's browser identities this project uses (in the + menu and the agent's briefing), in order. */
   browserIdentities?: ProjectBrowserIdentity[]
+  /** The user's shortcuts to pages on an identity ("Add as a view"), in the order they were added. */
+  siteViews?: SiteView[]
   /** The project's avatar: up to two letters and one of the eight project colours (1–8). Unset: worked out from the name and path. */
   avatar?: ProjectAvatarSettings
   /** Kept at the top of the sidebar's project menu. */

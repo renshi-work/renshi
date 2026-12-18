@@ -1132,6 +1132,8 @@ app.whenReady().then(async () => {
       const inPage = !!ours && !!focused && focused !== ours
       // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
       if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
+      // The focused page's selection, read here: the page has the keyboard. Nothing without one (or while its agent acts).
+      if (command.type === 'add-selection-to-chat') return void manager?.browsers.addFocusedSelection()
       // The palette's field takes the caret as Find's does, and opens on the page's commands.
       if ((command.type === 'find' || command.type === 'find-step' || command.type === 'palette') && ours && !ours.isFocused()) ours.focus()
       events.system.command({ command: command.type === 'palette' && inPage ? { type: 'palette', page: true } : command })

@@ -188,7 +188,25 @@ export interface BrowserSettings {
   projects: Record<string, BrowserProjectSettings>
 }
 
-/** A project's settings as the browsers see them: the identities it uses (its other settings are kept as they are). */
+/**
+ * A site view: the user's own shortcut to a page, on an identity, kept in a project (`ProjectSettings.siteViews`). It is
+ * listed with the apps' views in the workspace; opening it opens a new, regular browser on that identity at that URL,
+ * named after it. In code "site view" keeps it apart from an app's `AppView` and Electron's `BrowserView`; the UI says
+ * "view".
+ */
+export interface SiteView {
+  id: string
+  /** BrowserIdentity.id: deleting the identity drops its views in every project. */
+  identity: string
+  /** Checked like a bookmark's (`checkBookmarkUrl`): http or https, never a user name or password. */
+  url: string
+  name: string
+  /** The page's icon as a data URL, under 64 KB (as a tab's). */
+  favicon?: string
+}
+
+/** A project's settings as the browsers see them: the identities it uses and its site views (its other settings are kept as they are). */
 export interface BrowserProjectSettings {
   browserIdentities?: ProjectBrowserIdentity[]
+  siteViews?: SiteView[]
 }

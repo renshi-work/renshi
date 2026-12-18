@@ -1,6 +1,7 @@
-import { createContext, useState, type KeyboardEvent } from 'react'
+import { createContext, useContext, useState, type KeyboardEvent } from 'react'
 import { XIcon } from 'lucide-react'
 import type { Attachable } from '../../../../shared/attachables'
+import type { ChatId } from '../../../../shared/core/ids'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renshi/design/components/hover-card'
 import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
@@ -18,6 +19,8 @@ export type PillTarget = { artifact: Attachable }
  */
 export interface AttachmentPillContextValue {
   sessionId: string
+  /** The chat whose message field or messages these are. */
+  chatId?: ChatId
   find: (id: string) => PillTarget | undefined
   /** Whether a pill with this id pasted into the field stays a pill (else it reads `[title]`); default: `find` knows it. */
   pastable?: (id: string) => boolean
@@ -68,6 +71,7 @@ export function AttachmentPill({
 }) {
   const artifact = target?.artifact
   const kind = artifact && rendererKind(artifact)
+  const { chatId } = useContext(AttachmentPillContext)
   // A kind's own picture (an uploaded image, at any size), else its thumbnail as a data URL.
   const served = artifact && kind?.pill.image ? kind.pill.image(artifact, sessionId) : null
   const dataImage = useArtifactImage(sessionId, artifact && !kind?.pill.image ? artifact.id : '', artifact && !kind?.pill.image ? attachableThumbnail(artifact) : undefined)
@@ -157,6 +161,8 @@ export function AttachmentPill({
             <kind.pill.Details
               attachable={artifact}
               kind={kind}
+              sessionId={sessionId}
+              chatId={chatId}
               thumbnail={thumbnail}
               problems={attachableProblems(artifact)}
               pendingComments={pendingComments}

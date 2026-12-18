@@ -15,7 +15,8 @@ export {
   nextOrdinal,
   pageLabel,
   PRIVATE_BOOKMARKS,
-  sameKind
+  sameKind,
+  siteViewOf
 } from './browsers'
 export {
   acceptLanguage,
@@ -36,8 +37,11 @@ export type BrowserFindRequest = { query: string; step?: 'next' | 'previous' } |
 
 /** What the renderer asks of main about the session browsers, their history and the identities' sign-ins: `window.api.browsers`. */
 export interface BrowsersCalls {
-  /** Opens a browser in the session (the user's own, on `url` or the environment's); it goes last among the browsers. */
-  open(sessionId: string, options: { kind: BrowserKind; identity?: string; url?: string }): Promise<BrowserId>
+  /**
+   * Opens a browser in the session (the user's own, on `url` or the environment's); it goes last among the browsers.
+   * `name`: its name, made unique in the session ("Tidemail 2"). `view`: the site view it opens (`SiteView.id`, counted).
+   */
+  open(sessionId: string, options: { kind: BrowserKind; identity?: string; url?: string; name?: string; view?: string }): Promise<BrowserId>
   /**
    * Opens a link in the session, on Private or an identity (given to the project or not): a new tab of the user's own
    * browser on it (`prefer` when it is one), else a new browser. Never in one a chat drives. Its id, to show it.

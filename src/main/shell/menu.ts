@@ -5,8 +5,8 @@ import type { AppCommand } from '../../shared/core/commands'
 import type { ZoomDirection } from '../../features/browsers/shared'
 import type { EditorKey } from '../../features/apps/shared'
 
-/** "mod+shift+e" -> "CmdOrCtrl+Shift+E" */
-function accelerator(keys: string): string {
+/** "mod+shift+e" -> "CmdOrCtrl+Shift+E" (also the page's right-click menu's hint, `menuAccelerator`). */
+export function accelerator(keys: string): string {
   const map: Record<string, string> = {
     mod: 'CmdOrCtrl',
     ctrl: 'Ctrl',
@@ -179,6 +179,7 @@ export function installMenu(
         item(SHORTCUTS.commentElement, 'Comment on an Element', BROWSER_ITEM.comment),
         item(SHORTCUTS.takeScreenshot, 'Take Screenshot', BROWSER_ITEM.screenshot),
         item(SHORTCUTS.toggleRecording, 'Start or Stop Recording', BROWSER_ITEM.record),
+        item(SHORTCUTS.addSelectionToChat, 'Add Selection to Chat', PAGE_ITEM.addSelection),
         item(SHORTCUTS.toggleDevtools, 'Toggle DevTools', BROWSER_ITEM.devtools),
         { ...item(SHORTCUTS.browserFullScreen, 'Full Screen', PAGE_ITEM.fullScreen), type: 'checkbox', checked: false },
         item(SHORTCUTS.showBrowser, 'Open Browser', BROWSER_ITEM.show)
@@ -264,7 +265,8 @@ const PAGE_ITEM = {
   location: 'focus-address',
   history: 'browser-history',
   bookmark: 'bookmark-page',
-  fullScreen: 'browser-full-screen'
+  fullScreen: 'browser-full-screen',
+  addSelection: 'add-selection-to-chat'
 } as const
 const PAGE_ITEMS: string[] = Object.values(PAGE_ITEM)
 /** Find: enabled while a browser, a document or Settings is on screen; elsewhere ⌘F, ⌘G… are the focused field's. */

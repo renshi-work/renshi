@@ -9,7 +9,7 @@ import { uploadKind, uploadRefKind } from '../../features/uploads/main'
 import { testBatchKind, testCasesKind } from '../../features/tests/main'
 import { fileRefKind } from '../../features/project-files/main'
 import { artifactRefKind } from '../../features/agent-artifacts/main'
-import { annotationKind, recordingKind, screenshotKind } from '../../features/captures/main'
+import { annotationKind, clipKind, recordingKind, screenshotKind } from '../../features/captures/main'
 import { attachableDir } from '../sessions/files'
 import { appItemKind } from '../../features/apps/main'
 import { quoteKind } from '../../features/quotes/main'
@@ -20,6 +20,7 @@ export const MAIN_KINDS = {
   recording: recordingKind,
   annotation: annotationKind,
   screenshot: screenshotKind,
+  clip: clipKind,
   'test-batch': testBatchKind,
   'test-cases': testCasesKind,
   download: downloadKind,

@@ -63,6 +63,11 @@ export type AppCommand =
   | { type: 'comment-element' }
   /** Starts recording in the browser looked at last (showing it), or stops the recording (to the chat it started for). */
   | { type: 'toggle-recording' }
+  /**
+   * The menu's "Add Selection to Chat" (⌃⇧Q): the focused page's selection, with its pictures, as a clip in the message box
+   * of the chat on screen. Main reads it (the page has the keyboard), so it never reaches the renderer.
+   */
+  | { type: 'add-selection-to-chat' }
   | { type: 'new-browser-tab' }
   /** File › Save: the open file on screen, where files are saved by hand (features/files `saveOpenFile`). */
   | { type: 'save-file' }

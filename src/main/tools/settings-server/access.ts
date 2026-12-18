@@ -144,6 +144,7 @@ export const PROJECT_ACCESS = {
   skillValues: tools('set_skill_values'),
   /** Field by field: PROJECT_IDENTITY_ACCESS. */
   browserIdentities: tools('set_browser_identity'),
+  siteViews: { userOnly: 'The user’s own shortcuts to sites, opened on an identity: tools for the agent can come later.' },
   avatar: tools('set_project_avatar'),
   pinned: tools('set_project_pinned'),
   traced: { userOnly: 'Whether the project’s conversations are sent to the user’s tracing tool: only they decide, in Settings → Tracing.' }

@@ -1,7 +1,7 @@
-import type { ContextMenuParams, WebContents } from 'electron'
+import type { ContextMenuParams, WebContents, WebFrameMain } from 'electron'
 import type { ChatId } from '../../../shared/core/ids'
 import { isWebUrl } from '../../../shared/core/links'
-import type { CaptureBrowser } from '../../captures/shared'
+import type { CaptureBrowser, ClipBrowser } from '../../captures/shared'
 import type { CaptureSource } from '../../captures/main'
 import {
   browserName,
@@ -42,6 +42,10 @@ export interface WorkspaceBrowserHost {
   stateChanged(browser: WorkspaceBrowser, state: BrowserState | null): void
   /** "Comment on This Element" in the page's menu. */
   comment(browser: WorkspaceBrowser, point: { x: number; y: number }): void
+  /** "Add Image to Chat" in the page's menu: the image at `srcURL` (its `alt` text), read in `frame`. */
+  addImage(browser: WorkspaceBrowser, image: { srcURL: string; alt?: string; frame: WebFrameMain | null }): void
+  /** "Add Selection to Chat" in the page's menu or ⌃⇧Q: the selection of `frame` (null: the focused frame). */
+  addSelection(browser: WorkspaceBrowser, frame: WebFrameMain | null): void
   /** "Take Screenshot" in the page's menu. */
   takeScreenshot(): void
   /** The computer's default browser's name, for the menu's "Open Link in ‹browser›". */
@@ -96,6 +100,13 @@ export class WorkspaceBrowser {
     return this.meta.driver
   }
 
+  /** How a clip made in it names it: its id, name and identity (with the identity's name) as they are now. */
+  get clip(): ClipBrowser {
+    const identity = this.meta.kind === 'identity' ? this.meta.identity : undefined
+    const identityName = identity ? this.host.settings().browserIdentities.find((i) => i.id === identity)?.name : undefined
+    return { id: this.id, name: this.name, ...(identity && { identity }), ...(identityName && { identityName }) }
+  }
+
   /** What the session's captures (features/captures) act on: its name and kind, its driver, its tabs' captures. */
   captureSource(): CaptureSource {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -106,6 +117,9 @@ export class WorkspaceBrowser {
       },
       get driver() {
         return browser.driver
+      },
+      get clip() {
+        return browser.clip
       },
       current: () => browser.current().captures,
       openTabs: () => (browser.browserTabs?.all ?? []).map((tab) => tab.captures)
@@ -194,10 +208,23 @@ export class WorkspaceBrowser {
       pageMenu(tab, params, {
         openTab: (url) => void this.tabs.open(url, { background: true }),
         comment: (point) => this.host.comment(this, point),
+        addImage: (_point, srcURL) => this.host.addImage(this, { srcURL, alt: params.altText, frame: params.frame }),
+        addSelection: () => this.host.addSelection(this, params.frame),
         screenshot: () => this.host.takeScreenshot(),
         defaultBrowser
       })
     )
+  }
+
+  /**
+   * ⌃⇧Q in its active tab: the focused frame's selection as a clip. Nothing while its agent acts in it (as the page's
+   * menu), nor when that tab's page does not have the keyboard. Returns whether it was read.
+   */
+  addFocusedSelection(focused: WebContents | null): boolean {
+    const tab = this.browserTabs?.active
+    if (this.agentActive || !tab || tab.closed || !focused || tab.view.webContents !== focused) return false
+    this.host.addSelection(this, focused.focusedFrame)
+    return true
   }
 
   /** The active tab; when every tab was closed (the agent's browser_close), a new one on the session's start page. */

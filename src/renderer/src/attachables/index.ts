@@ -11,7 +11,7 @@ import { isKnownKind, type Attachable, type AttachableKind } from '../../../shar
 import type { SessionData } from '../../../shared/core/sessions'
 import type { MentionGroup } from '@/chat/composer/use-mentions'
 import { appItemRendererKind } from '../../../features/apps/renderer'
-import { annotationRendererKind, recordingRendererKind, screenshotRendererKind } from '../../../features/captures/renderer'
+import { annotationRendererKind, clipRendererKind, recordingRendererKind, screenshotRendererKind } from '../../../features/captures/renderer'
 import { artifactRefRendererKind } from '../../../features/agent-artifacts/renderer'
 import { quoteRendererKind } from '../../../features/quotes/renderer'
 import { PAPERCLIP_GROUPS, type CommentedSession, type OpenAction, type OpenContext, type PaperclipGroup, type RendererKind, type RevealTarget } from './kind'
@@ -24,6 +24,7 @@ export const KINDS = {
   recording: recordingRendererKind,
   annotation: annotationRendererKind,
   screenshot: screenshotRendererKind,
+  clip: clipRendererKind,
   'test-batch': testBatchRendererKind,
   'test-cases': testCasesRendererKind,
   download: downloadRendererKind,

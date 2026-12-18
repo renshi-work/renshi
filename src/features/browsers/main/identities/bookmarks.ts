@@ -18,10 +18,10 @@ function withBookmarks(settings: Settings, owner: BookmarkOwner, list: Bookmark[
   return { browserIdentities: settings.browserIdentities.map((i) => (i.id === owner ? { ...i, bookmarks } : i)) }
 }
 
-/** An address as it is saved: trimmed, with a scheme, never a user name or password in it. */
-export function checkBookmarkUrl(input: string): string {
+/** An address as it is saved: trimmed, with a scheme, never a user name or password in it. `what` names it in errors. */
+export function checkBookmarkUrl(input: string, what: 'bookmark' | 'view' = 'bookmark'): string {
   const raw = input.trim()
-  if (!raw) throw new Error('Give the bookmark an address.')
+  if (!raw) throw new Error(`Give the ${what} an address.`)
   // "localhost:3000/…" is a host and port, not a scheme: only "x://" or a scheme known not to take a host counts.
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^(about|blob|chrome|data|file|javascript|mailto):/i.test(raw)
   const withScheme = hasScheme ? raw :/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(raw) ? `http://${raw}` : `https://${raw}`
@@ -31,7 +31,7 @@ export function checkBookmarkUrl(input: string): string {
   } catch {
     throw new Error(`"${raw}" is not an address.`)
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('A bookmark opens an http or https address.')
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`A ${what} opens an http or https address.`)
   url.username = ''
   url.password = ''
   return url.toString()

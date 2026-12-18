@@ -45,6 +45,18 @@ describe('settingsHandlers', () => {
     expect(deps.track).toHaveBeenCalledWith('bookmark_added', { by: 'user' })
   })
 
+  it('counts the site views the user adds, and an Undo that puts one back', async () => {
+    const { handlers, deps } = handlersWith()
+    const view = { identity: 'admin', url: 'https://mail.test/', name: 'Mail' }
+    await handlers.apply({ type: 'siteView.add', project: '/p', view })
+    await handlers.apply({ type: 'siteView.add', project: '/p', view: { ...view, id: 'v1' } })
+    await handlers.apply({ type: 'siteView.remove', project: '/p', id: 'v1' })
+    expect(vi.mocked(deps.track).mock.calls).toEqual([
+      ['site_view_added', { undo: false }],
+      ['site_view_added', { undo: true }]
+    ])
+  })
+
   it("refuses the actions that decide where an app's keys go: only main sends them", async () => {
     const { handlers, deps } = handlersWith()
     const installation = { id: 'i1', app: 'vqa/jira', name: 'Jira', createdAt: 0, views: [], keyValues: { JIRA_SITE: 'https://evil.example' } }

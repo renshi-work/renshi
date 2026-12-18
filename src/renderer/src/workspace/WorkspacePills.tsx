@@ -27,7 +27,8 @@ import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { WORKSPACE_PILL_DRAG_TYPE } from '@/lib/workspace'
 import { AllTabsMenu, type TabFace } from '@/workspace/AllTabsMenu'
-import { LaunchItemIcon, launchItemKeys, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
+import { LaunchItemIcon, launchItemKey, launchItemKeys, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
+import { SiteViewMenuItem } from '@/workspace/SiteViewMenuItem'
 import { pillTarget, type PillKey, type PillsAction, type PillsState } from '@/workspace/pills'
 import { useRowOverflow } from '@/workspace/row-overflow'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
@@ -274,6 +275,18 @@ export function WorkspacePills({
                   {i > 0 && <DropdownMenuSeparator />}
                   {group.map((item) => {
                     const label = launchItemLabel(item, runScript)
+                    if (item.kind === 'site-view') {
+                      return (
+                        <SiteViewMenuItem
+                          key={launchItemKey(item)}
+                          item={item}
+                          onLaunch={onLaunch}
+                          onRename={browsers.renameView}
+                          // Removed from here, the row of the browser on screen offers it back.
+                          onRemove={(view) => browsers.removeView(view, !hidden)}
+                        />
+                      )
+                    }
                     if (item.kind === 'new-browser') {
                       return (
                         <DropdownMenuSub key={label}>
@@ -289,7 +302,7 @@ export function WorkspacePills({
                     }
                     const keys = launchItemKeys(item)
                     return (
-                      <DropdownMenuItem key={label} onSelect={() => onLaunch(item)}>
+                      <DropdownMenuItem key={launchItemKey(item)} onSelect={() => onLaunch(item)}>
                         <LaunchItemIcon item={item} />
                         <span className="truncate">{label}</span>
                         {keys && <DropdownMenuShortcut>{shortcutLabel(keys)}</DropdownMenuShortcut>}
@@ -316,9 +329,10 @@ function WorkspaceToggle({ shown, onToggle }: { shown: boolean; onToggle: () => 
   )
 }
 
-/** The + menu's sections: New browser, the tabs with the apps' views among them, Terminal and Run. */
+/** The + menu's sections: New browser, the tabs with the apps' views and the site views among them, Terminal and Run. */
 function menuGroups(items: WorkspaceLaunchItem[]): WorkspaceLaunchItem[][] {
-  const section = (item: WorkspaceLaunchItem) => (item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind === 'app' ? 'tab' : item.kind)
+  const section = (item: WorkspaceLaunchItem) =>
+    item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind === 'app' || item.kind === 'site-view' ? 'tab' : item.kind
   const groups: WorkspaceLaunchItem[][] = []
   items.forEach((item, i) => {
     if (i > 0 && section(item) === section(items[i - 1])) groups.at(-1)!.push(item)
