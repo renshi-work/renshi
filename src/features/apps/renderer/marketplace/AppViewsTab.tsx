@@ -1,37 +1,66 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { PlusIcon } from 'lucide-react'
-import type { AppInstallation } from '../../shared'
+import { sessionsOnly, type AppInstallation, type AppManifest, type AppViewDef } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { Card } from '@renshi/design/components/card'
 import { Empty, EmptyDescription, EmptyHeader } from '@renshi/design/components/empty'
 import { ItemSeparator } from '@renshi/design/components/item'
+import { AddViewDialog } from '../views/AddViewDialog'
 import { AppViewRow } from './AppViewRow'
 import { appViewActions } from '../views/app-views'
 
-/** An installation's views: one row each, and Add view (the app at its start page). */
-export function AppViewsTab({ installation, icon, onAdd }: { installation: AppInstallation; icon?: string; onAdd: () => void }) {
+/**
+ * An installation's views: one row each, and Add view. An app that goes anywhere opens at its start page, where the user
+ * picks the page to add; one in sessions only has nothing to open: the view it brings is added here, once none shows it.
+ */
+export function AppViewsTab({ installation, manifest, icon, onAdd }: { installation: AppInstallation; manifest?: AppManifest; icon?: string; onAdd: () => void }) {
+  const [adding, setAdding] = useState(false)
+  const inSessions = sessionsOnly(manifest)
+  const brought: AppViewDef[] = manifest?.views?.length ? manifest.views : [{ name: installation.name, path: '/' }]
+  const missing = brought.find((def) => !installation.views.some((v) => v.path === def.path))
+  const addable = !inSessions || !!missing
   return (
     <section className="flex flex-col gap-2">
-      <Button variant="outline" size="sm" className="self-end" onClick={onAdd}>
-        <PlusIcon data-icon="inline-start" />
-        Add view
-      </Button>
+      {addable && (
+        <Button variant="outline" size="sm" className="self-end" onClick={() => (inSessions ? setAdding(true) : onAdd())}>
+          <PlusIcon data-icon="inline-start" />
+          Add view
+        </Button>
+      )}
       <Card padding="none">
         {installation.views.length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyDescription>No views yet</EmptyDescription>
+              <EmptyDescription>{inSessions ? 'No view, so your agents do not have its tools either.' : 'No views yet'}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           installation.views.map((view, i) => (
             <Fragment key={view.id}>
               {i > 0 && <ItemSeparator className="my-0" />}
-              <AppViewRow installation={installation} view={view} icon={icon} onOpen={() => appViewActions()?.openView(installation.id, view)} />
+              <AppViewRow
+                installation={installation}
+                manifest={manifest}
+                view={view}
+                icon={icon}
+                onOpen={inSessions ? undefined : () => appViewActions()?.openView(installation.id, view)}
+              />
             </Fragment>
           ))
         )}
       </Card>
+      {inSessions && installation.views.length > 0 && <p className="text-sm text-muted-foreground">Your agents have its tools and skills in the same projects.</p>}
+      {missing && (
+        <AddViewDialog
+          open={adding}
+          onOpenChange={setAdding}
+          installation={installation}
+          slot={`views:${installation.id}`}
+          path={missing.path}
+          draft={{ name: missing.name, path: missing.path }}
+          container={null}
+        />
+      )}
     </section>
   )
 }

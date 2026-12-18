@@ -6,7 +6,7 @@ import type { VariableScope } from '../../shared/variables'
 import { FIXTURES } from '../../shared/attachables/test-fixtures'
 import type { AppsHost } from '../../features/apps/main'
 import type { BackgroundTask } from '../../shared/core/agents'
-import type { TranscriptItem } from '../../shared/core/transcript'
+import type { PermissionRequest, TranscriptItem } from '../../shared/core/transcript'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
 import type { ChatId } from '../../shared/core/ids'
 import { FolderWrites } from './folder-writes'
@@ -50,7 +50,7 @@ vi.mock('../../features/apps/main/build/compile', async (original) => ({ ...(awa
 
 const { Chat, freezeChatProfile } = await import('./chat')
 const { configureApps } = await import('../../features/apps/main')
-configureApps({ settings: () => settings } as unknown as AppsHost)
+configureApps({ settings: () => settings, folderArtifacts: () => [], projects: () => [] } as unknown as AppsHost)
 
 /** Lets the chat's promises run (a queued message goes out from a turn's end without being awaited). */
 const flush = async () => {
@@ -164,6 +164,15 @@ describe('the frozen profile', () => {
 })
 
 describe('the queue', () => {
+  it('an edited message keeps a part only a newer Renshi knows', async () => {
+    const t = open()
+    await t.chat.send([{ text: 'First' }])
+    const newer = { hologramId: 'x' } as never
+    await t.chat.send([{ text: 'Second' }, newer])
+    t.chat.editQueued(t.chat.queue[0].id, [{ text: 'Second, better' }])
+    expect(t.chat.queue[0].parts).toEqual([{ text: 'Second, better' }, newer])
+  })
+
   it('keeps a message sent while the agent works and sends it at the turn end', async () => {
     const t = open()
     await t.chat.send([{ text: 'First' }])
@@ -640,6 +649,88 @@ describe('approvals', () => {
   })
 })
 
+describe('a command an agent has Renshi run (approveJob)', () => {
+  const TOOL = 'mcp__testing__run_tests'
+  const PRODUCTION = { id: 'e2', name: 'Production' }
+  const PREVIEW = { id: 'e3', name: 'Preview' }
+  type Opened = ReturnType<typeof open>
+  const ask = (t: Opened, environment?: { id: string; name: string }, signal = new AbortController().signal) =>
+    t.chat.approveJob(TOOL, { title: 'Run 3 tests', environment }, signal)
+  const asked = (t: Opened) => t.callsOf('emit.permission') as Array<{ request: PermissionRequest }>
+  /** Asks, and answers the card it must show. */
+  const answered = async (t: Opened, response: 'allow' | 'always' | 'deny', environment?: { id: string; name: string }) => {
+    const before = asked(t).length
+    const run = ask(t, environment)
+    await flush()
+    expect(asked(t)).toHaveLength(before + 1)
+    t.chat.permissions.get(asked(t).at(-1)!.request.id)!.resolve(response)
+    return run
+  }
+  const edits = (t: Opened) => {
+    const id = `Edit-${t.chat.items.length}`
+    t.chat.upsert({ id, kind: 'tool', name: 'Edit', input: {}, status: 'running', ts: 1 })
+    t.chat.toolEnded(id, { status: 'done' })
+  }
+
+  it("on the session's environment, asks as the project's code does: once after the agent changed files", async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    expect(await ask(t)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+    edits(t)
+    expect(await answered(t, 'deny')).toBe(false)
+    expect(await answered(t, 'allow')).toBe(true)
+    expect(asked(t).at(-1)!.request).toMatchObject({ toolName: TOOL, canAlwaysAllow: true, job: { title: 'Run 3 tests' } })
+    expect(asked(t).at(-1)!.request.job).not.toHaveProperty('environment')
+    expect(await ask(t)).toBe(true)
+    // The same Allow as the project's code's own.
+    expect(await t.chat.approveProjectCode('mcp__qa__run_tests', {}, new AbortController().signal)).toBe(true)
+  })
+
+  it.each(['ask', 'acceptEdits', 'auto'] as const)('on another environment, asks each time in %s, naming it', async (permissionMode) => {
+    const t = open({ chat: { permissionMode } })
+    expect(await answered(t, 'allow', PRODUCTION)).toBe(true)
+    expect(asked(t)[0].request.job).toEqual({ title: 'Run 3 tests', environment: 'Production' })
+    expect(await answered(t, 'deny', PRODUCTION)).toBe(false)
+  })
+
+  it('never asks in Full access', async () => {
+    const t = open({ chat: { permissionMode: 'bypass' } })
+    edits(t)
+    expect(await ask(t)).toBe(true)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+    expect(asked(t)).toHaveLength(0)
+  })
+
+  it('Allow for this chat holds for that environment only, its own agent’s changes included', async () => {
+    const t = open({ chat: { permissionMode: 'acceptEdits' } })
+    expect(await answered(t, 'always', PRODUCTION)).toBe(true)
+    edits(t)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+    expect(await answered(t, 'deny', PREVIEW)).toBe(false)
+    // It says nothing of the session's own.
+    expect(await answered(t, 'deny')).toBe(false)
+  })
+
+  it('asks again on an allowed environment once another chat changed files', async () => {
+    const writes = new FolderWrites()
+    const t = open({ writes, chat: { permissionMode: 'acceptEdits' } })
+    await answered(t, 'always', PRODUCTION)
+    writes.wrote('another-chat')
+    expect(await answered(t, 'allow', PRODUCTION)).toBe(true)
+    expect(await ask(t, PRODUCTION)).toBe(true)
+  })
+
+  it('is a no once the agent’s turn was stopped, with or without a card', async () => {
+    const t = open({ chat: { permissionMode: 'ask' } })
+    const stop = new AbortController()
+    const run = ask(t, PRODUCTION, stop.signal)
+    await flush()
+    stop.abort()
+    expect(await run).toBe(false)
+    expect(await ask(t, undefined, stop.signal)).toBe(false)
+  })
+})
+
 describe("running the project's code (Renshi's test and setup tools)", () => {
   const RUN = 'mcp__qa__run_tests'
   const ask = (t: ReturnType<typeof open>) => t.chat.approveProjectCode(RUN, { change: 'Run 2 test cases' }, new AbortController().signal)
@@ -1013,7 +1104,7 @@ describe('a chat’s model, options and permissions', () => {
 })
 
 describe('what the host gives the chat', () => {
-  const linear = { installationId: 'i1', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
+  const linear = { installationId: 'i1', server: 'default', label: 'Linear · Acme', name: 'linear_acme', url: 'http://mcp/app/i1/linear_acme' }
 
   it("the session's connectors reach the runner and the briefing's Other tools", () => {
     const t = open({ connectors: [linear] })
@@ -1056,10 +1147,10 @@ describe("the chat's MCP servers", () => {
     t.chat.mcp.toolsListed('qa', 18)
     t.runner().finish()
     expect(t.chat.mcp.list().servers).toMatchObject([
+      { name: 'github', status: 'connected', tools: 4 },
       { name: 'Browser', status: 'unknown' },
       { name: 'Renshi tools', status: 'connected', tools: 18 },
-      { name: 'Settings', status: 'unknown' },
-      { name: 'github', status: 'connected', tools: 4 }
+      { name: 'Settings', status: 'unknown' }
     ])
     const before = t.callsOf('mcpServersChanged').length
     t.chat.restartAgent()
@@ -1081,7 +1172,7 @@ describe("the chat's MCP servers", () => {
   })
 
   it('start the agent again at the next message when a check gave it other connectors, not without one', async () => {
-    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const linear = { installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
     let connectors = [linear]
     const t = open({ connectors: () => connectors })
     const turn = async () => {
@@ -1134,7 +1225,7 @@ describe("the chat's MCP servers", () => {
   }
 
   it('a connector a check changed waits for the background work, though the briefing names it', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     t.runner().checkMcpServers = async () => void (connectors = [])
     await t.chat.mcp.check(true)
@@ -1146,27 +1237,27 @@ describe("the chat's MCP servers", () => {
     expect(t.runner().sent.at(-1)?.text).not.toContain('Other tools')
     expect(t.chat.context()).toMatchObject({ pending: [], briefing: expect.stringContaining('The "linear" server') })
     t.chat.setBackground([])
-    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }])
+    expect(t.chat.context().pending).toEqual([{ label: 'Tools', detail: 'Linear removed' }])
     expect(await processes()).toBe(2)
     expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
     expect(t.chat.context().briefing).not.toContain('The "linear" server')
   })
 
   it('a connector another chat’s sign-in took away is neither told nor listed until a process goes without it', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     connectors = []
     expect(t.chat.context().pending).toEqual([])
     expect(await processes()).toBe(1)
     settings.env = [{ key: 'API_TOKEN', value: 'x' }]
-    expect(t.chat.context().pending).toEqual([{ label: 'Connectors', detail: 'Linear removed' }, { label: 'Variables', detail: 'API_TOKEN' }])
+    expect(t.chat.context().pending).toEqual([{ label: 'Tools', detail: 'Linear removed' }, { label: 'Variables', detail: 'API_TOKEN' }])
     expect(await processes()).toBe(2)
     expect(t.runner().sent.at(-1)?.text).toContain('The "Other tools" section')
   })
 
   it('an app installed, changed or removed starts the agent again at the next message, background work or not, the list opened or checked', async () => {
-    const linear = { installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
-    const other = { ...linear, installationId: 'i2', label: 'Jira', name: 'jira' }
+    const linear = { installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }
+    const other = { ...linear, installationId: 'i2', server: 'default', label: 'Jira', name: 'jira' }
     const app = { id: 'i1', app: 'you/linear', name: 'Linear', createdAt: 0, views: [] }
     const changes: [string, typeof linear[], (typeof app)[]][] = [
       ['its items', [linear], [app]],
@@ -1188,7 +1279,7 @@ describe("the chat's MCP servers", () => {
   })
 
   it('opening the list starts no new process, though a connector changed', async () => {
-    let connectors = [{ installationId: 'i1', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
+    let connectors = [{ installationId: 'i1', server: 'default', label: 'Linear', name: 'linear', url: 'http://mcp/app/i1/linear' }]
     const { t, processes } = await withDevServer({ connectors: () => connectors })
     t.chat.setBackground([])
     connectors = []

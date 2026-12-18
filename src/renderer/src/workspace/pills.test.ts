@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import type { WorkspaceTab } from '../../../shared/core/workspace'
 import {
   INITIAL_PILLS,
   dispatchPills,
@@ -245,23 +246,31 @@ describe('pillTarget', () => {
 
 describe('launchItems', () => {
   const views = [{ value: 'app:v1' }, { value: 'app:v2' }]
-  it('lists New browser, the tabs offered in order, the apps, Terminal', () => {
-    // A tab that is only ever open (an app's page) is not listed.
-    const items = launchItems({ unoffered: ['tests', 'batches'], appViews: [...views, { value: 'app:page:1', unlisted: true }] })
+  it('lists New browser, the tabs offered in order with the apps before Files, Terminal', () => {
+    // A tab that is only ever open (an app's page), or that cannot open here, is not listed.
+    const items = launchItems({
+      unoffered: ['tests', 'batches'],
+      appViews: [...views, { value: 'app:page:1', unlisted: true }, { value: 'app:off:v3', unavailable: 'Needs a Git repository' }]
+    })
     expect(items.map((i) => (i.kind === 'tab' || i.kind === 'app' ? i.key : i.kind))).toEqual([
       'new-browser',
       'tab:artifacts',
       'tab:captures',
       'tab:downloads',
       'tab:uploads',
+      'app:v1',
+      'app:v2',
       'tab:files',
       'tab:changes',
       'tab:notes',
       'tab:context',
-      'app:v1',
-      'app:v2',
       'terminal'
     ])
+  })
+  it('puts the apps after the test tabs when they are offered, and last when Files and those after it are not', () => {
+    const keys = (unoffered: WorkspaceTab[]) => launchItems({ unoffered, appViews: views }).flatMap((i) => (i.kind === 'tab' || i.kind === 'app' ? [i.key] : []))
+    expect(keys([]).slice(3, 9)).toEqual(['tab:uploads', 'tab:tests', 'tab:batches', 'app:v1', 'app:v2', 'tab:files'])
+    expect(keys(['files', 'changes', 'notes', 'context']).slice(-2)).toEqual(['app:v1', 'app:v2'])
   })
   it('adds Run for the + menu', () => {
     const items = launchItems({ unoffered: [], appViews: [], withRun: true })

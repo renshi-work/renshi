@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { AppWindowIcon, ArrowUpIcon, SquareIcon, XIcon } from 'lucide-react'
+import { AppWindowIcon, ArrowUpIcon, ListEndIcon, SquareIcon, XIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, sessionDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
@@ -106,6 +106,7 @@ import {
   partsToDoc,
   pillBeforeCaret,
   pillsToText,
+  prependText,
   replaceText,
   resetDraft,
   settleFolded,
@@ -209,7 +210,7 @@ function ChatView({
   /** The user's comments on the project's files, counted the same. */
   fileComments: ProjectFileComment[]
   /** Text to put in the composer (and focus it); `n` repeats the same text. */
-  compose?: { text: string; append?: true; n: number } | null
+  compose?: { text: string; append?: true; before?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
@@ -504,6 +505,7 @@ function ChatView({
     const editor = editorRef.current
     if (!compose || !editor) return
     if (compose.append && !editor.isEmpty) editor.commands.insertContentAt(editor.state.doc.content.size, textDoc(compose.text).content ?? [])
+    else if (compose.before) prependText(editor, compose.text)
     else replaceText(editor, compose.text)
     editor.commands.focus('end')
   }, [compose])
@@ -613,7 +615,7 @@ function ChatView({
     // A reply: its comment is edited beside its pill while in the message box; once sent, its passage is shown.
     if (artifact && isQuote(artifact)) return quotes.open(artifact, element)
     const action = artifact
-      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, sessionId: session.id, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
+      ? openAction(artifact, { sent: !!live && isSingleUse(live) && !!live.sent, sessionId: session.id, project: session.project, openExternal: (url) => report(systemClient.openExternal(url), 'Could not open the link') })
       : 'reveal'
     if (typeof action === 'function') action()
     // Deleted since it was sent: its files are gone, so there is nothing to preview or show (the sent copy only names it).
@@ -784,6 +786,7 @@ function ChatView({
   }
 
   const sendKey = sendWith === 'enter' ? 'Enter' : shortcutLabel('mod+enter')
+  const sendLabel = buttons.queue ? 'Add to queue' : 'Send'
   const userName = settings.userName?.trim()
   const greeting = userName ? `Let’s get things done, ${userName}.` : 'Let’s get things done.'
   const placeholder = profile.placeholder ?? 'Tell the agent what to do'
@@ -1061,7 +1064,7 @@ function ChatView({
                   <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={session.draft ? undefined : onOpenFile} />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
-                    {/* While the agent works Stop always shows; Send (it queues) joins it once the box holds something. */}
+                    {/* While the agent works Stop always shows; Add to queue joins it once the box holds something. */}
                     {buttons.stop && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -1078,12 +1081,12 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" shape="pill" aria-label="Send" disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
-                            {creating ? <Spinner /> : <ArrowUpIcon className="size-4" />}
+                          <Button size="icon-sm" shape="pill" aria-label={sendLabel} disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                            {creating ? <Spinner /> : buttons.queue ? <ListEndIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top">
-                          Send
+                          {sendLabel}
                           <Kbd>{sendKey}</Kbd>
                         </TooltipContent>
                       </Tooltip>

@@ -5,6 +5,7 @@
  */
 import type { Attachable } from '../../shared/attachables'
 import { attachableTitle, attachableWithheld } from '../../shared/attachables'
+import { isUnknownPart, NEEDS_NEWER } from '../../shared/core/newer'
 import type { MessagePart } from '../../shared/core/transcript'
 import { MESSAGE_IMAGES_MAX } from '../../features/uploads/shared'
 import { hasUntrusted, untrusted, UNTRUSTED_RULE } from '../../shared/core/untrusted'
@@ -54,7 +55,8 @@ export function outgoingMessage({ parts, attachables, appTools, notes, command }
     parts
       .map((p) => {
         if ('text' in p) return p.text
-        const a = 'artifactId' in p ? attachables.find((x) => x.id === p.artifactId) : undefined
+        if (isUnknownPart(p)) return `[${NEEDS_NEWER}]`
+        const a = attachables.find((x) => x.id === p.artifactId)
         if (!a) return ''
         const withheld = attachableWithheld(a)
         const problem = withheld ? ` (not sent: ${withheld})` : ''

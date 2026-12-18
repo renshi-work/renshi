@@ -31,7 +31,7 @@
   `AppHostBar.hidden`: no row (an app's settings page inside Settings).
 - Every app menu is `w-56`: shadcn's menu otherwise takes its trigger's width.
 - The bar has two forms. Opened from Settings or the Marketplace (`from`): an "Add as view" button, and ⋯ holds App
-  settings only. Elsewhere: no button, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
+  settings only. Elsewhere: a view's gear when its app has settings, and ⋯ = Use this page as homepage (in a view, while away), Create a new view from
   this page…, Rename / Remove from ‹place› (in a view), App settings (no Edit with agent).
 - After a failed migration `AppUpdateNotice` ("The update failed…", Fix with the agent) shows over the last version
   that opened.
@@ -45,11 +45,15 @@
   keys both ways (Renshi's when no Renshi overlay is open and focus is not in the page; the page's unprevented ones on the
   iframe, or a hidden field when typed in a field), focus asked of Renshi, `<html data-pointer>` shared. A page's popup
   holds `useOverlayHold`. In a Renshi scroller (`inScroller`, Settings' tab) P takes the page's height.
+- `preview-look.ts`: `check_app`'s `width` and `theme`, for the length of one picture (`withPreviewLook` in main sends
+  `previewLook`, then `null`). The page is laid out that wide and scaled into its place (`FramePlace.setWidth`,
+  `sizedFrame`): its container queries see the width, `md:` / `lg:` still the window's, as in a real pane. The page paints
+  its own background meanwhile (`FrameState.opaque`): Renshi's, behind it, is in the other theme.
 - `user-acts.ts` (`UserActs`, fed by `FramePlace`): whether the user, not the page, acted in a frame. Renshi sees only
   traces: the frame took the focus (from the user, or asked by the page: `grantFocus`), the window's activation (5 s,
   a press on Renshi gives it too; Renshi's own presses and keys are timed). It gates a page's drag out, its keys to Renshi
-  (the frame on screen the user focused), `startSession`'s `send` (`AppFrameHost`: an installed app's only; the words
-  wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
+  (the frame on screen the user focused), its files (SDK 1.4: saved, opened, an item's file; a file still downloading names a `filePress` grant taken on the press), `startSession`'s `send`
+  (`AppFrameHost`: an installed app's only; the words wait in the composer otherwise) and its lift: as the page says when the user's press (or a Renshi key relayed to it)
   opened its overlays, else never modal and beyond its box only a toast column's area.
 - `drag-relay.ts`: a page's drag (`PageDragOut`) starts only on the user's press in that frame (`user-acts.ts`), lifts
   the frame (modal) for its length and fires its events on Renshi's element at each point, or relays it into another
@@ -63,3 +67,9 @@
   frames, the answers kept for the next page.
 - `refreshApp(installationId)` (`frame-host.ts`): the kept answers go stale and every frame of the installation gets
   `refresh`. Run on `connectorUsed` with `wrote`, at most every 300 ms (an agent's calls in a row).
+- `frame-session.ts`: the session a page of an app with `"session": true` reads (`useSession()`), as core's `SessionView`
+  tells it (`noteAppSession`: place, branch, and the Changes poll's git status, whose every change moves `changed`; git
+  ignores what it ignores). None in a draft. Its `openVariables` / `openEnvironments` (`frame-links.tsx`, from a press)
+  open today's `VariablesDialog` on an environment of the session's project, and its environments in Settings.
+- A page's server.ts calls carry the frame's id and the session of its tab (`AppPageCall`): main ends them when the frame
+  goes (`pageClosed`).

@@ -20,7 +20,7 @@ afterEach(() => {
 })
 
 const server = (name: string, status: ReportedServer['status'], extra: Partial<ReportedServer> = {}): ReportedServer => ({ name, status, from: 'user', ...extra })
-const linear = { installationId: 'i1', label: 'Linear', name: 'linear' }
+const linear = { installationId: 'i1', server: 'default', label: 'Linear', name: 'linear' }
 
 function setup(over: Partial<ChatMcpHost> = {}) {
   const runner = { checkMcpServers: vi.fn(async (_reconnect: boolean) => {}), signInMcpServer: vi.fn(async (_name: string) => 'https://sign.in/page') }
@@ -111,7 +111,7 @@ describe('checking again', () => {
   })
 
   it('a sign-in shows at once which connector is used from the next message', async () => {
-    const app = { id: 'i1', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
+    const app = { id: 'i1', server: 'default', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
     let connectors: ReturnType<ChatMcpHost['connectors']> = { servers: [linear], exclude: [] }
     const t = setup({ connectors: () => connectors, apps: () => [app] })
     t.chat.started(connectors)
@@ -156,7 +156,7 @@ describe('checking again', () => {
       return t.chat.check(true)
     }
     await checked([])
-    await checked([{ ...linear, installationId: 'i2', name: 'linear_2' }])
+    await checked([{ ...linear, installationId: 'i2', server: 'default', name: 'linear_2' }])
     await t.chat.check(true)
     expect(t.chat.beforeCheck()).toEqual(first)
     connectors = { servers: [{ ...linear, label: 'Renamed' }], exclude: [] }
@@ -203,7 +203,7 @@ describe('a new process waits for the work in the background', () => {
   it('whatever asked for it: the connectors, claude.ai or the files', async () => {
     mkdirSync(join(root, 'home'))
     const file = join(root, 'home/.claude.json')
-    const app = { id: 'i1', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
+    const app = { id: 'i1', server: 'default', label: 'Linear', service: 'Linear', own: { name: 'claude.ai Linear' } }
     const asks: ((t: ReturnType<typeof setup>, connect: () => void) => Promise<unknown> | void)[] = [
       (t, connect) => (connect(), t.chat.check(true)),
       (t) => t.open('own:claude.ai Linear'),

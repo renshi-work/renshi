@@ -54,7 +54,7 @@ export function ChangesMenu({
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup value={view} onValueChange={(v) => onPick({ view: v as ChangesView, subject: commits.find((c) => commitView(c.sha) === v)?.subject })}>
           <ViewItem view="all" title="All changes" detail={all} />
-          <ViewItem view="uncommitted" title="Uncommitted changes" detail={fileCount(uncommitted)} disabled={!uncommitted} />
+          <ViewItem view="uncommitted" title="Uncommitted changes" detail={fileCount(uncommitted)} />
           {commits.length > 0 && (
             <>
               <DropdownMenuSeparator />
@@ -75,9 +75,9 @@ export function ChangesMenu({
   )
 }
 
-function ViewItem({ view, title, detail, disabled }: { view: ChangesView; title: string; detail?: string; disabled?: boolean }) {
+function ViewItem({ view, title, detail }: { view: ChangesView; title: string; detail?: string }) {
   return (
-    <DropdownMenuRadioItem value={view} disabled={disabled}>
+    <DropdownMenuRadioItem value={view}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate">{title}</span>
         <span className="truncate text-xs text-muted-foreground">{detail}</span>

@@ -2,12 +2,18 @@ import type { Power } from './powers'
 import type { Refusal } from './remote'
 
 /**
- * What a preview's server.ts needs beyond its confinement, in the words check_app's question shows the user and its
+ * What a preview needs beyond its confinement, in the words check_app's question shows the user and its
  * report gives the agent: "run commands (git branch --format=%(refname:short))", "read files outside its folder
  * (~/Downloads/notes.txt)". Grouped by kind, at most two examples each.
  */
 
-const WORDS: Record<Refusal['power'] | 'scripts', string> = {
+type Need = Refusal['power'] | 'scripts' | 'programs' | 'session'
+
+/** What an app's npm package among its MCP servers does (`localPrograms`). */
+export const RUN_PROGRAM = 'run a program on this computer'
+
+const WORDS: Record<Need, string> = {
+  programs: RUN_PROGRAM,
   commands: 'run commands',
   read: 'read files outside its folder',
   write: 'write files outside its data folder',
@@ -19,7 +25,8 @@ const WORDS: Record<Refusal['power'] | 'scripts', string> = {
   addons: 'load native code',
   wasi: 'run WASI programs',
   inspector: "use Node's inspector",
-  scripts: "run its packages' install scripts"
+  scripts: "run its packages' install scripts",
+  session: "run commands in its session, with the session's variables"
 }
 
 const EXAMPLES = 2
@@ -69,9 +76,13 @@ function shown(detail: string, home: string | undefined): string {
   return short.length > LONGEST ? `${short.slice(0, LONGEST - 1)}…` : short
 }
 
-/** One line per kind of need: the refusals in the order they came, then the packages whose install scripts did not run. */
-export function needLines(refusals: readonly Refusal[], scripts: readonly string[] = [], home?: string): string[] {
-  const kinds = new Map<Refusal['power'] | 'scripts', string[]>()
+/**
+ * One line per kind of need: the programs it runs, the refusals in the order they came, then the packages whose install
+ * scripts did not run, then the jobs an app with `"session": true` may run (`session`).
+ */
+export function needLines(refusals: readonly Refusal[], scripts: readonly string[] = [], home?: string, programs: readonly string[] = [], session = false): string[] {
+  const kinds = new Map<Need, string[]>()
+  if (programs.length) kinds.set('programs', programs.slice(0, EXAMPLES + 1))
   for (const told of refusals) {
     const known = knownRefusal(told)
     if (!known) continue
@@ -81,6 +92,7 @@ export function needLines(refusals: readonly Refusal[], scripts: readonly string
     kinds.set(power, examples)
   }
   if (scripts.length) kinds.set('scripts', scripts.slice(0, EXAMPLES + 1))
+  if (session) kinds.set('session', [])
   return [...kinds].map(([kind, examples]) => (examples.length ? `${WORDS[kind]} (${examples.join(', ')})` : WORDS[kind]))
 }
 

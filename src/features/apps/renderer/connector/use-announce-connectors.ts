@@ -4,7 +4,7 @@ import { announceInstalled } from '../apps'
 import { appsClient } from '../client'
 import { settingsClient } from '@/lib/clients'
 
-/** After an update that brought a connector: the install toast's twin for each installation it reached. */
+/** After an update that brought a server: the install toast's twin for each installation it reached. */
 export function useAnnounceConnectors() {
   const providers = useProviders()
   return async (appId: string, installations: string[]) => {

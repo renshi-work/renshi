@@ -1,5 +1,6 @@
-import { isTextField } from '@/chat/composer/ask-keys'
+import { isTextField, pressesOnEnter } from '@/chat/composer/ask-keys'
 import { IS_MAC } from '../../../shared/core/platform'
+import type { PageCommands } from './commands'
 import type { FramePort } from './port'
 
 const MODIFIERS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
@@ -10,11 +11,27 @@ const MODIFIERS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
  * on its body. A key the page leaves unprevented goes to Renshi (Esc leaves Settings), except while one of the page's
  * overlays is open, which takes its keys as it did. Relayed keys are untrusted on both sides: `isTrusted` is false. Renshi
  * takes a page's key only from the frame on screen the user put the focus in (`renderer/host/user-acts.ts`).
+ *
+ * The page's commands (`commands`, none in an embedded page) take their keys first, pressed in the page or relayed from
+ * Renshi, once the page's own handlers left them: never typed in a field, nor while a menu or dialog of the page is open
+ * (`holdsKeys`). A key a command took is prevented, so it is never relayed up.
  */
-export function relayKeys(win: Window, port: FramePort, overlayOpen: () => boolean) {
+export function relayKeys(win: Window, port: FramePort, overlays: { open(): boolean; holdsKeys(): boolean }, commands?: PageCommands) {
+  const overlayOpen = overlays.open
+  /** The key is a command's: run, and prevented. */
+  const command = (e: KeyboardEvent) => {
+    if (!commands || e.defaultPrevented || overlays.holdsKeys()) return false
+    const target = e.target instanceof Element ? e.target : null
+    // Enter and Space press the focused button or link: theirs.
+    if (target && (isTextField(target) || ((e.key === 'Enter' || e.key === ' ') && pressesOnEnter(target)))) return false
+    if (!commands.press(e)) return false
+    e.preventDefault()
+    return true
+  }
   win.addEventListener('keydown', (e) => {
     // The user's keys only: not Renshi's relayed below, nor one the page made up (dispatchEvent).
     if (!e.isTrusted || e.isComposing) return
+    if (command(e)) return
     // After every listener of the page's: one added after this one may still prevent it.
     setTimeout(() => {
       if (e.defaultPrevented || overlayOpen()) return
@@ -26,6 +43,7 @@ export function relayKeys(win: Window, port: FramePort, overlayOpen: () => boole
     const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
     if (prevented) event.preventDefault()
     win.document.body.dispatchEvent(event)
+    command(event)
   })
   // Edit › Undo / Redo: the menu's keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y) for the page's handlers, else the field's own undo.
   port.on('history', ({ action }) => {

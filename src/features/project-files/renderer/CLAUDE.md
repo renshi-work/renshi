@@ -25,6 +25,8 @@
   and a file that changed meanwhile is the usual conflict.
 - A link in a document to a project file opens it here (`openFileLink`: the first file it may mean that is there), also
   from Artifacts, which the workspace hands it to (`ArtifactsTabContext.openFileLink`).
+- `open-file` (session channel) may name a `line`, shown once with the caret there (a document or a table then shows its
+  source), or a `folder`, opened in the tree: `TabSelection.goTo`.
 
 ## Closing with unsaved edits
 

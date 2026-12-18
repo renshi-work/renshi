@@ -66,7 +66,7 @@ export const whileChecking = (rows: McpServerRow[]): McpServerRow[] =>
 
 export const matching = (rows: McpServerRow[], search: string): McpServerRow[] => {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-  return rows.filter((row) => words.every((word) => row.name.toLowerCase().includes(word)))
+  return rows.filter((row) => words.every((word) => `${row.name} ${row.app ?? ''}`.toLowerCase().includes(word)))
 }
 
 /** The rows in the order they had when the list opened; those that came since go last. */

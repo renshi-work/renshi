@@ -44,7 +44,7 @@ import {
   ViewLayoutContent,
   ViewLayoutMain
 } from '@renshi/ui'
-import { setTitle } from '@renshi/app'
+import { setTitle, useCommands } from '@renshi/app'
 import { ChevronRightIcon, ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 import type { Issue, Tab } from './data'
 import {
@@ -54,9 +54,8 @@ import {
   foldKey,
   groupIssues,
   groupRank,
-  KIND_KEYS,
+  kindCommands,
   listSearch,
-  shortcutKey,
   TABS,
   visibleIssues,
   type FilterKey,
@@ -106,27 +105,26 @@ export function IssueList() {
     void navigate(`/issues/${issue.identifier}`, { state })
   }
 
-  // Keyboard, as in Linear: j/k move, Enter opens, / searches, s/p/a/l/m/e change a property.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!shortcutKey(e)) return
-      const idx = visible.findIndex((i) => i.id === focusId)
-      const move = (d: number) => {
-        const next = visible[Math.min(visible.length - 1, Math.max(0, idx + d))]
-        if (next) setFocusId(next.id)
-      }
-      const focused = visible[idx]
-      if (e.key === 'j' || e.key === 'ArrowDown') move(1)
-      else if (e.key === 'k' || e.key === 'ArrowUp') move(-1)
-      else if ((e.key === 'Enter' || e.key === 'o') && focused) open(focused)
-      else if (e.key === '/') document.getElementById('issue-search')?.focus()
-      else if (KIND_KEYS[e.key] && focusId) setMenu({ id: focusId, kind: KIND_KEYS[e.key] })
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  // Keyboard, as in Linear: j/k move, Enter opens, / searches, s/p/a/l/m/e change a property. Renshi runs the keys
+  // and lists them in ⌘K and on the ? sheet.
+  const idx = visible.findIndex((i) => i.id === focusId)
+  const move = (d: number) => {
+    const next = visible[Math.min(visible.length - 1, Math.max(0, idx + d))]
+    if (next) setFocusId(next.id)
+  }
+  const focused = visible[idx]
+  useCommands([
+    {
+      title: 'Issues',
+      commands: [
+        { id: 'next', label: 'Next issue', icon: 'chevron-down', keys: ['j', 'down'], run: () => move(1) },
+        { id: 'previous', label: 'Previous issue', icon: 'chevron-up', keys: ['k', 'up'], run: () => move(-1) },
+        ...(focused ? [{ id: 'open', label: 'Open issue', icon: 'arrow-right', keys: ['enter', 'o'], run: () => open(focused) }] : []),
+        { id: 'search', label: 'Search issues', icon: 'search', keys: '/', run: () => document.getElementById('issue-search')?.focus() }
+      ]
+    },
+    ...(focused ? [{ title: 'This issue', commands: kindCommands((kind) => setMenu({ id: focused.id, kind })) }] : [])
+  ])
 
   useEffect(() => {
     if (focusId) document.querySelector(`[data-issue="${focusId}"]`)?.scrollIntoView({ block: 'nearest' })

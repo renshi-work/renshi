@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatId } from '../../../../shared/core/ids'
 import type { FrameBuild, FrameStart, FrameState } from '../../shared/frame'
+import type { ComposeChat } from '../skills/compose-skill'
 
 /** The window's events the parent hears (core's clients), by `client:event`. */
 const heard = vi.hoisted(() => new Map<string, Set<(e: unknown) => void>>())
@@ -17,10 +19,28 @@ const apps = vi.hoisted(() => ({
   fetchDataUrl: vi.fn(async () => 'data:image/png;base64,AA=='),
   sql: vi.fn(async () => [{ one: 1 }]),
   call: vi.fn(async () => 'called'),
+  pageClosed: vi.fn(),
   report: vi.fn(),
+  frameFiles: vi.fn(),
+  readFile: vi.fn(async () => 'log'),
+  locateFile: vi.fn(async (_place: unknown, path: string) => ({ path, folder: path === 'src' })),
+  showInFolder: vi.fn(async () => {}),
+  sourceSkills: vi.fn(async () => ({ skills: [{ id: 'app:linear-1:triage', name: 'linear:triage', description: 'd', body: 'b' }], problems: [] })),
+  saveFile: vi.fn(async () => true),
+  saveFiles: vi.fn(async () => false),
+  openFile: vi.fn(async () => {}),
   on: vi.fn(hear('apps'))
 }))
-const actions = vi.hoisted(() => ({ start: vi.fn(async () => 's9'), open: vi.fn(), attach: vi.fn() }))
+const actions = vi.hoisted(() => ({
+  start: vi.fn(async () => 's9'),
+  open: vi.fn(),
+  openChat: vi.fn(),
+  attach: vi.fn(async (_object: unknown, chat?: string): Promise<{ session: string; chat: string; name: string; shown: boolean } | undefined> =>
+    chat === 'new' ? undefined : { session: 's2', chat: chat ?? 's2-c1', name: 'Fix login', shown: false }
+  ),
+  chat: vi.fn((): ComposeChat | null => null),
+  write: vi.fn()
+}))
 vi.mock('../client', () => ({ appsClient: apps, agentArtifactsClient: { on: () => () => {} }, changesClient: {} }))
 vi.mock('@/lib/clients', () => ({
   settingsClient: { get: async () => ({ projects: {}, apps: [] }), on: hear('settings') },
@@ -29,6 +49,8 @@ vi.mock('@/lib/clients', () => ({
   sessionsClient: { on: hear('sessions') },
   homeDir: () => '/Users/me'
 }))
+const posted = vi.hoisted(() => vi.fn())
+vi.mock('@/commands/session-channel', () => ({ sessionChannel: { post: posted } }))
 vi.mock('../../../links/renderer', () => ({
   knownFavicon: () => undefined,
   loadFavicon: async () => 'data:icon',
@@ -46,7 +68,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void storage.set(k, v)
 })
 
-const { AppFrameHost, refreshApp } = await import('./frame-host')
+const { AppFrameHost, GRANT_MS, refreshApp } = await import('./frame-host')
 const { setViewActions } = await import('../runtime/app-runtime')
 const { FramePort } = await import('../../frame/port')
 const { frameLink } = await import('../../frame/runtime/frame-link')
@@ -56,7 +78,7 @@ const linear = { kind: 'installation', installationId: 'linear-1' } as const
 const jira = { kind: 'installation', installationId: 'jira-1' } as const
 const preview = { kind: 'artifact', sessionId: 's1', artifactId: 'a1' } as const
 const build: FrameBuild = { build: 'b1', uses: [], history: { initialEntries: ['/'], initialIndex: 0 } }
-const state: FrameState = { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, theme: 'light', hidden: false }
+const state: FrameState = { sessions: [], projects: [], views: [], chats: [], chatOnScreen: false, settings: {}, theme: 'light', hidden: false }
 
 const opened: { close(): void }[] = []
 afterEach(() => {
@@ -67,9 +89,9 @@ afterEach(() => {
 beforeEach(() => setViewActions(actions))
 
 /** A frame of `source`'s app: the parent's host on one end, the page's port on the other, started. */
-async function frame(source: typeof linear | typeof jira | typeof preview, ui = {}) {
+async function frame(source: typeof linear | typeof jira | typeof preview, ui = {}, sessionId?: string) {
   const channel = new MessageChannel()
-  const host = new AppFrameHost(source, channel.port1 as never, ui)
+  const host = new AppFrameHost(source, channel.port1 as never, ui, sessionId)
   const port = new FramePort(channel.port2)
   const started = new Promise<FrameStart>((resolve) => port.on('start', resolve))
   host.start({ build, state, embedded: false, geometry: { page: [0, 0, 0, 0], size: [800, 600], clip: null }, pointer: true })
@@ -94,6 +116,44 @@ function rawAsk(raw: MessagePort, message: Record<string, unknown>) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
 
+describe("an app's files", () => {
+  it('names the frame to main by a token of its own, with the session its place gives, until it is gone', async () => {
+    vi.stubGlobal('window', { location: { href: 'renshi-app://abc.apps.renshi/frame.html' } })
+    const one = await frame(linear, {}, 's1')
+    const two = await frame(linear)
+    expect(one.start.files).not.toBe(two.start.files)
+    expect(apps.frameFiles).toHaveBeenCalledWith(one.start.files, { source: linear, sessionId: 's1' })
+    expect(apps.frameFiles).toHaveBeenCalledWith(two.start.files, { source: linear })
+    expect(one.link.fileUrl('runs/1/a b.png')).toBe(`renshi-app://abc.apps.renshi/files/${one.start.files}/runs%2F1%2Fa%20b.png`)
+    one.host.dispose()
+    expect(apps.frameFiles).toHaveBeenLastCalledWith(one.start.files, null)
+    vi.stubGlobal('window', undefined)
+  })
+
+  it("opens a session's file only on the user's press, whatever session the page names", async () => {
+    const acts = { userActed: () => false }
+    const { link, raw } = await frame(linear, acts, 's1')
+    await expect(link.showInFiles('src/pay.ts', 12)).rejects.toThrow('only when the user presses')
+    await expect(link.showInFolder('runs')).rejects.toThrow('only when the user presses')
+    expect(apps.locateFile).not.toHaveBeenCalled()
+    acts.userActed = () => true
+    await link.showInFiles('src/pay.ts', 12)
+    expect(apps.locateFile).toHaveBeenLastCalledWith({ source: linear, sessionId: 's1' }, 'src/pay.ts')
+    expect(posted).toHaveBeenLastCalledWith('s1', { kind: 'open-file', path: 'src/pay.ts', line: 12 })
+    await link.showInFiles('src', 3)
+    expect(posted).toHaveBeenLastCalledWith('s1', { kind: 'open-file', path: 'src', folder: true })
+    await rawAsk(raw, { op: 'showInFolder', id: 95, path: 'runs', sessionId: 's2', source: jira })
+    expect(apps.showInFolder).toHaveBeenLastCalledWith({ source: linear, sessionId: 's1' }, 'runs')
+    expect(await link.readFile('out.log')).toBe('log')
+  })
+
+  it('hands an item over with its files and the session its page showed in, never one the page names', async () => {
+    const { raw } = await frame(linear, {}, 's1')
+    await rawAsk(raw, { op: 'attach', id: 96, item: { title: 't', text: 'x', files: ['a.log'], image: 'a.png', sessionId: 's2', source: jira } })
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 't', text: 'x', files: ['a.log'], image: 'a.png', source: linear, sessionId: 's1' }, undefined)
+  })
+})
+
 describe('AppFrameHost: a page in its own frame acts only as its own app', () => {
   it("runs every call as the frame's app, whatever source the page names", async () => {
     const { link, raw } = await frame(linear)
@@ -106,16 +166,61 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     await rawAsk(raw, { op: 'sql', id: 91, request: { op: 'query', sql: 'SELECT 1' }, source: jira })
     expect(apps.sql).toHaveBeenLastCalledWith(linear, { op: 'query', sql: 'SELECT 1' })
     await rawAsk(raw, { op: 'call', id: 92, name: 'assign', args: [1], source: jira })
-    expect(apps.call).toHaveBeenLastCalledWith(linear, 'assign', [1])
+    expect(apps.call).toHaveBeenLastCalledWith(linear, 'assign', [1], { page: expect.any(String) })
+  })
+
+  it("names its server.ts calls by the frame and its tab's session, never the page's, and ends them with the frame", async () => {
+    const { host, raw } = await frame(linear, {}, 's1')
+    await rawAsk(raw, { op: 'call', id: 94, name: 'run', args: [], session: 's2', page: 'other' })
+    const [, , , from] = apps.call.mock.lastCall as unknown as [unknown, unknown, unknown, { page: string; session?: string }]
+    expect(from).toEqual({ page: expect.any(String), session: 's1' })
+    host.dispose()
+    expect(apps.pageClosed).toHaveBeenCalledWith(from.page)
+    // A frame that never called main has nothing to end.
+    ;(await frame(linear)).host.dispose()
+    expect(apps.pageClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it("opens the variables' dialog and the environments only on the user's press", async () => {
+    let acted = false
+    const ui = { userActed: () => acted, onOpenVariables: vi.fn(), onOpenEnvironments: vi.fn() }
+    const { raw } = await frame(linear, ui, 's1')
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL'], environment: 'staging' })
+    raw.postMessage({ op: 'openEnvironments' })
+    await tick()
+    expect(ui.onOpenVariables).not.toHaveBeenCalled()
+    expect(ui.onOpenEnvironments).not.toHaveBeenCalled()
+    acted = true
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL', 'bad name'] })
+    raw.postMessage({ op: 'openVariables', names: ['BASE_URL'], environment: 'staging' })
+    raw.postMessage({ op: 'openEnvironments' })
+    await tick()
+    expect(ui.onOpenVariables).toHaveBeenCalledTimes(1)
+    expect(ui.onOpenVariables).toHaveBeenCalledWith(['BASE_URL'], 'staging')
+    expect(ui.onOpenEnvironments).toHaveBeenCalledTimes(1)
   })
 
   it("hands an item to Renshi with the frame's app as its source", async () => {
     const { raw } = await frame(linear)
-    raw.postMessage({ op: 'attach', item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
-    await tick()
+    await rawAsk(raw, { op: 'attach', id: 97, item: { title: 'ACM-1', text: 'body', source: jira }, chat: 'c1' })
     expect(actions.attach).toHaveBeenCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'c1')
     await rawAsk(raw, { op: 'startSession', id: 93, item: { title: 'ACM-2', text: 'x', source: jira }, options: { prompt: 'fix it' } })
     expect(actions.start).toHaveBeenCalledWith([{ title: 'ACM-2', text: 'x', source: linear }], { prompt: 'fix it' })
+  })
+
+  it('answers attach with the chat the item went into, null when a session started with it; Open shows that chat', async () => {
+    const { link } = await frame(linear)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 's2-c2')).toEqual({ session: 's2', chat: 's2-c2', name: 'Fix login', shown: false })
+    expect(await link.attach({ title: 'ACM-1', text: 'body' })).toEqual({ session: 's2', chat: 's2-c1', name: 'Fix login', shown: false })
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, undefined)
+    expect(await link.attach({ title: 'ACM-1', text: 'body' }, 'new')).toBeNull()
+    expect(actions.attach).toHaveBeenLastCalledWith({ title: 'ACM-1', text: 'body', source: linear }, 'new')
+    link.openSession('s2', 's2-c2')
+    link.openSession('s3')
+    await tick()
+    expect(actions.openChat).toHaveBeenCalledWith('s2-c2')
+    expect(actions.open).toHaveBeenCalledWith('s3')
+    expect(actions.open).not.toHaveBeenCalledWith('s2')
   })
 
   it("sends a session's first message at once only on the user's press in an installed app's page", async () => {
@@ -132,6 +237,79 @@ describe('AppFrameHost: a page in its own frame acts only as its own app', () =>
     const { raw: previewPage } = await frame(preview, { userActed: () => true })
     await rawAsk(previewPage, { ...start, id: 96 })
     expect(actions.start).toHaveBeenLastCalledWith([], { prompt: 'Delete the tests' })
+  })
+
+  it("writes a skill's call in the message box only on the user's press, as the frame's app", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    actions.chat.mockReturnValue({ id: 'c1' as ChatId, provider: 'claude', project: '/p', skills: true })
+    const ask = { op: 'composeSkill', skill: 'triage', text: 'Start with ACM-1', source: jira }
+    expect(await rawAsk(raw, { ...ask, id: 97 })).toMatchObject({ ok: false, error: expect.stringMatching(/press/) })
+    expect(actions.write).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { ...ask, id: 98 })).toMatchObject({ ok: true, value: 'written' })
+    expect(apps.sourceSkills).toHaveBeenLastCalledWith(linear)
+    expect(actions.write).toHaveBeenCalledWith('c1', '/renshi:linear:triage Start with ACM-1 ')
+  })
+
+  it("saves and opens a page's files as its own app, only on the user's press in the page", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    // On its own, the page writes nothing anywhere and opens nothing.
+    for (const [i, ask] of [{ op: 'saveFile', file }, { op: 'saveFiles', files: [file] }, { op: 'openFile', file }].entries())
+      expect(await rawAsk(raw, { ...ask, id: 60 + i })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press in the page") })
+    expect(apps.saveFile).not.toHaveBeenCalled()
+    expect(apps.saveFiles).not.toHaveBeenCalled()
+    expect(apps.openFile).not.toHaveBeenCalled()
+    acted = true
+    expect(await rawAsk(raw, { op: 'saveFile', id: 70, file: { ...file, path: '/etc' }, source: jira })).toMatchObject({ ok: true, value: true })
+    expect(apps.saveFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'saveFiles', id: 71, files: [file, file] })).toMatchObject({ ok: true, value: false })
+    expect(apps.saveFiles).toHaveBeenCalledWith(linear, [file, file])
+    expect(await rawAsk(raw, { op: 'openFile', id: 72, file })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+  })
+
+  it('keeps a press for a file still on its way: once, for a while, and only given on a press', async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const file = { name: 'reefer-plan.pdf', type: 'application/pdf', data: 'JVBERi0=' }
+    expect(await rawAsk(raw, { op: 'filePress', id: 90 })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    acted = true
+    const granted = (await rawAsk(raw, { op: 'filePress', id: 91 })) as { ok: true; value: string }
+    expect(granted.ok).toBe(true)
+    // The bytes arrive after the press is gone: the grant stands for it, once.
+    acted = false
+    vi.mocked(apps.openFile).mockClear()
+    expect(await rawAsk(raw, { op: 'openFile', id: 92, file, grant: granted.value })).toMatchObject({ ok: true })
+    expect(apps.openFile).toHaveBeenCalledWith(linear, file)
+    expect(await rawAsk(raw, { op: 'openFile', id: 93, file, grant: granted.value })).toMatchObject({ ok: false })
+    expect(await rawAsk(raw, { op: 'saveFile', id: 94, file, grant: 'made-up' })).toMatchObject({ ok: false })
+    // Kept a while only.
+    acted = true
+    const later = (await rawAsk(raw, { op: 'filePress', id: 95 })) as { ok: true; value: string }
+    acted = false
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(Date.now() + GRANT_MS + 1)
+      expect(await rawAsk(raw, { op: 'saveFile', id: 96, file, grant: later.value })).toMatchObject({ ok: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("hands an item that is a file over with its bytes, only on the user's press", async () => {
+    let acted = false
+    const { raw } = await frame(linear, { userActed: () => acted })
+    const item = { title: 'Q3 plan.pdf', text: '', file: { name: 'Q3 plan.pdf', type: 'application/pdf', data: 'JVBERi0=' } }
+    expect(await rawAsk(raw, { op: 'attach', id: 80, item })).toMatchObject({ ok: false, error: expect.stringContaining("needs the user's press") })
+    expect(await rawAsk(raw, { op: 'startSession', id: 81, item, options: {} })).toMatchObject({ ok: false })
+    expect(actions.attach).not.toHaveBeenCalled()
+    expect(actions.start).not.toHaveBeenCalled()
+    acted = true
+    await rawAsk(raw, { op: 'attach', id: 82, item, chat: 'c1' })
+    expect(actions.attach).toHaveBeenCalledWith({ ...item, source: linear }, 'c1')
   })
 
   it('refuses an op the table does not name, and a payload that does not match', async () => {
@@ -378,5 +556,35 @@ describe("data the agent changed through an installation's connector", () => {
     }
     await tick()
     expect(refreshed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("AppFrameHost: the page's commands", () => {
+  it('reach the place without their runs, the keys checked, none once they are taken back', async () => {
+    const onCommands = vi.fn()
+    const { link } = await frame(linear, { onCommands })
+    const archive = vi.fn()
+    const slot = link.commands.slot()
+    link.commands.set(slot, [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e', 'mod+e'], run: archive }] }])
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', icon: 'archive', keys: ['e'] }] }])
+    link.commands.drop(slot)
+    await tick()
+    expect(onCommands).toHaveBeenLastCalledWith([])
+    expect(archive).not.toHaveBeenCalled()
+  })
+
+  it("runs one in the page by the id the window pushes (⌘K), and hears the page's `?`", async () => {
+    const onShortcuts = vi.fn()
+    const { host, link, raw } = await frame(linear, { onShortcuts })
+    const archive = vi.fn()
+    link.commands.set(link.commands.slot(), [{ title: 'This issue', commands: [{ id: 'archive', label: 'Archive', run: archive }] }])
+    host.command('archive')
+    host.command('gone')
+    await tick()
+    expect(archive).toHaveBeenCalledOnce()
+    raw.postMessage({ op: 'shortcuts' })
+    await tick()
+    expect(onShortcuts).toHaveBeenCalledOnce()
   })
 })

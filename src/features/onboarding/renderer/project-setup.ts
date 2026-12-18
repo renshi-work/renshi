@@ -1,6 +1,6 @@
 import { skillInvocation } from '../../agents/shared'
 import { QA_PROFILE_ID, allProfiles, isNoProfile, resolveProfile } from '../../../shared/profiles'
-import { projectSkills, SKILLS_PLUGIN } from '../../skills/shared'
+import { hasOwnSkill, SKILLS_PLUGIN } from '../../skills/shared'
 import type { AgentProfile } from '../../../shared/core/profiles'
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
 import type { CreateSessionOptions } from '../../../shared/core/sessions'
@@ -37,7 +37,7 @@ export function projectLocation(project: Project, home?: string): string {
  * message calling the `set-up-project` skill (or asking in words when it is switched off).
  */
 export function setupSessionRequest(project: Project, model: ModelValue, settings: SetupSettings): CreateSessionOptions {
-  const skill = projectSkills(settings, project.path).some((s) => s.name === 'set-up-project')
+  const skill = hasOwnSkill(settings, project.path, 'set-up-project')
   const ask = 'Set up this project in Renshi.'
   return {
     project: project.path,

@@ -190,14 +190,49 @@ async function walk(app, win, errors, page) {
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })
   const address = win.locator('[aria-label="Address"]')
+  // New identity… with the mouse: its name field stays open (the menu fading out under it once took the focus back and
+  // closed it), a name opens a browser on the new identity; closed, the launcher is back.
+  await step('browser new identity', async () => {
+    await (await find(launcher.getByRole('button', { name: 'New browser', exact: true }), 'New browser in the launcher')).click()
+    await (await find(win.getByRole('menuitem', { name: 'New identity…' }), 'the New identity… item')).click()
+    const field = win.getByRole('combobox', { name: 'Identity name' }).or(win.getByRole('textbox', { name: 'Identity name' }))
+    await find(field, 'the identity name field')
+    await win.waitForTimeout(300)
+    if (!(await field.first().isVisible())) throw new Error('the identity name field closed by itself')
+    await win.keyboard.type('Smoke identity')
+    await win.keyboard.press('Enter')
+    await find(address, 'the address bar of the identity browser')
+    await (await find(win.locator('[aria-label="Close Smoke identity"]'), 'the close button of the identity browser')).click()
+    await gone(address, 'the identity browser')
+    await find(launcher, 'the launcher again')
+  })
   await step('browser open', async () => {
     await (await find(launcher.getByRole('button', { name: 'New browser', exact: true }), 'New browser in the launcher')).click()
     await (await find(win.getByRole('menuitem', { name: 'Private' }), 'the Private item')).click()
     await find(address, 'the address bar')
   })
+  // The same through the + menu's New browser submenu (the name field opens once the whole menu has closed); the
+  // identity browser closed, only the Private one is left.
+  await step('browser new identity from the +', async () => {
+    await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
+    await (await find(win.getByRole('menuitem', { name: /^New browser/ }), 'the New browser submenu')).hover()
+    await (await find(win.getByRole('menuitem', { name: 'New identity…' }), 'the New identity… item')).click()
+    const field = win.getByRole('combobox', { name: 'Identity name' }).or(win.getByRole('textbox', { name: 'Identity name' }))
+    await find(field, 'the identity name field')
+    await win.waitForTimeout(300)
+    if (!(await field.first().isVisible())) throw new Error('the identity name field closed by itself')
+    await win.keyboard.type('Smoke plus')
+    await win.keyboard.press('Enter')
+    const close = win.locator('[aria-label="Close Smoke plus"]')
+    await find(address, 'the address bar of the identity browser')
+    await (await find(close, 'the close button of the identity browser')).click()
+    await gone(close, 'the identity browser')
+    await find(win.getByRole('tab', { name: /^Private/ }), 'the Private browser pill')
+  })
   // Every workspace tab opened from the + after the pills, then checked as the selected pill; those the + leaves out in
-  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository.
-  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': '', 'Test Results': '', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
+  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository, the
+  // test tabs only stand in for the Testing app when it cannot start.
+  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': 'Testing has the tests', 'Test Results': 'Testing has the tests', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
   for (const [label, absent] of Object.entries(tabs)) {
     await step(`tab ${label}`, async () => {
       await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
@@ -380,8 +415,8 @@ async function walk(app, win, errors, page) {
       await rows.filter({ hasText: /^Marketplace/ }).click()
       await (await find(win.getByRole('button', { name: 'Linear', exact: true }), "Linear's card")).click()
       // About (its only tab while it is not installed, so no tab row): the facts beside the description.
-      await find(win.getByText('Publisher', { exact: true }), "the About tab's facts")
-      await find(win.getByText('Included with Renshi', { exact: true }), "the included app's source")
+      await find(win.getByText('Made by', { exact: true }), "the About tab's facts")
+      await find(win.getByText('Comes with Renshi', { exact: true }), "the included app's version")
     })
     await step('settings back', async () => {
       await win.locator('button[title="Back (Esc)"]').click()

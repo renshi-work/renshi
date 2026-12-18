@@ -24,8 +24,8 @@ import { settingsLoaded } from '@/hooks/use-settings'
 import { enterFullScreen, leaveFullScreen } from '@/workspace/full-screen'
 import { dispatchPills, readPills, type PillKey } from '@/workspace/pills'
 import type { BrowserId, ChatId } from '../../../../shared/core/ids'
-import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath } from '../views/app-views'
-import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAppPages, shownAppPage } from './app-pages'
+import { pageTitle, setPageMissing, setPageTitle, viewHistory, viewPath, viewSlot } from '../views/app-views'
+import { appPageAdded, appPagePill, appPages, appPageState, dropAppPage, openAbsentAppPage, openAppPages, openTakenOverPage, pageInstallation, shownAppPage } from './app-pages'
 
 const view = (id: string, path: string): AppView => ({ id, name: id, place: 'sessions', path })
 const installation = (id: string, app: string, views: AppView[] = [], keyValues?: Record<string, string>): AppInstallation => ({ id, app, name: id, createdAt: 0, views, keyValues })
@@ -106,10 +106,10 @@ describe('opening app pages', () => {
     open('/issues/ENG-9')
     expect(paths()).toEqual([])
     expect(readPills(s).shown).toBe(pill)
-    goes(mine.id, mine.path, '/issues')
+    goes(viewSlot(mine, s), mine.path, '/issues')
     open('/issues/ENG-9')
     expect(paths()).toEqual(['/issues/ENG-9'])
-    goes(mine.id, mine.path, '/issues/ENG-8')
+    goes(viewSlot(mine, s), mine.path, '/issues/ENG-8')
     dispatchPills(s, { type: 'close', key: pill })
     open('/issues/ENG-8')
     expect(paths()).toEqual(['/issues/ENG-9', '/issues/ENG-8'])
@@ -194,7 +194,7 @@ describe('what a tab says of its page', () => {
     open('/issues/ENG-1', 'user', { name: 'The login bug', url: 'https://linear.app/acme/issue/ENG-1' })
     goes(last().id, last().path, '/issues/ENG-1?comment=3')
     expect(shownAppPage(s, appPagePill(last().id))).toEqual({ installationId: 'linear', path: '/issues/ENG-1?comment=3', url: 'https://linear.app/acme/issue/ENG-1' })
-    setPageTitle('mine', 'My issues')
+    setPageTitle(viewSlot({ id: 'mine' }, s), 'My issues')
     expect(shownAppPage(s, 'app:mine')).toEqual({ installationId: 'linear', path: '/issues', title: 'My issues' })
     expect(shownAppPage(s, 'tab:files')).toBeNull()
   })
@@ -234,5 +234,68 @@ describe('closing an app page', () => {
     appPageAdded(s, '/shop', page, saved({ project: '/shop' }))
     expect(readPills(s)).toMatchObject({ order: ['app:kept', appPagePill(other.id)], shown: 'app:kept' })
     expect(appPages(s)).toEqual([other])
+  })
+})
+
+describe('an item of an app not installed', () => {
+  const TESTING = installation('testing', 'vqa/testing')
+  const absent = { app: 'vqa/testing', appName: 'Testing', kept: 'Batch 4' }
+  const openAbsent = (path = '/batches/4') => openAbsentAppPage(s, { installationId: 'testing', path, name: 'Batch 4', absent })
+
+  it('opens a tab saying so, once per item, shown', () => {
+    openAbsent()
+    openAbsent()
+    expect(appPages(s)).toMatchObject([{ installationId: 'testing', path: '/batches/4', absent }])
+    expect(readPills(s)).toMatchObject({ order: [appPagePill(last().id)], shown: appPagePill(last().id) })
+    openAbsent('/batches/5')
+    expect(paths()).toEqual(['/batches/4', '/batches/5'])
+  })
+
+  it('stays when the settings change, and is the page once its app is installed again', () => {
+    openAbsent()
+    install(LINEAR)
+    expect(appPages(s)).toHaveLength(1)
+    expect(pageInstallation(last())).toBeUndefined()
+    // A single app comes back under the same id; another app's new installation is found by its app.
+    install(LINEAR, TESTING)
+    expect(pageInstallation(last())).toBe(TESTING)
+    const again = { ...TESTING, id: 'testing-2' }
+    install(again)
+    expect(pageInstallation(last())).toBe(again)
+    // With two, which one held it cannot be told.
+    install(again, { ...TESTING, id: 'testing-3' })
+    expect(pageInstallation(last())).toBeUndefined()
+    expect(appPages(s)).toHaveLength(1)
+  })
+
+  it('a page opened while its app was installed still closes with it', async () => {
+    install(LINEAR, BOARDS, TESTING)
+    openAppPages(s, [{ installationId: 'testing', path: '/batches/4' }], 'user')
+    openAbsent('/batches/5')
+    await vi.waitFor(() => expect(appPages(s)).toHaveLength(2))
+    install(LINEAR, BOARDS)
+    expect(appPages(s).map((p) => p.path)).toEqual(['/batches/5'])
+  })
+})
+
+describe('what an included app took over left in a session (a test batch of before Testing)', () => {
+  const kept = { app: 'vqa/testing', appName: 'Testing', path: '/batches/4', kept: 'Batch 4' }
+
+  it('opens in the app where it is installed: its view in this session moves to it', () => {
+    const testing = installation('testing-1', 'vqa/testing', [view('t', '/')])
+    install(LINEAR, testing)
+    dispatchPills(s, { type: 'open', key: 'app:t' })
+    openTakenOverPage(s, kept)
+    expect(readPills(s).shown).toBe('app:t')
+    expect(viewPath(viewSlot(testing.views[0], s), '/')).toBe('/batches/4')
+    expect(appPages(s)).toEqual([])
+  })
+
+  it('opens a tab saying the app is not installed, which becomes the page once it is', () => {
+    openTakenOverPage(s, kept)
+    expect(appPages(s)).toMatchObject([{ installationId: 'vqa/testing', path: '/batches/4', absent: { app: 'vqa/testing', appName: 'Testing', kept: 'Batch 4' } }])
+    const testing = installation('testing-1', 'vqa/testing')
+    install(LINEAR, testing)
+    expect(pageInstallation(last())).toBe(testing)
   })
 })

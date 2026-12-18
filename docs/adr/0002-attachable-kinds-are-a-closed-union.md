@@ -22,3 +22,8 @@ opens, whether it holds text for "Insert as text", which whole item a reference 
 message) are kind members too (`paperclip`, `open`, `inlineText`, `refersTo`, `pill.Preview`, `pill.AfterMessage`,
 `selfDescribing`), asked through pure helpers in `@/attachables`. `open` may return a function: kept to navigation
 (an app item opening in its app); data side effects stay slice hooks.
+
+The union is closed in code, not on disk: a session saved by a newer Renshi may hold a kind (or a message part, or a
+transcript item) this version has not. `sharedKind`, `mainKind` and `rendererKind` answer it with one fallback entry each,
+never listed in the tables: it shows as "Needs a newer Renshi", opens nothing, is never swept, and is saved again as it was
+(`src/shared/core/newer.ts`).

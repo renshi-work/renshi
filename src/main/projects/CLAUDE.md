@@ -8,7 +8,9 @@ rules in `src/main/settings/`, their pages in `src/renderer/src/settings/`; all 
 ## Projects
 
 Projects are first-class. "Open project" takes a folder (a subfolder or worktree resolves to the repository's main
-checkout), "Clone from GitHub" uses `gh` and falls back to `git clone`. Project settings (`Settings.projects`, keyed
+checkout), "Clone from GitHub" uses `gh` and falls back to `git clone`. A folder that becomes a repository (`git init`)
+is one from the first git read of its session that finds a branch (`noticeRepository`, once a minute at most), never the
+other way. Project settings (`Settings.projects`, keyed
 by project path) hold environments, shared variables, app repository, project instructions (`instructions`, formerly
 "Testing notes"), setup script and run command.
 

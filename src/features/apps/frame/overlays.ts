@@ -3,6 +3,9 @@ import type { FramePort } from './port'
 /** The longest a new overlay waits, unseen, for Renshi to lift the frame. */
 const HOLD_MS = 50
 
+/** What an open overlay of the page is when it takes the keys (its commands' keys wait). */
+const KEY_HOLDERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+
 type Box = { x: number; y: number; width: number; height: number }
 
 /**
@@ -11,7 +14,7 @@ type Box = { x: number; y: number; width: number; height: number }
  * renders in, whose toasts count and nothing else. A new overlay stays unseen until Renshi acknowledges, so it never
  * shows clipped to the page's place. `modal`: a Radix dialog or menu made the rest of the page inert.
  */
-export function watchOverlays(win: Window, port: FramePort, page: HTMLElement): { open(): boolean } {
+export function watchOverlays(win: Window, port: FramePort, page: HTMLElement): { open(): boolean; holdsKeys(): boolean } {
   const doc = win.document
   let sent = ''
   let lifted = false
@@ -57,5 +60,8 @@ export function watchOverlays(win: Window, port: FramePort, page: HTMLElement): 
     doc.body.dispatchEvent(new PointerEvent('pointerup', press))
     doc.body.dispatchEvent(new MouseEvent('click', press))
   })
-  return { open: () => sent !== '' }
+  // A menu, dialog or list of the page takes the keys; a tooltip or a toast does not.
+  const holdsKeys = () =>
+    [...doc.body.children].some((el) => el !== page && el instanceof HTMLElement && (el.matches(KEY_HOLDERS) || !!el.querySelector(KEY_HOLDERS)) && el.checkVisibility())
+  return { open: () => sent !== '', holdsKeys }
 }

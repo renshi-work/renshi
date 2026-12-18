@@ -1,4 +1,4 @@
-import { USER_PUBLISHER, type AppListing, type AppManifest } from '../../shared'
+import { runningServers, sessionsOnly, USER_PUBLISHER, type AppListing, type AppManifest } from '../../shared'
 
 /**
  * The three facts shown before an app is taken (the card, About, Install, Make my own copy): where it comes from,
@@ -20,7 +20,7 @@ export function appSource(app: Pick<AppListing, 'id' | 'included' | 'repository'
   return { kind: 'repository', text: 'Git repository' }
 }
 
-/** "Neocap SRL", "Mara Keller", "You" for the user's own app; undefined when nobody is named. */
+/** "Renshi", "Mara Keller", "You" for the user's own app; undefined when nobody is named. */
 export function appPublisher(app: Pick<AppListing, 'id' | 'author'>): string | undefined {
   if (isOwnUnshared(app)) return 'You'
   return app.author?.trim() || undefined
@@ -49,4 +49,28 @@ export function installListing(appId: string, apps: AppListing[], manifest: AppM
   if (listed) return listed
   if (!manifest || !isOwnUnshared({ id: appId })) return undefined
   return { id: appId, manifest, included: false, owner: true, history: [] }
+}
+
+/** A list in words: "a", "a and b", "a, b and c". */
+const inWords = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
+/**
+ * What Uninstall says goes and what stays: "Its tab, its tools and its skills go with it. What it saved is kept." An app
+ * in sessions only has tabs, any other views; tools and skills when it brings them; a `single` app keeps its data for its
+ * next installation, any other loses it with its keys.
+ */
+export function uninstallLine(
+  manifest: Pick<AppManifest, 'places' | 'repository' | 'mcp' | 'single'> | undefined,
+  { views, skills, others }: { views: number; skills: number; others: boolean }
+): string {
+  const where = sessionsOnly(manifest) ? (views > 1 ? 'its tabs' : 'its tab') : 'its views'
+  const keeps = !!manifest?.single
+  const goes = [
+    where,
+    ...(runningServers(manifest).length ? ['its tools'] : []),
+    ...(skills ? [skills > 1 ? 'its skills' : 'its skill'] : []),
+    ...(keeps ? [] : ['its data', 'its keys'])
+  ]
+  const line = inWords(goes)
+  return [`${line.charAt(0).toUpperCase()}${line.slice(1)} go with it.`, keeps && 'What it saved is kept.', others && 'The other installations of the app stay.'].filter(Boolean).join(' ')
 }

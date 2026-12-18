@@ -7,6 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@renshi/design/com
 import { AddFromLinkDialog } from './AddFromLinkDialog'
 import { AppCard } from './AppCard'
 import { InstallAppDialog } from '../install/InstallAppDialog'
+import { showInstalled } from '../install/after-install'
 import { MarketplaceMenu } from './MarketplaceMenu'
 import { useAppRepositories, useApps, useUpdatedApps } from '../use-apps'
 import { useSettings } from '@/hooks/use-settings'
@@ -97,7 +98,7 @@ export function AppsSettings({ onNavigate }: { onNavigate: (page: SettingsPageId
         appId={installing}
         open={!!installing}
         onOpenChange={(next) => !next && setInstalling(null)}
-        onInstalled={(installation, manifest) => appViewActions()?.open(installation.id, manifest.setup ? '/settings' : undefined, 'apps')}
+        onInstalled={(installation, manifest) => showInstalled(installation, manifest, { from: 'apps' })}
       />
     </div>
   )

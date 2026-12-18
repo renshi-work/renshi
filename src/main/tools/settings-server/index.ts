@@ -5,7 +5,9 @@ import { registerProjectTools } from './project'
 import { registerBookmarkTools } from './bookmarks'
 import { registerSkillTools } from '../../../features/skills/main'
 import { registerAgentTools } from '../../../features/agents/main'
+import { registerAppSettingTools } from '../../../features/apps/main'
 import { getSettings } from '../../settings'
+import { sessionSkills } from '../../sessions/skills'
 import { settingsWriter } from './write'
 import { isNoProject } from '../../../shared/core/no-project'
 
@@ -21,10 +23,12 @@ export type { AskToolContext, SettingsToolsContext } from './context'
  */
 export function registerSettingsTools(server: McpServer, ctx: SettingsToolsContext) {
   registerAppTools(server, ctx)
+  const project = isNoProject(ctx.session.project) ? undefined : ctx.session.project
+  registerAppSettingTools(server, { project, write: settingsWriter(ctx) })
   registerAgentTools(server, { settings: getSettings, write: settingsWriter(ctx) })
-  registerSkillTools(server, { project: ctx.session.project, settings: getSettings, write: settingsWriter(ctx) })
+  registerSkillTools(server, { project: ctx.session.project, settings: () => sessionSkills(ctx.session), write: settingsWriter(ctx) })
   // No project has no project settings: none of its tools (`get_project_settings`, environments, identities…).
-  if (!isNoProject(ctx.session.project)) registerProjectTools(server, ctx)
+  if (project) registerProjectTools(server, ctx)
   // Bookmarks are app-wide: every session keeps them.
   registerBookmarkTools(server, ctx)
 }

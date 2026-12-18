@@ -11,6 +11,8 @@ export interface ViewHandle {
   scroller: HTMLElement
   /** Scrolls as little as it takes to have the caret in view. */
   showCaret(): void
+  /** Puts the caret on a line (from 1) and shows it; none in a document, whose source has the lines. */
+  showLine?(line: number): void
   /** Makes the text `text` as an edit of the user's, which undo takes back; false: this view cannot. */
   replaceText(text: string): boolean
 }

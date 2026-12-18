@@ -24,6 +24,41 @@ export interface AppItemData {
   url?: string
   /** Its page in the app (a route of its router): a click on the pill opens it there. */
   path?: string
+  /**
+   * Files that go with it (SDK 1.5), as paths in `dataDir` or the app's folder of the session (`filesDir`), up to 10 of
+   * 50 MB, 100 MB in all: copied as they are then, and the agent gets where the copies are.
+   */
+  files?: string[]
+  /** Its picture (SDK 1.5: png, jpeg, gif, webp, up to 8 MB), shown on the pill: a path as in `files`. */
+  image?: string
+  /**
+   * How many things went wrong in it (SDK 1.5: a batch's failed tests): above 0, its pill has a red dot. As it is when
+   * handed over: the pill does not follow the app afterwards.
+   */
+  problems?: number
+  /** An item that is a file (an email's attachment, SDK 1.4): it goes into the chat as the file itself, an upload. */
+  file?: AppFile
+}
+
+/** A file a page hands Renshi (SDK 1.4): to save, to open, or as an item. */
+export interface AppFile {
+  name: string
+  /** Its media type: `application/pdf`. */
+  type?: string
+  /** Its bytes, base64. */
+  data: string
+}
+
+/** `AttachToChatButton`'s props (SDK 1.3). */
+export interface AttachToChatButtonProps {
+  /** What goes into the chat (or the new session). */
+  item: AppItemData
+  /** The button's size, as `Button`'s: `sm` by default. */
+  size?: 'xs' | 'sm' | 'default'
+  /** `ghost` (a toolbar, the default) or `outline` (beside other outlined buttons). */
+  variant?: 'ghost' | 'outline'
+  /** The paperclip alone (and the chevron when it lists chats), named by its tooltip: for a narrow toolbar. */
+  iconOnly?: boolean
 }
 
 /** A Renshi session on an item (`useLinkedSessions`). */
@@ -115,6 +150,35 @@ export interface ServerSession {
   project: string
 }
 
+/** An environment of the session's project: a name whose variables a command may run with. */
+export interface SessionEnvironment {
+  id: string
+  name: string
+  /** The one the session runs against. */
+  session?: boolean
+}
+
+/** SDK 1.5: the session a page shows in (`useSession`), or a call comes from. */
+export interface SessionInfo {
+  id: string
+  title: string
+  /** Absolute path of the project. */
+  project: string
+  /** Its git branch, when it is in a repository. */
+  branch?: string
+  /** The project's environments; empty when it has none. */
+  environments: SessionEnvironment[]
+}
+
+/** SDK 1.5: what `useSession()` gives a page: its session, followed as it changes. */
+export interface PageSession extends SessionInfo {
+  /**
+   * Moves on when files of the session's folder changed (those git ignores do not count), as Renshi's Changes sees them
+   * every few seconds while the session is on screen: put it in a query's deps to ask again. 0 outside a git repository.
+   */
+  changed: number
+}
+
 /** A notification as server.ts hands it over, and gets it back in `onNotification` and the actions. */
 export interface SentNotification {
   /** The app's own id, the same for later news about the same thing (an issue's): one row, the latest shown. */
@@ -160,7 +224,7 @@ export interface AppKeyCheck {
  * a secret (a `{{SECRET}}` fails), and its `fetch` reaches only the typed site's origin.
  */
 export interface KeysDescription {
-  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved (hide only `optional` ones). */
+  /** The keys to show, by name, in manifest order; absent = all. Keys not shown are neither required nor saved, except one `fill` gives (SDK 1.4: a mail server found from the address). */
   show?: string[]
   /** Values for fields the user has not typed in (a database name). */
   fill?: Record<string, string>
@@ -170,6 +234,12 @@ export interface KeysDescription {
   hints?: Record<string, string>
   /** One quiet line under the fields: "Odoo 19". */
   line?: string
+  /** SDK 1.3: numbered steps above the line, for a key that must be fetched from the service (at most 6). */
+  steps?: string[]
+  /** SDK 1.4: a field's label instead of the manifest's: `{ MAIL_PASSWORD: 'App password' }`. */
+  labels?: Record<string, string>
+  /** SDK 1.4: where to get a key instead of its manifest `link`, and the link's words: `{ MAIL_PASSWORD: { label: 'Get one', url: 'https://…' } }` (https only). */
+  links?: Record<string, { label: string; url: string }>
   /** The address is wrong: said under that field ("No Odoo at this address."); Install stays disabled. */
   problem?: { key: string; line: string }
 }
@@ -236,4 +306,42 @@ export interface RichTextEditorHandle {
   /** HTML (whatever the editor's format) put where the caret is, the editor focused. */
   insert(html: string): void
   focus(): void
+}
+
+/** SDK 1.5: what one of the app's settings Renshi draws holds: a switch's, or a text's or choice's. */
+export type SettingValue = string | boolean
+
+/** SDK 1.5: one choice of a setting, as server.ts's `settingChoices` gives it. */
+export interface SettingChoice {
+  value: string
+  /** What it is called; its value without. */
+  label?: string
+  /** A quiet word after it: "14 tests". */
+  hint?: string
+}
+
+/**
+ * SDK 1.3: one thing the page can do now, for `useCommands`: Renshi lists it in ⌘K, runs its keys on the page, shows it on
+ * the `?` sheet and in Settings → Shortcuts.
+ */
+export interface PageCommand {
+  /** Stable for the same action, across groups and screens ("archive"): Renshi remembers the user's recent picks by it. */
+  id: string
+  /** What it does, starting with the verb: "Archive", "Go to Inbox", "Mark as unread". */
+  label: string
+  /** A lucide icon's name, in kebab case: "archive", "reply-all". */
+  icon?: string
+  /**
+   * Its key on the page, or several ("enter" or "o"): one key with shift or not ("e", "shift+u", "#", "?", "enter",
+   * "esc", "up", "/"), or two in a row ("g i"). Never mod, ctrl or alt: those are Renshi's, and such a key is dropped.
+   */
+  keys?: string | string[]
+  /** Runs it: from ⌘K, or its key. */
+  run(): void | Promise<void>
+}
+
+/** A titled group of commands: "This conversation", "Mail". */
+export interface PageCommandGroup {
+  title: string
+  commands: PageCommand[]
 }

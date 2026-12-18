@@ -94,7 +94,6 @@ export function projectSettingRows(cwd: string): SettingEntry[] {
     { id: 'project-notes', page, label: 'Project instructions', keywords: `${cwd} testing notes instructions accounts credentials prompt` },
     { id: 'project-worktrees', page, label: 'Default for new sessions', keywords: `${cwd} project folder separate copy current branch new branch worktree checkout git branch isolate` },
     { id: 'project-setup', page, label: 'Setup script', keywords: `${cwd} install dependencies env copy` },
-    { id: 'project-tests', page, label: 'Playwright tests', keywords: `${cwd} test cases e2e playwright config batch detect` },
     { id: 'project-run', page, label: 'Run command', keywords: `${cwd} dev server start terminal` },
     { id: 'project-avatar', page, label: 'Avatar', keywords: `${cwd} avatar letters initials monogram colour color icon` },
     { id: 'project-pinned', page, label: 'Pinned', keywords: `${cwd} pin top project menu favourite favorite` },

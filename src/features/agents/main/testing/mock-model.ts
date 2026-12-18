@@ -22,12 +22,27 @@ export interface MockCall {
 
 type PlannedCall = MockCall & { namespace?: string }
 
+/**
+ * The test tools of the Testing app (resources/apps/vqa/testing, `tools.ts`), as its server lists them: served at
+ * `/mcp/<token>/testing`, they answer with a batch that passed.
+ */
+export const TESTING_TOOLS: Record<string, string> = {
+  list_test_cases: "List the project's Playwright tests, or those whose title, file or tag match a query.",
+  run_tests: "Run tests of the project's Playwright suite as a test batch the user follows in Testing. Use it whenever the user asks to run tests.",
+  wait_for_test_batch: 'Wait for a test batch to end and return its results.',
+  read_test_result: 'Read one test of a batch whole: its steps, every try, the error, and the paths of its picture, video and trace.'
+}
+
 export interface MockModel {
   url: string
   /** Makes the next request that says `marker` (the message just sent) answer with one of these calls, then text again. */
   callOnce(marker: string, calls: MockCall[]): void
   /** The MCP servers whose tools the agent listed, by the last part of their path. */
   listed: Set<string>
+  /** The tools the agent called on them, as `<server>/<tool>`. */
+  called: string[]
+  /** The requests made to the model, as they came. */
+  asked: string[]
   /** One line per request, and per connection refused to anywhere else. */
   log: string[]
   close(): void
@@ -64,6 +79,8 @@ function offered({ tools = [], input }: ModelRequest): Map<string, string | unde
 export async function startMockModel(): Promise<MockModel> {
   const log: string[] = []
   const listed = new Set<string>()
+  const called: string[] = []
+  const asked: string[] = []
   let planned: { marker: string; calls: MockCall[] } | undefined
   let count = 0
 
@@ -91,11 +108,15 @@ export async function startMockModel(): Promise<MockModel> {
     log.push(`${req.method} ${req.url} (${text.length} bytes)`)
     const path = new URL(req.url ?? '/', 'http://mock').pathname
     if (path.startsWith('/mcp/')) {
-      if (text.includes('"tools/list"')) listed.add(path.split('/').at(-1)!)
-      return answerMcp(req, res, text)
+      const server = path.split('/').at(-1)!
+      if (text.includes('"tools/list"')) listed.add(server)
+      const call = text.includes('"tools/call"') ? (JSON.parse(text) as { params?: { name?: string } }).params?.name : undefined
+      if (call) called.push(`${server}/${call}`)
+      return answerMcp(req, res, text, server)
     }
     if (req.method !== 'POST') return json(res, 404, { error: { type: 'not_found_error', message: 'Not on the mock model.' } })
     if (path.endsWith('/count_tokens')) return json(res, 200, { input_tokens: 10 })
+    asked.push(text)
     const request = JSON.parse(text || '{}') as ModelRequest
     const id = `mock_${++count}`
     if (path.endsWith('/messages')) return anthropic(res, id, request, callFor(text, request))
@@ -114,6 +135,8 @@ export async function startMockModel(): Promise<MockModel> {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     callOnce: (marker, calls) => (planned = { marker, calls }),
     listed,
+    called,
+    asked,
     log,
     close() {
       server.close()
@@ -185,12 +208,16 @@ function openai(res: ServerResponse, id: string, { model }: ModelRequest, call: 
   stream(res, events.map((e, sequence_number) => ({ ...e, sequence_number })))
 }
 
-/** Renshi's servers as an agent sees them, with two tools: it connects, lists them and may call the one with an image. */
-async function answerMcp(req: IncomingMessage, res: ServerResponse, text: string) {
+/** Renshi's servers as an agent sees them: Testing's with its test tools, the others with two (one returns an image). */
+async function answerMcp(req: IncomingMessage, res: ServerResponse, text: string, name: string) {
   if (req.method !== 'POST') return json(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null })
   const server = new McpServer({ name: 'mock', version: '1.0.0' })
-  server.registerTool('mock_tool', { description: 'Does nothing.' }, () => ({ content: [{ type: 'text', text: 'Done.' }] }))
-  server.registerTool(IMAGE_TOOL, { description: 'Returns an image.' }, () => ({ content: [{ type: 'text', text: 'One image.' }, { type: 'image', data: MOCK_IMAGE, mimeType: 'image/png' }] }))
+  if (name === 'testing') {
+    for (const [tool, description] of Object.entries(TESTING_TOOLS)) server.registerTool(tool, { description }, () => ({ content: [{ type: 'text', text: 'Batch 1: all tests passed.' }] }))
+  } else {
+    server.registerTool('mock_tool', { description: 'Does nothing.' }, () => ({ content: [{ type: 'text', text: 'Done.' }] }))
+    server.registerTool(IMAGE_TOOL, { description: 'Returns an image.' }, () => ({ content: [{ type: 'text', text: 'One image.' }, { type: 'image', data: MOCK_IMAGE, mimeType: 'image/png' }] }))
+  }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => void server.close())
   await server.connect(transport)

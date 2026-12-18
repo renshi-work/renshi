@@ -106,22 +106,22 @@ describe('a copy of an app', () => {
     const from = join(included, name)
     const own = join(apps, 'you', name)
     copyAppFiles(from, own, `you/${name}`, { copyOf: `vqa/${name}` })
-    expect(pkg(own)).toMatchObject({ license: 'Apache-2.0', basedOn: { app: `vqa/${name}`, author: 'Neocap SRL' } })
+    expect(pkg(own)).toMatchObject({ license: 'Apache-2.0', basedOn: { app: `vqa/${name}`, author: 'Renshi' } })
     expect(pkg(own)).not.toHaveProperty('author')
 
     const files = publishedFiles(own, { version: '1.0.0', author: 'Ann' })
     expect(String(files.get('LICENSE'))).toBe(readFileSync(join(__dirname, '../../../../../LICENSE'), 'utf8'))
     expect(String(files.get('NOTICE'))).toContain('Copyright 2026 Neocap SRL')
-    expect(published(files)).toMatchObject({ author: 'Ann', basedOn: { app: `vqa/${name}`, author: 'Neocap SRL' } })
+    expect(published(files)).toMatchObject({ author: 'Ann', basedOn: { app: `vqa/${name}`, author: 'Renshi' } })
     // The copy itself is no change to the app: a session that was editing it has nothing to bring back.
     expect(sameFiles(publishedFiles(from), publishedFiles(own))).toBe(true)
   })
 
   it('of a copy keeps the whole line, and an update of it from its session too', () => {
     const shared = mkdtempSync(join(tmpdir(), 'renshi-shared-'))
-    writeFileSync(join(shared, 'package.json'), JSON.stringify({ name: 'triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Neocap SRL' }, renshi: { id: 'ann.apps/triage', name: 'Triage' } }))
+    writeFileSync(join(shared, 'package.json'), JSON.stringify({ name: 'triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Renshi' }, renshi: { id: 'ann.apps/triage', name: 'Triage' } }))
     const own = join(apps, 'you', 'triage')
-    const line = { app: 'ann.apps/triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Neocap SRL' } }
+    const line = { app: 'ann.apps/triage', author: 'Ann', basedOn: { app: 'vqa/jira', author: 'Renshi' } }
     copyAppFiles(shared, own, 'you/triage', { copyOf: 'ann.apps/triage' })
     expect(pkg(own).basedOn).toEqual(line)
 

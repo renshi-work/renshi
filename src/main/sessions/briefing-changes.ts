@@ -46,7 +46,7 @@ type BookmarkFact = { name: string; url: string; description?: string }
 export type SectionFacts = {
   browsers: { identities: { name: string; description?: string; bookmarks: BookmarkFact[] }[]; privateBookmarks: BookmarkFact[] }
   /** `pages`: the line on the items the installed apps can show. */
-  tools: { connectors: { name: string; label: string; building?: true }[]; pages?: string }
+  tools: { connectors: { name: string; label: string; building?: true; about?: string }[]; pages?: string }
   user: { name: string }
   /**
    * `shared`: other chats work in this separate copy, which decides who commits (in the project folder the rules never depend
@@ -63,8 +63,8 @@ export type SectionFacts = {
   variables: { variables: ContextVariable[]; rules: VariableRules }
   /** The file holding the chat's briefing: a branch has its own, its conversation names the source's. */
   context: { file: string }
-  /** `content`: a hash of the files the agent reads. */
-  skills: { skills: (ContextSkill & { content: string })[] }
+  /** `content`: a hash of the files the agent reads. `dir`: where they are, for a session with a folder of its own (`skillsPluginDir`). */
+  skills: { skills: (ContextSkill & { content: string })[]; dir?: string }
   appRepository: { path: string }
   instructions: { text: string }
 }
@@ -203,12 +203,12 @@ const tools: Rule<SectionFacts['tools']> = (known, now) => {
   const pages = known?.facts.pages !== now?.facts.pages
   if (!moved.length && !pages) return undefined
   const gone = removed.filter((c) => !added.some((a) => a.name === c.name))
-  // The connector of the app being built comes with the agent's own work: not a setting the user changed.
-  const line = moved.some((c) => !c.building) ? 'connectors' : pages ? 'installed apps' : undefined
+  // The servers of the app being built comes with the agent's own work: not a setting the user changed.
+  const line = moved.some((c) => !c.building) ? 'tools' : pages ? 'installed apps' : undefined
   return {
     note: newText('Other tools', known, now),
     pending: [
-      ...(moved.length ? [pend('Connectors', [...added.map((c) => c.label), ...gone.map((c) => `${c.label} removed`)].join(', '))] : []),
+      ...(moved.length ? [pend('Tools', [...added.map((c) => c.label), ...gone.map((c) => `${c.label} removed`)].join(', '))] : []),
       ...(pages ? [pend('Installed apps')] : [])
     ],
     ...(line && { line })
@@ -366,10 +366,11 @@ const skills: Rule<SectionFacts['skills']> = (known, now) => {
     return described || was.content !== s.content ? [{ ...s, described }] : []
   })
   const all = [...added, ...changed, ...removed]
-  if (!all.length) return undefined
   // The agents that cannot load skills themselves read them at the paths their briefing lists.
   const listed = !!now?.text
-  const list = listed && (added.length > 0 || removed.length > 0 || changed.some((s) => s.described))
+  const moved = listed && !!known && known.facts.dir !== now.facts.dir
+  if (!all.length && !moved) return undefined
+  const list = listed && (moved || added.length > 0 || removed.length > 0 || changed.some((s) => s.described))
   const notes = [
     list && newText('Project skills', known, now),
     ...(list ? [] : added.map((s) => `The skill ${s.invoke} was added: ${oneLine(s.description)}`)),
@@ -380,7 +381,7 @@ const skills: Rule<SectionFacts['skills']> = (known, now) => {
     ),
     ...(list ? [] : removed.map((s) => `The skill ${s.invoke} was removed: it is not available any more.`))
   ]
-  return { note: notes.filter(Boolean).join('\n'), pending: [pend('Skills', [...new Set(all.map((s) => s.name))].join(', '))], line: 'skills' }
+  return { note: notes.filter(Boolean).join('\n'), ...(all.length ? { pending: [pend('Skills', [...new Set(all.map((s) => s.name))].join(', '))], line: 'skills' } : { pending: [] }) }
 }
 
 /** Its file moves with a branch only: nothing for the Context tab to list. */
@@ -390,7 +391,7 @@ const context: Rule<SectionFacts['context']> = (known, now) =>
 /** Each section's heading, and its name in the Context tab's list where that is another. */
 const TITLES: Record<keyof SectionFacts, { title: string; label?: string }> = {
   browsers: { title: 'Browser', label: 'Browsers' },
-  tools: { title: 'Other tools', label: 'Connectors' },
+  tools: { title: 'Other tools', label: 'Tools' },
   user: { title: 'The user', label: 'Your name' },
   workspace: { title: 'Workspace' },
   environment: { title: 'Environment' },

@@ -85,6 +85,20 @@ export function skillCommandName(provider: ProviderId, name: string, plugin: str
   }
 }
 
+/**
+ * Agents that get a skill's name with a hyphen for the colon after an app's short name (`testing-set-up`), in its file and
+ * in the messages sent: DeepSeek, not tried with a colon, which the Agent Skills rules do not allow. Claude Code, Copilot
+ * and Codex take it (`pnpm check:agents`). People always see the colon.
+ */
+export const PLAIN_SKILL_NAMES: Record<ProviderId, boolean> = { claude: false, codex: false, copilot: false, deepseek: true }
+
+/** A message as its agent reads it: the apps' skills it calls (`names`: `testing:set-up`) by the names that agent has for them. */
+export function plainSkillNames(provider: ProviderId, text: string, names: string[]): string {
+  if (!PLAIN_SKILL_NAMES[provider]) return text
+  const prefix = COMMAND_PREFIX[provider]
+  return names.reduce((out, name) => out.replace(new RegExp(`(^|[\\s("'\`])\\${prefix}${name}(?![\\w:-])`, 'g'), (_, before: string) => `${before}${prefix}${name.replace(':', '-')}`), text)
+}
+
 /** The text that calls an app skill in a message: a Claude plugin skill, a Codex mention, a Copilot or DeepSeek slash. */
 export function skillInvocation(provider: ProviderId, name: string, plugin: string): string {
   return `${COMMAND_PREFIX[provider]}${skillCommandName(provider, name, plugin)}`
