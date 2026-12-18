@@ -21,6 +21,8 @@ export interface ToolbarPlaces {
   screenshot: boolean
   /** The address keeps its least width: in a narrow panel Stop, its time and its chat come first. */
   addressFloor: boolean
+  /** The pinned extensions' icons are in the toolbar; in a narrow panel they fold into the puzzle (its menu lists them all). */
+  pinned: boolean
 }
 
 export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }: { pages: number; compact: boolean; fullScreen: boolean; picking: boolean; recording: boolean }): ToolbarPlaces {
@@ -30,12 +32,16 @@ export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }
     comment: !compact || picking,
     viewport: !compact,
     screenshot: !compact || !(picking || recording),
-    addressFloor: !compact || !recording
+    addressFloor: !compact || !recording,
+    pinned: !compact
   }
 }
 
-/** A control that can go away while it has the focus, as its element says it (`data-focus-part`). `tab`: a page's, or its ×. */
-export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'more'
+/**
+ * A control that can go away while it has the focus, as its element says it (`data-focus-part`). `tab`: a page's, or its
+ * ×; `extension`: a pinned extension's icon (unpinned, turned off, folded into the puzzle).
+ */
+export type FocusPart = 'tab' | 'new-tab' | 'full-screen' | 'comment' | 'viewport' | 'extension' | 'puzzle' | 'more'
 
 const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   tab: ['tab', 'new-tab'],
@@ -43,6 +49,8 @@ const HEIRS: Record<FocusPart, readonly FocusPart[]> = {
   'full-screen': ['full-screen', 'more'],
   comment: ['comment', 'more'],
   viewport: ['viewport', 'more'],
+  extension: ['extension', 'puzzle', 'more'],
+  puzzle: ['puzzle', 'more'],
   more: ['more']
 }
 

@@ -17,6 +17,7 @@ import {
   MousePointerClickIcon,
   PlusIcon,
   PrinterIcon,
+  PuzzleIcon,
   RotateCwIcon,
   SearchIcon,
   SquareTerminalIcon,
@@ -24,7 +25,7 @@ import {
   TriangleAlertIcon,
   XIcon
 } from 'lucide-react'
-import { bookmarksOf } from '../shared'
+import { bookmarksOf, CHROME_WEB_STORE_URL, type ToolbarExtension } from '../shared'
 import type { Capture, ElementPick, ScreenshotFrame } from '../../captures/shared'
 import type { BookmarkOwner, BrowserState, ViewportPreset } from '../shared'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
@@ -68,7 +69,11 @@ import { clearRecordingNotice, noteRecording, noticeChat, settleRecordingNotice,
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
-import { browsersClient } from './client'
+import { browserExtensionsClient, browsersClient } from './client'
+import { ExtensionRows, useAddingOn } from './extensions/ExtensionRows'
+import { openExtensionPopup, ToolbarExtensions, useDeferredPopup, type PanelExtensions } from './extensions/ToolbarExtensions'
+import { moreMenuExtensions } from './extensions/toolbar-extensions'
+import type { ExtensionActions } from './extensions/ExtensionIconMenu'
 import { escapeLeavesFullScreen } from './strip'
 import { focusHeir, isCompact, toolbarPlaces, type FocusPart } from './toolbar'
 import { ignore, report } from '@/lib/report'
@@ -154,7 +159,8 @@ export function BrowserPanel({
   onViewCapture,
   fullScreen = false,
   onToggleFullScreen,
-  banner
+  banner,
+  extensions
 }: {
   sessionId: string
   /** Every control acts on this browser. */
@@ -202,6 +208,8 @@ export function BrowserPanel({
   onToggleFullScreen?: () => void
   /** A row right under the toolbar (core's: in full screen, a chat waiting on the user). */
   banner?: ReactNode
+  /** Its identity's Chrome extensions: the toolbar's icons and puzzle, their rows, ⋯'s line (none given: none of it). */
+  extensions?: PanelExtensions
 }) {
   const targets = useChatTargets()
   /** Where a saved capture went: that chat is shown, the caret in its composer, or a chat tab opens with it attached. */
@@ -532,6 +540,29 @@ export function BrowserPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [fullScreen, onToggleFullScreen])
 
+  // Its identity's extensions (canvas "Browser extensions", rows 1, 2, 5, 6): the pinned icons and the puzzle, their
+  // popups (a native window under the icon, closed by any Renshi menu or dialog opening), the rows under the toolbar.
+  const extState = state?.extensions
+  const extIdentity = extensions?.identity ?? null
+  const adding = useAddingOn(extIdentity?.id)
+  const openPopup = useDeferredPopup((item: { id: string; name: string }) => openExtensionPopup(toolbar.current, browserId, item))
+  const popupOpen = !!extState?.popup
+  useEffect(() => {
+    if (overlayOpen && popupOpen) browserExtensionsClient.closePopup()
+  }, [overlayOpen, popupOpen])
+  const setExtension = (item: ToolbarExtension, change: { off?: boolean; pinned?: boolean }) =>
+    extIdentity && report(applySettings({ type: 'extension.set', identity: extIdentity.id, id: item.id, change }), `Could not change ${item.name}`)
+  const extensionActions: ExtensionActions = {
+    open: openPopup,
+    setPinned: (item, pinned) => setExtension(item, { pinned }),
+    setOff: (item, off) => setExtension(item, { off }),
+    options: (item) => report(browserExtensionsClient.openOptions(browserId, item.id), `Could not open the options of ${item.name}`),
+    remove: (item) => extensions?.onRemove({ id: item.id, name: item.name }),
+    manage: () => extensions?.onManage()
+  }
+  const moreExtensions = extensions ? moreMenuExtensions(!!extIdentity, extState) : null
+  const identityName = (id: string) => settings.browserIdentities.find((i) => i.id === id)?.name ?? 'this identity'
+
   const errorRow = error && (
     <div role="alert" className="flex h-8 shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 text-xs text-destructive">
       <CircleAlertIcon className="size-3.5 shrink-0" />
@@ -649,6 +680,19 @@ export function BrowserPanel({
               ) : undefined
             }
           />
+          {extensions && extIdentity && (
+            <ToolbarExtensions
+              identity={extIdentity.name}
+              state={extState}
+              compact={!places.pinned}
+              adding={adding}
+              driver={extensions.driver}
+              actions={extensionActions}
+              onStore={() => report(browsersClient.newTab(browserId, CHROME_WEB_STORE_URL), 'Could not open the Chrome Web Store')}
+              onTakeBack={extensions.onTakeBack}
+              onShowChat={extensions.onShowChat}
+            />
+          )}
           {!places.row && (
             <ToolbarButton data-focus-part="new-tab" aria-label="New tab" onClick={() => void newTab()}>
               <PlusIcon />
@@ -834,6 +878,21 @@ export function BrowserPanel({
                     {settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'}
                     <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.toggleBookmarksBar.keys)}</DropdownMenuShortcut>
                   </DropdownMenuItem>
+                  {moreExtensions === 'manage' && (
+                    <DropdownMenuItem onSelect={extensionActions.manage}>
+                      <PuzzleIcon />
+                      Extensions…
+                    </DropdownMenuItem>
+                  )}
+                  {moreExtensions === 'private' && (
+                    <DropdownMenuItem disabled className="items-start">
+                      <PuzzleIcon className="mt-0.5" />
+                      <span className="flex flex-col gap-0.5">
+                        Extensions
+                        <span className="text-xs text-muted-foreground">A Private browser has none: it keeps nothing. They live on an identity.</span>
+                      </span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={!hasPage} onSelect={openFind}>
                     <SearchIcon />
@@ -861,6 +920,25 @@ export function BrowserPanel({
         </div>
 
         {banner}
+        {extensions && (
+          <ExtensionRows
+            browserId={browserId}
+            identityName={identityName}
+            iconOf={(id) => extState?.items.find((i) => i.id === id)?.icon}
+            compact={compact}
+            openIn={extensions.openIn}
+            onOpenPopup={(id) => {
+              const item = extState?.items.find((i) => i.id === id)
+              if (item) openPopup(item)
+            }}
+            onRetry={(row) =>
+              void browserExtensionsClient.prepare(row.identity, { kind: 'store', link: row.id }).then(
+                (prepared) => prepared && extensions.onConsent(prepared),
+                (err) => setError(errorMessage(err))
+              )
+            }
+          />
+        )}
         {barShown && (
           <BrowserBookmarksBar
             owner={bookmarkOwner}
