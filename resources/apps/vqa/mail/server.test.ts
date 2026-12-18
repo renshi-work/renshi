@@ -36,9 +36,12 @@ const { dropImap } = await import('./imap')
 const { threadOf, hash } = await import('./sync')
 const { emailHtml, emailText } = await import('./compose')
 const { htmlText, mailHtml } = await import('./text')
+const { cleanSignature, migrateSignatures, signatureBlockHtml, splitSignatureBlock } = await import('./signature')
 const { mailboxState } = await import('./format')
 const { REVIEW_SAVE_MS } = await import('./agent/data')
 
+// A PNG of one pixel.
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const SAM = 'sam@harbourline.example'
 const OPS = 'ops@quay.example'
 const ALEKS = 'Aleksandra Wiśniewska <aleksandra@northwind.example>'
@@ -152,7 +155,7 @@ describe('several mailboxes', () => {
     const crane = await server.conversation(await threadOfSubject('Crane 4 report', 'b2c3d4e5'), inbox)
     await server.startDraft('reply', crane.last!)
     server.linkSession(crane.thread, 's1')
-    server.setPrefs({ accounts: { b2c3d4e5: { name: 'Ops', signature: '' } }, defaultAccount: 'b2c3d4e5' })
+    server.setPrefs({ accounts: { b2c3d4e5: { name: 'Ops' } }, defaultAccount: 'b2c3d4e5' })
     host.accounts.splice(1, 1)
     await server.onAccountRemoved('b2c3d4e5')
     expect((await rows()).every((r) => r.account === '1')).toBe(true)
@@ -165,7 +168,7 @@ describe('several mailboxes', () => {
 
 describe('a mailbox’s name in Mail', () => {
   it('is kept per mailbox (the first one’s at the top, as v1’s fields), shown for it, and goes with it', async () => {
-    server.setPrefs({ mailboxName: 'Work', accounts: { b2c3d4e5: { name: 'Ops desk', signature: '', mailboxName: ' Quay ' } } })
+    server.setPrefs({ mailboxName: 'Work', accounts: { b2c3d4e5: { name: 'Ops desk', mailboxName: ' Quay ' } } })
     expect(server.prefs()).toMatchObject({ name: '', mailboxName: 'Work', accounts: { b2c3d4e5: { mailboxName: ' Quay ' } } })
     expect(server.accountsView().map((v) => [v.address, v.mailboxName, v.name])).toEqual([
       [SAM, 'Work', ''],
@@ -185,7 +188,7 @@ describe('a mailbox’s name in Mail', () => {
     expect(server.agentSet(set.id)!.items.map((i) => i.account)).toEqual(['b2c3d4e5'])
     expect(await said(tools.search_mail, await tools.search_mail.run({ query: 'berth' }, agent()))).toContain('· Berth 4 closed on Friday · Quay (unread)')
     // Two mailboxes of one name: the agent names one by its address.
-    server.setPrefs({ accounts: { b2c3d4e5: { name: '', signature: '', mailboxName: 'work' } } })
+    server.setPrefs({ accounts: { b2c3d4e5: { name: '', mailboxName: 'work' } } })
     await expect(tools.search_mail.run({ query: 'berth', mailbox: 'Work' }, agent())).rejects.toThrow(`Several mailboxes are called "Work": name one by its address (Work (${SAM}), work (${OPS})).`)
     host.accounts.splice(1, 1)
     await server.onAccountRemoved('b2c3d4e5')
@@ -604,8 +607,6 @@ describe('undo after Send', () => {
 })
 
 describe('pictures in a reply', () => {
-  // A PNG of one pixel.
-  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   const MB = 1024 * 1024
   const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')
   const cidIn = (src: string) => src.slice('cid:'.length)
@@ -820,14 +821,299 @@ describe('the agent’s filing', () => {
   })
 })
 
+describe('signatures', () => {
+  const MB = 1024 * 1024
+  const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')
+  const cidIn = (src: string) => src.slice('cid:'.length)
+  const save = { for: 'save' as const, pictures: new Set<string>() }
+  const count = (sql: string, ...p: string[]) => (host.client.prepare(sql).get(...p) as { n: number }).n
+
+  describe('the cleaner', () => {
+    // A signature as a signature maker's page gives it, pasted whole.
+    const PASTED = `<html><head><meta charset="utf-8"><title>Sig</title><style>td{color:red}</style><link rel="stylesheet" href="https://sigmaker.example/s.css"><script src="https://sigmaker.example/track.js?u=1"></script></head><body onload="x()">
+<table cellpadding="0" cellspacing="0" border="0" class="sig" id="s1" data-x="1" style="border-collapse: collapse; background: url(https://evil.example/bg.png)"><tr><td valign="top" style="padding-right: 12px; color: #1a2b3c; font-family: Arial, sans-serif; background-image: url(https://evil.example/x.png)"><img src="https://cdn.sigmaker.example/logo.png" alt="Harbourline" width="64" height="64" onerror="x()"></td><td><font color="#003366" size="4" face="Georgia">Sam Rivera</font><br><center>Berth planning</center><a href="javascript:alert(1)">Click</a> <a href="https://harbourline.example" target="_blank">harbourline.example</a> <a href="tel:+442000000000">+44 20 0000 0000</a></td></tr></table>
+<form action="https://sigmaker.example/sub"><input type="hidden" name="u" value="1"><input type="email" placeholder="Subscribe"><button>Go</button></form><iframe src="https://video.example/embed/1"></iframe><svg><circle r="1"/></svg></body></html>`
+
+    it('removes each kind once, in words, keeping tables, inline styles and links', () => {
+      const { html, removed } = cleanSignature(PASTED, save)
+      expect(removed).toEqual([
+        'a style sheet; the styles written on the elements are kept',
+        'a script (sigmaker.example/track.js)',
+        'event handlers',
+        'a link to javascript:…',
+        'a form with a “Subscribe” field',
+        'a frame (video.example/embed/1)',
+        'a picture drawn in SVG, which mail programs do not show'
+      ])
+      expect(html).toBe(
+        '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse"><tr>' +
+          '<td valign="top" style="padding-right: 12px; color: #1a2b3c; font-family: Arial, sans-serif"><img src="https://cdn.sigmaker.example/logo.png" alt="Harbourline" width="64" height="64"></td>' +
+          '<td><span style="color: #003366; font-size: 18px; font-family: Georgia">Sam Rivera</span><br><div style="text-align: center">Berth planning</div>Click <a href="https://harbourline.example">harbourline.example</a> <a href="tel:+442000000000">+44 20 0000 0000</a></td>' +
+          '</tr></table>'
+      )
+      // Idempotent: its output cleaned again is the same, and nothing more goes.
+      expect(cleanSignature(html, save)).toEqual({ html, removed: [] })
+    })
+
+    it('keeps only what loads nothing: url() and the like go from styles, every other address from links', () => {
+      const { html, removed } = cleanSignature(
+        '<p style="color: red; background: url(x.png); background-image: url(y.png); width: expression(alert(1)); font-size: var(--x); margin: 0 \\61; display: flex; position: fixed">a</p>' +
+          '<a href="data:text/html,x">b</a><a href="vbscript:x">c</a><a href="/relative">d</a><a href="#top">e</a><a href="mailto:sam@harbourline.example">f</a>' +
+          '<p>unclosed<span style="font-weight: bold">x</p></div><b>end',
+        save
+      )
+      expect(html).toBe('<p style="color: red; display: flex">a</p>bcde<a href="mailto:sam@harbourline.example">f</a><p>unclosed<span style="font-weight: bold">x</span></p><b>end</b>')
+      expect(removed).toEqual(['a link to data:…', 'a link to vbscript:…', 'a link to “/relative”'])
+      expect(cleanSignature(html, save).html).toBe(html)
+    })
+
+    it('keeps a picture as the mailbox’s or the draft’s, never one from the web when sending', () => {
+      const owned: string[] = []
+      const own = (type: string, base64: string) => (owned.push(`${type};${base64.length}`), 'cid:new@renshi')
+      const html = `<img src="cid:mine@renshi" alt="Logo"><img src="cid:other@renshi" alt="Other"><img src="https://cdn.example/a.png" alt="Web"><img src="data:image/png;base64,${PNG}" alt="Pasted"><img src="data:image/svg+xml;base64,PHN2Zz4=" alt="Drawn"><img src="file:///etc/x.png">`
+      const saved = cleanSignature(html, { for: 'save', pictures: new Set(['mine@renshi']), own })
+      expect(saved.html).toBe('<img src="cid:mine@renshi" alt="Logo">Other<img src="https://cdn.example/a.png" alt="Web"><img src="cid:new@renshi" alt="Pasted">Drawn')
+      expect(saved.removed).toEqual(['a picture that could not be kept (“Drawn”)'])
+      expect(owned).toEqual([`image/png;${PNG.length}`])
+      const sent = cleanSignature(saved.html, { for: 'send', pictures: new Set(['new@renshi']) })
+      // Sending: the draft's own only; a web picture, the mailbox's and any other go without a word to the reader.
+      expect(sent.html).toBe('Other<img src="cid:new@renshi" alt="Pasted">Drawn')
+    })
+
+    it('splits a draft around its last block, balanced on divs', () => {
+      const inner = '<div><table><tr><td>Sam</td></tr></table></div><p>Harbourline</p>'
+      const html = `<p>Hi</p>${signatureBlockHtml('s1', 'Full & co', inner)}<p>after</p>`
+      expect(html).toContain('data-renshi-signature-name="Full &amp; co"')
+      expect(splitSignatureBlock(html)).toEqual({ before: '<p>Hi</p>', after: '<p>after</p>', block: { id: 's1', name: 'Full & co', inner } })
+      expect(splitSignatureBlock(`${signatureBlockHtml('a', 'A', '<p>A</p>')}<p>x</p>${signatureBlockHtml('b', 'B', '<div>B</div>')}`)).toEqual({
+        before: `${signatureBlockHtml('a', 'A', '<p>A</p>')}<p>x</p>`,
+        after: '',
+        block: { id: 'b', name: 'B', inner: '<div>B</div>' }
+      })
+      expect(splitSignatureBlock('<p>No block</p><!-- <div data-renshi-signature="x"> -->')).toEqual({ before: '<p>No block</p><!-- <div data-renshi-signature="x"> -->', after: '' })
+      // One never closed runs to the end.
+      expect(splitSignatureBlock('<p>Hi</p><div data-renshi-signature="s" data-renshi-signature-name="S"><div>Sam</div>')).toMatchObject({ before: '<p>Hi</p>', after: '', block: { inner: '<div>Sam</div>' } })
+    })
+  })
+
+  describe('v1’s plain text', () => {
+    it('becomes one signature named “Signature” on the first read, the first mailbox’s and another’s, written once', () => {
+      const v1 = { name: 'Sam', signature: 'Sam Rivera\nBerth <4> & quay', images: 'ask', imagesFrom: [], accounts: { b2c3d4e5: { name: 'Ops', signature: 'Ops desk' }, c3: { name: '', signature: '  ' } } }
+      host.client.prepare("INSERT INTO prefs (name, value) VALUES ('prefs', ?)").run(JSON.stringify(v1))
+      const prefs = server.prefs()
+      expect(prefs).toMatchObject({ signatures: [{ id: 'v1', name: 'Signature', html: '<p>Sam Rivera<br>Berth &lt;4&gt; &amp; quay</p>' }], defaultSignature: 'v1' })
+      expect(prefs.accounts).toEqual({ b2c3d4e5: { name: 'Ops', signatures: [{ id: 'v1', name: 'Signature', html: '<p>Ops desk</p>' }], defaultSignature: 'v1' }, c3: { name: '' } })
+      expect('signature' in prefs).toBe(false)
+      // Written back: the stored prefs hold no v1 text, and migrating them again changes nothing.
+      const stored = JSON.parse((host.client.prepare("SELECT value FROM prefs WHERE name = 'prefs'").get() as { value: string }).value)
+      expect(stored).toEqual(prefs)
+      expect(migrateSignatures(prefs)).toBe(prefs)
+      expect(server.accountsView().map((v) => [v.signatures, v.defaultSignature])).toEqual([
+        [[{ id: 'v1', name: 'Signature' }], 'v1'],
+        [[{ id: 'v1', name: 'Signature' }], 'v1']
+      ])
+      // Once: deleted, it does not come back.
+      server.deleteSignature('1', 'v1')
+      expect(server.signatures('1')).toEqual({ signatures: [] })
+      expect(server.prefs().signatures).toEqual([])
+    })
+
+    it('is never written by setPrefs, nor are the signatures', () => {
+      server.saveSignature('b2c3d4e5', { id: 'ops', name: 'Ops', html: '<p>Ops desk</p>' })
+      server.setPrefs({
+        name: 'Sam',
+        signature: 'Old text',
+        signatures: [{ id: 'evil', name: 'Evil', html: '<script>x()</script>' }],
+        defaultSignature: 'evil',
+        accounts: { b2c3d4e5: { name: 'Ops', signature: 'Old', signatures: [], defaultSignature: 'none' } }
+      })
+      const prefs = server.prefs()
+      expect(prefs.name).toBe('Sam')
+      expect(prefs.signatures).toBeUndefined()
+      expect('signature' in prefs).toBe(false)
+      expect(prefs.accounts?.b2c3d4e5).toMatchObject({ name: 'Ops', signatures: [{ id: 'ops' }], defaultSignature: 'ops' })
+      expect(prefs.accounts?.b2c3d4e5).not.toHaveProperty('signature')
+    })
+  })
+
+  describe('saving', () => {
+    it('cleans each one, keeps the order and the default rules', () => {
+      const full = server.saveSignature('1', { id: 'full', name: ' Full ', html: '<p>Sam</p><script src="https://t.example/a.js"></script>' })
+      expect(full.removed).toEqual(['a script (t.example/a.js)'])
+      expect(full.signature).toMatchObject({ id: 'full', name: 'Full', html: '<p>Sam</p>', savedAt: expect.any(Number) })
+      // The first is the default; a second is not, unless asked.
+      expect(full.list.defaultSignature).toBe('full')
+      expect(server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' }).list.defaultSignature).toBe('full')
+      expect(server.saveSignature('1', { id: 'mid', name: 'Mid', html: '<p>Sam R.</p>' }, { at: 1, makeDefault: true }).list).toMatchObject({
+        signatures: [{ id: 'full' }, { id: 'mid' }, { id: 'short' }],
+        defaultSignature: 'mid'
+      })
+      // Saved again: in its place, its `at` ignored.
+      expect(server.saveSignature('1', { id: 'full', name: 'Full', html: '<p>Sam Rivera</p>' }, { at: 2 }).list.signatures.map((s) => [s.id, s.html])).toEqual([
+        ['full', '<p>Sam Rivera</p>'],
+        ['mid', '<p>Sam R.</p>'],
+        ['short', '<p>S.</p>']
+      ])
+      expect(server.setDefaultSignature('1', 'short').defaultSignature).toBe('short')
+      expect(() => server.setDefaultSignature('1', 'gone')).toThrow('This signature is no longer here.')
+      // The default deleted: the first one left.
+      expect(server.deleteSignature('1', 'short')).toMatchObject({ signatures: [{ id: 'full' }, { id: 'mid' }], defaultSignature: 'full' })
+      expect(server.deleteSignature('1', 'mid').defaultSignature).toBe('full')
+      // Undo: saved again at its place.
+      expect(server.saveSignature('1', { id: 'mid', name: 'Mid', html: '<p>Sam R.</p>' }, { at: 0 }).list.signatures.map((s) => s.id)).toEqual(['mid', 'full'])
+      // Each mailbox its own.
+      expect(server.signatures('b2c3d4e5')).toEqual({ signatures: [] })
+      server.saveSignature('b2c3d4e5', { id: 'ops', name: 'Ops', html: '<p>Ops desk</p>' })
+      expect(server.prefs().accounts?.b2c3d4e5).toMatchObject({ name: '', signatures: [{ id: 'ops' }], defaultSignature: 'ops' })
+      expect(server.signatures('1').signatures.map((s) => s.id)).toEqual(['mid', 'full'])
+      expect(() => server.saveSignature('gone', { id: 'x', name: 'X', html: '' })).toThrow('This mailbox is not in Mail.')
+      expect(() => server.saveSignature('1', { id: 'big', name: 'Big', html: `<p>${'x'.repeat(101 * 1024)}</p>` })).toThrow('larger than 100 KB')
+    })
+
+    it('keeps its pictures with the mailbox, within the limits, and lets go of those no signature shows', () => {
+      expect(() => server.addSignaturePicture('1', { name: 'logo.svg', type: 'image/svg+xml', data: PNG })).toThrow('PNG, JPEG, GIF or WebP')
+      expect(() => server.addSignaturePicture('1', { name: 'big.png', type: 'image/png', data: bytes(10 * MB + 1) })).toThrow('A picture goes up to 10 MB.')
+      const logo = server.addSignaturePicture('1', { name: 'logo.png', type: 'image/png', data: PNG }).src
+      expect(logo).toMatch(/^cid:[0-9a-f-]{36}@renshi$/)
+      expect(server.signaturePicture('1', logo)).toBe(`data:image/png;base64,${PNG}`)
+      expect(server.signaturePicture('b2c3d4e5', logo)).toBe('')
+      expect(server.signaturePicture('1', 'https://cdn.example/a.png')).toBe('')
+      // A data: picture becomes the mailbox's; a cid: of another mailbox goes.
+      const other = server.addSignaturePicture('b2c3d4e5', { name: 'ops.png', type: 'image/png', data: PNG }).src
+      const saved = server.saveSignature('1', { id: 'full', name: 'Full', html: `<p><img src="${logo}" alt="Logo"><img src="data:image/png;base64,${PNG}" alt="Pasted"><img src="${other}" alt="Ops"></p>` })
+      const pasted = /<img src="(cid:[^"]+)" alt="Pasted">/.exec(saved.signature.html)![1]
+      expect(saved.signature.html).toBe(`<p><img src="${logo}" alt="Logo"><img src="${pasted}" alt="Pasted">Ops</p>`)
+      expect(server.signaturePicture('1', pasted)).toBe(`data:image/png;base64,${PNG}`)
+      // A signature's pictures: 10 MB together.
+      const six = [0, 1].map(() => server.addSignaturePicture('1', { name: 'six.png', type: 'image/png', data: bytes(6 * MB) }).src)
+      expect(() => server.saveSignature('1', { id: 'heavy', name: 'Heavy', html: six.map((src) => `<img src="${src}">`).join('') })).toThrow('A signature’s pictures go up to 10 MB together.')
+      // Those no signature shows go at a save once 10 minutes old; the shown ones stay, and the recent ones (Undo).
+      const unused = server.addSignaturePicture('1', { name: 'unused.png', type: 'image/png', data: PNG }).src
+      host.client.prepare('UPDATE signature_files SET added_at = 0').run()
+      const recent = server.addSignaturePicture('1', { name: 'recent.png', type: 'image/png', data: PNG }).src
+      server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' })
+      const left = (host.client.prepare("SELECT cid FROM signature_files WHERE account = '1'").all() as { cid: string }[]).map((r) => `cid:${r.cid}`).sort()
+      expect(left).toEqual([logo, pasted, recent].sort())
+      expect(left).not.toContain(unused)
+      expect(count("SELECT COUNT(*) AS n FROM signature_files WHERE account = 'b2c3d4e5'")).toBe(1)
+    })
+
+    it('sets a mailbox’s colour, two may share one', () => {
+      server.setMailboxColor('b2c3d4e5', 0)
+      expect(server.accountsView().map((v) => v.color)).toEqual([0, 0])
+      expect(() => server.setMailboxColor('b2c3d4e5', 8)).toThrow('0 to 7')
+      expect(() => server.setMailboxColor('gone', 1)).toThrow('This mailbox is not in Mail.')
+    })
+  })
+
+  describe('in a message', () => {
+    /** The second mailbox's signature: a table with its logo, and a web badge not fetched yet. */
+    function opsSignature() {
+      const logo = server.addSignaturePicture('b2c3d4e5', { name: 'quay.png', type: 'image/png', data: PNG }).src
+      const html = `<table style="border-collapse: collapse"><tr><td style="padding-right: 12px"><img src="${logo}" alt="Quay" width="48" height="48"></td><td><b>Ops desk</b><br><a href="https://quay.example">quay.example</a></td></tr></table><p><img src="https://cdn.sigmaker.example/badge.png" alt="Badge"></p>`
+      server.saveSignature('b2c3d4e5', { id: 'ops', name: 'Ops', html })
+      server.saveSignature('b2c3d4e5', { id: 'short', name: 'Short', html: '<p>Ops</p>' })
+      return logo
+    }
+
+    it('starts a new draft with the default’s block, its pictures the draft’s, and sends it beside the text', async () => {
+      const logo = opsSignature()
+      await server.sync()
+      const crane = await server.conversation(await threadOfSubject('Crane 4 report', 'b2c3d4e5'), inbox)
+      const draft = await server.startDraft('reply', crane.last!)
+      const { before, block } = splitSignatureBlock(draft.html)
+      expect(before).toBe('<p></p>')
+      expect(block).toMatchObject({ id: 'ops', name: 'Ops' })
+      // The web badge is never in a message; the logo is the draft's own, the same cid.
+      expect(block!.inner).not.toContain('badge')
+      expect(block!.inner).toContain(`<img src="${logo}" alt="Quay" width="48" height="48">`)
+      expect(server.picture(draft.id, logo)).toBe(`data:image/png;base64,${PNG}`)
+      expect(count('SELECT COUNT(*) AS n FROM draft_files WHERE draft = ? AND cid = ?', draft.id, cidIn(logo))).toBe(1)
+      // Another one picked in its menu: its inside, nothing copied twice.
+      expect(server.signatureBlock(draft.id, 'short')).toBe('<p>Ops</p>')
+      expect(server.signatureBlock(draft.id, 'ops')).toBe(block!.inner)
+      expect(server.signatureBlock(draft.id, 'gone')).toBeNull()
+      expect(count('SELECT COUNT(*) AS n FROM draft_files WHERE draft = ?', draft.id)).toBe(1)
+      // The first mailbox has none: a new message from it starts empty.
+      expect((await server.startDraft('new', undefined, '1')).html).toBe('')
+
+      const html = `<p>Thanks, Nadia.</p>${signatureBlockHtml(block!.id, block!.name, block!.inner)}`
+      const saved = await server.saveDraft({ ...draft, html }, { server: true })
+      // Drafts keep the editor's HTML, the block and its picture: read back on another computer, it is the same.
+      const copy = await PostalMime.parse(second.folder('Drafts').messages.at(-1)!.raw)
+      expect(copy.attachments.map((a) => a.contentId)).toEqual([`<${cidIn(logo)}>`])
+      host.client.prepare('DELETE FROM draft_files').run()
+      host.client.prepare('DELETE FROM drafts').run()
+      const row = (await rows({ box: 'drafts', account: 'b2c3d4e5' }))[0]
+      const opened = await server.draftFromMessage((await server.conversation(row.thread, inbox)).messages.find((m) => m.draft)!.id)
+      expect(opened.html).toBe(saved.html)
+      expect(splitSignatureBlock(opened.html).block).toEqual(block)
+      expect(server.picture(opened.id, logo)).toBe(`data:image/png;base64,${PNG}`)
+
+      await server.sendDraft(opened.id)
+      await flush()
+      const mail = host.outbox[0].mail as { html: string; text: string; attachments: { cid?: string; contentType: string; contentDisposition?: string }[] }
+      // The text as the editor shows it, the signature beside it with its table and styles (never through mailHtml).
+      expect(mail.html).toMatch(/^<p style="margin:0">Thanks, Nadia\.<\/p><div class="signature"><table style="border-collapse: collapse"><tr><td style="padding-right: 12px"><img src="cid:[^"]+" alt="Quay" width="48" height="48"><\/td>/)
+      expect(mail.html).toContain(`<img src="${logo}"`)
+      expect(mail.html).not.toMatch(/badge|sigmaker|data-renshi/)
+      expect(mail.attachments).toEqual([expect.objectContaining({ cid: cidIn(logo), contentType: 'image/png', contentDisposition: 'inline' })])
+      // The text part: the table's row one line, its cells two spaces apart, the logo as its words.
+      expect(mail.text).toBe('Thanks, Nadia.\n[image: Quay]  Ops desk  quay.example (https://quay.example)')
+      const raw = second.folder('Sent').messages[0].raw.toString('latin1')
+      expect(raw).toMatch(/Content-Type: multipart\/related/i)
+      expect(raw).toContain(`Content-ID: <${cidIn(logo)}>`)
+      expect(raw).not.toMatch(/https?:\/\/cdn|sigmaker/)
+    })
+
+    it('ends the agent’s replies with it, keeps it under update_draft, and leaves it out of what the agent reads', async () => {
+      opsSignature()
+      await server.sync()
+      const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+      const set = await tools.draft_replies.run({ replies: [{ thread: crane, body: 'Thanks, Nadia.' }] }, agent())
+      const id = set.items[0].draft!
+      const drafted = server.draftOf(id)!
+      const { before, block } = splitSignatureBlock(drafted.html)
+      expect(before).toBe('<p>Thanks, Nadia.</p>')
+      expect(block).toMatchObject({ id: 'ops', name: 'Ops' })
+      const status = await said(tools.review_status, await tools.review_status.run({ set: set.id }, agent()))
+      expect(status).toContain('Thanks, Nadia.')
+      expect(status).not.toMatch(/Ops desk|\[image: Quay\]|<img/)
+      const changed = await tools.update_draft.run({ draft: id, body: 'Thanks, Nadia: Thursday works.', revision: drafted.revision! }, agent())
+      expect(changed.html).toBe(`<p>Thanks, Nadia: Thursday works.</p>${signatureBlockHtml(block!.id, block!.name, block!.inner)}`)
+      expect(changed.previous).toBe(drafted.html)
+    })
+  })
+
+  it('goes with its mailbox: its pictures, and its prefs', async () => {
+    opsLogo()
+    expect(count("SELECT COUNT(*) AS n FROM signature_files WHERE account = 'b2c3d4e5'")).toBe(1)
+    host.accounts.splice(1, 1)
+    await server.onAccountRemoved('b2c3d4e5')
+    expect(count('SELECT COUNT(*) AS n FROM signature_files')).toBe(0)
+    expect(server.prefs().accounts).toEqual({})
+
+    function opsLogo() {
+      const { src } = server.addSignaturePicture('b2c3d4e5', { name: 'quay.png', type: 'image/png', data: PNG })
+      server.saveSignature('b2c3d4e5', { id: 'ops', name: 'Ops', html: `<img src="${src}" alt="Quay">` })
+    }
+  })
+})
+
 describe('a removed first mailbox', () => {
-  it('takes its names and signature with it', async () => {
+  it('takes its names, signatures and their pictures with it', async () => {
     await server.sync()
-    server.setPrefs({ name: 'Sam Rivera', signature: 'Sam\nHarbourline', mailboxName: 'Work' })
+    server.setPrefs({ name: 'Sam Rivera', mailboxName: 'Work' })
+    const { src } = server.addSignaturePicture('1', { name: 'logo.png', type: 'image/png', data: PNG })
+    server.saveSignature('1', { id: 'full', name: 'Full', html: `<p>Sam<img src="${src}" alt="Logo"></p>` })
+    expect(server.signatures('1').signatures).toHaveLength(1)
     host.accounts.splice(0, 1)
     await server.onAccountRemoved('1')
-    expect(server.prefs()).toMatchObject({ name: '', signature: '' })
+    expect(server.prefs()).toMatchObject({ name: '' })
     expect(server.prefs().mailboxName).toBeUndefined()
+    expect(server.prefs().signatures).toBeUndefined()
+    expect(server.signatures('1')).toEqual({ signatures: [] })
+    expect(host.client.prepare('SELECT COUNT(*) AS n FROM signature_files').get()).toEqual({ n: 0 })
   })
 })
 
@@ -861,6 +1147,13 @@ describe('email-safe HTML', () => {
   it('gives a picture no more than the text’s width, and writes it as its words in the text', () => {
     expect(emailHtml('<p><img src="cid:a@renshi" alt="Crane"></p>')).toBe('<p style="margin:0"><img style="max-width:100%;height:auto" src="cid:a@renshi" alt="Crane"></p>')
     expect(emailText('<p>See:</p><p><img src="cid:a@renshi" alt="Crane &amp; berth"> and <img src="cid:b@renshi" alt=""></p>')).toBe('See:\n[image: Crane & berth] and [image]')
+  })
+
+  it('writes a table’s row as a line, its cells and a cell’s lines two spaces apart, a table inside a cell by its rows', () => {
+    expect(emailText('<p>Hi</p><table><tr><td>Sam Rivera</td><td>Berth planning</td></tr><tr><td>+44 20</td><td><p>Quay 4</p><p>Harbourline</p></td></tr></table><p>After</p>')).toBe(
+      'Hi\nSam Rivera  Berth planning\n+44 20  Quay 4  Harbourline\nAfter'
+    )
+    expect(emailText('<table><tr><td><img alt="Logo"></td><td><table><tr><td>Sam</td></tr><tr><td>Ops<br>desk</td></tr></table></td></tr></table>')).toBe('[image: Logo]\nSam\nOps  desk')
   })
 
   it('keeps a nested list’s indent, and the text after a link never closed', () => {
