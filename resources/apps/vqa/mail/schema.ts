@@ -135,7 +135,9 @@ export const signatureFiles = sqliteTable(
     data: blob('data').notNull(),
     /** Where it came from when fetched from the web on a paste (its address), else null. */
     source: text('source'),
-    addedAt: integer('added_at').notNull()
+    addedAt: integer('added_at').notNull(),
+    /** When no signature of the mailbox showed it any more (null while one does, or none was saved since it was added). */
+    unusedAt: integer('unused_at')
   },
   (t) => [index('signature_files_account_cid').on(t.account, t.cid)]
 )

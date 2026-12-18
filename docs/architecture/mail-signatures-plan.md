@@ -53,8 +53,10 @@ Design: the "Mail settings" canvas, https://claude.ai/artifact/PrpkHME11johdw79k
   runs). `forgetMailbox` resets the first mailbox's `signatures`/`defaultSignature` too.
 - **Pictures**: table `signature_files` (`schema.ts`, migration `drizzle/20261218170716_signatures`, landed): `id,
   account, cid, name, type, size, data, source (the web address fetched from), added_at`, index `(account, cid)`.
-  `cid` = `<uuid>@renshi`, written `cid:…`. `forgetMailbox` deletes the mailbox's rows. At each `saveSignature`, rows of
-  the mailbox no signature shows and older than 10 minutes go (a deleted signature's Undo keeps them). Limits as a
+  `cid` = `<uuid>@renshi`, written `cid:…`. `forgetMailbox` deletes the mailbox's rows. The same bytes are kept once a
+  mailbox (a `data:` picture saved again reuses its row). At each `saveSignature` and `deleteSignature`, a row no
+  signature shows gets `unused_at` (migration `20261218183629_signature_unused`), one shown again loses it, and one
+  unused for 10 minutes goes (a deleted signature's Undo keeps them). Limits as a
   message's: PNG, JPEG, GIF, WebP, 10 MB a picture; a signature's pictures 10 MB together.
 - Colour: `setMailboxColor(account, color)` writes the `colors` pref (`mailboxes.ts`), duplicates allowed.
 

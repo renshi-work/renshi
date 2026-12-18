@@ -15,8 +15,12 @@ import { FIRST_ACCOUNT, MAX_PICTURE_BYTES, PICTURE_TYPES, type AccountId, type M
 
 /** A signature's pictures together (each one 10 MB too, as a message's). */
 export const MAX_SIGNATURE_PICTURES_BYTES = 10 * 1024 * 1024
-/** How long a picture no signature shows is kept (a deleted signature's Undo, a picture added before its save). */
-const UNSHOWN_KEPT_MS = 10 * 60_000
+/**
+ * How long a picture is kept once no signature shows it (`unused_at`, set at the save or delete that left it unshown):
+ * a deleted signature's Undo brings its pictures back within it. One added but not saved yet is not unused until a
+ * save or delete finds it so.
+ */
+export const UNSHOWN_KEPT_MS = 10 * 60_000
 
 function known(account: AccountId) {
   if (!accountIds().includes(account)) throw new Error('This mailbox is not in Mail.')
@@ -33,8 +37,16 @@ function writeSignatures(account: AccountId, list: MailboxSignatures) {
 /** The Content-IDs of a mailbox's pictures. */
 const mailboxPictures = (account: AccountId) => new Set(db.query<{ cid: string }>('SELECT cid FROM signature_files WHERE account = ?', [account]).map((r) => r.cid))
 
-/** Keeps a picture with a mailbox's signatures: the `cid:` address their HTML writes. */
+/**
+ * Keeps a picture with a mailbox's signatures: the `cid:` address their HTML writes. The same bytes kept already give
+ * that one's address (and it is in use again), so a `data:` picture saved again and again is kept once.
+ */
 function keepPicture(account: AccountId, name: string, type: string, data: Buffer): string {
+  const same = db.query<{ id: string; cid: string }>('SELECT id, cid FROM signature_files WHERE account = ? AND type = ? AND size = ? AND data = ? LIMIT 1', [account, type, data.length, data])[0]
+  if (same) {
+    db.run('UPDATE signature_files SET unused_at = NULL WHERE id = ?', [same.id])
+    return cidUrl(same.cid)
+  }
   const cid = `${randomUUID()}@renshi`
   const named = name.trim() || `picture.${type.slice('image/'.length).replace('jpeg', 'jpg')}`
   db.run('INSERT INTO signature_files (id, account, cid, name, type, size, data, source, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
@@ -54,8 +66,8 @@ function keepPicture(account: AccountId, name: string, type: string, data: Buffe
 /**
  * Saves one signature of a mailbox, cleaned (`cleanSignature`, `save`): its `data:` pictures made the mailbox's, its
  * `savedAt` now. A new id goes at `at` (else at the end); the first signature, or one saved `makeDefault`, is the
- * default. Refused in words past 100 KB, or past 10 MB of pictures. Pictures no signature shows, added over 10 minutes
- * ago, go.
+ * default. Refused in words past 100 KB, or past 10 MB of pictures. Pictures no signature has shown for 10 minutes go
+ * (`pruneSignaturePictures`).
  */
 export function saveSignature(account: AccountId, signature: Signature, { at, makeDefault = false }: SaveSignatureOptions = {}): SavedSignature {
   known(account)
@@ -90,11 +102,19 @@ export function saveSignature(account: AccountId, signature: Signature, { at, ma
   return { signature: saved, removed, list: signaturesOf(prefs(), account) }
 }
 
-/** A mailbox's pictures no signature shows any more, added over 10 minutes ago: gone. */
+/**
+ * A mailbox's pictures against what its signatures show now: one shown is in use (`unused_at` cleared), one no longer
+ * shown is unused from now, one unused for 10 minutes goes. Run at each save and delete.
+ */
 function pruneSignaturePictures(account: AccountId) {
   const shown = new Set(signaturesOf(prefs(), account).signatures.flatMap((s) => pictureCids(s.html)))
-  const old = db.query<{ id: string; cid: string }>('SELECT id, cid FROM signature_files WHERE account = ? AND added_at < ?', [account, Date.now() - UNSHOWN_KEPT_MS])
-  for (const row of old) if (!shown.has(row.cid)) db.run('DELETE FROM signature_files WHERE id = ?', [row.id])
+  const now = Date.now()
+  for (const row of db.query<{ id: string; cid: string; unused_at: number | null }>('SELECT id, cid, unused_at FROM signature_files WHERE account = ?', [account])) {
+    if (shown.has(row.cid)) {
+      if (row.unused_at !== null) db.run('UPDATE signature_files SET unused_at = NULL WHERE id = ?', [row.id])
+    } else if (row.unused_at === null) db.run('UPDATE signature_files SET unused_at = ? WHERE id = ?', [now, row.id])
+    else if (row.unused_at <= now - UNSHOWN_KEPT_MS) db.run('DELETE FROM signature_files WHERE id = ?', [row.id])
+  }
 }
 
 /** Deletes one (the page's Undo saves it again, at its place); the default goes to the first one left. */
@@ -104,6 +124,7 @@ export function deleteSignature(account: AccountId, id: string): MailboxSignatur
   if (!list.signatures.some((s) => s.id === id)) return list
   const signatures = list.signatures.filter((s) => s.id !== id)
   writeSignatures(account, { signatures, defaultSignature: list.defaultSignature === id ? signatures[0]?.id : list.defaultSignature })
+  pruneSignaturePictures(account)
   return signaturesOf(prefs(), account)
 }
 

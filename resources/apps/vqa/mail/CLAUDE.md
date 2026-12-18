@@ -35,8 +35,8 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
   it, cleaned again; the quote after; a text part from `emailText`. Files and pictures in `draft_files` (`confined`).
 - Signatures (`docs/architecture/mail-signatures-plan.md`): `signature.ts` (pure: `signaturesOf`, the block,
   `splitSignatureBlock`, `cleanSignature`, v1's text migrated once by `prefs()`), `signature-store.ts` (the calls;
-  pictures in `signature_files`, copied to a draft's with its block). Never `setPrefs`. New drafts end with the
-  default's block.
+  pictures in `signature_files`, the same bytes once, gone 10 minutes after no signature shows them, copied to a
+  draft's with its block). Never `setPrefs`. New drafts end with the default's block.
 - `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused), `checkKeys`.
 - `mcp/mail.ts` and `agent-sets.ts`: the agent's tools, sets and actions (`agent/CLAUDE.md`).
 - `server.ts`: the pages' calls, `background` (each minute every inbox, the unread as one list of notifications,

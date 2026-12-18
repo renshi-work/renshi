@@ -38,6 +38,7 @@ const { emailHtml, emailText } = await import('./compose')
 const { htmlText, mailHtml } = await import('./text')
 const { cleanSignature, migrateSignatures, signatureBlockHtml, splitSignatureBlock } = await import('./signature')
 const { mailboxState } = await import('./format')
+const { UNSHOWN_KEPT_MS } = await import('./signature-store')
 const { REVIEW_SAVE_MS } = await import('./agent/data')
 
 // A PNG of one pixel.
@@ -609,6 +610,8 @@ describe('undo after Send', () => {
 describe('pictures in a reply', () => {
   const MB = 1024 * 1024
   const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')
+  /** A picture's bytes of its own (none is sniffed), as base64. */
+  const picture = (n: number) => Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.from([n])]).toString('base64')
   const cidIn = (src: string) => src.slice('cid:'.length)
 
   /** A reply to Nadia from the second mailbox. */
@@ -824,6 +827,8 @@ describe('the agent’s filing', () => {
 describe('signatures', () => {
   const MB = 1024 * 1024
   const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')
+  /** A picture's bytes of its own (none is sniffed), as base64. */
+  const picture = (n: number) => Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.from([n])]).toString('base64')
   const cidIn = (src: string) => src.slice('cid:'.length)
   const save = { for: 'save' as const, pictures: new Set<string>() }
   const count = (sql: string, ...p: string[]) => (host.client.prepare(sql).get(...p) as { n: number }).n
@@ -1013,22 +1018,56 @@ describe('signatures', () => {
       expect(server.signaturePicture('1', 'https://cdn.example/a.png')).toBe('')
       // A data: picture becomes the mailbox's; a cid: of another mailbox goes.
       const other = server.addSignaturePicture('b2c3d4e5', { name: 'ops.png', type: 'image/png', data: PNG }).src
-      const saved = server.saveSignature('1', { id: 'full', name: 'Full', html: `<p><img src="${logo}" alt="Logo"><img src="data:image/png;base64,${PNG}" alt="Pasted"><img src="${other}" alt="Ops"></p>` })
+      const saved = server.saveSignature('1', { id: 'full', name: 'Full', html: `<p><img src="${logo}" alt="Logo"><img src="data:image/png;base64,${picture(2)}" alt="Pasted"><img src="${other}" alt="Ops"></p>` })
       const pasted = /<img src="(cid:[^"]+)" alt="Pasted">/.exec(saved.signature.html)![1]
       expect(saved.signature.html).toBe(`<p><img src="${logo}" alt="Logo"><img src="${pasted}" alt="Pasted">Ops</p>`)
-      expect(server.signaturePicture('1', pasted)).toBe(`data:image/png;base64,${PNG}`)
+      expect(server.signaturePicture('1', pasted)).toBe(`data:image/png;base64,${picture(2)}`)
       // A signature's pictures: 10 MB together.
-      const six = [0, 1].map(() => server.addSignaturePicture('1', { name: 'six.png', type: 'image/png', data: bytes(6 * MB) }).src)
+      const six = [1, 2].map((n) => server.addSignaturePicture('1', { name: 'six.png', type: 'image/png', data: Buffer.alloc(6 * MB, n).toString('base64') }).src)
       expect(() => server.saveSignature('1', { id: 'heavy', name: 'Heavy', html: six.map((src) => `<img src="${src}">`).join('') })).toThrow('A signature’s pictures go up to 10 MB together.')
-      // Those no signature shows go at a save once 10 minutes old; the shown ones stay, and the recent ones (Undo).
-      const unused = server.addSignaturePicture('1', { name: 'unused.png', type: 'image/png', data: PNG }).src
-      host.client.prepare('UPDATE signature_files SET added_at = 0').run()
-      const recent = server.addSignaturePicture('1', { name: 'recent.png', type: 'image/png', data: PNG }).src
+      // One no signature shows is unused from the next save on, and goes at a save 10 minutes later; the shown ones stay.
+      const unused = server.addSignaturePicture('1', { name: 'unused.png', type: 'image/png', data: picture(3) }).src
+      server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' })
+      expect(count("SELECT COUNT(*) AS n FROM signature_files WHERE account = '1' AND unused_at IS NOT NULL")).toBe(3)
+      host.client.prepare('UPDATE signature_files SET unused_at = unused_at - ? WHERE cid = ?').run(UNSHOWN_KEPT_MS, cidIn(unused))
+      const recent = server.addSignaturePicture('1', { name: 'recent.png', type: 'image/png', data: picture(4) }).src
       server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' })
       const left = (host.client.prepare("SELECT cid FROM signature_files WHERE account = '1'").all() as { cid: string }[]).map((r) => `cid:${r.cid}`).sort()
-      expect(left).toEqual([logo, pasted, recent].sort())
+      expect(left).toEqual([logo, pasted, ...six, recent].sort())
       expect(left).not.toContain(unused)
       expect(count("SELECT COUNT(*) AS n FROM signature_files WHERE account = 'b2c3d4e5'")).toBe(1)
+    })
+
+    it('keeps a data: picture once, however often it is saved: the same bytes are the same picture', () => {
+      const html = `<p><img src="data:image/png;base64,${picture(5)}" alt="Logo">Sam</p>`
+      const cids = [1, 2, 3].map((n) => server.saveSignature('1', { id: 'full', name: 'Full', html: html.replace('Sam', `Sam ${n}`) }).signature.html.match(/cid:[^"]+/)![0])
+      expect(new Set(cids).size).toBe(1)
+      // Another signature with it, and a picture added with the same bytes: that one again.
+      expect(server.saveSignature('1', { id: 'short', name: 'Short', html }).signature.html).toContain(cids[0])
+      expect(server.addSignaturePicture('1', { name: 'again.png', type: 'image/png', data: picture(5) }).src).toBe(cids[0])
+      expect(count("SELECT COUNT(*) AS n FROM signature_files WHERE account = '1'")).toBe(1)
+      // Another mailbox keeps its own.
+      expect(server.saveSignature('b2c3d4e5', { id: 'ops', name: 'Ops', html }).signature.html).not.toContain(cids[0])
+    })
+
+    it('keeps a deleted signature’s pictures 10 minutes after the delete, however old they are, so Undo brings them back', () => {
+      const html = `<p><img src="data:image/png;base64,${picture(6)}" alt="Logo">Sam</p>`
+      const logo = server.saveSignature('1', { id: 'full', name: 'Full', html }).signature.html.match(/cid:[^"]+/)![0]
+      server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' })
+      // Added long ago, deleted now: another signature saved meanwhile leaves it.
+      host.client.prepare('UPDATE signature_files SET added_at = 0').run()
+      server.deleteSignature('1', 'full')
+      server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S. R.</p>' })
+      expect(server.signaturePicture('1', logo)).toBe(`data:image/png;base64,${picture(6)}`)
+      // Undo: shown again, in use again.
+      const back = server.saveSignature('1', { id: 'full', name: 'Full', html: `<p><img src="${logo}" alt="Logo">Sam</p>` }, { at: 0 })
+      expect(back.signature.html).toContain(logo)
+      expect(count('SELECT COUNT(*) AS n FROM signature_files WHERE cid = ? AND unused_at IS NULL', cidIn(logo))).toBe(1)
+      // Deleted again and left 10 minutes: the next save lets it go.
+      server.deleteSignature('1', 'full')
+      host.client.prepare('UPDATE signature_files SET unused_at = unused_at - ?').run(UNSHOWN_KEPT_MS)
+      server.saveSignature('1', { id: 'short', name: 'Short', html: '<p>S.</p>' })
+      expect(server.signaturePicture('1', logo)).toBe('')
     })
 
     it('sets a mailbox’s colour, two may share one', () => {
