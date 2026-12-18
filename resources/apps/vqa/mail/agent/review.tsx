@@ -237,7 +237,7 @@ function ReviewItem({
       await pageTools.sendReviewed(setId, item.thread, draft.id)
       onDone('sent')
     })
-  const step = (s: Exclude<ReviewStep, 'revert'>) =>
+  const step = (s: 'skip' | 'keep' | 'archive') =>
     void run(s, async () => {
       await save({ server: s === 'keep' })
       const result = await pageTools.reviewStep(setId, item.thread, s)
@@ -557,6 +557,7 @@ function Summary({
     if (!token) return
     try {
       await mail.undo(token)
+      await pageTools.reviewStep(id, item.thread, 'reopen')
       onUndone(item)
     } catch (err) {
       toast.error(said(err))

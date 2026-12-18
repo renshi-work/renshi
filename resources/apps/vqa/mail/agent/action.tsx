@@ -50,7 +50,8 @@ function ConfirmCard({ id, saved }: { id: string; saved?: AgentAction }) {
   const action: AgentAction | undefined = kept && (pressed && pressed.was === kept.state ? { ...kept, state: pressed.state } : kept)
   // Gone from Mail (null): what was saved, no longer to act on.
   const state: AgentActionState | undefined = action && (live.data === null && action.state === 'pending' ? 'expired' : action.state)
-  useModelContext(action && state && actionContext({ ...action, state }))
+  // Saved as the tool answered: done at once (at most 5 conversations), or waiting for Confirm.
+  useModelContext(action && state && actionContext({ ...action, state }, { asked: saved?.state !== 'done' }))
 
   if (live.loading && !action) return <CallState label="Working…" />
   if (!action || !state) return <CallState failed label="" />

@@ -2,10 +2,10 @@ import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { setTitle, useData } from '@renshi/app'
 import { Button } from '@renshi/ui'
-import { ArrowLeftIcon, SparklesIcon } from 'lucide-react'
 import { mail } from '../calls'
 import { copyTime } from '../format'
-import { conversationsText, queryPath } from './data'
+import { AgentSetBar } from '../list'
+import { queryPath } from './data'
 import { RowStatus, useRowActions } from './list'
 import { AgentPage, RowActions, RowsLoading, SetRow, useMailboxes, useOpenInMail } from './parts'
 
@@ -30,16 +30,7 @@ export function AgentSetPage() {
   const more = set ? set.count - set.items.length : 0
   return (
     <AgentPage label="Conversations from the agent" className="h-full min-h-0">
-      <div className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-1 border-b bg-agent/10 px-3 py-1.5">
-        <SparklesIcon className="size-4 flex-none text-agent-text" />
-        <span className="font-semibold">From the agent{set && `: ${conversationsText(set.count)}`}</span>
-        {set && <span className="text-xs text-muted-foreground">as of {copyTime(set.createdAt)}</span>}
-        <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={() => navigate('/inbox')}>
-          <ArrowLeftIcon data-icon="inline-start" />
-          Back to Inbox
-        </Button>
-      </div>
+      {set && <AgentSetBar count={set.count} at={copyTime(set.createdAt)} onBack={() => navigate('/inbox')} />}
       {found.error && !set ? (
         <p className="px-3 py-4 text-muted-foreground">{found.error}</p>
       ) : !set ? (

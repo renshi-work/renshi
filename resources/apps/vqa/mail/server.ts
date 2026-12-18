@@ -1,5 +1,5 @@
 import { db, notifications, sessions } from '@renshi/server'
-import { actOnMessage, act as runAction, undo as runUndo } from './actions'
+import { actOnMessage, actOnThreads, act as runAction, undo as runUndo } from './actions'
 import { agentAction as readAgentAction, agentSet as readAgentSet, forgetExpired } from './agent-sets'
 import { attachmentOf, bodyOf, plainOf, sourceOf } from './body'
 import { accountIds, firstAccount, myAddress } from './imap'
@@ -19,7 +19,6 @@ import {
   type BulkStep,
   type ConversationText,
   type ListQuery,
-  type MailNextCalls,
   type Place,
   type Prefs,
   type Problem
@@ -93,6 +92,9 @@ export async function search(place: Place, q: string, everywhere = false) {
 // ---- handling ----
 
 export const act = (place: Place, threads: string[], action: Action) => runAction(place, threads, action)
+
+/** An action on conversations wherever they live (the chat's pages' rows: a set holds them from any folder). */
+export const actOnConversations = (threads: string[], action: Action) => actOnThreads(threads, action)
 export const undo = (token: string) => runUndo(token)
 
 /** One message's ⋯: "Mark as unread from here", "Delete this message". */
@@ -142,12 +144,9 @@ export async function conversationText(thread: string, place: Place): Promise<Co
   const view = conversationView(thread, place, await myAddress(threadAccount(thread) ?? firstAccount()))
   const parts: string[] = []
   for (const m of view.messages) {
-    let text = plainOf(m.id)
-    if (text === undefined) {
-      await bodyOf(m.id).catch(() => undefined)
-      text = plainOf(m.id) ?? m.snippet
-    }
+    // Fetched once, then kept: its text and its attachments' names.
     const body = await bodyOf(m.id).catch(() => undefined)
+    const text = plainOf(m.id) ?? m.snippet
     const lines = [
       `From: ${personLine(m.from)}`,
       m.to.length ? `To: ${m.to.map(personLine).join(', ')}` : '',
@@ -261,5 +260,3 @@ export const notificationActions = [
 /** The place a page's path names, for the item's place line. */
 export const nameOf = (place: Place) => placeName(place)
 
-// Every call Mail, next adds (`MailNextCalls`) is here, with its signature.
-void ({ accountsView, setDefaultAccount, matchCount, bulk, agentSet, agentAction } satisfies MailNextCalls)

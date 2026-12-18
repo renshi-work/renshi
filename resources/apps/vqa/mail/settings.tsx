@@ -69,6 +69,7 @@ function stateLine(a: AccountView): { text: string; trouble: boolean } {
   if (a.state === 'missing') return { text: 'Not signed in', trouble: true }
   if (a.problem?.kind === 'password') return { text: a.problem.text, trouble: true }
   if (a.problem) return { text: a.problem.text, trouble: false }
+  if (a.progress !== undefined) return { text: `Syncing… ${Math.round(a.progress * 100)}%`, trouble: false }
   if (a.state === 'unchecked') return { text: 'Not checked yet', trouble: false }
   return { text: 'Connected', trouble: false }
 }

@@ -144,6 +144,9 @@ function applies(action: Action, place: Place): { hide: boolean; patch?: Partial
     case 'notSpam':
     case 'inbox':
       return { hide: !('box' in place && place.box === 'inbox') }
+    case 'label':
+      // A copy in that folder: the conversation stays where it is.
+      return { hide: false }
     default:
       return { hide: true }
   }
@@ -327,7 +330,7 @@ export function MailShell() {
         return true
       } catch (err) {
         drop()
-        const what = action.kind === 'archive' ? 'archive it' : action.kind === 'delete' ? 'move it to Trash' : action.kind === 'move' ? 'move it' : 'do it'
+        const what = action.kind === 'archive' ? 'archive it' : action.kind === 'delete' ? 'move it to Trash' : action.kind === 'move' ? 'move it' : action.kind === 'label' ? 'add it to the folder' : 'do it'
         toast.error(`The server did not ${what}. It is back in the list.`, {
           description: err instanceof Error ? err.message : String(err),
           action: { label: 'Try again', onClick: () => void act(threads, action, { quiet }) }
@@ -346,7 +349,7 @@ export function MailShell() {
       const { hide, patch } = applies(action, place)
       setPending((p) => [...p, { id, threads: 'all', except, hide, patch }])
       const drop = () => setPending((p) => p.filter((x) => x.id !== id))
-      const folderName = action.kind === 'move' ? folders?.own.find((f) => f.path === action.folder)?.name : undefined
+      const folderName = action.kind === 'move' || action.kind === 'label' ? folders?.own.find((f) => f.path === action.folder)?.name : undefined
       const verb = actionVerb(action, folderName)
       const shown = toast.loading(`${verb}…`)
       try {
@@ -378,8 +381,8 @@ export function MailShell() {
   }, [])
   const actOnSelection = useCallback(
     (action: Action) => {
-      // Read and star keep the selection; the others take the rows away.
-      if (action.kind !== 'read' && action.kind !== 'star') clearSelection()
+      // Read, star and label keep the selection (the rows stay); the others take the rows away.
+      if (action.kind !== 'read' && action.kind !== 'star' && action.kind !== 'label') clearSelection()
       if (selection.mode === 'all') void bulk(selection.query, selection.except, action)
       else void act(selection.ids, action)
     },

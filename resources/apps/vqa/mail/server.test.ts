@@ -25,7 +25,7 @@ const server = await import('./server')
 const tools = await import('./mcp/mail')
 const { dropImap } = await import('./imap')
 const { threadOf, hash } = await import('./sync')
-const { emailHtml } = await import('./compose')
+const { emailHtml, emailText } = await import('./compose')
 
 const SAM = 'sam@harbourline.example'
 const OPS = 'ops@quay.example'
@@ -266,6 +266,15 @@ describe('email-safe HTML', () => {
   it('writes margins on paragraphs, quotes and lists, and keeps empty lines', () => {
     expect(emailHtml('<p>Hi</p><p></p><p style="color: red">Red</p><ul><li>a</li></ul>')).toBe(
       '<p style="margin:0">Hi</p><p style="margin:0"><br></p><p style="margin:0;color: red">Red</p><ul style="margin:0;padding-left:1.5em"><li>a</li></ul>'
+    )
+  })
+
+  it('sends a plain-text part beside it: lines, list items, links and quotes', () => {
+    const html = emailHtml(
+      '<p>Hi <strong>Rui</strong>,</p><p></p><p>See <a href="https://port.example/b4">the schedule</a> &amp; <a href="mailto:ops@quay.example">ops@quay.example</a>.</p><ol><li><p>Berth 4</p></li><li><p>Crane 2</p></li></ol><ul><li>Tuesday</li></ul><blockquote><p>Can we move it?</p><p>Thanks</p></blockquote><p>Sam<br>Harbourline</p>'
+    )
+    expect(emailText(html)).toBe(
+      'Hi Rui,\n\nSee the schedule (https://port.example/b4) & ops@quay.example.\n1. Berth 4\n2. Crane 2\n- Tuesday\n> Can we move it?\n> Thanks\nSam\nHarbourline'
     )
   })
 })

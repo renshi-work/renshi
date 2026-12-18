@@ -111,15 +111,48 @@ function destinations(place: Place, own: { path: string; name: string }[]): { ma
   return { main, end }
 }
 
-/**
- * Move to (V): the mailbox's folders, the last one used first, typing narrows them (`MoveTo`). `children` is the
- * button that opens it.
- */
-export function MoveMenu({ open, onOpenChange, onMove, children, align = 'start' }: { open: boolean; onOpenChange: (open: boolean) => void; onMove: (action: Action) => void; children: ReactNode; align?: 'start' | 'end' }) {
+/** The place's mailbox's own folders: none in a place of several mailboxes (a folder is one mailbox's). */
+function ownFolders(m: ReturnType<typeof useMail>) {
+  return m.several && m.place.account === undefined ? [] : (m.folders?.own ?? [])
+}
+
+/** The folders a conversation can be added to (`label`, a copy there too): the mailbox's own but the place's. */
+function labelDestinations(place: Place, own: { path: string; name: string }[]): Destination[] {
+  return own
+    .filter((f) => !('folder' in place && place.folder === f.path))
+    .map((f) => ({ key: `folder:${f.path}`, label: f.name, icon: FolderIcon, action: { kind: 'label', folder: f.path } as Action }))
+}
+
+/** Whether Add to folder has somewhere to add to here. */
+export function useCanLabel(): boolean {
   const m = useMail()
-  const [last, setLast] = useStored('mail.lastMove', '')
+  return labelDestinations(m.place, ownFolders(m)).length > 0
+}
+
+/**
+ * Move to (V): the mailbox's folders, the last one used first, typing narrows them (`MoveTo`). `label`: Add to folder
+ * (L), a copy in one of the mailbox's own folders, the conversation staying here. `children` is the button that opens
+ * it.
+ */
+export function MoveMenu({
+  open,
+  onOpenChange,
+  onMove,
+  children,
+  align = 'start',
+  label = false
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onMove: (action: Action) => void
+  children: ReactNode
+  align?: 'start' | 'end'
+  label?: boolean
+}) {
+  const m = useMail()
+  const [last, setLast] = useStored(label ? 'mail.lastLabel' : 'mail.lastMove', '')
   // With several mailboxes, a folder is one mailbox's: All inboxes moves to the boxes every mailbox has.
-  const { main, end } = destinations(m.place, m.several && m.place.account === undefined ? [] : (m.folders?.own ?? []))
+  const { main, end } = label ? { main: labelDestinations(m.place, ownFolders(m)), end: [] } : destinations(m.place, ownFolders(m))
   const used = main.find((d) => d.key === last)
   const ordered = used ? [used, ...main.filter((d) => d !== used)] : main
   const pick = (d: Destination) => {
@@ -134,19 +167,24 @@ export function MoveMenu({ open, onOpenChange, onMove, children, align = 'start'
       {note && <span className="text-xs text-muted-foreground">{note}</span>}
     </CommandItem>
   )
+  const words = label ? 'Add to folder' : 'Move to'
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <Tip label="Move to" keys="V">
+      <Tip label={words} keys={label ? 'L' : 'V'}>
         <PopoverTrigger asChild>{children}</PopoverTrigger>
       </Tip>
       <PopoverContent align={align} className="w-66 p-0">
         <Command>
-          <CommandInput placeholder="Move to…" aria-label="Move to" />
+          <CommandInput placeholder={`${words}…`} aria-label={words} />
           <CommandList>
             <CommandEmpty>No such folder</CommandEmpty>
             <CommandGroup>{ordered.map((d) => item(d, d === used ? 'Last used' : undefined))}</CommandGroup>
-            <CommandSeparator />
-            <CommandGroup>{end.map((d) => item(d))}</CommandGroup>
+            {end.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup>{end.map((d) => item(d))}</CommandGroup>
+              </>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

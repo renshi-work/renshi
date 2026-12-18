@@ -6,7 +6,7 @@ import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
-import { escapeHtml, forwardSubject, htmlText, replySubject, textHtml } from './text'
+import { decodeEntities, escapeHtml, forwardSubject, replySubject, textHtml } from './text'
 import { FIRST_ACCOUNT, MAX_ATTACHMENTS_BYTES, personLine, type AccountId, type Draft, type DraftAttachment, type DraftKind, type Person, type Prefs } from './types'
 
 /**
@@ -86,7 +86,8 @@ export function draftOf(id: string): Draft | undefined {
 
 const me = async (account: AccountId) => (await myAddress(account))?.toLowerCase()
 const notMe = (address: string | undefined) => (p: Person) => !address || p.address.toLowerCase() !== address
-const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
+/** A mailbox's signature under a draft's text (`compose/from.ts` writes it alike on the page): nothing when empty. */
+export const signatureHtml = (signature: string) => (signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : '')
 
 /** What a draft of each kind holds before anything is written: its recipients, subject and forwarded files. */
 type KindFields = Pick<Draft, 'to' | 'cc' | 'subject' | 'attachments'>
@@ -433,10 +434,10 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
   if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
   const { name } = accountPrefs(draft.account)
   const about = draft.about != null ? messageRecord(draft.about) : undefined
-  let html = draft.html
+  // What goes is read by other mail programs: the editor's spacing written on each paragraph, quote and list (the
+  // quoted message stays as its sender wrote it). Drafts keep the editor's HTML, read back into it.
+  let html = forDrafts ? draft.html : emailHtml(draft.html)
   if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
-  // What goes is read by other mail programs: the editor's spacing written on each paragraph and quote.
-  if (!forDrafts) html = emailHtml(html)
   const attachments = []
   for (const a of draft.attachments) {
     if (a.id.startsWith('fwd:')) {
@@ -460,7 +461,7 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
     ...(date && { date }),
     subject: draft.subject,
     html,
-    text: htmlText(html),
+    text: emailText(html),
     attachments,
     ...(about?.messageId && draft.kind !== 'forward' && { inReplyTo: `<${about.messageId}>`, references: refs.map((r) => `<${r}>`).join(' ') })
   }
@@ -519,6 +520,89 @@ export function emailHtml(html: string): string {
       const value = (own[2] ?? own[3] ?? '').trim()
       return `<${tag}${rest.replace(own[0], ` style="${style};${value.replace(/"/g, '&quot;')}"`)}>`
     })
+}
+
+/**
+ * The plain-text part sent beside the HTML: paragraphs and line breaks as lines, a list's items as "- " or "1. ", a
+ * link as "words (address)", a quote's lines after "> ".
+ */
+export function emailText(html: string): string {
+  const lines: string[] = ['']
+  const lists: { ordered: boolean; n: number }[] = []
+  let depth = 0
+  let link: { href: string; words: string } | undefined
+  const prefix = () => '> '.repeat(depth)
+  const write = (text: string) => {
+    if (link) link.words += text
+    else lines[lines.length - 1] += text
+  }
+  const last = () => lines[lines.length - 1]
+  /** Nothing written on the line yet (but the quote's marks), or only a list item's mark. */
+  const blank = (markOk = false) => (markOk ? /^(> ?)*\s*((\d+\.|-) )?$/ : /^(> ?)*\s*$/).test(last())
+  const newLine = () => {
+    if (blank()) lines[lines.length - 1] = prefix()
+    else lines.push(prefix())
+  }
+  const body = html.replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+  for (const part of body.split(/(<[^>]*>)/)) {
+    const tag = /^<(\/?)([a-z][a-z0-9]*)\b([^>]*)>$/i.exec(part)
+    if (!tag) {
+      if (!part.startsWith('<')) write(decodeEntities(part.replace(/\s+/g, ' ')))
+      continue
+    }
+    const [, closing, name, attrs] = tag
+    switch (name.toLowerCase()) {
+      case 'br':
+        lines.push(prefix())
+        break
+      case 'p':
+      case 'div':
+      case 'tr':
+      case 'h1':
+      case 'h2':
+      case 'h3':
+      case 'h4':
+      case 'h5':
+      case 'h6':
+        if (closing) lines.push(prefix())
+        else if (!blank(true)) newLine()
+        break
+      case 'blockquote':
+        depth = Math.max(0, depth + (closing ? -1 : 1))
+        newLine()
+        break
+      case 'ul':
+      case 'ol':
+        if (closing) lists.pop()
+        else lists.push({ ordered: name.toLowerCase() === 'ol', n: 0 })
+        newLine()
+        break
+      case 'li': {
+        if (closing) break
+        newLine()
+        const list = lists.at(-1)
+        const indent = '  '.repeat(Math.max(0, lists.length - 1))
+        write(list?.ordered ? `${indent}${++list.n}. ` : `${indent}- `)
+        break
+      }
+      case 'a':
+        if (!closing) {
+          const href = /\shref\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs)
+          link = { href: decodeEntities(href?.[2] ?? href?.[3] ?? '').trim(), words: '' }
+        } else if (link) {
+          const { href, words } = link
+          link = undefined
+          const shown = href.replace(/^mailto:/i, '')
+          write(!href || words.trim() === shown || words.trim() === href ? words : `${words} (${shown})`)
+        }
+        break
+    }
+  }
+  return lines
+    .map((line) => line.replace(/[ \t\u00a0]+$/, '').replace(/^((?:> )*) +/, '$1'))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /** People to suggest in To: those written to most, then from. */

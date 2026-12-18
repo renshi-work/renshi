@@ -2,7 +2,7 @@ import type { ToolContext } from '@renshi/app-sdk/server'
 import { tool } from '@renshi/server'
 import { z } from 'zod'
 import { CONFIRM_ABOVE, SET_ITEMS, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, undoAction } from '../agent-sets'
-import { accountPrefs, agentReply, draftOf, sendDraft, writeDraft } from '../compose'
+import { accountPrefs, agentReply, draftOf, sendDraft, signatureHtml, writeDraft } from '../compose'
 import { accountIds } from '../imap'
 import { foldersView, rowsOf } from '../lists'
 import { accountsView } from '../mailboxes'
@@ -277,8 +277,7 @@ export const update_draft = tool({
     if (!before) throw new Error('This draft is no longer here: it was sent or discarded.')
     if (body === undefined && subject === undefined) throw new Error('Give the new body or subject.')
     const { signature } = accountPrefs(before.account)
-    const sign = signature.trim() ? `<p></p><p class="signature">${escapeHtml(signature.trim()).replace(/\n/g, '<br>')}</p>` : ''
-    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format)}${sign}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
+    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format)}${signatureHtml(signature)}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
   },
   forAgent: (d) => ({ text: `Draft ${d.id} is at revision ${d.revision}: the user sees the change in the review.` })
 })
@@ -395,8 +394,8 @@ export const undo_action = tool({
 })
 
 export const review_step = tool({
-  description: 'A step of the reply review on one conversation: skip it (its draft stays), keep the draft, archive it, revert the agent’s last change.',
-  input: z.object({ set: z.string().min(1), thread: THREAD, step: z.enum(['skip', 'keep', 'archive', 'revert']) }),
+  description: 'A step of the reply review on one conversation: skip it (its draft stays), keep the draft, archive it (answering its Undo token), revert the agent’s last change, or reopen it (its archive undone).',
+  input: z.object({ set: z.string().min(1), thread: THREAD, step: z.enum(['skip', 'keep', 'archive', 'revert', 'reopen']) }),
   visibility: ['app'],
   run: ({ set, thread, step }) => reviewStep(set, thread, step)
 })

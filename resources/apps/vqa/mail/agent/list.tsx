@@ -41,7 +41,7 @@ export function useRowActions() {
   const [done, setDone] = useState<Record<string, RowDone>>({})
   const act = async (item: AgentSetItem, action: Action, verb: string) => {
     try {
-      const result = await mail.act({ box: 'inbox', account: item.account }, [item.thread], action)
+      const result = await mail.actOnConversations([item.thread], action)
       setDone((d) => ({ ...d, [item.thread]: { said: result.said, undo: undoOf(result), verb } }))
     } catch (err) {
       toast.error(said(err))

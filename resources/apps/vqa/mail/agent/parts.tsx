@@ -1,13 +1,12 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { chat, useData } from '@renshi/app'
+import { chat } from '@renshi/app'
 import { Button, cn, Empty, EmptyDescription, EmptyHeader, EmptyTitle, Kbd, Skeleton, Spinner } from '@renshi/ui'
 import { ArchiveIcon, MailOpenIcon, SquareArrowOutUpRightIcon } from 'lucide-react'
-import { mail } from '../calls'
 import { ComposeOutside } from '../compose/compose'
-import { MailboxMark } from '../compose/mailbox-mark'
 import { listTime } from '../format'
-import { Tip } from '../parts'
+import { MailboxMark, Tip } from '../parts'
+import { useMailboxes as useMailboxList } from '../shell'
 import { conversationPath, type AccountView, type AgentSetItem } from '../types'
 
 /**
@@ -61,8 +60,7 @@ export function RowsLoading({ rows = 3 }: { rows?: number }) {
 
 /** The mailboxes, by id, when there are several (a row then shows its initial); empty with one. */
 export function useMailboxes(): Map<string, AccountView> {
-  const accounts = useData(() => Promise.resolve(mail.accountsView()), [])
-  const list = accounts.data ?? []
+  const list = useMailboxList()
   return new Map(list.length > 1 ? list.map((a) => [a.id, a]) : [])
 }
 
@@ -70,14 +68,16 @@ export function useMailboxes(): Map<string, AccountView> {
 export function RowMailbox({ mailboxes, account }: { mailboxes: Map<string, AccountView>; account: string }) {
   const box = mailboxes.get(account)
   if (!box) return null
-  return <MailboxMark label={box.name.trim() || box.address} color={box.color} />
+  return <MailboxMark account={box} />
 }
 
 /** Opens one conversation in Mail: the page leaves the chat, and Renshi shows Mail at that path beside it. */
 export function useOpenInMail() {
   const navigate = useNavigate()
+  // With one mailbox the paths are v1's (no /m/).
+  const several = useMailboxList().length > 1
   return {
-    conversation: (item: Pick<AgentSetItem, 'thread' | 'account'>) => navigate(conversationPath({ box: 'inbox', account: item.account }, item.thread)),
+    conversation: (item: Pick<AgentSetItem, 'thread' | 'account'>) => navigate(conversationPath(several ? { box: 'inbox', account: item.account } : { box: 'inbox' }, item.thread)),
     set: (id: string) => navigate(`/set/${encodeURIComponent(id)}`)
   }
 }

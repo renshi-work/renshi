@@ -308,7 +308,8 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const change = (id: string, p: Partial<Draft>) => {
     patch(id, (w) => {
       const problems = w.problems && Object.fromEntries(Object.entries(w.problems).filter(([row]) => !(row in p)))
-      return { ...w, draft: { ...w.draft, ...p }, edited: true, back: false, problems: problems && Object.keys(problems).length ? problems : undefined }
+      // The user's version now: the agent's change (`previous`) is no longer shown as one (`saveDraft` keeps both as given).
+      return { ...w, draft: { ...w.draft, ...p, by: 'user', previous: undefined }, edited: true, back: false, problems: problems && Object.keys(problems).length ? problems : undefined }
     })
     schedule(id)
   }

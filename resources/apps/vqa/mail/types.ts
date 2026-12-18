@@ -341,8 +341,8 @@ export interface AgentAction {
   createdAt: number
 }
 
-/** A step of the reply review on one conversation (`review_step`): what its buttons do besides Send. */
-export type ReviewStep = 'skip' | 'keep' | 'archive' | 'revert'
+/** A step of the reply review on one conversation (`review_step`): what its buttons do besides Send (`reopen`: Undo of its archive). */
+export type ReviewStep = 'skip' | 'keep' | 'archive' | 'revert' | 'reopen'
 
 /** One call of `bulk` (500 conversations at most): how far the run is, and where the next call starts. */
 export interface BulkStep {
@@ -353,25 +353,6 @@ export interface BulkStep {
   /** Over: the toast's words, and one Undo for the whole run. */
   said?: string
   undo?: string
-}
-
-/**
- * server.ts's calls that Mail, next adds (M1 builds them; the pages call them through `calls.ts`, which takes server.ts's
- * own signature once it exports the name). A `Promise` or a value: the pages get a Promise either way.
- */
-export interface MailNextCalls {
-  /** Every mailbox, the first first. */
-  accountsView(): AccountView[] | Promise<AccountView[]>
-  /** Where a new message goes from outside a mailbox's place. */
-  setDefaultAccount(account: AccountId): void | Promise<void>
-  /** How many conversations a query matches on the server (UID SEARCH, no limit). */
-  matchCount(query: ListQuery): number | Promise<number>
-  /** An action on every conversation a query matches but `except`, 500 a call: call again with `cursor` until none. */
-  bulk(query: ListQuery, except: string[], action: Action, cursor?: string): BulkStep | Promise<BulkStep>
-  /** An agent's set (`/set/:set`), null once expired. */
-  agentSet(id: string): AgentSet | null | Promise<AgentSet | null>
-  /** An agent's action (its Confirm card), null once gone. */
-  agentAction(id: string): AgentAction | null | Promise<AgentAction | null>
 }
 
 /** The sessions linked to conversations, by `onSession` or "Attach to chat". */

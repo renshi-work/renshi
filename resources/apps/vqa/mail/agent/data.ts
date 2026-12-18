@@ -208,16 +208,19 @@ export function actionWords(action: Action, count: number): ActionWords {
   }
 }
 
-/** What the Confirm card tells the agent, by the action's state. */
-export function actionContext(action: Pick<AgentAction, 'action' | 'count' | 'state'>): string {
+/**
+ * What the Confirm card tells the agent, by the action's state. `asked`: it waited for the user's Confirm (one on at
+ * most 5 conversations was done at once).
+ */
+export function actionContext(action: Pick<AgentAction, 'action' | 'count' | 'state'>, { asked = true }: { asked?: boolean } = {}): string {
   const words = actionWords(action.action, action.count)
   switch (action.state) {
     case 'pending':
       return `waiting for the user to confirm: ${words.question}`
     case 'done':
-      return `the user confirmed: ${words.done.toLowerCase()} (Undo is offered)`
+      return asked ? `the user confirmed: ${words.done.toLowerCase()} (Undo is offered)` : `done: ${words.done.toLowerCase()} (Undo is offered)`
     case 'undone':
-      return `the user confirmed, then undid it: nothing changed`
+      return asked ? `the user confirmed, then undid it: nothing changed` : `the user undid it: nothing changed`
     case 'cancelled':
       return `the user cancelled: nothing changed`
     case 'expired':

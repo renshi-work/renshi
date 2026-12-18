@@ -125,10 +125,6 @@ export function messageRecord(id: number): MessageRecord | undefined {
   return db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ?`, [id])[0]
 }
 
-export function threadMessages(thread: string): MessageRecord[] {
-  return db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE thread = ? ORDER BY date, id`, [thread])
-}
-
 /** The mailbox a conversation is in (a thread id is one mailbox's: the same message in two makes two). */
 export function threadAccount(thread: string): AccountId | undefined {
   return db.query<{ account: string }>('SELECT account FROM messages WHERE thread = ? LIMIT 1', [thread])[0]?.account

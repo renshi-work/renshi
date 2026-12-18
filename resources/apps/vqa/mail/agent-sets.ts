@@ -146,8 +146,11 @@ function setState(set: string, thread: string, state: AgentSetItemState) {
   db.run('UPDATE agent_set_items SET state = ? WHERE set_id = ? AND thread = ?', [state, set, thread])
 }
 
-/** One step of the reply review besides Send: skip (its draft stays), keep it as a draft, archive, revert the agent's change. */
-export async function reviewStep(set: string, thread: string, step: ReviewStep): Promise<AgentSet> {
+/**
+ * One step of the reply review besides Send: skip (its draft stays), keep it as a draft, archive (with its Undo token),
+ * revert the agent's change, reopen (after Undo of its archive).
+ */
+export async function reviewStep(set: string, thread: string, step: ReviewStep): Promise<AgentSet & { undo?: string }> {
   const item = itemOf(set, thread)
   switch (step) {
     case 'skip':
@@ -156,9 +159,13 @@ export async function reviewStep(set: string, thread: string, step: ReviewStep):
     case 'keep':
       setState(set, thread, 'kept')
       break
-    case 'archive':
-      await actOnThreads([thread], { kind: 'archive' })
+    case 'archive': {
+      const done = await actOnThreads([thread], { kind: 'archive' })
       setState(set, thread, 'archived')
+      return { ...agentSet(set)!, ...(done.undo && { undo: done.undo }) }
+    }
+    case 'reopen':
+      setState(set, thread, 'open')
       break
     case 'revert':
       if (!item.draft) throw new Error('This conversation has no draft.')

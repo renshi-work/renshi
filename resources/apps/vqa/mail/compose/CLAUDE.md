@@ -1,0 +1,26 @@
+# Mail: writing
+
+What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
+
+- `compose.tsx`: `useCompose`; `ComposeProvider` holds the drafts open, saves each a second after a change and in
+  Drafts after 30 s of changes and on close, sends, discards with Undo. `ComposeOutside` stands in for it in a page
+  without it (a chat page: a mailto link then says to open Mail).
+- `writer.tsx`: one form, under the message or in a window; `dock.tsx`: the window, the bars, ⌘K's "This message";
+  `recipients.tsx`, `attachments.tsx`. Open windows are kept in `useStored('compose.windows')`; a reply kept as a draft
+  shows under its message again when its conversation opens. A draft's added files are the database's: `saveDraft`
+  keeps them.
+- The text is `MailEditor` (`writer.tsx`): Renshi's editor in `mode="mail"`, `RichTextToolbar` in the foot beside Send,
+  and `ask` calling `write()` (Ask agent ✦ on a selection, ⌘J at the caret) with `ask.ts`'s context: the subject, the
+  answered message's own words (≤20,000 characters, no quoted history, no signature), the reply so far without the
+  user's signature. The reply review in a chat uses the same `MailEditor`.
+- From, with several mailboxes (`from.ts`, pure): a refused one listed, not choosable, "Password refused"; the
+  signature follows the mailbox picked (`swapSignature`, written as `compose.ts`'s `signatureHtml` writes it). Its
+  marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`.
+
+## Revisions
+
+A draft's `revision`, `by` and `previous` are the server's. `saveDraft` keeps `by` and `previous` as the page gives them
+and never adds a revision; only the agent's change does (`writeDraft` with `by: 'agent'`, `update_draft`), keeping the
+text before as `previous` for the review's change and Revert (`revertDraft`, the same revision). A change the user
+makes, here or in the review, sends `by: 'user'` without `previous`: the version is the user's, no longer shown as the
+agent's change.

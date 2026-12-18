@@ -39,6 +39,7 @@ import {
   ReplyIcon,
   SparklesIcon,
   StarIcon,
+  TagIcon,
   Trash2Icon
 } from 'lucide-react'
 import { mail } from './calls'
@@ -46,7 +47,7 @@ import { InlineReply, useCompose } from './compose/compose'
 import { messagesText, replyAllUseful } from './format'
 import { conversationItem } from './items'
 import { Fold, MessageLine, OpenMessage } from './message'
-import { ASK_KEYS, ForGoodDialog, MailboxMark, MoveMenu, ProblemAlert, SessionChip, SessionDot, Tip } from './parts'
+import { ASK_KEYS, ForGoodDialog, MailboxMark, MoveMenu, ProblemAlert, SessionChip, SessionDot, Tip, useCanLabel } from './parts'
 import { SelectionPane } from './selection-bar'
 import { useMail } from './shell'
 import type { Action, Conversation, DraftKind, MessageView } from './types'
@@ -394,6 +395,8 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
   const at = rows.findIndex((r) => r.thread === thread)
   const row = rows[at]
   const [moving, setMoving] = useState(false)
+  const [labelling, setLabelling] = useState(false)
+  const canLabel = useCanLabel()
   const [forGood, setForGood] = useState(false)
   const [star, setStar] = useState<boolean>()
   const starred = star ?? (conversation ? conversation.messages.some((x) => x.starred) : !!row?.starred)
@@ -446,6 +449,7 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
                   ]
                 : []),
               { id: 'move', label: 'Move to…', icon: 'folder-input', keys: 'v', run: () => setMoving(true) },
+              ...(canLabel ? [{ id: 'label', label: 'Add to folder…', icon: 'tag', keys: 'l', run: () => setLabelling(true) }] : []),
               unread
                 ? { id: 'read', label: 'Mark as read', icon: 'mail-open', keys: 'shift+i', run: markRead }
                 : { id: 'unread', label: 'Mark as unread', icon: 'mail', keys: 'shift+u', run: markUnread },
@@ -507,6 +511,13 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
           <FolderInputIcon />
         </Button>
       </MoveMenu>
+      {canLabel && (
+        <MoveMenu label open={labelling} onOpenChange={setLabelling} onMove={(action) => void m.act([thread], action)}>
+          <Button size="icon-sm" variant="ghost" aria-label="Add to folder">
+            <TagIcon />
+          </Button>
+        </MoveMenu>
+      )}
       {unread ? (
         <Tip label="Mark as read" keys="⇧ I">
           <Button size="icon-sm" variant="ghost" aria-label="Mark as read" onClick={markRead}>

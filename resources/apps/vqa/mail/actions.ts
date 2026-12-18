@@ -1,6 +1,5 @@
 import { db } from '@renshi/server'
-import type { ImapFlow } from 'imapflow'
-import { imap, isGmail, withFolder } from './imap'
+import { imap, withFolder } from './imap'
 import { threadInPlace } from './lists'
 import { MESSAGE_COLUMNS, folderOf, folderRecord, marks, messageRecord, type MessageRecord } from './store'
 import { forgetMessages, syncFolder } from './sync'
@@ -65,7 +64,7 @@ export function saidOf(action: Action, n: number, name = ''): string {
     case 'archive':
       return n === 1 ? 'Archived' : `${n} conversations archived`
     case 'label':
-      return n === 1 ? `Labelled ${name}` : `${n} conversations labelled ${name}`
+      return n === 1 ? `Added to ${name}` : `${n} conversations added to ${name}`
     default:
       return n === 1 ? `Moved to ${name}` : `${n} conversations moved to ${name}`
   }
@@ -284,9 +283,4 @@ async function undoMove(m: Moved) {
   // Not all of them copied here: moved on the server, then both folders brought up to date.
   await withFolder(account, m.from, (flow) => flow.messageMove(uids.join(','), m.to, { uid: true }))
   await Promise.all([syncFolder(account, m.from), syncFolder(account, m.to)].map((p) => p.catch(() => undefined)))
-}
-
-/** Gmail keeps a sent message in Sent itself; elsewhere Mail puts it there. */
-export function keepsSent(flow: ImapFlow): boolean {
-  return isGmail(flow)
 }

@@ -24,18 +24,19 @@ import {
   PaperclipIcon,
   SparklesIcon,
   StarIcon,
+  TagIcon,
   Trash2Icon,
   XIcon
 } from 'lucide-react'
 import { andList, countText } from './format'
-import { ASK_KEYS, ForGoodDialog, MoveMenu, Tip } from './parts'
+import { ASK_KEYS, ForGoodDialog, MoveMenu, Tip, useCanLabel } from './parts'
 import * as sel from './selection'
 import { useMail } from './shell'
 import type { Action } from './types'
 
 /**
  * The selection's bar, floating at the bottom over the list and the reader (it is wider than the list): "12 selected",
- * Select all 248 that match, Show only selected, Clear; Archive, Delete, Move, Read, ⋯; and Ask agent, the one filled
+ * Select all 248 that match, Show only selected, Clear; Archive, Delete, Move, Add to folder, Read, ⋯; and Ask agent, the one filled
  * button. On two lines when narrow. Its actions take every ticked conversation: past the loaded rows, `bulk` on the
  * server, its progress and one Undo in a toast. Its ⌘K group holds the same, with the keys.
  */
@@ -44,6 +45,8 @@ export function SelectionBar() {
   const { m } = s
   const narrow = m.width === 'narrow'
   const [moving, setMoving] = useState(false)
+  const [labelling, setLabelling] = useState(false)
+  const canLabel = useCanLabel()
   const [forGood, setForGood] = useState(false)
   const remove = () => (s.trash ? setForGood(true) : s.act({ kind: 'delete' }))
   const canAll = m.selection.mode === 'ids' && m.matches !== undefined && m.matches > m.count
@@ -57,6 +60,7 @@ export function SelectionBar() {
           : [{ id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: () => s.act({ kind: 'archive' }) }]),
         { id: 'delete', label: s.trash ? 'Delete for good' : 'Delete', icon: 'trash-2', keys: '#', run: remove },
         { id: 'move', label: 'Move to…', icon: 'folder-input', keys: 'v', run: () => setMoving(true) },
+        ...(canLabel ? [{ id: 'label', label: 'Add to folder…', icon: 'tag', keys: 'l', run: () => setLabelling(true) }] : []),
         { id: 'ask-agent', label: 'Ask agent…', icon: 'sparkles', run: s.ask },
         { id: 'attach', label: 'Attach to chat…', icon: 'paperclip', run: s.attach },
         { id: 'read', label: 'Mark as read', icon: 'mail-open', keys: 'shift+i', run: () => s.act({ kind: 'read', read: true }) },
@@ -120,6 +124,13 @@ export function SelectionBar() {
           <FolderInputIcon />
         </Button>
       </MoveMenu>
+      {canLabel && (
+        <MoveMenu label open={labelling} onOpenChange={setLabelling} onMove={s.act} align="end">
+          <Button size={narrow ? 'icon' : 'icon-sm'} variant="ghost" aria-label="Add to folder">
+            <TagIcon />
+          </Button>
+        </MoveMenu>
+      )}
       <Tip label="Mark as read" keys="⇧ I">
         <Button size={narrow ? 'icon' : 'icon-sm'} variant="ghost" aria-label="Mark as read" onClick={() => s.act({ kind: 'read', read: true })}>
           <MailOpenIcon />

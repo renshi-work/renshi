@@ -16,7 +16,7 @@ import {
   TriangleAlertIcon,
   XIcon
 } from 'lucide-react'
-import { useData, useQuery, write } from '@renshi/app'
+import { useQuery, write } from '@renshi/app'
 import {
   Alert,
   AlertDescription,
@@ -43,10 +43,11 @@ import {
 } from '@renshi/ui'
 import type { WriteRequest } from '@renshi/app-sdk'
 import { mail } from '../calls'
+import { MailboxMark } from '../parts'
+import { useMailboxes } from '../shell'
 import { personLine, type Draft, type DraftKind, type Place } from '../types'
 import { signatureOf, writeContext } from './ask'
 import { fromChoices, swapSignature } from './from'
-import { MailboxMark } from './mailbox-mark'
 import { AttachmentChips, AttachmentRows } from './attachments'
 import { useWriter, type Writing } from './context'
 import { firstName, mentionsAttachment, ROWS, type Row } from './people'
@@ -356,8 +357,7 @@ export function MailEditor({
 /** A new message's From, when there are several mailboxes: a refused one is listed, not choosable. */
 function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, html: string) => void }) {
   const navigate = useNavigate()
-  const accounts = useData(() => Promise.resolve(mail.accountsView()), [])
-  const choices = fromChoices(accounts.data ?? [])
+  const choices = fromChoices(useMailboxes())
   if (!choices.length) return null
   const current = choices.find((c) => c.id === draft.account) ?? choices[0]
   const pick = async (account: string) => {
@@ -371,7 +371,7 @@ function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, ht
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="quiet" size="xs" className="-mx-1 min-w-0 gap-1.5 px-1" aria-label={`From ${current.label}, ${current.address}`}>
-            <MailboxMark label={current.label} color={current.color} />
+            <MailboxMark account={current} />
             <span className="truncate font-medium">{current.label}</span>
             {current.label !== current.address && <span className="truncate text-muted-foreground">{current.address}</span>}
             <ChevronDownIcon />
@@ -381,7 +381,7 @@ function FromRow({ draft, onFrom }: { draft: Draft; onFrom: (account: string, ht
           <DropdownMenuRadioGroup value={current.id} onValueChange={(account) => void pick(account)}>
             {choices.map((c) => (
               <DropdownMenuRadioItem key={c.id} value={c.id} disabled={c.disabled}>
-                <MailboxMark label={c.label} color={c.color} />
+                <MailboxMark account={c} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{c.label}</span>
                   {c.label !== c.address && <span className="truncate text-xs text-muted-foreground">{c.address}</span>}

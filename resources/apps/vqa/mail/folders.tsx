@@ -134,6 +134,11 @@ export function FolderNav() {
                 >
                   <MailboxMark account={account} size="md" />
                   <span className="flex-1 truncate">{account.address}</span>
+                  {!trouble && account.progress !== undefined && (
+                    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums" aria-label={`Syncing, ${Math.round(account.progress * 100)}%`}>
+                      {Math.round(account.progress * 100)}%
+                    </span>
+                  )}
                   {trouble && <CircleAlertIcon className="size-3.5 shrink-0 text-destructive" aria-label={account.state === 'refused' ? 'Password refused' : 'Not signed in'} />}
                   {isFolded ? <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                 </button>

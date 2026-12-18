@@ -1,0 +1,35 @@
+# Mail: the agent
+
+Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest).
+
+## Tools
+
+- `mcp/mail.ts` (`renshi.mcp.mail`): `list_mailboxes`, `search_mail` (page `/agent/list`), `list_conversations` (a
+  set's, thread ids' or a query's rest: `{ set }`, `{ threads }` or `{ query, except? }`, what `items.ts` hands over),
+  `read_conversation` (both `untrusted`), `draft_replies` (page `/agent/review`, recipients from the thread, never the
+  agent's), `update_draft` (text and subject, on the revision read), `archive`/`move`/`label`/`mark_read`/`star` (page
+  `/agent/action`; over 5 conversations and not asked: pending until Confirm), `send_draft` (`asks: 'always'`),
+  `review_status`. Skill: `skills/reply-batch`.
+- The pages' own (`visibility: ['app']`, never listed to the agent, the user's press is the approval):
+  `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep,
+  archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft })`.
+- `agent-sets.ts` keeps the sets (`/set/<id>`, 30 days) and actions, so the pages show them after a reload; a sent draft
+  marks its items `sent`.
+
+## Pages
+
+- Routes in `routes.tsx` (each tool's `page` is one of them): compact, no `MailShell`, laid out by `@container`. Each
+  draws from `useToolCall()`'s saved data and the live set, action and drafts (`agentSet`, `agentAction`, `draftOf`),
+  never running the tool again, and tells the agent where it stands with `chat.setContext` (`data.ts`, pure).
+- `tools.ts`: the page-only tools, typed from `mcp/mail.ts` (`AppMcpServers`).
+- `/agent/list` (`list.tsx`, Conversations): rows with Archive, Mark as read, Open (`actOnConversations`, wherever they
+  live), Draft the replies (a chat message), Open in Mail.
+- `/agent/review` (`review.tsx`, Reply review): the email folded with `reading.tsx`, the draft in `MailEditor`, Send /
+  Save draft / Skip / Archive, Change… sent to the chat, the agent's new version as a word diff (`diff.ts`) to Keep or
+  Revert, then Done with Open, Review or Undo per conversation.
+- `/agent/action` (`action.tsx`, Confirm): "Archive 12 conversations?", the first 5, the button and Cancel, then Undo;
+  done at once at 5 or fewer, which its context says ("done", not "the user confirmed").
+- `/set/<id>` (`set.tsx`): Open in Mail leaves the frame for it: `AgentSetBar`, the set's rows, its drafts marked, "No
+  longer in this mailbox", 404 once expired. It is a list of its own, not `MailShell` on the set.
+- A conversation opens at `/m/<account>/inbox/<thread>` (with one mailbox v1's `/inbox/<thread>`). Mailbox marks come
+  from `parts.tsx`'s `useMailboxes` (empty with one mailbox) over `shell.tsx`'s.
