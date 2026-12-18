@@ -1,2 +1,5 @@
 /** The Tracing feature in main: what the rest of main may use (see ../CLAUDE.md). */
 export { tracingDestination, tracingProject, tracingSet } from './settings'
+export { MAX_VALUE, cutValue, genAiMessage } from './gen-ai'
+export { redactSecrets } from './redact'
+export { startTurnTrace, type SpanAttributes, type SpanSink, type TurnContext, type TurnTrace } from './turn-trace'

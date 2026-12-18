@@ -23,7 +23,8 @@ export const SECRET_URL_PARAMS = [
 
 const SECRET = new Set<string>(SECRET_URL_PARAMS)
 
-function paramName(pair: string): string {
+/** A query pair's (`name=value`) name, decoded and lowercased. */
+export function paramName(pair: string): string {
   const name = pair.split('=', 1)[0]
   try {
     return decodeURIComponent(name.replace(/\+/g, ' ')).toLowerCase()
@@ -36,7 +37,7 @@ function paramName(pair: string): string {
  * Whether the parameter `name` is a secret among the `names` of its query. `code` only counts beside a `state` (an OAuth
  * callback's one-time code): alone it is too often a country or a promo code.
  */
-function isSecret(name: string, names: string[]): boolean {
+export function isSecretUrlParam(name: string, names: string[]): boolean {
   return SECRET.has(name) || (name === 'code' && names.includes('state'))
 }
 
@@ -44,7 +45,7 @@ function isSecret(name: string, names: string[]): boolean {
 function keptQuery(query: string): string {
   const pairs = query.split('&')
   const names = pairs.map(paramName)
-  return pairs.filter((_, i) => !isSecret(names[i], names)).join('&')
+  return pairs.filter((_, i) => !isSecretUrlParam(names[i], names)).join('&')
 }
 
 /** `url` without its secret parameters (query and a query-like fragment); unchanged when it has none or is not a URL. */
