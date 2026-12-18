@@ -10,7 +10,8 @@ import { ExtensionIcon } from './ExtensionIcon'
 /**
  * The card of `request_browser_extension` (boards 5f, 5g) inside core's `AskCard`: the agent asks to add an extension
  * to an identity, or to let agents use one already there. Its answers are the question's options (`EXTENSION_ASK_ANSWERS`),
- * the last the main one (↵); Esc is the first ("Don’t add", "Don’t allow"), as a skip is: nothing changes.
+ * the last the main one in looks. The focus (so ↵) and Esc are the first ("Don’t add", "Don’t allow"), as a skip is:
+ * nothing changes; what widens access is only ever a click, never a stray Enter as the card shows up.
  */
 export function ExtensionAskBody({
   ask,
@@ -86,12 +87,17 @@ export function ExtensionAskBody({
       <div className="flex flex-wrap items-center justify-end gap-2">
         {!add && <span className="mr-auto text-xs text-muted-foreground">For every chat, until you turn it off in Settings.</span>}
         {labels.map((label, i) => {
-          const main = i === labels.length - 1
+          const refuse = i === 0
           return (
-            <Button key={label} variant={main ? 'default' : 'outline'} size="sm" {...(main && { 'data-ask-default': true })} onClick={() => answer(label)}>
+            <Button
+              key={label}
+              variant={i === labels.length - 1 ? 'default' : 'outline'}
+              size="sm"
+              {...(refuse && { 'data-ask-default': true })}
+              onClick={() => answer(label)}
+            >
               {label}
-              {i === 0 && <Kbd>Esc</Kbd>}
-              {main && <Kbd>↵</Kbd>}
+              {refuse && <Kbd>Esc</Kbd>}
             </Button>
           )
         })}

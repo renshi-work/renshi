@@ -127,10 +127,23 @@ async function askAgents(
   const question: AgentQuestion = { question: warning.title, header: name.slice(0, 12), options: [{ label: answers.no }, { label: answers.yes }], freeform: false }
   const answer = await host.askCard(input, question, signal)
   if (answer !== answers.yes) return `The user keeps ${name} hidden from agents on ${identity.name}: nothing changed. Go on without it (at a sign-in, call ask_user_to_sign_in).`
+  // The yes is for what the card showed: the extension may have changed while it waited (updated, asking for more,
+  // turned off, removed, the identity deleted). Then nothing changes and the agent is told to ask again.
+  const now = host.settings().browserIdentities.find((i) => i.id === identity.id)?.extensions?.find((e) => e.id === extension.id)
+  if (!now) return `${name} is no longer on ${identity.name}: nothing changed.`
+  if (now.agents) return `${name} is already on ${identity.name} and you can use it: it is in the ${identity.name} browsers you control.`
+  if (!sameAsShown(extension, now))
+    return `${name} changed on ${identity.name} while the user was answering (${now.off || now.pendingUpdate ? 'it is off now' : 'another version'}): nothing changed. Ask again if you still need it.`
   // The user's own answer: main applies it, as the switch in Settings would (the agent's tools never reach `extension.set`).
   deps.apply({ type: 'extension.set', identity: identity.id, id: extension.id, change: { agents: true } })
   deps.track('extension_agents_changed', { on: true, asked: true })
   return `The user let agents use ${name} on ${identity.name}: it stays in the ${identity.name} browsers you control from now on (pages load it as they open; reload one that is open).`
+}
+
+/** The record still is the one the card showed: same version and access, on, no update waiting. */
+function sameAsShown(shown: IdentityExtension, now: IdentityExtension): boolean {
+  const granted = (e: IdentityExtension) => JSON.stringify([...(e.granted ?? [])].sort())
+  return now.version === shown.version && granted(now) === granted(shown) && !now.off && !now.pendingUpdate
 }
 
 /** 5f: a store extension the identity does not have: read first (the card says what it can do), then added on a yes. */

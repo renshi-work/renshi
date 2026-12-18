@@ -91,7 +91,10 @@ Board ids: 1a Main · 1b ToolbarStates · 1c PuzzleMenu · 1d IconMenu · 1e Fir
 
 `BrowserExtensions` (`index.ts`) is made by the session manager with its `ExtensionsHost` (settings, `apply`, the
 contract's emitter, `track`, the data folder, project names, the folder picker, `openTab` on an identity,
-`browserOf(wc)`), held by `WindowBrowsers.extensions`. Three parts, reaching each other through `ExtensionParts`:
+`browserOf(wc)`), held by `WindowBrowsers.extensions`. One for the app's life: Electron keeps the partitions, what is
+loaded there and the library on each (a second one on a session throws) when the window closes, so a window opened
+again (macOS, the Dock) binds to the same; with no window open its events go nowhere. Three parts, reaching each other
+through `ExtensionParts`:
 
 - `ExtensionRuntime` (task A): per identity partition, once per launch: walls first (`walls.prepare`), the store
   (`installer.setUpStore`), electron-chrome-extensions 4.10.0, the namespace preload, then `installer.loadable()`.
@@ -104,7 +107,8 @@ Seams into the browsers (done in wave 0): `WorkspaceBrowserHost.extensions(ident
 (`ready`, `tabOpened`, `tabSelected`, `controlled`, `state`, `onChange`), used by `BrowserTabs` (first navigation
 waits for `ready`, `setControlled` follows `WorkspaceBrowser.driverChanged` from `SessionBrowsers.setDriver`, its
 state carries `BrowserState.extensions`); `WorkspaceBrowserHost.privateStore(partition)` for Private browsers (6b);
-`WindowBrowsers.identitiesChanged` → `settingsChanged` and `identitiesGone`. Preloads built beside the window's
+`WindowBrowsers.identitiesChanged` → `settingsChanged` (which tells `identitiesGone` itself, also of a deletion made with
+no window open); `SessionBrowsers`' `closed` → `browserClosed` (its held store consent refused). Preloads built beside the window's
 (`electron.vite.config.ts`): `src/preload/extensions/browser-namespace.ts` (A), `src/preload/extensions/walls.ts` (C),
 paths from `main/extensions/preloads.ts`.
 
@@ -176,7 +180,11 @@ Boards: 1a, 1b (state), 1c/1d (opening a popup, Options), 3a–3e (the popup win
   `hiddenFromAgents`. `onChange` on every action update, load, unload, pin, popup open/close.
 - Popups (`popup.ts`): `activateClick` with the anchor in window points (CSS px × the window's zoom), alignment bottom
   left; the macOS workaround (fixed 380×560 when no preferred size came, after `whenReady`) isolated with a test on a
-  fake popup; one popup at a time; closes on `closePopup`, when the browser is hidden or its session leaves the screen.
+  fake popup; one popup at a time; closes on `closePopup`, when the browser is hidden or its session leaves the screen,
+  and on a press of its icon (also when that press's blur closed it first: `TOGGLE_CLOSE_MS`).
+- Renshi's window is the only window the library knows: `windows.update` only reads it and `windows.remove` closes the
+  tabs that extension's `windows.create` opened (`guardAppWindow`, the router's handlers replaced; `removeWindow` a
+  no-op), never the window.
 - Settings followed: off/removed → unload; on/added/updated → load; pin and agents → `changed`.
 - Page menu: the extensions' `contextMenus` items (`getContextMenuItems`), none of a hidden extension.
 - The namespace preload (`browser-namespace.ts`): the POC's code, commented as a workaround; checked by wave 2's

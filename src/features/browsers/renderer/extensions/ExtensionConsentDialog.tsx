@@ -11,6 +11,7 @@ import {
 import { Button } from '@renshi/design/components/button'
 import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { errorMessage } from '@/lib/errors'
+import { report } from '@/lib/report'
 import type { PreparedExtension } from '../../shared'
 import { consentWords } from '../../shared/extension-copy'
 import { browserExtensionsClient } from '../client'
@@ -47,11 +48,12 @@ export function ExtensionConsentDialog({
   const finish = async (add: boolean) => {
     if (!prepared) return
     // A store extension's download (the store's button) or move shows as its row, which says a failure too: the
-    // dialog goes at once rather than wait over it (an update's review and a folder are answered here).
+    // dialog goes at once rather than wait over it (an update's review and a folder are answered here). One failing
+    // before any row (the question no longer held, refused at once) says so in a toast.
     if (add && prepared.consent.extension.source === 'store' && !prepared.consent.update) {
       setError('')
       onClose(true)
-      void browserExtensionsClient.install(prepared.token).catch(() => {})
+      report(browserExtensionsClient.install(prepared.token), `Could not add ${prepared.consent.extension.name}`)
       return
     }
     setBusy(true)

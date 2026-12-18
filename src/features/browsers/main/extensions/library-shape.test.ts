@@ -83,4 +83,25 @@ describe('electron-chrome-extensions, as Renshi uses its private parts', () => {
     expect(menus).toContain('this.menus = /* @__PURE__ */ new Map();')
     expect(menus).toContain('for (const [extensionId, propItems] of this.menus) {')
   })
+
+  it('keeps the windows API on its router, where guardAppWindow replaces it, and its current window in the store', () => {
+    const main = classSource('ElectronChromeExtensions')
+    expect(main).toMatch(/this\.ctx = \{\s*emit: this\.emit\.bind\(this\),\s*router,\s*session: session2,\s*store\s*\};/)
+    const router = classSource('ExtensionRouter')
+    expect(router).toContain('this.handlers = /* @__PURE__ */ new Map();')
+    expect(router).toContain('const handler = this.getHandler(handlerName);')
+    expect(router).toContain('const result = await handler.callback(extEvent, ...args);')
+    expect(router).toMatch(/handle\(name, callback, opts\) \{\s*this\.handlers\.set\(name, \{\s*callback,/)
+    const windows = classSource('WindowsAPI')
+    for (const name of ['get', 'create', 'update', 'remove']) expect(windows).toContain(`handle("windows.${name}", this.${name}.bind(this));`)
+    // `windows.create` reaches `createWindow` before its first await: the tabs it opens are told to whose call it is.
+    expect(windows).toMatch(/async create\(event, details\) \{(?:(?!await)[\s\S])*?const win = await this\.ctx\.store\.createWindow\(event, details\);/)
+    // `windows.update` changes the window's state (Renshi's window): replaced by a read.
+    expect(windows).toContain('win.minimize();')
+    const store = classSource('ExtensionStore')
+    expect(store).toContain('if (typeof this.lastFocusedWindowId !== "number") {')
+    expect(store).toContain('return this.lastFocusedWindowId ? this.getWindowById(this.lastFocusedWindowId) : null;')
+    expect(store).toContain('if (typeof this.impl.removeWindow === "function") {')
+    expect(store).toMatch(/async createWindow\(event, details\) \{[\s\S]*?const win = await this\.impl\.createWindow\(details\);/)
+  })
 })

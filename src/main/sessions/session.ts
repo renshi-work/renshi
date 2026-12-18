@@ -260,6 +260,8 @@ export class Session {
       create: (meta) => new WorkspaceBrowser(meta, browserHost),
       closed: (id, partition, unwatch) => {
         this.captures.browserClosed(id)
+        // The store's "Add to Chrome" it still asks about is refused: nobody will see the question now.
+        extensions?.browserClosed(id)
         if (unwatch) this.downloads.unwatch(partition)
       },
       clearStorage: (partition) => void clearPartition(partition).catch(() => {}),

@@ -44,6 +44,13 @@ export function anchorInWindow(anchor: Rect, zoom: number): Rect {
   return { x: anchor.x * zoom, y: anchor.y * zoom, width: anchor.width * zoom, height: anchor.height * zoom }
 }
 
+/**
+ * A press on the icon of the popup open closes it. The library closes a popup when it loses focus, on the press
+ * itself (mousedown), so the click that follows finds none open: within this long of a popup closing by itself, a click
+ * on its icon over the same tab only closes (`Popups.closedJustNow`), never opens it again.
+ */
+export const TOGGLE_CLOSE_MS = 500
+
 /** The popup open now, and for which identity and tab. */
 export interface OpenPopup {
   identity: string
@@ -61,15 +68,41 @@ export class Popups {
   private current: OpenPopup | null = null
   /** The popup `activateClick` is about to make: the library tells it synchronously (`browser-action-popup-created`). */
   private expected: { identity: string; tab: WebContents } | null = null
+  /** The popups `close` closed (Renshi's doing): any other closed by itself (lost focus, `window.close()`). */
+  private closedByUs = new WeakSet<OpenPopup>()
+  /** The last popup that closed by itself, and when. */
+  private lastSelfClosed: { tab: WebContents | null; id: ExtensionId; at: number } | null = null
 
   constructor(
     private changed: (identity: string) => void,
-    private options: { fixedSizeFallback: boolean; wait?: (ms: number) => Promise<void> }
+    private options: { fixedSizeFallback: boolean; wait?: (ms: number) => Promise<void>; now?: () => number }
   ) {}
 
   get open(): OpenPopup | null {
     if (this.current && this.current.popup.isDestroyed()) this.current = null
     return this.current
+  }
+
+  /**
+   * The extension's popup over this tab closed by itself less than `TOGGLE_CLOSE_MS` ago (the press on its icon took
+   * its focus): the click is a close, not an open. Answers once.
+   */
+  closedJustNow(tab: WebContents, id: ExtensionId): boolean {
+    const last = this.lastSelfClosed
+    if (!last || last.tab !== tab || last.id !== id || this.now() - last.at > TOGGLE_CLOSE_MS) return false
+    this.lastSelfClosed = null
+    return true
+  }
+
+  private now() {
+    return (this.options.now ?? Date.now)()
+  }
+
+  /** A popup's window closed: one Renshi did not close closed by itself (the time is kept for `closedJustNow`). */
+  private ended(open: OpenPopup) {
+    if (this.closedByUs.has(open)) return
+    this.closedByUs.add(open)
+    this.lastSelfClosed = { tab: open.tab, id: open.id, at: this.now() }
   }
 
   /** The extension's popup is open for this tab. */
@@ -103,6 +136,7 @@ export class Popups {
     const open: OpenPopup = { identity: this.expected?.identity ?? identity, tab: this.expected?.tab ?? null, id: popup.extensionId, popup }
     this.current = open
     popup.browserWindow?.once('closed', () => {
+      this.ended(open)
       if (this.current === open) this.current = null
       this.changed(open.identity)
     })
@@ -113,7 +147,9 @@ export class Popups {
   close() {
     const open = this.current
     this.current = null
-    if (open && !open.popup.isDestroyed()) open.popup.destroy()
+    if (!open || open.popup.isDestroyed()) return
+    this.closedByUs.add(open)
+    open.popup.destroy()
   }
 
   private async fallback(popup: PopupLike) {

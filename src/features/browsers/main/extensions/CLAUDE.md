@@ -6,8 +6,9 @@ Types and the `browserExtensions` contract: `shared/extensions.ts`.
 
 ## Parts
 
-`BrowserExtensions` (`index.ts`, `WindowBrowsers.extensions`, made by the session manager with its `ExtensionsHost`)
-holds three parts reaching each other through `ExtensionParts`; `handlers.ts` routes the contract's calls to them.
+`BrowserExtensions` (`index.ts`, `WindowBrowsers.extensions`): one for the app's life, made by the session manager (a
+window reopened, macOS, binds to it). Its parts reach each other through `ExtensionParts`; `handlers.ts` routes the
+contract's calls to them.
 
 - `runtime.ts` (`ExtensionRuntime`): loads an identity's extensions with its first browser of the launch, with
   electron-chrome-extensions (pinned); follows the settings; the toolbar's state (`BrowserState.extensions`).
@@ -24,21 +25,21 @@ each tab is told to the library, `setControlled` follows the driver (`WorkspaceB
 - `prepare`, once per launch per identity: `walls.prepare` (its preload before the library's), `installer.setUpStore`
   (awaited), then, only when `installer.loadable` lists some, the library (imported then), the namespace preload
   (`NAMESPACE_PRELOAD_IDS`) and the extensions in order. `ready` is null for an identity with none.
-- Loads go one at a time. `load` is idempotent: loaded or failed from the same folder, nothing (the settings change
-  that saved it may have loaded it first), unless `again` (Reload). Each outcome goes to `ExtensionInstaller.loaded`
-  (Settings' `failed`). A folder holding another id than its record is refused.
+- Loads go one at a time, stopping for an identity deleted. `load` is idempotent: loaded or failed from the same
+  folder, nothing, unless `again` (Reload). Each outcome goes to `ExtensionInstaller.loaded` (Settings' `failed`). A
+  folder holding another id is refused.
 - `settingsChanged` brings what is loaded in line with `loadable`; every change tells the toolbars (`onChange`) and the
-  lists (`changed`). One leaving the session without the runtime (the store page's "Remove from Chrome") is removed
-  from the identity (`installer.remove`).
-- Tabs an extension opens go to `pickOwner` (the identity's browser used last that no chat controls), else
-  `ExtensionsHost.openTab` (any address, `SessionBrowsers.openPage`), whose tab is caught as it opens.
+  lists (`changed`). One the store page removed ("Remove from Chrome") leaves the identity (`installer.remove`).
+- Tabs an extension opens go to `pickOwner` (its browser used last that no chat controls), else
+  `ExtensionsHost.openTab`, its tab caught as it opens. No extension moves or closes Renshi's window
+  (`guardAppWindow`): `windows.remove` closes its own `windows.create` tabs.
 - `state`: each loaded one's action for the active tab from `action-state.ts`, the only file reaching the library's
   private parts (`library-shape.test.ts`); one not loaded (off) shows its manifest's icon (`installer.icon`). The page
   menu gets the extensions' items, none of one hidden there.
 - Popups (`popup.ts`): one at a time, through `activateClick` under the icon (CSS px × the app's zoom); closed by the
-  same icon, `closePopup`, its tab or extension going, its page leaving the screen. On macOS one with no preferred size
-  gets `FIXED_POPUP_SIZE`. A popup is a child window: main finds the app's as the one with no parent (`appContents` in
-  `src/main/index.ts`).
+  same icon (its blur closing it first: `TOGGLE_CLOSE_MS`), `closePopup`, its tab or extension going, its page off
+  screen. On macOS one with no preferred size gets `FIXED_POPUP_SIZE`. A child window (`appContents`: the app's has
+  no parent).
 - The namespace workaround: `src/preload/extensions/browser-namespace.ts` (tested as `executeInMainWorld` runs it).
 
 ## Adding, updating, removing (`install.ts`)

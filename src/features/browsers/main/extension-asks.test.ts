@@ -58,7 +58,7 @@ function setup(opts: { extensions?: IdentityExtension[]; answer?: string | null;
       return opts.answer === undefined ? null : opts.answer
     }
   }
-  return { host, deps, cards, applied }
+  return { host, deps, cards, applied, settings }
 }
 
 const signal = new AbortController().signal
@@ -148,6 +148,30 @@ describe('request_browser_extension', () => {
       const t = setup({ extensions: [record(RD, 'React DevTools')], answer })
       await requestBrowserExtension(t.host, { identity: 'Work', extension: RD }, signal)
       expect(t.applied).toEqual([])
+    }
+  })
+
+  it('applies a yes only to the extension the card showed: changed meanwhile, nothing changes', async () => {
+    const cases: [Partial<IdentityExtension> | null, RegExp][] = [
+      [{ version: '2.0', granted: ['history'] }, /changed on Work while the user was answering \(another version\): nothing changed/],
+      [{ granted: ['tabs'] }, /another version/],
+      [{ off: true }, /it is off now/],
+      [{ pendingUpdate: { version: '2.0', asks: ['history'] } }, /it is off now/],
+      [{ agents: true }, /already on Work and you can use it/],
+      [null, /no longer on Work: nothing changed/]
+    ]
+    for (const [change, words] of cases) {
+      const t = setup({ extensions: [record(OP, '1Password')], answer: EXTENSION_ASK_ANSWERS.agents.yes })
+      const ask = t.host.askCard
+      t.host.askCard = async (input, question, signal) => {
+        const answer = await ask(input, question, signal)
+        const identity = t.settings.browserIdentities[0]
+        identity.extensions = change ? identity.extensions!.map((e) => ({ ...e, ...change })) : []
+        return answer
+      }
+      expect(await requestBrowserExtension(t.host, { identity: 'Work', extension: OP }, signal)).toMatch(words)
+      expect(t.applied).toEqual([])
+      expect(t.deps.track).not.toHaveBeenCalled()
     }
   })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { anchorInWindow, FIXED_POPUP_SIZE, Popups, PREFERRED_SIZE_WAIT_MS, showAtFixedSize, type PopupLike } from './popup'
+import { anchorInWindow, FIXED_POPUP_SIZE, Popups, PREFERRED_SIZE_WAIT_MS, showAtFixedSize, TOGGLE_CLOSE_MS, type PopupLike } from './popup'
 
 /** The library's PopupView as far as Renshi uses it: `visible` once a preferred size came. */
 function fakePopup(extensionId = 'vault', visible = false) {
@@ -110,5 +110,35 @@ describe('Popups', () => {
     popups.close()
     expect(popup.destroy).toHaveBeenCalled()
     expect(popups.open).toBeNull()
+  })
+
+  it('takes a press on the icon right after its popup closed by itself (the press took its focus) as a close, once', () => {
+    let now = 1000
+    const popups = new Popups(() => {}, { fixedSizeFallback: false, now: () => now })
+    const t = tab(1)
+    const popup = fakePopup('vault')
+    popups.opening('work', t, () => popups.created(popup as PopupLike, 'work'))
+    // The library closes it on blur (mousedown); the click arrives after.
+    popup.destroy()
+    now += 120
+    expect(popups.closedJustNow(tab(2), 'vault')).toBe(false)
+    expect(popups.closedJustNow(t, 'reader')).toBe(false)
+    expect(popups.closedJustNow(t, 'vault')).toBe(true)
+    expect(popups.closedJustNow(t, 'vault')).toBe(false)
+  })
+
+  it('opens again on a press long after, and never counts a popup Renshi closed', () => {
+    let now = 1000
+    const popups = new Popups(() => {}, { fixedSizeFallback: false, now: () => now })
+    const t = tab(1)
+    const first = fakePopup('vault')
+    popups.opening('work', t, () => popups.created(first as PopupLike, 'work'))
+    first.destroy()
+    now += TOGGLE_CLOSE_MS + 1
+    expect(popups.closedJustNow(t, 'vault')).toBe(false)
+    const second = fakePopup('vault')
+    popups.opening('work', t, () => popups.created(second as PopupLike, 'work'))
+    popups.close()
+    expect(popups.closedJustNow(t, 'vault')).toBe(false)
   })
 })
