@@ -12,6 +12,8 @@ vi.mock('./apps', () => ({ notificationsApps: () => ({}) }))
 vi.mock('sonner', () => ({ toast: () => {} }))
 
 const {
+  actionsOf,
+  archivableRead,
   kindChoices,
   notificationAge,
   openNotifications,
@@ -111,6 +113,14 @@ describe('what the list shows', () => {
     const counts = Object.fromEntries(predefinedViews(apps).map((v) => [v.id, tabCount(v, list, apps)]))
     expect(counts).toEqual({ inbox: 2, all: 0, unread: 0, mentions: 1, archived: 0 })
     expect(tabCount({ id: 'v1', name: 'Linear', filter: { ...NO_FILTER, apps: ['vqa/linear'] } }, list, apps)).toBe(2)
+  })
+
+  it('Archive all read takes the read ones not archived yet; no app action on an archived one', () => {
+    const list = [note('a'), note('b', { read: true }), note('c', { read: true, archived: true })]
+    expect(archivableRead(list).map((n) => n.id)).toEqual(['b'])
+    const snoozing = { ...linear, actions: [{ id: 'snooze', label: 'Snooze', key: 'H' }] }
+    expect(actionsOf(snoozing, [note('a')]).map((a) => a.id)).toEqual(['snooze'])
+    expect(actionsOf(snoozing, [note('a'), note('c', { archived: true })])).toEqual([])
   })
 
   it('opens on Inbox, and on All for an archived one', () => {

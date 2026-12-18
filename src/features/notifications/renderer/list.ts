@@ -164,6 +164,13 @@ const ids = (list: AppNotification[]) => list.map((n) => n.id)
 export const markRead = (list: AppNotification[], read: boolean) =>
   change(list, (what) => `mark ${what} as ${read ? 'read' : 'unread'}`, () => notificationsClient.mark(ids(list), read))
 
+/** Archive reads them in their service (what it may refuse); Unarchive tells no service. */
+export const archiveNotifications = (list: AppNotification[], archived: boolean) =>
+  change(list, (what) => `mark ${what} as read`, () => notificationsClient.archive(ids(list), archived))
+
+/** What Archive all read takes: those shown that are read and not archived yet. */
+export const archivableRead = (shown: AppNotification[]) => shown.filter((n) => n.read && !n.archived)
+
 export const deleteNotifications = (list: AppNotification[]) => change(list, (what) => `delete ${what}`, () => notificationsClient.delete(ids(list)))
 
 export const runAction = (list: AppNotification[], action: NotificationAction, option?: string) =>
@@ -192,6 +199,6 @@ export const quickOf = (app: NotificationApp | undefined, list: AppNotification[
   return quick[0].filter((id) => quick.every((q) => q.includes(id)))
 }
 
-/** The app's own options for a notification, or for several of the same app: those they all have. */
+/** The app's own options for a notification, or for several of the same app: those they all have. None on an archived one: they act on its service's. */
 export const actionsOf = (app: NotificationApp | undefined, list: AppNotification[]): NotificationAction[] =>
-  (app?.actions ?? []).filter((a) => list.every((n) => n.app === app?.app && (!a.kinds || a.kinds.includes(n.kind))))
+  list.some((n) => n.archived) ? [] : (app?.actions ?? []).filter((a) => list.every((n) => n.app === app?.app && (!a.kinds || a.kinds.includes(n.kind))))

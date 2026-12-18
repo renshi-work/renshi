@@ -1,4 +1,4 @@
-import { BellIcon, MailIcon, MailOpenIcon, Maximize2Icon, PaperclipIcon, PlayIcon, Trash2Icon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, BellIcon, MailIcon, MailOpenIcon, Maximize2Icon, PaperclipIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { AppNotification, NotificationAction, NotificationApp } from '../shared'
 import {
@@ -51,7 +51,10 @@ const PARTS = {
 
 /** What can be done with a notification, or with several selected together, wherever it is asked from. */
 export interface NotificationOptions {
+  /** On those not archived. */
   toggleRead(): void
+  /** Archives those not archived yet, or unarchives them when all are; the Notifications screen only. */
+  archive?(): void
   remove(): void
   start(): void
   attach(chat: ChatId, name: string): void
@@ -85,7 +88,8 @@ export function NotificationMenuItems({
   const { Group, Item, Label, Separator, Shortcut, Sub, SubTrigger, SubContent } = PARTS[menu]
   const chats = useAttachableChats()
   const actions = actionsOf(app, notifications)
-  const read = notifications.every((n) => n.read)
+  const live = notifications.filter((n) => !n.archived)
+  const read = live.every((n) => n.read)
   const one = notifications.length === 1 ? notifications[0] : undefined
   const choices = (action: NotificationAction) =>
     action.options?.map((o) => (
@@ -113,11 +117,20 @@ export function NotificationMenuItems({
         </>
       )}
       <Group>
-        <Item onSelect={on.toggleRead}>
-          {read ? <MailIcon /> : <MailOpenIcon />}
-          {read ? 'Mark as unread' : 'Mark as read'}
-          <Shortcut>U</Shortcut>
-        </Item>
+        {live.length > 0 && (
+          <Item onSelect={on.toggleRead}>
+            {read ? <MailIcon /> : <MailOpenIcon />}
+            {read ? 'Mark as unread' : 'Mark as read'}
+            <Shortcut>U</Shortcut>
+          </Item>
+        )}
+        {on.archive && (
+          <Item onSelect={on.archive}>
+            {live.length ? <ArchiveIcon /> : <ArchiveRestoreIcon />}
+            {`${live.length ? 'Archive' : 'Unarchive'}${one ? '' : ` ${notifications.length} notifications`}`}
+            <Shortcut>E</Shortcut>
+          </Item>
+        )}
         <Item onSelect={on.remove}>
           <Trash2Icon />
           {one ? 'Delete notification' : `Delete ${notifications.length} notifications`}

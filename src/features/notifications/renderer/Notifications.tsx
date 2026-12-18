@@ -20,6 +20,7 @@ import {
   ALL_VIEW,
   ARCHIVED_VIEW,
   appNameOf,
+  archivableRead,
   markRead,
   openNotifications,
   predefinedViews,
@@ -88,6 +89,8 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
       place={place}
       setPlace={setNotificationsPlace}
       onOpen={(n) => appParts.open(n.installation, n.page)}
+      archivable
+      marksArchived={filter.archived === 'any'}
       renderPage={(installation, path) => {
         const found = settings.apps?.find((a) => a.id === installation)
         return found ? <appParts.AppPage installation={installation} version={found.updatedAt ?? 0} path={path} /> : null
@@ -100,7 +103,7 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
           </EmptyHeader>
         </Empty>
       }
-      head={({ askDelete, narrow }) => (
+      head={({ askDelete, archiveRead, narrow }) => (
         <>
           <header className="flex h-11 shrink-0 items-center gap-0.5 border-b pr-2 app-drag">
             <SidebarToggle />
@@ -112,11 +115,17 @@ export function Notifications({ onSettings }: { onSettings: () => void }) {
                     <MoreHorizontalIcon />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuContent align="start" className="w-64">
                   <DropdownMenuItem disabled={!unread.length} onSelect={() => void markRead(unread, true)}>
                     <MailOpenIcon />
                     Mark all as read
                     <DropdownMenuShortcut>{shortcutLabel('alt+u')}</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={!archivableRead(shown).length} onSelect={archiveRead}>
+                    <ArchiveIcon />
+                    Archive all read
+                    <DropdownMenuShortcut>{shortcutLabel('shift+e')}</DropdownMenuShortcut>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={!shown.length} onSelect={() => askDelete(shown, false)}>

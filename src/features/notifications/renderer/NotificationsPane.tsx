@@ -7,7 +7,17 @@ import { NotificationMenuItems, type NotificationOptions } from './NotificationM
 import { NotificationPlainPage } from './NotificationPlainPage'
 import { NotificationRow } from './NotificationRow'
 import { useElementBelow } from '@/hooks/use-element-width'
-import { actionsOf, appNameOf, attachNotifications, deleteNotifications, markRead, runAction, startFromNotifications } from './list'
+import {
+  actionsOf,
+  appNameOf,
+  archivableRead,
+  archiveNotifications,
+  attachNotifications,
+  deleteNotifications,
+  markRead,
+  runAction,
+  startFromNotifications
+} from './list'
 import { extendTo, selectAll, selectOne, step, toEdge, toggleIn, type Selection } from './selection'
 import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
@@ -23,6 +33,8 @@ const TAKES_KEYS = 'input, textarea, select, [contenteditable]:not([contentedita
 export interface PaneTools {
   /** Delete all / Delete all read ask first (`read`: only the read ones were asked for). */
   askDelete(list: AppNotification[], read: boolean): void
+  /** Archive all read: those shown that are read and not archived yet (with `archivable`). */
+  archiveRead(): void
   /** The pane is narrow: the open notification covers the list. */
   narrow: boolean
 }
@@ -46,6 +58,8 @@ export function NotificationsPane({
   onOpen,
   openLabel,
   showBanner,
+  archivable = false,
+  marksArchived = false,
   embedded = false
 }: {
   /** Everything listed (the open one is looked up there). */
@@ -71,6 +85,10 @@ export function NotificationsPane({
   openLabel?: string
   /** An app being built: Show as banner, first in the menu and the bar. */
   showBanner?: (n: AppNotification) => void
+  /** Archive and Unarchive are offered (the Notifications screen, not an app being built's tab). */
+  archivable?: boolean
+  /** The list holds archived ones beside the others (All): they are marked, and archiving moves nothing. */
+  marksArchived?: boolean
   /** Inside a tab, not a screen of its own: no window bar, and the keys only while it has the focus. */
   embedded?: boolean
 }) {
@@ -135,7 +153,8 @@ export function NotificationsPane({
     }
   }, [opening])
 
-  // Gone (deleted, snoozed): the next one opens when the user did it here; none when its service did.
+  // Gone (deleted, snoozed) or out of this list (archived, unarchived): the next one opens when the user did it here;
+  // none when its service did.
   const leaving = useRef<{ ids: string[]; next: string | null }>(undefined)
   const leave = (gone: AppNotification[]) => {
     const ids = gone.map((n) => n.id)
@@ -143,12 +162,17 @@ export function NotificationsPane({
     const next = shown[last + 1] ?? shown.findLast((n) => !ids.includes(n.id))
     leaving.current = { ids, next: next?.id ?? null }
   }
-  const gone = selected !== null && !current && (items.length > 0 || apps.length > 0)
+  const present = !!current
+  const gone = selected !== null && (present ? !shownIds.includes(selected) : items.length > 0 || apps.length > 0)
   useLayoutEffect(() => {
     if (!gone) return
-    const next = !narrow && selected && leaving.current?.ids.includes(selected) ? leaving.current.next : null
+    const ours = !!selected && !!leaving.current?.ids.includes(selected)
+    // Still listed elsewhere and not moved by the user here (a search that misses it): it stays open.
+    if (present && !ours) return
+    const next = !narrow && ours ? leaving.current!.next : null
+    leaving.current = undefined
     setPlace({ selected: next, lead: null })
-  }, [gone, selected, narrow, setPlace])
+  }, [gone, present, selected, narrow, setPlace])
 
   // The open one's row, or the one a range ends on, is in view, and has the focus unless it is in the page or something is being typed.
   useEffect(() => {
@@ -165,16 +189,32 @@ export function NotificationsPane({
   if (open?.page && pages[open.installation] !== open.page) setPages({ ...pages, [open.installation]: open.page })
 
   // All of them done with: what comes back later under the same id is not selected.
-  const left = together.length > 0 && !several.length
+  const doneWith = together.length > 0 && !several.length
   useLayoutEffect(() => {
-    if (left) setPlace({ together: [] })
-  }, [left, setPlace])
+    if (doneWith) setPlace({ together: [] })
+  }, [doneWith, setPlace])
+
+  /** Archived or unarchived here: out of this list unless it holds both (All). */
+  const archive = (what: AppNotification[], archived: boolean) => {
+    if (!what.length) return
+    if (!marksArchived) leave(what)
+    void archiveNotifications(what, archived)
+  }
+  const archiveRead = () => archivable && archive(archivableRead(shown), true)
 
   const optionsOf = (of: AppNotification[]): NotificationOptions => ({
     toggleRead: () => {
-      settled.current = `${of[0].id}@${of[0].at}`
-      void markRead(of, of.some((n) => !n.read))
+      const live = of.filter((n) => !n.archived)
+      if (!live.length) return
+      settled.current = `${live[0].id}@${live[0].at}`
+      void markRead(live, live.some((n) => !n.read))
     },
+    ...(archivable && {
+      archive: () => {
+        const live = of.filter((n) => !n.archived)
+        archive(live.length ? live : of, !!live.length)
+      }
+    }),
     remove: () => {
       if (of.length > 1) return void askDelete(of, false)
       leave(of)
@@ -247,6 +287,7 @@ export function NotificationsPane({
       if (e.repeat) return
       if (e.altKey && e.code === 'KeyU') return take(() => void markRead(unread, true))
       if (e.shiftKey && erase) return take(() => void askDelete(e.altKey ? shown : read, !e.altKey))
+      if (archivable && key === 'e' && !e.altKey) return e.shiftKey ? take(archiveRead) : acting.length && take(() => optionsOf(acting).archive?.())
       if (isMac && ((e.shiftKey && key === 'F10') || key === 'ContextMenu')) return acting.length && take(() => openMenu(acting[0].id))
       if (e.altKey || e.shiftKey || !acting.length) return
       // Out of several, back to the one that was open.
@@ -270,7 +311,7 @@ export function NotificationsPane({
       className="relative flex min-h-0 min-w-0 flex-1"
     >
       <section className={cn('flex min-h-0 flex-col', narrow ? 'min-w-0 flex-1' : 'w-95 shrink-0 border-r', narrow && open && 'hidden')}>
-        {head?.({ askDelete, narrow })}
+        {head && <PaneHead head={head} tools={{ askDelete, archiveRead, narrow }} />}
         <ContextMenu onOpenChange={setMenuOpen}>
           <ContextMenuTrigger asChild>
             <div
@@ -293,13 +334,14 @@ export function NotificationsPane({
                   now={now}
                   selected={several.length ? several.includes(n) : n.id === selected}
                   menuOpen={menuOpen && about.length === 1 && about[0] === n}
+                  marked={marksArchived}
                   onPick={(e) => (e.shiftKey ? extend : (isMac ? e.metaKey : e.ctrlKey) ? toggle : select)(n.id)}
                 />
               ))}
               {!shown.length && empty}
             </div>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-56">
+          <ContextMenuContent className="w-64">
             {about.length > 0 && (
               <NotificationMenuItems notifications={about} app={appOf(about[0])} menu="context" asked={menu?.asked} openLabel={openLabel} on={optionsOf(about)} />
             )}
@@ -341,6 +383,11 @@ export function NotificationsPane({
       <DeleteNotificationsDialog asked={asked} apps={apps} container={root} onDelete={(gone) => !asked?.read && leave(gone)} onClose={() => setAsked(null)} />
     </div>
   )
+}
+
+/** The part above the list, given what it can do with it (its handlers run on events, not while it draws). */
+function PaneHead({ head, tools }: { head: (tools: PaneTools) => ReactNode; tools: PaneTools }) {
+  return head(tools)
 }
 
 /** The time, again every minute: the rows say how long ago. */
