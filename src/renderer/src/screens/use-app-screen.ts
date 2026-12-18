@@ -118,6 +118,14 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
     else showHome()
   }, [backTo, showNotifications, showRoutines, sessions, open, showHome])
 
+  /** Leaves Settings for the session they were opened from (else the one shown last): its id, or null when there is none. */
+  const leaveForSession = useCallback((): string | null => {
+    const last = lastSessionRef.current
+    if (!last || !sessions.some((s) => s.id === last)) return null
+    void open(last)
+    return last
+  }, [sessions, open])
+
   /** Deletes a session, leaving it first when it is on screen. */
   const remove = useCallback(
     async (id: string) => {
@@ -149,6 +157,7 @@ export function useAppScreen({ sessions, cancel }: { sessions: SessionMeta[]; ca
     showApp,
     showSettings,
     closeSettings,
+    leaveForSession,
     remove,
     forget
   }

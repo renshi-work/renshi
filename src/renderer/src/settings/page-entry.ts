@@ -68,6 +68,11 @@ export interface SettingsPageProps {
   onNavigate: (page: SettingsPageId, target?: string) => void
   /** The rows features add to this page (`SettingRowEntry`), for a page of `FeatureRowsPage` to render after its own. */
   rows: ReactNode
+  /**
+   * Leaves Settings for the session they were opened from (else the one shown last) and gives its id, for what a page
+   * opens there (Settings → Browser: the Chrome Web Store on an identity); null when there is none, and Settings stay.
+   */
+  leaveForSession?: () => string | null
 }
 
 /** The pages that render the rows features add to them (`SettingsPageProps.rows`): a page joins once it renders them. */
