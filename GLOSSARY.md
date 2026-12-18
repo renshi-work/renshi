@@ -106,6 +106,10 @@ A check or a bug the agent recorded, for the session's report.
 One item of an installed app (a ticket, a pull request) open in a tab of a **Session**'s workspace. It lasts until its tab or Renshi closes; added as a view, it is kept.
 _Avoid_: view (that one is saved and placed by the user), app tab
 
+**Notification archive**:
+The notifications of installed apps the user archived: out of Inbox, read, kept by Renshi after their app stops listing them, found again in the Notifications screen's All and Archived tabs. Unrelated to a **Settled** **Session**.
+_Avoid_: settled, deleted (Delete removes a notification)
+
 ### Browsers
 
 **Session browser**:

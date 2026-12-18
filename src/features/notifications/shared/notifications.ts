@@ -73,6 +73,8 @@ export interface AppNotification {
   item?: AppItemData
   at: number
   read: boolean
+  /** Archived by the user: out of Inbox, always read, kept by Renshi after its app stops listing it. */
+  archived?: true
 }
 
 /** Why an installation's list may be out of date: its key is refused, or its check keeps failing. */
