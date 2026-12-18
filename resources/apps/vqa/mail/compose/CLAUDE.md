@@ -18,6 +18,20 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
   marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`, each named by its name in Mail, else its
   address (the address beside a name).
 
+## Pictures
+
+- The editor's `pictures` (`MailEditor`, so the reply review's too; the formatting row's picture button): `addPicture`
+  keeps one in `draft_files` with a `cid` (`<uuid>@renshi`, written `cid:…` in the text, RFC 2392), PNG, JPEG, GIF or
+  WebP up to 10 MB, refused while held (`HELD`). `imageSrc` reads only the draft's own (`pictureOf`, `page_picture` in a
+  chat) as `data:`; a remote picture never loads. They are no attachment: `saveDraft` lists files without `cid`.
+- Size: attachments and pictures go up to 25 MB in all (`draftBytes`): a picture counts while the saved text shows it,
+  or for 5 minutes after it was added (the text is saved after it). One taken out of the text stays (the editor's Undo
+  brings it back), is not sent, and goes with the draft when it is sent or discarded: nothing is pruned on save.
+- Sent: `mailHtml` keeps an `<img>` only when its `cid:` is one of the draft's (its `alt`, digit `width`/`height`);
+  `emailHtml` gives it `max-width:100%`; `mailOptions` adds those the text shows with nodemailer's `cid` (inline), so
+  HTML and pictures go as `multipart/related`; `emailText` writes `[image: alt]`. The Drafts copy carries them alike,
+  and `draftFromMessage` makes them pictures again with their Content-IDs, the text as written.
+
 ## Revisions
 
 A draft's `revision`, `by` and `previous` are the server's. Every change adds a revision, the user's too: `saveDraft`

@@ -37,7 +37,9 @@ export const pageReads = {
   conversation: (thread: string, place: Place) => mcp.mail.page_conversation({ thread, place }),
   body: (message: number) => mcp.mail.page_body({ message }),
   mailboxes: () => mcp.mail.page_mailboxes({}),
-  prefs: () => mcp.mail.page_prefs({})
+  prefs: () => mcp.mail.page_prefs({}),
+  /** A picture of a draft's text, by its `cid:` address, as a `data:` one ('' for any other). */
+  picture: (draft: string, src: string) => mcp.mail.page_picture({ draft, src })
 }
 
 /** The same reads in Mail's own window: server.ts's calls, as they were. */
@@ -48,7 +50,8 @@ export const ownReads: typeof pageReads = {
   conversation: (thread, place) => mail.conversation(thread, place),
   body: (message) => mail.body(message),
   mailboxes: () => mail.accountsView(),
-  prefs: () => mail.prefs()
+  prefs: () => mail.prefs(),
+  picture: (draft, src) => mail.picture(draft, src)
 }
 
 /** Whether this page shows in a chat (a tool's call), where its reads are the page tools. */

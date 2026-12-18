@@ -102,14 +102,18 @@ export const drafts = sqliteTable('drafts', {
   sendError: text('send_error')
 })
 
-/** A draft's attachments. */
+/** A draft's attachments, and the pictures in its text (`cid`). */
 export const draftFiles = sqliteTable('draft_files', {
   id: text('id').primaryKey(),
   draft: text('draft').notNull(),
   name: text('name').notNull(),
   type: text('type').notNull(),
   size: integer('size').notNull(),
-  data: blob('data').notNull()
+  data: blob('data').notNull(),
+  /** A picture in the text: its Content-ID, bare (`<uuid>@renshi`), written `cid:…` in the HTML. Null: an attachment. */
+  cid: text('cid'),
+  /** When a picture was added (ms): one the saved text does not show yet still counts toward the size limit. */
+  addedAt: integer('added_at')
 })
 
 /** People written to or from: the To field's suggestions. */
