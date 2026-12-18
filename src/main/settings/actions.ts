@@ -19,9 +19,12 @@ import {
   moveBookmark,
   openLinksIn,
   removeBookmark,
+  removeExtension,
   removeIdentity,
   renameIdentity,
+  saveExtension,
   setBookmark,
+  setExtension,
   useIdentity
 } from '../../features/browsers/main'
 import { getSettings, writeSettings } from './store'
@@ -99,7 +102,10 @@ const HANDLERS: Handlers = {
   'links.open-in': (s, a) => openLinksIn(s, a.to),
   'bookmark.set': (s, a) => setBookmark(s, a.owner, a.bookmark),
   'bookmark.remove': (s, a) => removeBookmark(s, a.owner, a.id),
-  'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side)
+  'bookmark.move': (s, a) => moveBookmark(s, a.owner, a.id, a.target, a.side),
+  'extension.set': (s, a) => setExtension(s, a.identity, a.id, a.change),
+  'extension.save': (s, a) => saveExtension(s, a.identity, a.extension),
+  'extension.remove': (s, a) => removeExtension(s, a.identity, a.id)
 }
 
 /** The change an action makes, without saving it (throws a readable message when refused). */

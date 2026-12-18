@@ -37,7 +37,8 @@ function fakeBrowser(meta: SessionBrowser, settings: () => BrowserSettings) {
     opened,
     dispose: vi.fn(),
     syncSignIns: vi.fn(),
-    syncPageSettings: vi.fn()
+    syncPageSettings: vi.fn(),
+    driverChanged: vi.fn()
   }
 }
 type FakeBrowser = ReturnType<typeof fakeBrowser>

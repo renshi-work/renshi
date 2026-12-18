@@ -98,6 +98,19 @@ interface MainEvents {
   browser_full_screen: Record<string, never>
   history_opened: { scope: 'project' | 'all' }
   bookmark_added: { by: 'user' | 'agent' }
+  /**
+   * A Chrome extension added to an identity (never which one: no id, name or link). `from`: the store's own button, a
+   * pasted link, a folder; `asked`: an agent asked for it (`request_browser_extension`); `support`: how much works.
+   */
+  extension_added: { from: 'store_page' | 'store_link' | 'unpacked'; asked: boolean; agents: boolean; support: 'full' | 'partial' | 'most-missing' }
+  extension_add_failed: { from: 'store_page' | 'store_link' | 'unpacked'; reason: 'network' | 'invalid' | 'refused' | 'other' }
+  extension_removed: Record<string, never>
+  /** "Agents can use it" turned on or off; `asked`: by answering an agent's request. */
+  extension_agents_changed: { on: boolean; asked: boolean }
+  /** An update that asks for more access, waiting for review (`asks`), or the review answered. */
+  extension_update: { step: 'waits' | 'accepted' }
+  /** The sign-in hand-off (5c–5e): the agent asked, the user took the browser, gave it back. */
+  sign_in_hand_off: { step: 'asked' | 'taken' | 'given_back' }
   capture_added:
     | { kind: 'comment'; target: CaptureTarget }
     | { kind: 'screenshot'; scope: 'area' | 'visible' | 'full' | 'image'; marks: number; target: CaptureTarget }

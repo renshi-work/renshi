@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
-import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -992,6 +992,13 @@ function registerIpc() {
       snapshot: async (browser, target) => (manager ? manager.browsers.views.snapshot(browser?.tabsIfOpen, target) : null),
       clearIdentity: (id) => sessions().browsers.clearIdentity(id),
       track
+    })
+  )
+  contracts.implement(
+    CONTRACTS.browserExtensions,
+    browserExtensionsHandlers({
+      extensions: () => manager?.browsers.extensions ?? null,
+      browser: (id) => manager?.browserSession(id)?.browsers.get(id)
     })
   )
   contracts.implement(

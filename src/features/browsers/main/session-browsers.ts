@@ -201,11 +201,24 @@ export class SessionBrowsers {
     if (before?.running && browser.agentActive) throw new Error(`Chat ${before.slot}'s agent is using ${browser.name}. Stop it first.`)
     if (next) browser.meta.driver = next.chatId
     else delete browser.meta.driver
+    browser.driverChanged()
     // Taken from the chat whose agent opened it: the user's from now on, whoever drives it next (Give to chat holds).
     if (browser.meta.openedBy !== 'user' && browser.meta.openedBy !== next?.chatId) browser.meta.openedBy = 'user'
     if (before && !opts.quiet) before.taken(browser)
     else if (before) before.closed(browser)
     if (next && !opts.requested) next.given(browser)
+    this.host.changed()
+  }
+
+  /**
+   * The sign-in hand-off's card is done (`SessionBrowser.handOff`): `goOn` gives the browser back to the chat that
+   * asked and has its agent go on. Wave 1 (browser-extensions-plan.md, task D) fills it.
+   */
+  handOffDone(id: BrowserId, goOn: boolean) {
+    void goOn
+    const browser = this.require(id)
+    if (!browser.meta.handOff) return
+    delete browser.meta.handOff
     this.host.changed()
   }
 

@@ -10,6 +10,15 @@ export { PlaywrightBridge, type BrowserTarget } from './playwright'
 export { registerBrowserTools, type BrowserToolsContext } from './tools'
 export { agentBrowserKinds, bookmarksLines, browserBriefing, type BrowserBriefingInput } from './briefing'
 export { browsersHandlers, type BrowsersHandlersDeps } from './handlers'
+export {
+  BrowserExtensions,
+  browserExtensionsHandlers,
+  type BrowserExtensionsHandlersDeps,
+  type ExtensionSettingsAction,
+  type ExtensionsHost,
+  type ExtensionsOwner,
+  type TabExtensions
+} from './extensions'
 export { clearPartition } from './electron'
 export { dropHistory, dropProjectHistory, onHistoryChange, setHistoryRoot } from './history/store'
 export {
@@ -25,4 +34,5 @@ export {
   useIdentity
 } from './identities/settings'
 export { checkBookmarkUrl, moveBookmark, removeBookmark, setBookmark } from './identities/bookmarks'
+export { removeExtension, saveExtension, setExtension } from './identities/extensions'
 export type { BrowserProjectSettings, BrowserSettings } from './identities/types'

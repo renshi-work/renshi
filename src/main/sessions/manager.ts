@@ -1,5 +1,6 @@
 import { existsSync, rmSync } from 'node:fs'
-import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
+import { basename, join } from 'node:path'
+import { app, dialog, Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
@@ -17,8 +18,8 @@ import { contextDir, filesDir } from './briefing'
 import { endSessionServers } from '../../features/apps/main'
 import type { EditorKey } from '../../features/apps/shared'
 import { capturesContract } from '../../features/captures/shared'
-import { clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
-import { browsersContract } from '../../features/browsers/shared'
+import { BrowserExtensions, clearPartition, dropProjectHistory, PlaywrightBridge, WindowBrowsers } from '../../features/browsers/main'
+import { browserExtensionsContract, browsersContract } from '../../features/browsers/shared'
 import type { Chat } from '../chats/chat'
 import { notesFiles } from '../../features/notes/main'
 import { findingsContract } from '../../features/findings/shared'
@@ -88,6 +89,7 @@ export class SessionManager {
     projectFiles: emitter(projectFilesContract, (event) => this.emit(event)),
     captures: emitter(capturesContract, (event) => this.emit(event)),
     browsers: emitter(browsersContract, (event) => this.emit(event)),
+    browserExtensions: emitter(browserExtensionsContract, (event) => this.emit(event)),
     mcpServers: emitter(mcpServersContract, (event) => this.emit(event))
   }
   /** The agents' changes to each working folder since a run of the project's code was last allowed (`Chat.approveProjectCode`). */
@@ -121,7 +123,27 @@ export class SessionManager {
       activeSessionId: () => this.activeId,
       emitState: (sessionId, browserId, state) => this.events.browsers.state({ sessionId, browserId, state }),
       menuChanged: () => this.updateMenu(),
-      settings: () => getSettings()
+      settings: () => getSettings(),
+      extensions: new BrowserExtensions({
+        settings: () => getSettings(),
+        apply: (action) => void applySettingsAction(action),
+        emit: this.events.browserExtensions,
+        track,
+        folder: join(app.getPath('userData'), 'browser-extensions'),
+        projectNames: (identity) =>
+          Object.entries(getSettings().projects)
+            .filter(([, project]) => project.browserIdentities?.some((i) => i.identity === identity))
+            .map(([path]) => getProject(path)?.name ?? basename(path)),
+        pickFolder: async () => {
+          const picked = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+          return picked.canceled ? null : (picked.filePaths[0] ?? null)
+        },
+        openTab: (identity, url, browserId) => this.openOnIdentity(identity, url, browserId),
+        browserOf: (wc) => {
+          for (const session of this.sessions.values()) for (const browser of session.browsers.list()) if (browser.owns(wc)) return browser.id
+          return null
+        }
+      })
     })
     // One session that cannot be built (its folder unreadable, a slice failing) is skipped for this launch, its file
     // left alone for the next: it must not take the window and every other session down with it.
@@ -252,6 +274,18 @@ export class SessionManager {
   browserSession(id: BrowserId): Session | undefined {
     for (const session of this.sessions.values()) if (session.browsers.has(id)) return session
     return undefined
+  }
+
+  /**
+   * An extension's page (its options, the Chrome Web Store) opens on its identity: in `browserId` when it is open, else
+   * as a link of the session on screen (a browser on the identity no chat drives, else a new one).
+   */
+  private openOnIdentity(identity: string, url: string, browserId?: BrowserId) {
+    const browser = browserId ? this.browserSession(browserId)?.browsers.get(browserId) : undefined
+    if (browser) return void browser.tabs.open(url)
+    const session = this.activeId ? this.sessions.get(this.activeId) : undefined
+    if (!session) throw new Error('Open a session to use a browser on this identity.')
+    session.browsers.openLink(url, { kind: 'identity', identity })
   }
 
   /** Sessions can be started: the agents' tool server answers. */

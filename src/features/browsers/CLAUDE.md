@@ -15,8 +15,8 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
   (`window.api.browsers`).
   `BrowserKind` and `ViewportPreset` live in `src/shared/core/browsers.ts` so captures need not reach here.
 - `main/`: a session's browsers, a chat's side of them, the window's browsers, tabs, the Playwright bridge, the agent
-  in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks) and
-  `main/history/` (the history store), each with its own CLAUDE.md.
+  in the page and its browser tools (`main/CLAUDE.md`); `main/identities/` (identities and bookmarks),
+  `main/history/` (the history store) and `main/extensions/` (identities' Chrome extensions), each with its own CLAUDE.md.
 - `renderer/`: the workspace's browsers (`useWorkspaceBrowsers`; their pills are core's `WorkspacePills`),
   `BrowserPanel` (pages, toolbar, find, address bar, history view, bookmarks bar, new tab), Settings → Browser and the
   project page's Browser tab (`renderer/CLAUDE.md`).

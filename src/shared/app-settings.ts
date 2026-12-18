@@ -4,7 +4,7 @@
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
 import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
-import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityPageSettings, LinksOpenIn } from '../features/browsers/shared'
+import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityExtension, IdentityPageSettings, LinksOpenIn } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
@@ -221,6 +221,12 @@ export type SettingsAction =
   | { type: 'bookmark.remove'; owner: BookmarkOwner; id: string }
   /** Moves a bookmark before or after another (the bar's drag). */
   | { type: 'bookmark.move'; owner: BookmarkOwner; id: string; target: string; side: 'before' | 'after' }
+  /** The user's switches on an identity's extension: turned off, pinned, "Agents can use it" (an absent key: unchanged). */
+  | { type: 'extension.set'; identity: string; id: string; change: { off?: boolean; pinned?: boolean; agents?: boolean } }
+  /** Main only (the installer, `MAIN_ONLY_EXTENSION_ACTIONS`): an extension added to the identity, or its record replaced. */
+  | { type: 'extension.save'; identity: string; extension: IdentityExtension }
+  /** Main only: an extension taken off the identity (its files and storage are main's to delete). */
+  | { type: 'extension.remove'; identity: string; id: string }
 
 /** Files and folders the settings screen can open with the OS. */
 export type OpenTarget = 'settings-file' | 'data-folder' | 'claude-config' | 'codex-config' | 'copilot-config'

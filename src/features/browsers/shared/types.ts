@@ -3,6 +3,7 @@
  */
 import type { BrowserKind, ViewportPreset } from '../../../shared/core/browsers'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
+import type { BrowserExtensionsState, IdentityExtension } from './extensions'
 
 export type { BrowserKind, ViewportPreset }
 
@@ -27,6 +28,11 @@ export interface SessionBrowser {
   /** A chat's browser from before session browsers: that chat's partition, kept until the chat is deleted. Labelled Private. */
   legacyPartition?: string
   createdAt: number
+  /**
+   * Its driver's agent stopped at a sign-in and asked the user to do it (`ask_user_to_sign_in`, 5c–5e): the card in
+   * that chat says what to do; `taken` once the user took the browser back. Gone when given back or dismissed.
+   */
+  handOff?: { chat: ChatId; /** The site's host, "github.com". */ site?: string; taken?: true }
 }
 
 /** One tab of a session's browser, as the row of pages shows it. */
@@ -70,6 +76,8 @@ export interface BrowserState {
   zoom?: number
   /** The active tab's find in page, while its row is open: what is searched, the current match (1-based, 0: none) and the count. */
   find?: BrowserFind
+  /** Its identity's Chrome extensions (shared/extensions.ts); absent on a Private or legacy browser, which has none. */
+  extensions?: BrowserExtensionsState
 }
 
 export interface BrowserFind {
@@ -149,6 +157,8 @@ export interface BrowserIdentity {
   bookmarks?: Bookmark[]
   /** What it is ("Shop admin, all permissions"): the agent reads it in every project that has it. */
   description?: string
+  /** Its Chrome extensions, in the toolbar's order (shared/extensions.ts): in every browser on it, the user's alone to change. */
+  extensions?: IdentityExtension[]
 }
 
 /** One of Renshi's browsers as a link is sent to it: a Private one, or one on an identity (its id). */

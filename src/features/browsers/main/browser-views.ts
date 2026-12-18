@@ -31,6 +31,11 @@ export class BrowserViews {
     }
   ) {}
 
+  /** The app window the views are in: an extension's popups belong to it (main/extensions). */
+  get window(): BrowserWindow {
+    return this.win
+  }
+
   /** A new tab's view goes under everything; `raise` brings the active one up. */
   attach(view: WebContentsView) {
     if (this.win.isDestroyed()) return

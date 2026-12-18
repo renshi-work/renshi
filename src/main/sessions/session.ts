@@ -42,6 +42,7 @@ import {
   clearPartition,
   SessionBrowsers,
   WorkspaceBrowser,
+  type ExtensionsOwner,
   type WorkspaceBrowserHost
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
@@ -223,6 +224,7 @@ export class Session {
       },
       writeContextFile: (name, content) => writeContextFile(this.meta, name, content)
     })
+    const { extensions } = manager.browsers
     const browserHost: WorkspaceBrowserHost = {
       session: this.meta,
       settings: () => getSettings(),
@@ -243,7 +245,11 @@ export class Session {
       comment: (browser, point) => manager.events.browsers.comment({ browserId: browser.id, point }),
       takeScreenshot: () => manager.events.system.command({ command: { type: 'take-screenshot' } }),
       defaultBrowserName,
-      spellcheck: !isMac
+      spellcheck: !isMac,
+      ...(extensions && {
+        extensions: (identity: string, owner: ExtensionsOwner) => extensions.forTabs(identity, owner),
+        privateStore: (partition: string) => extensions.forPrivate(partition)
+      })
     }
     this.browsers = new SessionBrowsers({
       meta: this.meta,
