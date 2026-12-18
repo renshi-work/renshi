@@ -2,20 +2,19 @@
 
 What the user captures in a session's browsers to hand to the agent: element comments (`Annotation`), screenshots
 (`Screenshot`), recordings (`Recording`) and clips (`Clip`). Each is an Attachable kept per session (files in
-`<session files folder>/<kind's folder>/<time>-<id>/`, `capturedIn` = the chat), listed in the
-Captures tab (tab id `captures`, ⌘⇧M) and attached to the next message of the chat on screen, of another chat, or of none
-yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
+`<session files folder>/<kind's folder>/<time>-<id>/`, `capturedIn` = the chat), listed in the Captures tab (tab id
+`captures`, ⌘⇧M) and attached to the next message of the chat on screen, of another chat, or of none yet (a new
+chat's first message; core's "Which chat", `src/renderer/src/chat/CLAUDE.md`).
 
 ## Behaviour
 
 - Element comments: Comment in the toolbar (⇧⌘K `SHORTCUTS.commentElement`, again to stop, menu, palette) runs
   Chromium's inspect mode (`main/picker.ts`, CDP `Overlay`), describes the clicked element (selector, locator,
-  React/Vue components, minified names dropped) and screenshots the page with it outlined; `AnnotationDialog` collects the feedback. The page's right-click "Comment on This Element" picks the node at
-  a point (`pick(browserId, point)`, no pick step).
+  React/Vue components, minified names dropped) and screenshots the page with it outlined; `AnnotationDialog`
+  collects the feedback. The page's "Comment on This Element" picks the node at a point (`pick(browserId, point)`).
 - Recordings (Record, ⇧⌘Y `SHORTCUTS.toggleRecording`, menu, palette): `main/recorder.ts` captures steps, page errors
-  and frames over CDP; `renderer/recorder.ts` encodes the screencast frames (the contract's `frame` event) to H.264
-  with WebCodecs into a fragmented MP4 (`renderer/mp4.ts`: Chromium's MP4 MediaRecorder holds it all until Stop),
-  else WebM with MediaRecorder.
+  and frames over CDP; `renderer/recorder.ts` encodes the frames (`frame` event) to H.264 with WebCodecs into a
+  fragmented MP4 (`renderer/mp4.ts`: Chromium's MediaRecorder holds an MP4 until Stop), else WebM.
 - The screencast leaves the pointer out: the recorder follows `before-mouse-event`, places it on the frame
   (`pointerInFrame`) and sends it every ≥33 ms (`pointer`, null off the page); the encoder draws an arrow
   (`renderer/pointer.ts`).
@@ -28,37 +27,37 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
   recording waits in a message box; its chip ringed 2 s (core's `chat/composer/arrivals.ts`), the Captures pill added
   unshown. Dismiss, View, or a recording, pick or screenshot there ends it; none when sending stops it.
 - Screenshots (⇧⌘S `SHORTCUTS.takeScreenshot`, menu, palette) freeze the page (`captureView`, no agent overlay);
-  `BrowserPanel` hides the native view under `ScreenshotEditor`. Area / Visible / Full page (`captureFullPage`, CDP beyond the viewport, scaled under 16384 px), the tools and
-  their keys, four colours (`mark-*` tokens), Add to chat (⌘↵).
-- Marks are kept in pixels of the picture, sized in CSS pixels of the page (`unit`); numbers labelled by rank.
+  `BrowserPanel` hides the native view under `ScreenshotEditor`: Area / Visible / Full page (`captureFullPage`, CDP
+  beyond the viewport, under 16384 px), tools, keys, four colours (`mark-*`), Add to chat (⌘↵).
+- Marks are kept in pixels of the picture, sized in CSS pixels of the page (`unit`), numbers labelled by rank.
   `ScreenshotMarkLayer` (SVG) and `renderScreenshot` (`renderer/screenshot.ts`, canvas) draw the same: keep them in
-  step (`blurRadius`: a quarter of a tall area; `penPath`, simplified on release). The editor's rules are pure and
-  tested there: hit-testing, `markHistory`, `draftMarks`, `draftArea`.
-- A saved screenshot keeps its uncropped `source-<v>.png` and `screenshot.json`, whose `edit` lets Captures reopen it
-  (Edit in `CaptureView`); saved over itself under new file names, or, once sent, as a new screenshot.
-- `importScreenshot` (an image as a screenshot without a page) stays, unused by the composer.
+  step (`blurRadius`: a quarter of a tall area; `penPath`, simplified on release). Pure and tested there:
+  hit-testing, `markHistory`, `draftMarks`, `draftArea`.
+- A saved screenshot keeps its uncropped `source-<v>.png` and `screenshot.json`, whose `edit` lets `CaptureView`
+  reopen it (Edit); saved over itself under new file names, or, once sent, as a new screenshot. `importScreenshot`
+  (no page) stays, unused.
 - Clips: the page menu's "Add Image to Chat" / "Add Selection to Chat" (⌃⇧Q `SHORTCUTS.addSelectionToChat`) make one
-  in main (`SessionCaptures.addClip`) for the chat on screen (`clipAdded`). `main/clip-read.ts`: `SELECTION_SCRIPT`
-  (an isolated world in the top frame; an iframe's own world, Electron has no other) reads the text (paragraphs, lists,
-  ≤20,000) and ≤10 `img` addresses; pictures come through the tab's session (its cookies), `data:` decoded, `blob:` read
-  in the page, ≤10 MB, images only, other types as PNG. An unreadable image makes none (`clipFailed`); a selection
-  skips it (`unread`). Sending gives the clip's browser to the chat (`beforeSend`, `clipBrowserFate`).
+  in main (`SessionCaptures.addClip`) for the chat on screen (`clipAdded`, window focused). `main/clip-read.ts`:
+  `SELECTION_SCRIPT` (an isolated world; an iframe's own) reads the text (≤20,000) and ≤10 `img`
+  addresses; pictures come through the tab's session (its cookies), `data:` / `blob:` too, ≤10 MB, other types as
+  PNG. An unreadable image makes none (`clipFailed`); a selection skips it (`unread`). Both show `ClipFailedRow`.
+- Sending gives a clip's browser to the chat (`beforeSend`, `clipBrowserFate`) and marks the clip `given`.
 - Screenshots work while an agent drives the browser (nothing is clicked); commenting and recording are refused
   while the driving chat's agent works, and refuse each other.
-- Captures tab (`CapturesPanel` on the list-tab shell, `CaptureView`): a row is the kind's icon, the title (a comment's
-  words, a recording's start page) and a recording's steps and page errors; rows drag onto the composer
-  (`ARTIFACT_DRAG_TYPE`). Comment: Description, Attachments, "Technical details". Recording: video, Steps (a row
-  seeks), "Errors in the page", "Technical details". Screenshot: its picture, Edit and Copy.
+- Captures tab (`CapturesPanel` on the list-tab shell, `CaptureView`): a row is the icon, the title and a recording's
+  steps and errors; rows drag onto the composer (`ARTIFACT_DRAG_TYPE`). Comment: Description, Attachments. Recording:
+  video, Steps (a row seeks), "Errors in the page". Screenshot: picture, Edit, Copy. Clip (`ClipDetails`):
+  pictures, text, page. Each ends with "Technical details".
 - The agent reads `recordingPrompt`, `annotationPrompt`, `screenshotPrompt`, `clipPrompt` (`main/agent-text.ts`).
 
 ## Seams
 
-- `shared/`: the types, the shared kinds, `captureTitle` / `isCapture`, `clipBrowserFate`, and the IPC contract
-  `capturesContract` (`window.api.captures`); its events `frame { browserId, jpeg }`, `pointer { browserId, at }` (the
-  arrow), `clipAdded` and `clipFailed`.
+- `shared/`: the types, the shared kinds, `captureTitle` / `clipTitle` / `isCapture`, `clipBrowserFate`, and the IPC
+  contract `capturesContract` (`window.api.captures`); its events `frame`, `pointer` (the arrow), `clipAdded`,
+  `clipFailed`.
 - A recording's video streams to disk: each fragment (about 2 s; `recordingChunk`, in order) is appended to
   `video.part`, renamed by `stopRecording(browserId, { ext } | null)`; an app's `recordStop` may pass `{ data, ext }`.
-- Browsers are not this feature's: it asks them two narrow host interfaces.
+- Browsers are not this feature's: it asks them two host interfaces.
   - `CaptureTabHost` (per tab, given by `BrowserController` to its `tab.captures` = `TabCaptures`): the tab's
     `WebContents`, a CDP command, a `lease()` of its debugger, its viewport preset, `withoutOverlay` (the agent's
     cursor left out), a bug-report `screenshot`, `closed()`, `changed()` (its state goes out again). `TabCaptures`
@@ -70,21 +69,24 @@ yet (a new chat's first message; core's "Which chat", `src/renderer/src/chat/CLA
 - `main/session-captures.ts`: `SessionCaptures` (`session.captures`, a session slice: `beforeSend`) on a `CapturesHost`
   (the kinds' view of the ledger with `require` / `wasSent` / `replace` / `folder`, `browser(id)`, `chat(id)` (slot,
   running, `hasBrowser`), `chatOnScreen()`, a `PngCodec` (`electronPngs` = `nativeImage`), `frame`, `pointer`,
-  `giveBrowser` (`setDriver`), `clipAdded`, `clipFailed`, `track`). It keeps each browser's pick, frozen page and
-  recording chat (`recordingFor`, for `WorkspaceBrowser`'s state).
-  `main/write.ts` writes the files; `main/handlers.ts` `capturesHandlers` (and the `capture_added` telemetry).
-- `renderer/`: the `capturesTab` entry, the three renderer kinds, `AnnotationDialog`, `ScreenshotEditor`,
-  `startRecording` / `stopRecording`, `formatDuration`, `capturesClient`.
+  `giveBrowser` (`setDriver`), `clipAdded`, `clipFailed`, `focusWindow`, `track`). It keeps each browser's pick,
+  frozen page and recording chat (`recordingFor`). `main/write.ts` writes the files; `main/handlers.ts`
+  `capturesHandlers` (and the `capture_added` telemetry).
+- `renderer/`: the `capturesTab` entry, the four renderer kinds, `AnnotationDialog`, `ScreenshotEditor`,
+  `startRecording` / `stopRecording`, `formatDuration`, `capturesClient`, `ClipFailedRow` and its hooks.
+- A clip's pill (`clipRendererKind`): an image's picture and page, a selection's quoted words, "· 2 images"; its card
+  (`ClipAttachmentDetails`) ends with what sending does (or did) with the browser
+  (`clipBrowserLine`). `clipAdded` rings the pill.
 - The recorder takes only the sessions it auto-attached (never a `page`): the agent's browser attaches the page on the
-  same debugger, and stopping must not detach it.
+  same debugger; stopping must not detach it.
 - Tests (Node): the MP4 fragments, mark geometry and sanitizing, the recorder on a fake lease, the arrow, the slice
   on a fake host in a temp folder (screenshots saved over, targets, refusals; clips made, failed, and the five fates on
-  send), picture limits, the prompts and the handlers.
+  send), picture limits, the prompts, the clip card and row, and the handlers.
 
 ## Still outside this folder
 
-`BrowserPanel` (toolbar buttons, the pick row, where and when the row after Stop shows: `recording-notice.ts`, the
-editor's place), the "Which chat" split buttons (`AddToChatButton`, `ChatTargetMenu`, `chat/chat-targets`: agent
-artifacts use them too), `CaptureAttachmentDetails` (every kind's pill card),
-`Session.adoptCaptures` / `NewChatOptions.captures` (any Attachable a new chat adopts), the page menu and
-`browser-comment` event (browsers), `serveArtifactFile` / `artifactImage` (generic media), and the shortcuts.
+`BrowserPanel` (toolbar buttons, the pick row, where and when the rows show: `recording-notice.ts`, the editor's
+place), the "Which chat" split buttons (`AddToChatButton`, `ChatTargetMenu`, `chat/chat-targets`: agent artifacts use
+them too), `CaptureAttachmentDetails` (every kind's pill card), `Session.adoptCaptures` / `NewChatOptions.captures`
+(any Attachable a new chat adopts), the page menu and `browser-comment` event (browsers), `serveArtifactFile` /
+`artifactImage` (generic media), the shortcuts, `WorkspacePanel` (the pill).

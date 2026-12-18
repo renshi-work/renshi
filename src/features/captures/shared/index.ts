@@ -3,7 +3,7 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Annotation, ElementPick, FullPageCapture, Recording, RecordingPointer, Screenshot, ScreenshotFrame, ScreenshotSave } from './types'
 
 export type * from './types'
-export { annotationSharedKind, captureTitle, clipSharedKind, isCapture, isClip, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
+export { annotationSharedKind, captureTitle, clipSharedKind, clipTitle, isCapture, isClip, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
 export { clipBrowserFate, type ClipBrowserFate, type ClipFateBrowser, type ClipFateChat } from './clip-fate'
 
 /**

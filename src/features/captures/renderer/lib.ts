@@ -1,7 +1,7 @@
 import { ImageIcon, MessageSquareTextIcon, TextSelectIcon, VideoIcon, type LucideIcon } from 'lucide-react'
 import type { Capture, Recording, Screenshot, ScreenshotScope } from '../shared'
 
-/** Each kind's icon: a camera for recordings, a speech bubble for element comments, a picture for screenshots. */
+/** Each kind's icon: a camera for recordings, a speech bubble for element comments, a picture for screenshots, a selection for clips. */
 export const CAPTURE_ICONS: Record<Capture['kind'], LucideIcon> = { recording: VideoIcon, annotation: MessageSquareTextIcon, screenshot: ImageIcon, clip: TextSelectIcon }
 
 /** What each kind of capture is called ("Delete this comment?", its pill's card). */

@@ -11,7 +11,7 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 import type { GitStatus } from '../../../features/changes/shared'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
 import { useSentUploads } from '../../../features/uploads/renderer'
-import { isRecording } from '../../../features/captures/shared'
+import { isClip, isRecording } from '../../../features/captures/shared'
 import { artifactFiles } from '../../../features/agent-artifacts/renderer'
 import { Tabs, TabsContent } from '@renshi/design/components/tabs'
 import type { SettingsPageId } from '@/settings/page-ids'
@@ -287,9 +287,9 @@ function OpenWorkspacePanel({
 
   // The Uploads tab's list, for its layout.
   const uploads = useSentUploads(artifacts)
-  // A recording saved (Stop, or a message sent while recording) puts the Captures pill in the bar, not shown: it says
-  // where it went. The first count seen of a session is not new.
-  const recordings = artifacts.filter(isRecording).length
+  // A recording saved (Stop, or a message sent while recording) or a clip added from a page puts the Captures pill in
+  // the bar, not shown: it says where it went. The first count seen of a session is not new.
+  const recordings = artifacts.filter((a) => isRecording(a) || isClip(a)).length
   const recordingsSeen = useRef(new Map<string, number>())
   useEffect(() => {
     if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
