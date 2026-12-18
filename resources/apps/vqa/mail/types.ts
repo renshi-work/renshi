@@ -434,3 +434,8 @@ export function mailboxTitle(a: { mailboxName?: string; address: string }): stri
 }
 
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024
+
+/** The pictures a draft's text takes (pasted, dropped or picked in the editor): the kinds every mail program shows. */
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+/** One picture at most; with the attachments they go up to `MAX_ATTACHMENTS_BYTES` in all. */
+export const MAX_PICTURE_BYTES = 10 * 1024 * 1024

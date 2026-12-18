@@ -225,7 +225,7 @@ export async function copyMessages(flow: ImapFlow, account: AccountId, path: str
       const meta = byUidMap.get(msg.uid)
       if (!part || !meta) continue
       const raw = decodePart(part, meta.encoding, meta.charset)
-      db.run('UPDATE messages SET snippet = ? WHERE account = ? AND folder = ? AND uid = ?', [snippetOf(meta.html ? htmlText(raw) : raw), account, path, msg.uid])
+      db.run('UPDATE messages SET snippet = ? WHERE account = ? AND folder = ? AND uid = ?', [snippetOf(meta.html ? htmlText(raw, { pictures: false }) : raw), account, path, msg.uid])
     }
   }
   return uids

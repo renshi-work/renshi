@@ -2,6 +2,7 @@ import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import PostalMime from 'postal-mime'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { migrate } from 'drizzle-orm/node-sqlite/migrator'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,7 +35,7 @@ const tools = await import('./mcp/mail')
 const { dropImap } = await import('./imap')
 const { threadOf, hash } = await import('./sync')
 const { emailHtml, emailText } = await import('./compose')
-const { mailHtml } = await import('./text')
+const { htmlText, mailHtml } = await import('./text')
 const { mailboxState } = await import('./format')
 const { REVIEW_SAVE_MS } = await import('./agent/data')
 
@@ -526,6 +527,151 @@ describe('undo after Send', () => {
   })
 })
 
+describe('pictures in a reply', () => {
+  // A PNG of one pixel.
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+  const MB = 1024 * 1024
+  const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')
+  const cidIn = (src: string) => src.slice('cid:'.length)
+
+  /** A reply to Nadia from the second mailbox. */
+  async function reply() {
+    await server.sync()
+    const crane = await server.conversation(await threadOfSubject('Crane 4 report', 'b2c3d4e5'), inbox)
+    return server.startDraft('reply', crane.last!)
+  }
+
+  it('keeps a picture as the draft’s, shows only its own, and sends it in a multipart/related with its Content-ID', async () => {
+    const draft = await reply()
+    const { src } = server.addPicture(draft.id, { name: 'crane.png', type: 'image/png', data: PNG })
+    expect(src).toMatch(/^cid:[0-9a-f-]{36}@renshi$/)
+    // The editor shows it from the draft's files; nothing else loads.
+    expect(server.picture(draft.id, src)).toBe(`data:image/png;base64,${PNG}`)
+    expect(server.picture('another-draft', src)).toBe('')
+    expect(server.picture(draft.id, 'https://evil.example/t.gif')).toBe('')
+    const html = `<p>The crane:</p><p><img src="${src}" alt="Crane &amp; berth" width="320" height="10%" onerror="x()"><img src="https://evil.example/t.gif"><img src="data:image/png;base64,${PNG}"></p>`
+    const saved = await server.saveDraft({ ...draft, html }, { server: true })
+    // Not an attachment chip.
+    expect(saved.attachments).toEqual([])
+    expect(saved.html).toBe(html)
+    await server.sendDraft(saved.id)
+    await flush()
+    const mail = host.outbox[0].mail
+    expect(mail.html).toContain(`<p style="margin:0"><img style="max-width:100%;height:auto" src="${src}" alt="Crane &amp; berth" width="320"></p>`)
+    expect(mail.html).not.toMatch(/evil|data:|onerror/)
+    expect(mail.text).toContain('The crane:\n[image: Crane & berth]')
+    expect(mail.attachments).toEqual([{ filename: 'crane.png', contentType: 'image/png', content: Buffer.from(PNG, 'base64'), cid: cidIn(src), contentDisposition: 'inline' }])
+    // The message as it went (its copy in Sent): the HTML and the picture together, the picture by its Content-ID.
+    const raw = second.folder('Sent').messages[0].raw.toString('latin1')
+    expect(raw).toMatch(/Content-Type: multipart\/related/i)
+    expect(raw).toContain(`Content-ID: <${cidIn(src)}>`)
+    const parsed = await PostalMime.parse(raw)
+    expect(parsed.html).toContain(`src="${src}"`)
+    expect(parsed.attachments).toMatchObject([{ contentId: `<${cidIn(src)}>`, disposition: 'inline', mimeType: 'image/png' }])
+    // Read back, the picture shows in its text.
+    expect((await server.body((await server.conversation(saved.thread!, inbox)).messages.find((m) => m.folder === 'Sent' && m.mine && m.snippet.includes('crane'))!.id)).html).toContain(`data:image/png;base64,${PNG}`)
+    // Sent: its files are gone with it.
+    expect(host.client.prepare('SELECT COUNT(*) AS n FROM draft_files WHERE draft = ?').get(saved.id)).toEqual({ n: 0 })
+  })
+
+  it('sends only the pictures the text still shows, in Drafts too, and drops every other picture', async () => {
+    const draft = await reply()
+    const kept = server.addPicture(draft.id, { name: 'kept.png', type: 'image/png', data: PNG }).src
+    const removed = server.addPicture(draft.id, { name: 'removed.png', type: 'image/png', data: PNG }).src
+    const attached = server.addAttachment(draft.id, 'report.txt', 'text/plain', Buffer.from('report').toString('base64'))
+    const saved = await server.saveDraft({ ...draft, html: `<p>Kept: <img src="${kept}" alt="kept"></p>` }, { server: true })
+    expect(saved.attachments.map((a) => a.name)).toEqual(['report.txt'])
+    const copy = await PostalMime.parse(second.folder('Drafts').messages.at(-1)!.raw)
+    expect(copy.attachments.map((a) => [a.filename, a.contentId ?? null])).toEqual([
+      ['kept.png', `<${cidIn(kept)}>`],
+      ['report.txt', null]
+    ])
+    expect(removed).not.toBe(kept)
+    await server.sendDraft(saved.id)
+    await flush()
+    const mail = host.outbox[0].mail as { html: string; attachments: { filename: string; cid?: string }[] }
+    expect(mail.attachments.map((a) => [a.filename, a.cid])).toEqual([
+      ['kept.png', cidIn(kept)],
+      ['report.txt', undefined]
+    ])
+    expect(attached.name).toBe('report.txt')
+    // Another draft's picture, a remote one, a data: one, the agent's: the editor's rule keeps none of them.
+    expect(mailHtml(`<img src="${kept}" alt="x">`)).toBe('')
+    expect(mailHtml(`<img src="${kept}" alt="x"><img src="cid:other@renshi"><img src="https://evil.example/t.gif"><img src="data:image/png;base64,${PNG}">`, { pictures: new Set([cidIn(kept)]) })).toBe(
+      `<img src="${kept}" alt="x">`
+    )
+    // RFC 2392: the address is the Content-ID URL-encoded.
+    expect(mailHtml('<IMG SRC="cid:a%20b@x" ALT=\'<b>\'>', { pictures: new Set(['a b@x']) })).toBe('<img src="cid:a%20b@x" alt="&lt;b&gt;">')
+  })
+
+  it('refuses a picture past the size limit, of a kind mail programs do not all show, and while the draft is being sent', async () => {
+    const draft = await reply()
+    expect(() => server.addPicture(draft.id, { name: 'big.png', type: 'image/png', data: bytes(10 * MB + 1) })).toThrow('A picture goes up to 10 MB.')
+    expect(() => server.addPicture(draft.id, { name: 'logo.svg', type: 'image/svg+xml', data: PNG })).toThrow('PNG, JPEG, GIF or WebP')
+    const plan = server.addAttachment(draft.id, 'plan.pdf', 'application/pdf', bytes(16 * MB))
+    const nine = server.addPicture(draft.id, { name: 'nine.png', type: 'image/png', data: bytes(9 * MB) }).src
+    // Pictures and attachments together: 25 MB.
+    expect(() => server.addPicture(draft.id, { name: 'one.png', type: 'image/png', data: bytes(MB) })).toThrow('Attachments and pictures go up to 25 MB in all.')
+    expect(() => server.addAttachment(draft.id, 'one.txt', 'text/plain', bytes(MB))).toThrow('Attachments and pictures go up to 25 MB in all.')
+    // Taken out of the text, it no longer counts once the text was saved without it a while.
+    await server.saveDraft({ ...server.draftOf(draft.id)!, html: '<p>No picture.</p>' })
+    host.client.prepare('UPDATE draft_files SET added_at = 0 WHERE cid IS NOT NULL').run()
+    const one = server.addPicture(draft.id, { name: 'one.png', type: 'image/png', data: PNG }).src
+    // Shown in the text, it counts again.
+    const saved = await server.saveDraft({ ...server.draftOf(draft.id)!, html: `<p><img src="${nine}"><img src="${one}"></p>` })
+    host.client.prepare('UPDATE draft_files SET added_at = 0 WHERE cid IS NOT NULL').run()
+    expect(() => server.addAttachment(draft.id, 'one.txt', 'text/plain', bytes(MB))).toThrow('25 MB')
+    // Held for Undo: locked as every other change.
+    await server.saveDraft({ ...saved, to: [{ address: 'nadia@quay-logistics.example' }] })
+    await server.sendDraft(draft.id)
+    expect(() => server.addPicture(draft.id, { name: 'late.png', type: 'image/png', data: PNG })).toThrow('This message is being sent: undo it first.')
+    server.undoSend(draft.id)
+    server.removeAttachment(draft.id, plan.id)
+    expect(server.addPicture(draft.id, { name: 'late.png', type: 'image/png', data: PNG }).src).toMatch(/^cid:/)
+  })
+
+  it('opens a draft from Drafts with its pictures, as written, their Content-IDs kept', async () => {
+    const draft = await reply()
+    const { src } = server.addPicture(draft.id, { name: 'crane.png', type: 'image/png', data: PNG })
+    server.addAttachment(draft.id, 'report.txt', 'text/plain', Buffer.from('report').toString('base64'))
+    const html = `<p>The crane:</p><p><img src="${src}" alt="Crane 4"></p>`
+    const saved = await server.saveDraft({ ...draft, html }, { server: true })
+    // Another computer: this one's draft is not here.
+    host.client.prepare('DELETE FROM draft_files').run()
+    host.client.prepare('DELETE FROM drafts').run()
+    const row = (await rows({ box: 'drafts', account: 'b2c3d4e5' }))[0]
+    const message = (await server.conversation(row.thread, inbox)).messages.find((m) => m.draft)!
+    const opened = await server.draftFromMessage(message.id)
+    expect(opened.id).not.toBe(saved.id)
+    expect(opened.html).toBe(html)
+    expect(opened.attachments.map((a) => a.name)).toEqual(['report.txt'])
+    expect(server.picture(opened.id, src)).toBe(`data:image/png;base64,${PNG}`)
+    // Sent from there, it goes with its picture.
+    await server.saveDraft({ ...opened, to: [{ address: 'nadia@quay-logistics.example' }] })
+    await server.sendDraft(opened.id)
+    await flush()
+    expect((host.outbox[0].mail.attachments as { cid?: string }[]).map((a) => a.cid)).toEqual([cidIn(src), undefined])
+  })
+
+  it('lets the agent keep the user’s pictures but add none, and reads a picture as its words', async () => {
+    await server.sync()
+    const crane = await threadOfSubject('Crane 4 report', 'b2c3d4e5')
+    const set = await tools.draft_replies.run({ replies: [{ thread: crane, body: '<p>Thanks.</p><img src="cid:made-up@renshi">', format: 'html' }] }, agent())
+    const id = set.items[0].draft!
+    expect(server.draftOf(id)!.html).not.toContain('<img')
+    const { src } = server.addPicture(id, { name: 'crane.png', type: 'image/png', data: PNG })
+    const mine = await server.saveDraft({ ...server.draftOf(id)!, by: 'user', html: `<p>Thanks.</p><p><img src="${src}" alt="Crane 4"></p>` })
+    const status = await said(tools.review_status, await tools.review_status.run({ set: set.id }, agent()))
+    expect(status).toContain('[image: Crane 4]')
+    expect(status).toContain(`<img src="${src}">`)
+    const changed = await tools.update_draft.run({ draft: id, body: `<p>Thanks, Nadia.</p><p><img src="${src}"><img src="cid:made-up@renshi"><img src="https://evil.example/t.gif"></p>`, format: 'html', revision: mine.revision! }, agent())
+    expect(changed.html).toContain(`<p>Thanks, Nadia.</p><p><img src="${src}" alt=""></p>`)
+    expect(changed.html).not.toMatch(/made-up|evil/)
+    expect(htmlText('<p>See</p><p><img src="cid:a@b" alt="Crane 4"><img src="x"></p>')).toBe('See\n[image: Crane 4][image]')
+    expect(htmlText('<p>See <img alt="logo"></p>', { pictures: false })).toBe('See')
+  })
+})
+
 describe('the agent’s filing', () => {
   it('archives the Inbox copy only, leaving a label’s copy, and refuses to move what is not where it says', async () => {
     first.create('Clients')
@@ -604,6 +750,11 @@ describe('email-safe HTML', () => {
     expect(emailText(html)).toBe(
       'Hi Rui,\n\nSee the schedule (https://port.example/b4) & ops@quay.example.\n1. Berth 4\n2. Crane 2\n- Tuesday\n> Can we move it?\n> Thanks\nSam\nHarbourline'
     )
+  })
+
+  it('gives a picture no more than the text’s width, and writes it as its words in the text', () => {
+    expect(emailHtml('<p><img src="cid:a@renshi" alt="Crane"></p>')).toBe('<p style="margin:0"><img style="max-width:100%;height:auto" src="cid:a@renshi" alt="Crane"></p>')
+    expect(emailText('<p>See:</p><p><img src="cid:a@renshi" alt="Crane &amp; berth"> and <img src="cid:b@renshi" alt=""></p>')).toBe('See:\n[image: Crane & berth] and [image]')
   })
 
   it('keeps a nested list’s indent, and the text after a link never closed', () => {

@@ -39,14 +39,15 @@ import {
   TooltipContent,
   TooltipTrigger,
   type RichTextAsk,
-  type RichTextEditorHandle
+  type RichTextEditorHandle,
+  type RichTextPictures
 } from '@renshi/ui'
 import type { WriteRequest } from '@renshi/app-sdk'
 import { ownReads, useReads, type pageReads } from '../agent/tools'
 import { mail } from '../calls'
 import { MailboxMark } from '../parts'
 import { useMailboxes } from '../shell'
-import { personLine, type Draft, type DraftKind, type Place } from '../types'
+import { MAX_PICTURE_BYTES, PICTURE_TYPES, personLine, type Draft, type DraftKind, type Place } from '../types'
 import { signatureOf, writeContext } from './ask'
 import { fromChoices, swapSignature } from './from'
 import { AttachmentChips, AttachmentRows } from './attachments'
@@ -183,7 +184,8 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
       onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return
+        // A picture dropped on the text is the editor's (`pictures`): only what it left becomes an attachment.
+        if (e.defaultPrevented || !e.dataTransfer.files.length) return
         e.preventDefault()
         w.attach(id, [...e.dataTransfer.files])
       }}
@@ -291,7 +293,7 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
           }}
         />
         <Separator orientation="vertical" className="my-1.5" />
-        <RichTextToolbar editor={handle} className="min-w-0 flex-1" />
+        <RichTextToolbar editor={handle} picture className="min-w-0 flex-1" />
 
         {item.edited && draft.savedAt != null && !sending && <span className="flex-none text-xs text-muted-foreground">Saved {format(draft.savedAt, 'HH:mm')}</span>}
         <Tooltip>
@@ -333,10 +335,14 @@ export async function writeForDraft(draft: Draft, request: WriteRequest, options
   return write({ ...request, context: context.length ? context : undefined }, options)
 }
 
+/** A picture the editor shows: a `data:` one of these kinds as it is (never one that could run). */
+const SHOWN_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]*$/i
+
 /**
  * A draft's text in Renshi's editor, as an email holds it (`mode="mail"`): Ask agent ✦ on a selection (Shorter,
  * Clearer, Friendlier, Fix, Translate, or the user's words) and ⌘J at the caret, written by the agent picked in Mail's
- * settings. `value` is read once: a new `key` starts it again.
+ * settings. Pictures pasted, dropped or picked are kept in the draft's files (`addPicture`) and written `cid:…`, shown
+ * from there (`picture`); a remote picture never loads. `value` is read once: a new `key` starts it again.
  */
 export function MailEditor({
   draft,
@@ -356,7 +362,41 @@ export function MailEditor({
   const reads = useRef(useReads())
   // Read once by the editor: it asks for the draft as it is when the user asks.
   const ask = useMemo<RichTextAsk>(() => ({ run: (request, options) => writeForDraft(latest.current, request, options, reads.current) }), [])
-  return <RichTextEditor value={draft.html} format="html" mode="mail" ask={ask} placeholder={placeholder} blockHandle={false} onChange={onChange} onReady={onReady} className={className} />
+  const pictures = useMemo<RichTextPictures>(
+    () => ({ add: (picture) => mail.addPicture(latest.current.id, picture), accept: PICTURE_TYPES, maxBytes: MAX_PICTURE_BYTES }),
+    []
+  )
+  // Each address read once per editor: the editor may ask again as it draws.
+  const shown = useRef(new Map<string, Promise<string>>())
+  const imageSrc = useMemo(
+    () => (src: string) => {
+      if (SHOWN_DATA.test(src)) return src
+      if (!/^cid:/i.test(src.trim())) return ''
+      const key = `${latest.current.id} ${src}`
+      let found = shown.current.get(key)
+      if (!found) {
+        found = reads.current.picture(latest.current.id, src).catch(() => '')
+        shown.current.set(key, found)
+      }
+      return found
+    },
+    []
+  )
+  return (
+    <RichTextEditor
+      value={draft.html}
+      format="html"
+      mode="mail"
+      ask={ask}
+      pictures={pictures}
+      imageSrc={imageSrc}
+      placeholder={placeholder}
+      blockHandle={false}
+      onChange={onChange}
+      onReady={onReady}
+      className={className}
+    />
+  )
 }
 
 /** A new message's From, when there are several mailboxes: a refused one is listed, not choosable. */

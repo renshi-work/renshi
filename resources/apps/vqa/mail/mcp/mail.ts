@@ -3,14 +3,14 @@ import { tool } from '@renshi/server'
 import { z } from 'zod'
 import { checkThreads } from '../actions'
 import { CONFIRM_ABOVE, SET_ITEMS, agentAction as agentActionOf, agentSet, confirmAction, createSet, latestReview, reviewStep, sendReviewed, startAction, underReview, undoAction, undoSendReviewed } from '../agent-sets'
-import { accountPrefs, agentReply, draftOf, prefs, sendDraft, signatureHtml, writeDraft } from '../compose'
+import { accountPrefs, agentReply, draftOf, draftPictures, pictureOf, prefs, sendDraft, signatureHtml, writeDraft } from '../compose'
 import { accountIds } from '../imap'
 import { foldersView, rowsOf } from '../lists'
 import { accountsView } from '../mailboxes'
 import { matching, threadsOf } from '../query'
 import { threadAccount } from '../store'
 import { body, conversation, conversationText } from '../server'
-import { htmlText, mailHtml, textHtml } from '../text'
+import { cidUrl, escapeHtml, htmlText, mailHtml, pictureCids, textHtml } from '../text'
 import { BOXES, BOX_NAMES, mailboxLabel, mailboxTitle, type AccountId, type Action, type AgentAction, type AgentSet, type Box, type Draft, type ListQuery, type ListRow, type Place } from '../types'
 
 /**
@@ -56,9 +56,22 @@ function rowLine(row: Pick<ListRow, 'thread' | 'subject' | 'people' | 'snippet' 
   return `- ${row.thread} · ${day(row.at)} · ${row.people || 'nobody'} · ${row.subject || 'No subject'}${where ? ` · ${where}` : ''}${marks ? ` (${marks})` : ''}\n  ${row.snippet}`
 }
 
-/** The agent's text as the draft's HTML: plain text as paragraphs, or HTML read down to what the mail editor keeps (`mailHtml`). */
-export function agentHtml(body: string, format: 'text' | 'html' = 'text'): string {
-  return format === 'text' ? textHtml(body.trim()) : mailHtml(body)
+/**
+ * The agent's text as the draft's HTML: plain text as paragraphs, or HTML read down to what the mail editor keeps
+ * (`mailHtml`). `pictures`: the Content-IDs of the draft's own pictures, which its HTML may keep where they go; it adds
+ * none.
+ */
+export function agentHtml(body: string, format: 'text' | 'html' = 'text', pictures?: ReadonlySet<string>): string {
+  return format === 'text' ? textHtml(body.trim()) : mailHtml(body, { pictures })
+}
+
+/** How the agent keeps a draft's pictures in its new text: each one's tag, to write where it goes in an html body. */
+function picturesLine(d: Draft): string {
+  const own = draftPictures(d.id)
+  const shown = pictureCids(d.html).filter((cid) => own.has(cid))
+  if (!shown.length) return ''
+  const tags = shown.map((cid) => `<img src="${escapeHtml(cidUrl(cid))}">`).join(' ')
+  return `\nIts pictures, shown above as [image: …]: a new text keeps one only with format html and its tag where it goes (${tags}); left out, it is no longer sent.`
 }
 
 /** The place the agent named: a box (Inbox by default) or a folder, in one mailbox or all. */
@@ -271,7 +284,7 @@ export const draft_replies = tool({
 export const update_draft = tool({
   title: 'Change a draft',
   description:
-    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature; the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft changed since, by the user too, is refused; read it again and make the change on its text now.',
+    'Change the text or subject of a draft (the recipients stay): when the user asks to change a reply. Give the whole new text, without the signature; the review shows the change to the user, who keeps or reverts it. Name the revision you read (review_status): a draft changed since, by the user too, is refused; read it again and make the change on its text now. You cannot add pictures; the user’s stay only where an html body keeps their <img> tags as review_status gives them.',
   input: z.object({
     draft: z.string().min(1).describe('The draft’s id (draft_replies, review_status)'),
     body: z.string().min(1).max(20_000).optional().describe('The new text, whole, without signature'),
@@ -284,7 +297,8 @@ export const update_draft = tool({
     if (!before) throw new Error('This draft is no longer here: it was sent or discarded.')
     if (body === undefined && subject === undefined) throw new Error('Give the new body or subject.')
     const { signature } = accountPrefs(before.account)
-    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format)}${signatureHtml(signature)}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
+    // The user's pictures stay only where the new text keeps their tags (review_status gives them); it adds none.
+    return writeDraft(draft, { ...(body !== undefined && { html: `${agentHtml(body, format, draftPictures(draft))}${signatureHtml(signature)}` }), ...(subject !== undefined && { subject }) }, { by: 'agent', revision })
   },
   forAgent: (d) => ({ text: `Now ${draftFacts(d)}: the user sees the change in the review.` })
 })
@@ -324,7 +338,7 @@ export const review_status = tool({
       const d = i.draft ? draftOf(i.draft) : undefined
       const text = d ? htmlText(d.html).slice(0, 2000) : ''
       const state = i.state !== 'sent' && i.sendAt != null ? 'sending' : i.state
-      return `## ${n + 1}. ${i.thread}: ${state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}` : 'No draft.'}`
+      return `## ${n + 1}. ${i.thread}: ${state}${i.gone ? ', no longer in the mailbox' : ''}\n${d ? `The ${draftFacts(d)}, last written by ${d.by === 'agent' ? 'you' : 'the user'}.\n${text}${picturesLine(d)}` : 'No draft.'}`
     })
     return { text: `# ${set.title} (set ${set.id})\n${[...counts].map(([s, n]) => `${n} ${s}`).join(' · ')}\n\n${lines.join('\n\n')}` }
   }
@@ -441,6 +455,13 @@ export const page_body = tool({
   description: 'A message’s body (fetched once, then kept).',
   input: z.object({ message: z.number().int() }),
   run: ({ message }) => body(message)
+})
+
+export const page_picture = tool({
+  ...PAGE_READ,
+  description: 'A picture of a draft’s text as the editor shows it (a data: address), by its cid: address; empty for any other.',
+  input: z.object({ draft: z.string().min(1), src: z.string().max(2000) }),
+  run: ({ draft, src }) => pictureOf(draft, src)
 })
 
 export const page_mailboxes = tool({

@@ -12,6 +12,9 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
   and not asked: pending until Confirm), `send_draft` (`asks: 'always'`; restates every recipient, the subject and the
   revision, refused if any differs or the draft is still open in a review), `review_status`. Skill:
   `skills/reply-batch`.
+- Pictures: the agent adds none (`mailHtml` gets no Content-ID for `draft_replies`). `update_draft` may keep the user's:
+  its HTML keeps an `<img src="cid:…">` of the draft's own (`draftPictures`), which `review_status` lists after the text,
+  where a picture reads `[image: alt]` (as in `read_conversation`); a new text without them drops them from what goes.
 - The pages' own (`visibility: ['app']`, never listed to the agent, the user's press is the approval):
   `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep,
   archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft, revision })`,

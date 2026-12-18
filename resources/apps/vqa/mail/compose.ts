@@ -6,11 +6,13 @@ import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, type MessageRecord } from './store'
 import { syncFolder } from './sync'
-import { decodeEntities, escapeHtml, forwardSubject, mailHtml, replySubject, textHtml } from './text'
+import { cidOf, cidUrl, decodeEntities, escapeHtml, forwardSubject, mailHtml, pictureCids, pictureText, replySubject, textHtml } from './text'
 import {
   DEFAULT_UNDO_SEND,
   FIRST_ACCOUNT,
   MAX_ATTACHMENTS_BYTES,
+  MAX_PICTURE_BYTES,
+  PICTURE_TYPES,
   UNDO_SEND_SECONDS,
   mailboxLabel,
   personLine,
@@ -218,8 +220,8 @@ export async function saveDraft(draft: Draft, { server = false } = {}): Promise<
   unlocked(before)
   const now = Date.now()
   // The files added are the database's (`addAttachment` may answer after the page sent this): the page's list keeps
-  // their order and the forwarded ones.
-  const files = db.query<DraftAttachment>('SELECT id, name, type, size FROM draft_files WHERE draft = ?', [id])
+  // their order and the forwarded ones. The text's pictures are no attachment.
+  const files = db.query<DraftAttachment>('SELECT id, name, type, size FROM draft_files WHERE draft = ? AND cid IS NULL', [id])
   const kept = rest.attachments.filter((a) => a.id.startsWith('fwd:') || files.some((f) => f.id === a.id))
   const attachments = [...kept, ...files.filter((f) => !kept.some((a) => a.id === f.id))]
   const account = rest.account && accountIds().includes(rest.account) ? rest.account : (before?.account ?? defaultAccount())
@@ -351,6 +353,9 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
   if (!message) throw new Error('This draft is no longer here.')
   const source = await sourceOf(message.account, message.folder, message.uid)
   const body = await readSource(source)
+  // Its own text, its pictures still `cid:` (`readSource` shows them as `data:`), and its files.
+  const email = body.unreadable ? undefined : await PostalMime.parse(source, { attachmentEncoding: 'base64' })
+  const html = email?.html ?? body.html ?? textHtml(body.text ?? '')
   const parent = message.inReplyTo ? db.query<{ id: number }>('SELECT id FROM messages WHERE account = ? AND message_id = ? LIMIT 1', [message.account, message.inReplyTo])[0] : undefined
   const draft: Draft = {
     id: randomUUID(),
@@ -362,23 +367,46 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
     cc: people(message.cc),
     bcc: people(message.bcc),
     subject: message.subject,
-    html: body.html ?? textHtml(body.text ?? ''),
+    html,
     quote: false,
     attachments: []
   }
-  // Its files come along, kept here: the copy in Drafts is replaced at the next save.
-  if (body.attachments.length) {
-    const email = await PostalMime.parse(source, { attachmentEncoding: 'base64' })
-    for (const a of body.attachments) {
-      const found = email.attachments[Number(a.ref.slice(1))]
-      if (!found) continue
-      const data = typeof found.content === 'string' ? Buffer.from(found.content, 'base64') : Buffer.from(found.content as Uint8Array)
-      db.run('INSERT INTO draft_files (id, draft, name, type, size, data) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), draft.id, a.name, a.type, data.length, data])
-    }
-  }
+  // Its files come along, kept here (the copy in Drafts is replaced at the next save); the pictures its text shows as
+  // pictures again, with their Content-IDs, so the text stays as it was.
+  const shown = new Set(pictureCids(html))
+  email?.attachments.forEach((a, index) => {
+    const data = typeof a.content === 'string' ? Buffer.from(a.content, 'base64') : Buffer.from(a.content as Uint8Array)
+    const type = a.mimeType || 'application/octet-stream'
+    const cid = a.contentId?.trim().replace(/^<|>$/g, '')
+    const picture = cid && shown.has(cid) && PICTURE_TYPES.includes(type) ? cid : null
+    const name = a.filename || `${picture ? 'picture' : 'attachment'}-${index + 1}`
+    db.run('INSERT INTO draft_files (id, draft, name, type, size, data, cid, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [randomUUID(), draft.id, name, type, data.length, data, picture, Date.now()])
+  })
   await saveDraft(draft)
   db.run('UPDATE drafts SET account = ?, folder = ?, uid = ? WHERE id = ?', [message.account, message.folder, message.uid, draft.id])
   return draftOf(draft.id)!
+}
+
+/** What a draft's files and pictures may weigh in all, and what is said past it. */
+const TOO_LARGE = 'Attachments and pictures go up to 25 MB in all.'
+
+/**
+ * How long a picture just added counts toward the size limit before the saved text shows it (the page saves a second
+ * after a change): after that, only the pictures the text shows count.
+ */
+const PICTURE_GRACE_MS = 5 * 60_000
+
+/**
+ * What a draft weighs now: its files, the forwarded ones, and the pictures its saved text shows or that were just
+ * added. A picture taken out of the text stays (Undo in the editor brings it back) until the draft goes or is
+ * discarded, but no longer counts.
+ */
+function draftBytes(draft: Draft): number {
+  const forwarded = draft.attachments.filter((a) => a.id.startsWith('fwd:')).reduce((sum, a) => sum + a.size, 0)
+  const shown = new Set(pictureCids(draft.html))
+  const recent = Date.now() - PICTURE_GRACE_MS
+  const files = db.query<{ size: number; cid: string | null; addedAt: number | null }>('SELECT size, cid, added_at AS addedAt FROM draft_files WHERE draft = ?', [draft.id])
+  return forwarded + files.filter((f) => f.cid == null || shown.has(f.cid) || (f.addedAt ?? 0) > recent).reduce((sum, f) => sum + f.size, 0)
 }
 
 /** Adds a file to a draft (its bytes as base64: they cross as JSON). */
@@ -387,13 +415,50 @@ export function addAttachment(draftId: string, name: string, type: string, base6
   if (!draft) throw new Error('This draft is no longer here.')
   unlocked(draft)
   const data = Buffer.from(base64, 'base64')
-  const total = draft.attachments.reduce((sum, a) => sum + a.size, 0) + data.length
-  if (total > MAX_ATTACHMENTS_BYTES) throw new Error('Attachments go up to 25 MB in all.')
+  if (draftBytes(draft) + data.length > MAX_ATTACHMENTS_BYTES) throw new Error(TOO_LARGE)
   const attachment = { id: randomUUID(), name: name || 'attachment', type: type || 'application/octet-stream', size: data.length }
-  db.run('INSERT INTO draft_files (id, draft, name, type, size, data) VALUES (?, ?, ?, ?, ?, ?)', [attachment.id, draftId, attachment.name, attachment.type, attachment.size, data])
+  db.run('INSERT INTO draft_files (id, draft, name, type, size, data, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [attachment.id, draftId, attachment.name, attachment.type, attachment.size, data, Date.now()])
   const { id, savedAt: _s, saved: _v, sendError: _e, ...rest } = draft
   db.run('UPDATE drafts SET draft = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, attachments: [...draft.attachments, attachment] }), Date.now(), id])
   return attachment
+}
+
+/**
+ * Keeps a picture the editor took (pasted, dropped or picked) in a draft's files, marked as the text's (`cid`), and
+ * gives the address its text writes: `cid:<uuid>@renshi`, its Content-ID when it is sent. Refused in words for the
+ * user: a kind mail programs do not all show, too large, or the draft being sent.
+ */
+export function addPicture(draftId: string, picture: { name: string; type: string; data: string }): { src: string } {
+  const draft = draftOf(draftId)
+  if (!draft) throw new Error('This draft is no longer here.')
+  unlocked(draft)
+  const type = picture.type.toLowerCase()
+  if (!PICTURE_TYPES.includes(type)) throw new Error('A picture in a message is a PNG, JPEG, GIF or WebP: attach this file instead.')
+  const data = Buffer.from(picture.data, 'base64')
+  if (!data.length) throw new Error('This picture could not be read.')
+  if (data.length > MAX_PICTURE_BYTES) throw new Error('A picture goes up to 10 MB.')
+  if (draftBytes(draft) + data.length > MAX_ATTACHMENTS_BYTES) throw new Error(TOO_LARGE)
+  const cid = `${randomUUID()}@renshi`
+  const name = picture.name.trim() || `picture.${type.slice('image/'.length).replace('jpeg', 'jpg')}`
+  db.run('INSERT INTO draft_files (id, draft, name, type, size, data, cid, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [randomUUID(), draftId, name, type, data.length, data, cid, Date.now()])
+  return { src: cidUrl(cid) }
+}
+
+/**
+ * A picture of a draft's text as the editor shows it: its `cid:` read from the draft's own files as a `data:` address;
+ * '' for anything else (another draft's, a remote address: nothing loads from the web while writing).
+ */
+export function pictureOf(draftId: string, src: string): string {
+  const cid = cidOf(src)
+  if (!cid) return ''
+  const row = db.query<{ type: string; data: Uint8Array }>('SELECT type, data FROM draft_files WHERE draft = ? AND cid = ?', [draftId, cid])[0]
+  if (!row || !PICTURE_TYPES.includes(row.type)) return ''
+  return `data:${row.type};base64,${Buffer.from(row.data).toString('base64')}`
+}
+
+/** The Content-IDs of a draft's own pictures: the only ones its text may show when sent (`mailHtml`). */
+export function draftPictures(draftId: string): Set<string> {
+  return new Set(db.query<{ cid: string }>('SELECT cid FROM draft_files WHERE draft = ? AND cid IS NOT NULL', [draftId]).map((r) => r.cid))
 }
 
 export function removeAttachment(draftId: string, attachmentId: string) {
@@ -603,12 +668,22 @@ async function mailOptions(draft: Draft, { forDrafts = false, messageId, date }:
   if (!address) throw new Error('Mail does not know this mailbox’s address yet: try again once it has signed in.')
   const { name } = accountPrefs(draft.account)
   const about = draft.about != null ? messageRecord(draft.about) : undefined
-  // What goes is what the editor shows (`mailHtml`: its tags only), read by other mail programs: the editor's spacing
-  // written on each paragraph, quote and list (the quoted message stays as its sender wrote it). Drafts keep the
-  // editor's HTML, read back into it.
-  let html = forDrafts ? draft.html : emailHtml(mailHtml(draft.html))
+  // What goes is what the editor shows (`mailHtml`: its tags only, and the draft's own pictures), read by other mail
+  // programs: the editor's spacing written on each paragraph, quote and list (the quoted message stays as its sender
+  // wrote it). Drafts keep the editor's HTML, read back into it.
+  const pictures = db.query<{ id: string; name: string; type: string; cid: string }>('SELECT id, name, type, cid FROM draft_files WHERE draft = ? AND cid IS NOT NULL', [draft.id])
+  const text = mailHtml(draft.html, { pictures: new Set(pictures.map((p) => p.cid)) })
+  let html = forDrafts ? draft.html : emailHtml(text)
   if (about && draft.quote && !forDrafts) html += await quoteOf(about, draft.kind === 'forward')
   const attachments = []
+  // The pictures the text still shows, by their Content-ID: with the HTML in a multipart/related. One taken out of the
+  // text does not go.
+  const shown = new Set(pictureCids(text))
+  for (const p of pictures) {
+    if (!shown.has(p.cid)) continue
+    const row = db.query<{ data: Uint8Array }>('SELECT data FROM draft_files WHERE id = ?', [p.id])[0]
+    if (row) attachments.push({ filename: p.name, contentType: p.type, content: Buffer.from(row.data), cid: p.cid, contentDisposition: 'inline' })
+  }
   for (const a of draft.attachments) {
     if (a.id.startsWith('fwd:')) {
       if (forDrafts) continue
@@ -677,10 +752,11 @@ const BLOCK_STYLE: Record<string, string> = {
 
 /**
  * The editor's HTML as mail programs show it alike: each paragraph, quote and list with its margins inline (they drop a
- * style sheet, and give `p` a margin of their own), an empty paragraph kept as a line.
+ * style sheet, and give `p` a margin of their own), an empty paragraph kept as a line, a picture no wider than the text.
  */
 export function emailHtml(html: string): string {
   return html
+    .replace(/<img\b/gi, '<img style="max-width:100%;height:auto"')
     .replace(/<p(\s[^>]*)?>\s*<\/p>/gi, (_whole, attrs: string | undefined) => `<p${attrs ?? ''}><br></p>`)
     .replace(/<(p|blockquote|ul|ol)(\s[^>]*)?>/gi, (_whole, tag: string, attrs: string | undefined) => {
       const style = BLOCK_STYLE[tag.toLowerCase()]
@@ -694,7 +770,7 @@ export function emailHtml(html: string): string {
 
 /**
  * The plain-text part sent beside the HTML: paragraphs and line breaks as lines, a list's items as "- " or "1. ", a
- * link as "words (address)", a quote's lines after "> ".
+ * link as "words (address)", a quote's lines after "> ", a picture as "[image: its alt]".
  */
 export function emailText(html: string): string {
   const lines: string[] = ['']
@@ -737,6 +813,9 @@ export function emailText(html: string): string {
     switch (name.toLowerCase()) {
       case 'br':
         lines.push(prefix())
+        break
+      case 'img':
+        write(pictureText(attrs))
         break
       case 'p':
       case 'div':

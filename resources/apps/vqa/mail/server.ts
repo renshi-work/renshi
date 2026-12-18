@@ -24,7 +24,23 @@ import {
   type Problem
 } from './types'
 
-export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, sendDue, startDraft, undoSend } from './compose'
+export {
+  addAttachment,
+  addPicture,
+  contactsLike as contacts,
+  discardDraft,
+  draftFromMessage,
+  draftKinds,
+  draftOf,
+  openDrafts,
+  pictureOf as picture,
+  removeAttachment,
+  saveDraft,
+  sendDraft,
+  sendDue,
+  startDraft,
+  undoSend
+} from './compose'
 export { checkKeys, describeKeys } from './sign-in'
 import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs, sendDue } from './compose'
 

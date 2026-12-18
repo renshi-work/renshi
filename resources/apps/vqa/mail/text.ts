@@ -15,11 +15,12 @@ export function decodeEntities(text: string): string {
   })
 }
 
-/** HTML's text: blocks become lines, nothing of head, style or script. */
-export function htmlText(html: string): string {
+/** HTML's text: blocks become lines, nothing of head, style or script; a picture `[image: its alt]` (`pictures`). */
+export function htmlText(html: string, { pictures = true } = {}): string {
   const text = html
     .replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi, (_whole, attrs: string) => (pictures ? escapeHtml(pictureText(attrs)) : ''))
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n')
     .replace(/<[^>]*>/g, '')
@@ -105,7 +106,7 @@ export function textHtml(text: string): string {
     .join('')
 }
 
-/** The tags an email's text keeps: those of the mail editor's schema (`noteBlocks(…, 'mail')`), pictures aside. */
+/** The tags an email's text keeps: those of the mail editor's schema (`noteBlocks(…, 'mail')`), and `img` (`mailTag`). */
 const MAIL_TAGS: Record<string, string> = {
   p: 'p',
   div: 'p',
@@ -130,7 +131,8 @@ const MAIL_TAGS: Record<string, string> = {
   h5: 'h5',
   h6: 'h6',
   hr: 'hr',
-  span: 'span'
+  span: 'span',
+  img: 'img'
 }
 /** Dropped with everything inside them. */
 const MAIL_DROPPED = new Set(['script', 'style', 'template', 'textarea', 'title', 'noscript', 'iframe', 'object', 'embed', 'svg', 'math', 'head', 'select'])
@@ -146,7 +148,52 @@ function attributeOf(attrs: string, name: string): string | null {
 /** A link's address as a browser reads it (entities decoded, spaces and controls gone): `&#106;avascript:` is seen. */
 const hrefOf = (value: string) => [...decodeEntities(value.replace(/&colon;/gi, ':'))].filter((c) => c.charCodeAt(0) > 0x20 && !/\s/.test(c)).join('')
 
-function mailTag(name: string, closing: boolean, attrs: string): string {
+/** A picture's text: `[image: its alt]`, `[image]` without one. */
+export function pictureText(attrs: string): string {
+  const alt = decodeEntities(attributeOf(attrs, 'alt') ?? '')
+    .replace(/[\s\u00a0]+/g, ' ')
+    .trim()
+  return alt ? `[image: ${alt}]` : '[image]'
+}
+
+/** The Content-ID a `cid:` address names (RFC 2392: URL-encoded, no brackets), else undefined. */
+export function cidOf(src: string): string | undefined {
+  const found = /^cid:(.+)$/i.exec(hrefOf(src))
+  if (!found) return undefined
+  try {
+    return decodeURIComponent(found[1])
+  } catch {
+    return found[1]
+  }
+}
+
+/** A Content-ID as the text writes it: `cid:` and the id URL-encoded (RFC 2392), its `@` kept. */
+export const cidUrl = (cid: string) => `cid:${encodeURIComponent(cid).replace(/%40/g, '@')}`
+
+/** The Content-IDs of the pictures an HTML shows, in order, once each. */
+export function pictureCids(html: string): string[] {
+  const found = new Set<string>()
+  for (const m of html.matchAll(/<img\b((?:[^<>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    const cid = cidOf(attributeOf(m[1], 'src') ?? '')
+    if (cid) found.add(cid)
+  }
+  return [...found]
+}
+
+/** What `mailHtml` keeps besides text: the Content-IDs of the draft's own pictures (none: every picture dropped). */
+export interface MailHtmlOptions {
+  pictures?: ReadonlySet<string>
+}
+
+function mailTag(name: string, closing: boolean, attrs: string, { pictures }: MailHtmlOptions): string {
+  if (name === 'img') {
+    // Only the draft's own pictures, by their Content-ID: a remote address, a data: picture, another's cid go.
+    const cid = closing ? undefined : cidOf(attributeOf(attrs, 'src') ?? '')
+    if (!cid || !pictures?.has(cid)) return ''
+    const alt = decodeEntities(attributeOf(attrs, 'alt') ?? '')
+    const size = (['width', 'height'] as const).map((n) => [n, attributeOf(attrs, n)?.trim()] as const).filter(([, v]) => v && /^\d{1,5}$/.test(v))
+    return `<img src="${escapeHtml(cidUrl(cid))}" alt="${escapeHtml(alt)}"${size.map(([n, v]) => ` ${n}="${v}"`).join('')}>`
+  }
   if (name === 'br' || name === 'hr') return closing ? '' : `<${name}>`
   if (closing) return `</${name}>`
   if (name === 'a') {
@@ -163,11 +210,11 @@ function mailTag(name: string, closing: boolean, attrs: string): string {
 /**
  * HTML reduced to what an email's text holds, read tag by tag (never a pattern replaced in place, which a split tag
  * such as `<<x>img …>` gets through): the editor's tags rebuilt with their safe attributes only (a link's http, https or
- * mailto address; a span's colour and size), every other tag dropped (its text kept, but a script's, a style's…), and
- * any `<` or `>` left in the text escaped. The agent's HTML goes through it, and every draft's as it is sent, so what
- * goes is what the editor showed.
+ * mailto address; a span's colour and size; a picture's `cid:` of one of `pictures`, its alt and digit sizes), every
+ * other tag dropped (its text kept, but a script's, a style's…), and any `<` or `>` left in the text escaped. The
+ * agent's HTML goes through it, and every draft's as it is sent, so what goes is what the editor showed.
  */
-export function mailHtml(html: string): string {
+export function mailHtml(html: string, options: MailHtmlOptions = {}): string {
   let out = ''
   let at = 0
   const text = (s: string) => s.replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -185,7 +232,7 @@ export function mailHtml(html: string): string {
       continue
     }
     const kept = MAIL_TAGS[name]
-    if (kept) out += mailTag(kept, !!slash, attrs)
+    if (kept) out += mailTag(kept, !!slash, attrs, options)
   }
   return out + text(html.slice(at))
 }

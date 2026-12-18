@@ -34,8 +34,8 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
   mailbox is its message's, a new one's the place's, else `defaultAccount`. `revision`, `by`, `previous`, Send held for
   Undo: see `compose/CLAUDE.md`. A refused mailbox cannot send (`cannotSend`). What goes: the HTML read down to the
   editor's tags (`text.ts` `mailHtml`, the agent's too), then `emailHtml` (inline margins; the quote after it,
-  untouched) and a text part from `emailText` (list marks, links' addresses, "> " quotes). Attachments in the database
-  (`draft_files`): Mail runs `confined`.
+  untouched) and a text part from `emailText` (list marks, links' addresses, "> " quotes). Files and pictures in the
+  database (`draft_files`): Mail runs `confined`.
 - `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused), `checkKeys`.
 - `mcp/mail.ts` and `agent-sets.ts`: the agent's tools, sets and actions (`agent/CLAUDE.md`).
 - `server.ts`: the pages' calls, `background` (each minute every inbox, their unread conversations as one list of
