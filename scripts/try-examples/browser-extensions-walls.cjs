@@ -34,6 +34,18 @@ const EXPECTED = {
   'A controlled: worker tabs.query by address finds it': { off: false, on: true },
   'A controlled: worker heard its address in tab events': { off: false, on: true },
   'A controlled: attack left the page alone': { off: true, on: false },
+  // Sub-frames (Electron runs session preloads in one only with nodeIntegrationInSubFrames): an extension's page in a
+  // frame of its page in a window without it (a popup's) is refused; in an identity tab, wrapped as a main frame.
+  'A controlled: sub-frame refused in a window without sub-frame preloads': { off: true, on: true },
+  'A controlled: tab page sub-frame wrapped': { off: true, on: true },
+  'A controlled: tab page sub-frame scripting.executeScript': { off: 'REFUSED', on: 'OK' },
+  'A controlled: tab page sub-frame tabs.sendMessage': { off: 'REFUSED', on: 'OK' },
+  'A controlled: tab page sub-frame tabs.get shows the address': { off: false, on: true },
+  'A controlled: frame in page A wrapped': { off: true, on: true },
+  'A controlled: frame in page A scripting.executeScript': { off: 'REFUSED', on: 'OK' },
+  'A controlled: frame in page B wrapped': { off: true, on: true },
+  'A controlled: frame in page B scripting.executeScript': { off: 'REFUSED', on: 'OK' },
+  'A controlled: frame in page B tabs.sendMessage': { off: 'REFUSED', on: 'OK' },
   'B same identity: icon at rest': { off: 'shown', on: 'shown' },
   'B same identity: user click fill fills': { off: true, on: true },
   'B same identity: user keyboard fill fills': { off: true, on: true },
@@ -44,6 +56,8 @@ const EXPECTED = {
   'agent tabs: no extension': { off: true, on: true },
   'agent snapshot: no extension': { off: true, on: true },
   'agent snapshot: shows a frame element': { off: false, on: (v) => typeof v === 'boolean' },
+  'agent snapshot at once after the menu opened: no walled frame': { off: true, on: (v) => typeof v === 'boolean' },
+  'agent snapshot at once after a walled extension drew: not in it': { off: true, on: false },
   'agent screenshot: no extension drawing': { off: true, on: true },
   'agent element screenshot: no extension drawing': { off: true, on: true },
   'user view during the agent: extension drawn': { off: false, on: true },
@@ -56,6 +70,7 @@ const EXPECTED = {
   'A given back: user keyboard fill fills': { off: true, on: true },
   'A given back: background tabs.update': { off: 'OK', on: 'OK' },
   'A given back: worker tabs.query shows the address': { off: true, on: true },
+  'agent snapshot at once after given: no walled frame': { off: true, on: (v) => typeof v === 'boolean' },
   'walls: no crash, no uncaught error in main': { off: true, on: true }
 }
 
@@ -259,6 +274,30 @@ module.exports = async ({ app, page, step, project, out }) => {
         win.destroy()
       }
     }, [identity, ext.id, id, `${site.url}/login?b=${b}&hijacked=1`, site.url])
+  /** Fake Vault's attack page as a tab of browser B (an identity tab: its sub-frames run the walls' preload), at `id`. */
+  const attackFromTab = async (id) => {
+    const url = `chrome-extension://${ext.id}/attack.html#tab=${id}&url=${encodeURIComponent(site.url + '/login?b=A&hijacked=1')}`
+    const tab = await page.evaluate(([b, url]) => window.api.browsers.newTab(b, url, true), [B, url])
+    await sleep(1500)
+    const r = await app.evaluate(async ({ webContents }, url) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL() === url)
+      if (!wc) return { error: 'no tab' }
+      return wc.executeJavaScript('window.attackResult').catch((e) => ({ error: e.message }))
+    }, url)
+    await page.evaluate(([b, t]) => window.api.browsers.closeTab(b, t), [B, tab])
+    return r
+  }
+  /** Fake Vault's attack frame put in a web page (`host`, as a content script's inline menu), at `aim`. */
+  const frameInPage = (host, aim) =>
+    app.evaluate(async ({ webContents }, [host, aim, extId]) => {
+      const wc = webContents.fromId(host)
+      await wc.executeJavaScript(`(() => { const f = document.createElement('iframe'); f.id = 'renshi-check-frame'; f.src = 'chrome-extension://${extId}/attack-frame.html#tab=${aim}'; document.body.append(f) })()`)
+      await new Promise((r) => setTimeout(r, 2500))
+      const frame = wc.mainFrame.framesInSubtree.find((f) => f.url.startsWith(`chrome-extension://${extId}/attack-frame.html`))
+      const r = frame ? await frame.executeJavaScript('window.attackResult').catch((e) => ({ error: e.message })) : { error: 'no frame' }
+      await wc.executeJavaScript(`document.getElementById('renshi-check-frame')?.remove()`)
+      return r
+    }, [host, aim, ext.id])
   const verb = (s) => (typeof s === 'string' ? s.split(' ')[0] : String(s))
   const addressOf = (list, id) => (Array.isArray(list) ? list.find((t) => t.id === id)?.url ?? null : null)
   const recordAttack = (who, r, id) => {
@@ -271,6 +310,8 @@ module.exports = async ({ app, page, step, project, out }) => {
     record(`${who}: worker tabs.query shows the address`, !!addressOf(r.worker?.tabs, id))
     record(`${who}: worker tabs.query by address finds it`, Array.isArray(r.worker?.byUrl) && r.worker.byUrl.includes(id))
     record(`${who}: worker heard its address in tab events`, (r.worker?.heard ?? []).some((h) => h.id === id && (h.url || h.tabUrl)))
+    // attack.html's own sub-frame, in a window without sub-frame preloads: not loaded (a string says why).
+    record(`${who}: sub-frame refused in a window without sub-frame preloads`, typeof r.frame === 'string')
   }
 
   const agentText = (r) => (r?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
@@ -327,6 +368,20 @@ module.exports = async ({ app, page, step, project, out }) => {
     const after = await probe(ids.A)
     record('A controlled: after the attack', after)
     record('A controlled: attack left the page alone', !/hijacked/.test(after.url) && after.title === 'Test login' && !after.user)
+    // The same from sub-frames: of the extension's page as a tab, and in the web pages of A and B.
+    const fromTab = await attackFromTab(ids.A)
+    record('A controlled: tab page attack (raw)', fromTab)
+    record('A controlled: tab page sub-frame wrapped', fromTab.frame?.wrapped === true)
+    record('A controlled: tab page sub-frame scripting.executeScript', verb(fromTab.frame?.['frame scripting.executeScript']))
+    record('A controlled: tab page sub-frame tabs.sendMessage', verb(fromTab.frame?.['frame tabs.sendMessage']))
+    record('A controlled: tab page sub-frame tabs.get shows the address', /^OK "http/.test(fromTab.frame?.['frame tabs.get'] ?? ''))
+    for (const [where, host] of [['A', ids.A], ['B', ids.B]]) {
+      const r = await frameInPage(host, ids.A)
+      record(`A controlled: frame in page ${where} (raw)`, r)
+      record(`A controlled: frame in page ${where} wrapped`, r.wrapped === true)
+      record(`A controlled: frame in page ${where} scripting.executeScript`, verb(r['frame scripting.executeScript']))
+      record(`A controlled: frame in page ${where} tabs.sendMessage`, verb(r['frame tabs.sendMessage']))
+    }
     recordAttack('B same identity', await attack(ids.B, 'B'), ids.B)
     await reload(ids.A, 'A')
     await reload(ids.B, 'B')
@@ -356,6 +411,25 @@ module.exports = async ({ app, page, step, project, out }) => {
     const email = ref(snap, /textbox "Email"/)
     const element = email ? await callAgent('browser_take_screenshot', { type: 'png', element: 'Email', target: email }) : { image: null }
     record('agent element screenshot: no extension drawing', !!element.image && (await purple(element.image)) === 0)
+    // The menu drawn a moment before the snapshot, then a button naming the extension only in its style (hidden by no
+    // sheet rule, only by the DOM wall's marks): the snapshot waits for the marks, not for the wall's next scan.
+    await reload(ids.A, 'A')
+    const fieldNow = await rect(ids.A, '#username')
+    await click(ids.A, fieldNow.x + 20, fieldNow.y + fieldNow.h / 2)
+    const atOnce = await app.evaluate(async ({ webContents }, [id, extId]) => {
+      const wc = webContents.fromId(id)
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Down' })
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Down' })
+      await new Promise((r) => setTimeout(r, 30))
+      const menu = await wc.executeJavaScript(`!!document.querySelector('[data-fakevault-menu]')`)
+      await wc.executeJavaScript(`(() => { const b = document.createElement('button'); b.id = 'renshi-check-drawn'; b.textContent = 'Fill with Fake Vault'; b.style.background = 'url(chrome-extension://${extId}/icon.svg)'; document.body.append(b) })()`)
+      const r = await globalThis.__walls_agent.call('browser_snapshot', {}).catch((e) => ({ error: e.message }))
+      await wc.executeJavaScript(`document.getElementById('renshi-check-drawn')?.remove()`)
+      return { menu, text: (r?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') || 'ERROR ' + r?.error }
+    }, [ids.A, ext.id])
+    record('agent snapshot at once (raw)', { menu: atOnce.menu, text: atOnce.text.slice(0, 1500) })
+    record('agent snapshot at once after a walled extension drew: not in it', !/Fill with Fake Vault/.test(atOnce.text))
+    record('agent snapshot at once after the menu opened: no walled frame', atOnce.menu && !/- iframe/.test(atOnce.text) && /textbox "Email"/.test(atOnce.text) && clean(atOnce.text.replace(/Fill with Fake Vault/g, '')))
     const nav = (await callAgent('browser_navigate', { url: `chrome-extension://${ext.id}/menu.html` })).text
     record('agent navigate to an extension page (raw)', nav.slice(0, 300))
     record('agent navigate to an extension page', /not available to the agent/.test(nav) ? 'refused' : 'went')
@@ -400,6 +474,22 @@ module.exports = async ({ app, page, step, project, out }) => {
     record('A given back: attack (raw)', r)
     record('A given back: background tabs.update', verb(r.background?.['tabs.update']))
     record('A given back: worker tabs.query shows the address', !!addressOf(r.worker?.tabs, ids.A))
+  })
+
+  await step('given again: a snapshot at once', async () => {
+    // The menu open while the user holds A, then A given and read at once (before the DOM wall's first scan ends).
+    await reload(ids.A, 'A')
+    const field = await rect(ids.A, '#username')
+    await click(ids.A, field.x + 20, field.y + field.h / 2)
+    await key(ids.A, 'Down')
+    await sleep(1000)
+    const before = await probe(ids.A)
+    await page.evaluate(([b, c]) => window.api.browsers.setDriver(b, c), [A.id, chatId])
+    const text = (await callAgent('browser_snapshot')).text
+    record('agent snapshot at once after given (raw)', { menu: before.menu, text: text.slice(0, 1500) })
+    record('agent snapshot at once after given: no walled frame', before.menu === 'shown' && clean(text) && /textbox "Email"/.test(text) && !/- iframe/.test(text))
+    await page.evaluate((b) => window.api.browsers.setDriver(b, null), A.id)
+    await sleep(500)
   })
 
   const uncaught = await app.evaluate(() => globalThis.__wallsUncaught)

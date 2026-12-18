@@ -360,6 +360,12 @@ checks (`/security-review`), against the decisions above: nothing the agent call
 remove; no extension page or frame reachable through the bridge; no `webRequest` handler on identity partitions; no
 extension id or URL in telemetry. Then Anouar tries it with 1Password before the PR.
 
+Security review of the walls, fixed: an extension's page in a sub-frame (its own page's, or an inline menu in a web
+page) ran without the walls' preload (Electron runs session preloads in sub-frames only with
+`nodeIntegrationInSubFrames`): identity tabs and what they open now set it, and an extension sub-frame anywhere else
+(a library popup) is refused. The agent's screenshots fail closed (no capture when the marks could not be put in),
+and its snapshots wait for a fresh pass of the DOM wall. What stays unwalled is in the folder's CLAUDE.md.
+
 ## Risks kept in view
 
 The library's private API (pinned 4.10.0; `library-shape.test.ts`); Chromium updates breaking the namespace or popup

@@ -7,10 +7,29 @@ import { debuggerLease, type DebuggerLease, type LeasedPage } from './debugger-l
 /** A tab the bridge can show Playwright: Electron's `WebContents` in the app, a fake in the tests. */
 export type BridgedPage = LeasedPage & { close(): void; getURL(): string }
 
-/** What the bridge is given: how a screenshot is taken (the app leaves its own overlay and extensions' drawing out). */
+/**
+ * What the bridge is given: how a screenshot is taken (the app leaves its own overlay and extensions' drawing out), and
+ * how a snapshot is read (the walled extensions' elements hidden first).
+ */
 export interface CdpBridgeOptions {
   /** Runs `take` (the tab's `Page.captureScreenshot`) with what Playwright must not capture hidden. */
   capture?: <T>(page: BridgedPage, take: () => Promise<T>) => Promise<T>
+  /** Runs `take` (a script reading the page's accessibility tree: `readsSnapshot`) once what it must not see is hidden. */
+  read?: <T>(page: BridgedPage, take: () => Promise<T>) => Promise<T>
+}
+
+/**
+ * Playwright's snapshot of a frame (`browser_snapshot`, and the one closing every action of Playwright MCP): its
+ * injected script called with a function naming `ariaSnapshot` (`callOnSelector`'s `functionText`; held by
+ * `cdp-bridge.test.ts` against the pinned playwright-core).
+ */
+export function readsSnapshot(method: string, params: Record<string, unknown>): boolean {
+  if (method !== 'Runtime.callFunctionOn' && method !== 'Runtime.evaluate') return false
+  try {
+    return JSON.stringify(params).includes('ariaSnapshot')
+  } catch {
+    return true
+  }
 }
 
 /** `Target.*` methods a page or child session may send: the others reach other targets (the app window included). */
@@ -431,6 +450,7 @@ export class CdpBridge {
       throw new CdpError(NOT_FOR_AGENT)
     if (method === 'Page.navigate' && isExtensionUrl(params.url)) throw new CdpError(NOT_FOR_AGENT)
     if (isExtensionUrl(tab.page.getURL()) && !ON_EXTENSION_PAGE.test(method)) throw new CdpError(NOT_FOR_AGENT)
+    if (this.options.read && readsSnapshot(method, params)) return this.options.read(tab.page, () => send())
     switch (method) {
       case 'Page.getFrameTree': {
         const result = (await send()) as { frameTree: FrameTree }

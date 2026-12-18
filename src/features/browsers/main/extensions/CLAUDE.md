@@ -63,25 +63,25 @@ each tab is told to the library, `controlled` (walls, store) follows the driver 
 
 ## The walls (`walls.ts`)
 
-Per identity, from its first controlled tab: walled = the settings' extensions without "Agents can use it" and any
-loaded one the settings lack (fail closed). A change reaches every worker and marker at once.
+Walled, per identity: the settings' extensions without "Agents can use it" and any loaded one settings lack.
 
-- `messages`, the boundary: `src/preload/extensions/walls.ts` (every extension frame and worker, `walls-electron.ts`)
-  wraps `chrome` before the library freezes it (`src/preload/extensions/walls-world.ts`). From a walled tab:
-  `runtime.onMessage` / `onConnect` dropped; `tabs.*`, `scripting.*`, `debugger.*`, `pageCapture`, `tabCapture`
-  refused; tabs stripped of `url`, `title`, `favIconUrl`, `pendingUrl`; its `webNavigation` / `webRequest` events
-  dropped. A worker holds calls until main answers (all walled after 20 failed asks); a frame asks synchronously.
-- `dom`, cosmetic (`walls-dom.ts`): its CDP session marks the outermost host of anything naming a walled extension
-  (closed shadow roots, frames) and hides it from an isolated world, rescanned on DOM changes. `withoutExtensionUi`
-  hides every extension for the agent's screenshots.
-- The bridge (`../cdp-bridge.ts`, always): no extension targets, frames, contexts, requests, Fetch pauses, URLs in DOM
-  attributes; no navigating to one. `agentTabs` lists no such tab.
-- Checks, `scripts/try-examples/`: `browser-extensions-matrix.sh` runs `browser-extensions-walls.cjs` twice
-  (`RENSHI_TRY_WALLS`: `walls-try.ts`); `browser-extensions-flows.cjs`, `browser-extensions-asks.cjs`.
+- `messages`, the boundary: `src/preload/extensions/walls.ts` wraps `chrome` before the library freezes it
+  (`src/preload/extensions/walls-world.ts`) in every worker and frame. Electron runs it in sub-frames only with
+  `nodeIntegrationInSubFrames`: identity tabs and what they open have it (`../browser.ts`); an extension sub-frame
+  elsewhere (a library popup) is refused (`walls-electron.ts`). From a walled tab: `runtime.onMessage` / `onConnect`
+  dropped; `tabs.*`, `scripting.*`, `debugger.*`, captures refused; `url`, `title`, `favIconUrl`, `pendingUrl`
+  stripped; `webNavigation` / `webRequest` events dropped.
+- `dom`, cosmetic (`walls-dom.ts`): a CDP session marks and hides the outermost host of anything naming a walled
+  extension. Agent snapshots wait for a fresh pass (`withFreshWalls`), screenshots hide every extension
+  (`withoutExtensionUi`); both refused after two failed passes.
+- The bridge (`../cdp-bridge.ts`, always): no extension targets, frames, contexts, requests, URLs; no navigating to one.
+- Checks: `scripts/try-examples/browser-extensions-matrix.sh`.
 
-Still visible in a controlled tab: content scripts run (read the page, share `chrome.storage` and cookies);
-script-drawn UI naming no extension file; the extensions' elements to the page and `browser_evaluate`;
-`tabs.onActivated` / `onRemoved` carry the tab's id; a refused callback leaves no `runtime.lastError`.
+Not walled: content scripts (read the page; `chrome.storage`, shared both ways, and cookies: "no fills" holds only
+for an extension filling through runtime messaging); `scripting.registerContentScripts` (package files, as the
+manifest's); `BroadcastChannel` and the worker's `clients` between an extension's frames and its worker;
+`chrome.windows.*` (no tab named; the app window is kept from it in `runtime.ts`); script-drawn UI; their elements
+to the page and `browser_evaluate`; tab ids in `tabs.onActivated` / `onRemoved`; no `runtime.lastError`.
 
 ## Rules a change keeps
 

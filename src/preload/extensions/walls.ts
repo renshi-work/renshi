@@ -3,6 +3,8 @@
  * features/browsers/main/extensions/walls.ts, built as `out/preload/extension-walls.cjs`): the `messages` wall
  * (`walls-world.ts`, docs/architecture/browser-extensions-plan.md task C). In the extension's own world, before its
  * code runs, an extension without agent access stops hearing from and reaching the tabs of a browser a chat controls.
+ * Sub-frames too (an inline menu in a page, a frame of the extension's own page): Electron runs this in one only where
+ * `nodeIntegrationInSubFrames` is set (identity tabs); main refuses an extension sub-frame anywhere else.
  *
  * Which tabs: main says, for this extension. A worker is told on every change (`push`) and asks at its start (`ask`);
  * until the first answer its listeners and calls about a tab wait (a worker woken by a walled tab's message never
