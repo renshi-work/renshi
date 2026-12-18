@@ -143,6 +143,14 @@ describe('SessionBrowsers', () => {
     expect(() => session.open({ kind: 'identity', identity: 'gone' })).toThrow('That identity no longer exists.')
   })
 
+  it('numbers a name the session has when asked (a site view opened again)', () => {
+    const { session } = setup()
+    const names = ['Tidemail', 'Tidemail', 'tidemail'].map((name) => session.open({ kind: 'private', name, numbered: true }).name)
+    expect(names).toEqual(['Tidemail', 'Tidemail 2', 'tidemail 3'])
+    expect(session.open({ kind: 'private', name: 'x'.repeat(40), numbered: true }).name).toBe('x'.repeat(40))
+    expect(session.open({ kind: 'private', name: 'x'.repeat(40), numbered: true }).name).toBe(`${'x'.repeat(38)} 2`)
+  })
+
   it('never lets two chats drive one browser, and refuses while the driver’s agent acts in it', () => {
     const { session, chat, meta } = setup()
     const browser = session.open({ kind: 'private' })
