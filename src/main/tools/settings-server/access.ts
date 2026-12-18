@@ -165,6 +165,7 @@ export const APP_INSTALLATION_ACCESS = {
   keyValues: APP_KEYS,
   keyChecks: { internal: 'What the app said of its keys.' },
   keyHosts: APP_KEYS,
+  accounts: APP_KEYS,
   views: INSTALLED,
   settings: tools('set_app_setting'),
   connector: APP_TOOL_RULES,

@@ -16,3 +16,4 @@ export { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadou
 export { AGENT_TOOLS, agentSettingsLines, registerAgentTools, type AgentChange, type AgentToolName, type AgentToolsHost } from './tools'
 export { deepseekHome } from './deepseek'
 export { titleFromMessage } from './title'
+export { writeText, type WriteTextOptions, type WriteTextOutcome } from './write'

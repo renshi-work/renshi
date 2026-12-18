@@ -1,4 +1,4 @@
-import type { ServerSession, SessionInfo } from '@renshi/app-sdk'
+import type { AppAccountInfo, ServerSession, SessionInfo } from '@renshi/app-sdk'
 import type { JobEnd, MailConnectionOptions, MailServers, ToolCaller } from '@renshi/app-sdk/server'
 import type { Hint, MissingHint } from 'drizzle-kit/payload/sqlite'
 import type { AppFetchRequest, AppFetchResponse, AppSettingDef, AppSettingValues } from '../../shared'
@@ -27,6 +27,8 @@ export interface ServerLists {
   settings?: { fields: AppSettingDef[]; values?: AppSettingValues }
   projects: Project[]
   sessions: ServerSession[]
+  /** SDK 1.6: the installation's accounts (`accounts()`), never a secret. */
+  accounts?: AppAccountInfo[]
 }
 
 /** What the host needs to run one app's server.ts. */
@@ -72,6 +74,8 @@ export interface WireError {
 /** Who called, and from which session: the host makes server.ts's `ToolContext` of it. */
 export interface WireContext {
   caller: ToolCaller
+  /** SDK 1.6: the user was asked before this agent's call and allowed it (`ToolContext.asked`). */
+  asked?: boolean
   /** `grant`: how the child names this session back to main, which alone knows what it stands for (`app-jobs.ts`). */
   session?: SessionInfo & { grant: string; folder: string; filesDir: string }
 }
@@ -87,9 +91,15 @@ export interface ListedTool {
   title?: string
   description: string
   readOnly?: boolean
-  asks: 'never' | 'each' | 'command'
+  asks: 'never' | 'each' | 'command' | 'always'
   /** Its `input` as JSON Schema. */
   inputSchema: Record<string, unknown>
+  /** SDK 1.6: the app's page that shows its call in the chat (`ToolDef.page`). */
+  page?: `/${string}`
+  /** SDK 1.6: who may call it; both when unset. A tool for `app` alone is never listed to the agent. */
+  visibility?: ('model' | 'app')[]
+  /** SDK 1.6: what it gives the agent is fenced as untrusted. */
+  untrusted?: true
 }
 
 /** An own server's tools, and what is wrong in its module (check_app says it). */
@@ -98,8 +108,11 @@ export interface ToolListing {
   problems: string[]
 }
 
-/** What a tool's call gives: the data to a page, the answer to an agent. */
-export type ToolOutcome = { data: unknown } | { answer: unknown }
+/**
+ * What a tool's call gives: the data to a page, the answer to an agent; with it the data too when the tool has a page
+ * that shows the call in the chat (SDK 1.6, `ToolDef.page`).
+ */
+export type ToolOutcome = { data: unknown } | { answer: unknown; data?: unknown }
 
 /** Main to the host. */
 export type ToHost =

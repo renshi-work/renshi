@@ -68,3 +68,33 @@ describe('resultsHandlers', () => {
     expect(await handlers().open({ chatId, callId: 'toolu_1' })).toEqual({ failed: 'expired' })
   })
 })
+
+describe("SDK 1.6: an app's own tool's call", () => {
+  const APP = { holder: 'mail-1', path: '/agent/review' as const, tool: 'draft_replies' }
+
+  it('opens as the app’s page, registering nothing, and says when it ended and what run gave', async () => {
+    store.saveApp('toolu_2', { server: 'mail_mail', app: APP, input: { thread: 't1' } })
+    expect(await handlers().open({ chatId, callId: 'toolu_2' })).toEqual({ app: APP, server: 'mail_mail', input: { thread: 't1' } })
+    store.saveData('toolu_2', { drafts: 3 }, 1000)
+    store.saveResult('toolu_2', { content: [], isError: true })
+    expect(await handlers().open({ chatId, callId: 'toolu_2' })).toEqual({ app: APP, server: 'mail_mail', input: { thread: 't1' }, data: { drafts: 3 }, ended: true, failed: true })
+  })
+
+  it('passes a page’s message and words to its chat, within their limits, and refuses a chat that takes none', async () => {
+    const results = new ChatResults({ source: () => undefined, store: () => store, mark: () => {}, track: () => {} })
+    const sent: string[] = []
+    const told: string[] = []
+    const withPage = resultsHandlers({
+      chat: () => ({ sessionId: 's1', results, send: async (callId, text) => void sent.push(`${callId}: ${text}`), context: async (callId, text) => void told.push(`${callId}: ${text}`) }),
+      pages
+    })
+    await withPage.send({ chatId, callId: 'toolu_2', text: '  Make it shorter  ' })
+    await withPage.context({ chatId, callId: 'toolu_2', text: '4 of 8 sent' })
+    expect(sent).toEqual(['toolu_2: Make it shorter'])
+    expect(told).toEqual(['toolu_2: 4 of 8 sent'])
+    await expect(withPage.send({ chatId, callId: 'toolu_2', text: 'x'.repeat(4001) })).rejects.toThrow('1 to 4000')
+    await expect(withPage.send({ chatId, callId: 'toolu_2', text: '  ' })).rejects.toThrow('1 to 4000')
+    await expect(withPage.context({ chatId, callId: 'toolu_2', text: 'x'.repeat(2001) })).rejects.toThrow('at most 2000')
+    await expect(handlers().send({ chatId, callId: 'toolu_2', text: 'hi' })).rejects.toThrow('takes no message')
+  })
+})

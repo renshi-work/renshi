@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mediaLook } from './media-view'
+import { LOADING_SRC, mediaLook } from './media-view'
 
 /** A gate that lets through what has no scheme, as an artifact's does. */
 const gate = (src: string) => (/^([a-z]+:|\/|\.\.)/i.test(src) ? '' : `app://${src}`)
@@ -26,5 +26,11 @@ describe('mediaLook', () => {
     expect(mediaLook({ src: '//example.com/a.mp4', alt: 'The run' }, gate)).toEqual({ as: 'missing', kind: 'video', path: '//example.com/a.mp4', name: 'The run, not shown' })
     expect(mediaLook({ kind: 'audio', src: 'data:audio/mpeg;base64,AAAA' }, gate)).toMatchObject({ path: 'data:audio/mpeg' })
     expect(mediaLook({ kind: 'video' }, gate)).toMatchObject({ as: 'missing', path: 'video' })
+  })
+})
+
+describe('mediaLook while the owner finds an address', () => {
+  it('waits, as a placeholder, for what the gate says is loading', () => {
+    expect(mediaLook({ src: 'cid:a' }, () => LOADING_SRC)).toEqual({ as: 'loading', kind: 'image' })
   })
 })

@@ -18,7 +18,8 @@ export function useChatArrows(cycle: (offset: 1 | -1) => void) {
   useEffect(() => {
     if (!isMac) return
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || e.isComposing) return
+      // The user's own key only: never one an app's page made (`FramePlace.key`).
+      if (!e.isTrusted || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || e.isComposing) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (caretField(document) !== 'empty' || overlayOpen()) return
       e.preventDefault()

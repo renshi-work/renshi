@@ -1,17 +1,18 @@
 import type { ChatId } from '../../../shared/core/ids'
+import { askAgent, type OwnPart } from './ask'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { AppKeyRequest, AppKeysResult, AppNoKey, AppsCalls } from '../shared'
-import { appSql, buildApp, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
+import { appServer, appSql, buildApp, callAppServer, createInstallation, setAppReport, settingChoices, uninstallApp } from './apps'
 import { readManifest } from './build/compile'
 import { agentConnectors } from './connector/agent-connectors'
 import { refreshConnector } from './connector/connector'
 import { locateSessionFile, readPageFile, setFrameFiles, showPageFile } from './files/page-files'
-import { applySettingsAction } from './host'
+import { applySettingsAction, appsHost, getSettings } from './host'
 import { appDataDir, appFolder, fetchScope } from './keys/holders'
 import { join } from 'node:path'
 import { appFileUpload, openAppFile, saveAppFile, saveAppFiles } from './files/handed-files'
 import { pageFiles } from './electron'
-import { changeAppKeys, checkAppKeys, describeAppKeys } from './keys/keys'
+import { addAccount, changeAppKeys, checkAppKeys, describeAppKeys, removeAccount } from './keys/keys'
 import {
   addRepository,
   appInstallStatus,
@@ -42,6 +43,7 @@ import { appSkills, installNameProblem, sourceSkills } from './skills'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
+import { cancelWrite, writeForPage, type PageWriteHost } from './page-write'
 import type { Track } from '../../../shared/core/telemetry-events'
 
 /** What main's side of the apps contract needs from the sessions. */
@@ -54,6 +56,8 @@ export interface AppsHandlersHost {
   track: Track
   /** An item that is a file (SDK 1.4): an upload of the chat's session, attached to its next message; the upload's id. */
   attachFile(chatId: ChatId, file: { name: string; mimeType: string; data: Uint8Array }): Promise<string>
+  /** SDK 1.6: a message of its own in that chat (`Chat.sendOwn`): queued while the agent works, the draft left alone. */
+  sendOwn(chatId: ChatId, parts: OwnPart[]): Promise<void>
 }
 
 /** A page's request that needs a key not entered yet is answered `AppNoKey`, so Electron logs nothing for it. */
@@ -127,7 +131,37 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     saveFile: (_source, file) => saveAppFile(file, pageFiles),
     saveFiles: (_source, files) => saveAppFiles(files, pageFiles),
     openFile: (source, file) => openAppFile(file, join(appDataDir(source), OPENED_FOLDER), pageFiles),
-    pageShown: (sessionId, page) => setShownPage(sessionId, page)
+    pageShown: (sessionId, page) => setShownPage(sessionId, page),
+    // ---- SDK 1.6 (docs/architecture/mail-next-plan.md)
+    // A: several accounts of one installation (`keys/keys.ts`).
+    addAccount: (installationId, typed) => addAccount(installationId, typed),
+    removeAccount: async (installationId, account) => {
+      removeAccount(installationId, account)
+      await tellAccountRemoved(installationId, account)
+    },
+    // B Ask agent: the item kept in the session (not in the draft), then the message with it and the words.
+    ask: (chatId, object, prompt) => askAgent(host, chatId, object, prompt),
+    // D1 writing help: the agents write (`AppsHost.write`), the answer so far goes out as `writeText`.
+    write: (source, request, write) => writeForPage(pageWriteHost(), source, request, write),
+    writeCancel: (write) => cancelWrite(write)
+  }
+}
+
+/** What a page's `write` needs of the app: its manifest, its settings, the agents (through core). */
+const pageWriteHost = (): PageWriteHost => ({
+  manifest: (source) => readManifest(appFolder(source)),
+  settings: getSettings,
+  write: (request, options) => appsHost().write(request, options),
+  writeText: (event) => appsHost().writeText(event)
+})
+
+/** A: the app drops what it kept of an account the user removed (`onAccountRemoved(account)` of its server.ts, if it has one). */
+async function tellAccountRemoved(installationId: string, account: string) {
+  const source = { kind: 'installation', installationId } as const
+  try {
+    if (typeof (await appServer(source))?.onAccountRemoved === 'function') await callAppServer(source, 'onAccountRemoved', [account])
+  } catch (err) {
+    console.warn(`onAccountRemoved of ${installationId}:`, err)
   }
 }
 

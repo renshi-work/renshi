@@ -259,3 +259,58 @@ describe('openMail, the rules of a request', () => {
     expect(server.signIns).toHaveLength(1)
   })
 })
+
+describe('openMail, several accounts (SDK 1.6)', () => {
+  const TWO = 'mara@two.example'
+  /** A holder with two accounts: `1` on server `one`, `abcdefgh` on server `two`, each password toward its own server only. */
+  async function twoAccounts(extra: Partial<FetchScope> = {}) {
+    const one = await serve({ protocol: 'imap', security: 'direct' })
+    const two = await serve({ protocol: 'imap', security: 'direct', user: TWO, password: 'pw-two' })
+    const values: Record<string, string> = { MAIL_ADDRESS: TWO, MAIL_PASSWORD: 'pw-two', IMAP_SERVER: `127.0.0.1:${two.port}` }
+    const second: FetchScope = { key: (name) => values[name], secret: (name) => name === 'MAIL_PASSWORD', hosts: () => ['imaps://{{IMAP_SERVER}}'] }
+    const first = scope(one.port)
+    const holder: FetchScope = { ...first, ...extra, account: (id) => (id === undefined || id === '1' ? first : id === 'abcdefgh' ? second : undefined) }
+    return { one, two, holder }
+  }
+
+  it("never sends account 2's password toward account 1's server", async () => {
+    const { one, two, holder } = await twoAccounts()
+    const err = await refusal(openMail({ ...imap, server: `127.0.0.1:${one.port}`, account: 'abcdefgh' }, holder, { tlsPort: one.port }))
+    expect(err.code).toBe('MAIL_REFUSED')
+    expect(err.message).not.toContain('pw-two')
+    expect(one.signIns).toEqual([])
+    // Toward its own server, with its own keys.
+    const link = await openMail({ ...imap, account: 'abcdefgh' }, holder, { tlsPort: two.port })
+    link.socket.destroy()
+    expect(link.user).toBe(TWO)
+    expect(two.signIns).toEqual([{ user: TWO, password: 'pw-two' }])
+  })
+
+  it('signs in with the first account when none is named, or `1`', async () => {
+    const { one, holder } = await twoAccounts()
+    for (const account of [undefined, '1']) {
+      const link = await openMail({ ...imap, ...(account && { account }) }, holder, { tlsPort: one.port })
+      link.socket.destroy()
+      expect(link.user).toBe(USER)
+    }
+    expect(one.signIns).toHaveLength(2)
+  })
+
+  it('refuses an account the holder does not have, or that is no account id, with MAIL_NO_KEY', async () => {
+    const { one, two, holder } = await twoAccounts()
+    for (const account of ['zzzzzzzz', 'not an id', '../1']) {
+      expect((await refusal(openMail({ ...imap, account }, holder, { tlsPort: one.port }))).code).toBe('MAIL_NO_KEY')
+    }
+    // A scope with no accounts (a key's check) has only the first.
+    expect((await refusal(openMail({ ...imap, account: 'abcdefgh' }, scope(one.port), { tlsPort: one.port }))).code).toBe('MAIL_NO_KEY')
+    expect([...one.signIns, ...two.signIns]).toEqual([])
+  })
+
+  it("keeps the holder's reach for every account: a confined preview's reaches nothing of this computer", async () => {
+    const told: string[] = []
+    const { two, holder } = await twoAccounts({ refuseLocal: (where) => told.push(where) })
+    expect((await refusal(openMail({ ...imap, account: 'abcdefgh' }, holder, { tlsPort: two.port }))).code).toBe('MAIL_REFUSED')
+    expect(told).toHaveLength(1)
+    expect(two.signIns).toEqual([])
+  })
+})

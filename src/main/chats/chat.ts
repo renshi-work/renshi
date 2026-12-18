@@ -4,7 +4,7 @@ import type { AgentCommand, AgentQuestion, BackgroundTask, ContextUsage, Permiss
 import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../shared/core/sessions'
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
-import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import type { MessageFrom, MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
 import { chatTelemetry, type MessageOrigin } from '../../shared/core/telemetry'
 import type { CausedBy, TrackArgs } from '../../shared/core/telemetry-events'
 import { autoChatName, chatStarted } from '../../shared/chats'
@@ -210,7 +210,8 @@ export class Chat implements RunnerHost {
   readonly apps = new ChatApps({
     sessionId: () => this.session.id,
     chatId: () => this.id,
-    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.requestPermission(toolName, input, canAlwaysAllow, signal, { page }),
+    // `given`: a routine's allowance, no card shown (the app's tool is not told the user was asked: `ToolContext.asked`).
+    requestPermission: (toolName, input, canAlwaysAllow, signal, page) => this.permission(toolName, input, canAlwaysAllow, signal, { page }),
     permissionMode: () => this.meta.permissionMode,
     approveJob: (toolName, ask, signal) => this.approveJob(toolName, ask, signal),
     connectors: () => (this.given?.connectors ?? this.connectors()).servers,
@@ -218,7 +219,13 @@ export class Chat implements RunnerHost {
     askKeys: (appKey, title, signal) =>
       this.ask({ id: randomUUID(), sessionId: this.session.id, chatId: this.id, toolName: 'check_app', input: undefined, canAlwaysAllow: false, appKey }, signal, title),
     notice: (text) => this.notice('info', text),
-    briefingsChanged: () => this.host.session.briefingsChanged('all')
+    briefingsChanged: () => this.host.session.briefingsChanged('all'),
+    // SDK 1.6: what the apps' pages in it tell its agent (features/interactive-results keeps it with each call).
+    pageContexts: () => this.results.pendingContexts(this.pageCalls()),
+    contextTold: (callIds) => {
+      const before = this.results.told(callIds)
+      return () => this.results.untold(before)
+    }
   })
 
   /** The list of its MCP servers: what its agent was given and says of them (features/mcp-servers). */
@@ -250,6 +257,34 @@ export class Chat implements RunnerHost {
 
   /** The turn under way as the user's traces see it (features/tracing); undefined when it is not traced. */
   private traced?: TracedTurn
+  /** SDK 1.6: its latest calls shown by a page (`AgentItem.page`), for what an app's page tells the agent. */
+  private pageCalls(): string[] {
+    return this.items.flatMap((i) => (i.kind === 'tool' && i.page ? [i.id] : [])).slice(-50)
+  }
+
+  /**
+   * SDK 1.6: an installed app's page in the chat sent the user's message (`chat.send`, on their press there): it goes out
+   * as theirs, tagged "via ‹app›"; queued while the agent works.
+   */
+  async sendFromPage(callId: string, text: string) {
+    const saved = await this.results.call(callId)
+    const app = saved?.app && this.apps.pageApp(saved.app.holder)
+    if (!app) throw new Error('Only an installed app’s page in this chat sends a message.')
+    const from = { app, callId }
+    // Pressed in the app's page: the user's, with an app's button.
+    const origin: MessageOrigin = { by: 'user', via: 'app_button' }
+    if (this.meta.status === 'running') return this.enqueue([{ text }], origin, from)
+    return this.deliver([{ text }], { own: true, from, origin })
+  }
+
+  /** SDK 1.6: an app's page told the agent something for the next message (`chat.setContext`): the Context tab reads again. */
+  async pageContext(callId: string, text: string) {
+    const saved = await this.results.call(callId)
+    // A preview's page is the agent's own code: it tells the agent nothing.
+    if (!saved?.app || !this.apps.pageApp(saved.app.holder) || !(await this.results.setContext(callId, text)))
+      throw new Error('Only an installed app’s page in this chat tells the agent.')
+    this.contextChanged()
+  }
 
   /**
    * The turn in progress, for its usage event: when it started, where its transcript items start, its tokens, and who
@@ -371,13 +406,14 @@ export class Chat implements RunnerHost {
    * Keeps a message written while the agent works. Its attachments leave the draft with it: those placed in the text
    * stay in place, the others (attached from a tab meanwhile) are put at its end.
    */
-  private enqueue(parts: MessagePart[], origin: MessageOrigin) {
+  private enqueue(parts: MessagePart[], origin: MessageOrigin, from?: MessageFrom) {
     const kept = parts.filter(queuedPart)
     const inline = new Set(kept.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
-    const others = this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
-    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), origin }
+    // A page's message (`from`) takes none of the draft's attachments.
+    const others = from ? [] : this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
+    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), origin, ...(from && { from }) }
     if (!message.parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
-    this.attached.splice(0)
+    if (!from) this.attached.splice(0)
     this.queue.push(message)
     this.host.session.activity('sent')
     this.emitQueue()
@@ -689,7 +725,10 @@ export class Chat implements RunnerHost {
     const { told } = this
     this.told = undefined
     const from = this.turn?.from ?? this.items.length
-    if (!told || this.items.slice(from).some((i) => i.kind === 'assistant' || i.kind === 'tool')) return
+    const reached = this.items.slice(from).some((i) => i.kind === 'assistant' || i.kind === 'tool')
+    // What the apps' pages said went with it too (`ChatApps.contextNote`): it waits for the next message again.
+    if (!reached) this.apps.takeBackContext()
+    if (!told || reached) return
     this.variableValues = told.values
     // Another one since: a new conversation began with the briefing, or the agent compacted this one.
     if (this.data.knowledge !== told.after || told.after === told.before) return
@@ -710,7 +749,8 @@ export class Chat implements RunnerHost {
   private pending({ now, changes }: BriefingNews): ContextChange[] {
     const { knowledge } = this.data
     if (!knowledge) return this.knowsLegacyBriefing() ? [] : [{ label: 'Instructions' }]
-    const pending = changes.flatMap((c) => c.pending)
+    // SDK 1.6: what the apps' pages in the chat tell the agent with the next message.
+    const pending = [...changes.flatMap((c) => c.pending), ...this.apps.pendingContext()]
     const set = outgoing.changedVariables(this.variableValues, sessionVariables(this.session.project, this.session.environment?.id))
     const secrets = set.filter((key) => !tellsValue(knowledge.known, now, key))
     if (!secrets.length) return pending
@@ -1110,6 +1150,7 @@ export class Chat implements RunnerHost {
     const error = stopped ? undefined : runnerError
     if (stopped || error) this.takeBack()
     this.told = undefined
+    this.apps.contextSettled()
     // It never came to a conversation: the next message starts one, with the briefing.
     if (!this.meta.providerSessionId && this.data.knowledge) this.setKnowledge(undefined)
     this.browsers.stopUsing()
@@ -1156,11 +1197,23 @@ export class Chat implements RunnerHost {
     input: unknown,
     canAlwaysAllow: boolean,
     signal: AbortSignal,
-    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
+    options: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
   ): Promise<Decision> {
+    const decision = await this.permission(toolName, input, canAlwaysAllow, signal, options)
+    return decision === 'given' ? 'allow' : decision
+  }
+
+  /** `requestPermission`, with `given` when a routine's allowance answered and no card was shown. */
+  private async permission(
+    toolName: string,
+    input: unknown,
+    canAlwaysAllow: boolean,
+    signal: AbortSignal,
+    { again = false, page, job }: { again?: boolean; page?: string; job?: PermissionRequest['job'] } = {}
+  ): Promise<Decision | 'given'> {
     // A command on another environment acts on another site: what a routine was allowed never covers it.
     const ofRoutine = canAlwaysAllow && !job?.environment ? this.host.app.allowance(toolName, input) : undefined
-    if (ofRoutine === 'given' && !again) return 'allow'
+    if (ofRoutine === 'given' && !again) return 'given'
     const request: PermissionRequest = {
       id: randomUUID(),
       sessionId: this.session.id,
@@ -1328,8 +1381,9 @@ export class Chat implements RunnerHost {
       itemId,
       resumed,
       origin = queued?.origin,
-      early = false
-    }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; origin?: MessageOrigin; early?: boolean } = {}
+      early = false,
+      from = queued?.from
+    }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; origin?: MessageOrigin; early?: boolean; from?: MessageFrom } = {}
   ) {
     // A Stop while its session was being made counts.
     if (!itemId) this.stopRequested = false
@@ -1363,7 +1417,8 @@ export class Chat implements RunnerHost {
               text,
               ts: Date.now(),
               artifacts: artifacts.length ? artifacts : undefined,
-              parts: hasInlineAttachments(parts) ? parts : undefined
+              parts: hasInlineAttachments(parts) ? parts : undefined,
+              ...(from && { from })
             }
       )
       opened = true
@@ -1399,8 +1454,10 @@ export class Chat implements RunnerHost {
       this.given ??= { connectors: news.connectors, apps: this.appsNow() }
       const command = COMMAND_PREFIX[this.meta.provider] === '/' ? COMMAND.exec(text)?.[1] : undefined
       // The Catch-up notes, in this order (each one updates what the next message compares against).
-      const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.host.session.sliceNotes()]
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), notes, command: !!command })
+      const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.apps.contextNote(), this.host.session.sliceNotes()]
+      // The servers this process has: an app item's set names the one that reads the rest.
+      const servers = this.given.connectors.servers.map(({ installationId, server, name }) => ({ installationId, server, name }))
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, notes, command: !!command })
       reachedAgent = true
       await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {
@@ -1446,6 +1503,22 @@ export class Chat implements RunnerHost {
     if (!parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Nothing of that message is left to send.')
     if (this.meta.status !== 'running') return this.deliver(parts, { own: true })
     this.queue.push({ id: randomUUID(), parts, createdAt: Date.now() })
+    this.host.session.activity('sent')
+    this.emitQueue()
+    this.host.ledger.changed()
+  }
+
+  /**
+   * A message made elsewhere than the message box (an app's Ask agent, `apps.ask`): only its own `parts` go, the draft's
+   * words and attachments stay in the draft. Queued while the agent works, like any message. Not for a session still
+   * being made (a draft): its first message is the message box's.
+   */
+  async sendOwn(parts: MessagePart[]) {
+    if (this.host.session.place) throw new Error('This session has not started yet: write in its message box.')
+    const own = parts.filter(queuedPart).filter((p) => !('artifactId' in p) || !!this.host.ledger.find(p.artifactId))
+    if (!own.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
+    if (this.meta.status !== 'running') return this.deliver(own, { own: true })
+    this.queue.push({ id: randomUUID(), parts: own, createdAt: Date.now() })
     this.host.session.activity('sent')
     this.emitQueue()
     this.host.ledger.changed()

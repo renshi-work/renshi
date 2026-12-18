@@ -10,12 +10,15 @@ const LABELS: Record<ConnectorAccess, string> = { allow: 'Allow', ask: 'Ask', of
 export function ConnectorAccessSelect({
   value,
   onChange,
-  label
+  label,
+  alwaysAsks = false
 }: {
   value: ConnectorAccess | undefined
   onChange: (value: ConnectorAccess) => void
   /** For screen readers: "Save issue", "Every write and delete tool". */
   label: string
+  /** The tool asks each time whatever the user picks (`asks: 'always'`): no Allow. */
+  alwaysAsks?: boolean
 }) {
   return (
     <Select value={value ?? ''} onValueChange={(v) => onChange(v as ConnectorAccess)}>
@@ -23,7 +26,7 @@ export function ConnectorAccessSelect({
         <SelectValue placeholder="Set all" />
       </SelectTrigger>
       <SelectContent align="end">
-        {(Object.keys(LABELS) as ConnectorAccess[]).map((access) => (
+        {(Object.keys(LABELS) as ConnectorAccess[]).filter((access) => !(alwaysAsks && access === 'allow')).map((access) => (
           <SelectItem key={access} value={access}>
             {LABELS[access]}
           </SelectItem>

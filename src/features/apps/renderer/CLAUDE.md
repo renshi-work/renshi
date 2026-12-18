@@ -21,3 +21,7 @@ have a CLAUDE.md (`runtime/`, `host/`, `views/`, `pages/`, `commands/`, `marketp
 - Toasts: Renshi's own Toaster is `RENSHI_TOASTER`; each app's host mounts its own sonner `Toaster`.
 - The screens of an installation (`AppScreen`, `AppViewScreen`, its Settings page) leave only when something they
   showed disappears: a fresh install's settings may arrive after the screen.
+- What a page shows (SDK 1.6, B): `screen/` (`ScreenContextChip`, mounted once by core's `Chat.tsx` above the message
+  box, and `screen/suggestion.ts`, its words and when it shows: once per thing, not again after × or once taken, never when
+  attached already) and `ask/` (`AskAgentBox`, drawn by `host/AppFrame.tsx` over the page's place on the page's
+  `askAgent` or ⌘J; where it sends first and its keys: `ask/ask-box.ts`).

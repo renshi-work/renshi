@@ -93,3 +93,17 @@ describe('app.views.pin', () => {
     expect(appSettingsPatch({ ...settings, apps: [jira] }, { type: 'app.views.pin', projects: ['/shop'] }, facts())).toEqual({})
   })
 })
+
+describe("app.setting: Renshi's own for an app with write", () => {
+  const facts = (write: boolean) => ({ manifest: () => ({ id: 'you/jira-lite', name: 'Jira', version: '1.0.0', ...(write && { write: true }) }) as never, project: () => undefined })
+
+  it('keeps the writing agent an app with write is given', () => {
+    const { apps } = appSettingsPatch(settings, { type: 'app.setting', installation: 'i1', id: 'renshi.writingAgent', value: 'copilot' }, facts(true))
+    expect(apps?.[0].settings).toEqual({ app: { 'renshi.writingAgent': 'copilot' } })
+  })
+
+  it('refuses it for an app without write, and an agent that does not write', () => {
+    expect(() => appSettingsPatch(settings, { type: 'app.setting', installation: 'i1', id: 'renshi.writingAgent', value: 'copilot' }, facts(false))).toThrow(/has no setting/)
+    expect(() => appSettingsPatch(settings, { type: 'app.setting', installation: 'i1', id: 'renshi.writingAgent', value: 'codex' }, facts(true))).toThrow(/not a choice/)
+  })
+})

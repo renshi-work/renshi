@@ -3,7 +3,7 @@ import net from 'node:net'
 import tls from 'node:tls'
 import type { Duplex } from 'node:stream'
 import type { MailConnectionOptions, MailErrorCode } from '@renshi/app-sdk/server'
-import { keyHostsText, MAIL_TLS_PORT, mailHostAllowed, mailServerLabel, mailServerOf, type MailProtocol, type MailServer } from '../../shared'
+import { isAccountId, isFirstAccount, keyHostsText, MAIL_TLS_PORT, mailHostAllowed, mailServerLabel, mailServerOf, type MailProtocol, type MailServer } from '../../shared'
 import { fillKeys, NoKeyError, renshiPorts, type FetchScope } from './fetch'
 import { isLocalAddress, isPrivateAddress } from './guards'
 
@@ -92,6 +92,23 @@ function filledTarget(req: MailConnectionOptions, scope: FetchScope | undefined)
     }
   }
   return { protocol: req.protocol, server, user: fill(req.user), password: fill(req.password), secrets, secretUser }
+}
+
+/**
+ * The keys a connection signs in with (SDK 1.6): those of the account it names, with that account's own hosts, so
+ * account B's password never goes to account A's server; none named = the first. What the holder's scope says of the
+ * request's reach (`origins`, `refuseLocal`) holds for every account.
+ */
+export function accountScope(req: Pick<MailConnectionOptions, 'account'>, scope: FetchScope | undefined): FetchScope | undefined {
+  const { account } = req
+  if (account !== undefined && (typeof account !== 'string' || !isAccountId(account))) throw new MailError('MAIL_NO_KEY', 'account is the id of one of the accounts (`accounts()`).')
+  if (!scope?.account) {
+    if (account === undefined || isFirstAccount(account)) return scope
+    throw new MailError('MAIL_NO_KEY', `No account ${account} here.`)
+  }
+  const own = scope.account(account)
+  if (!own) throw new MailError('MAIL_NO_KEY', `No account ${account} here: it was removed, or never added.`)
+  return { ...own, ...(scope.origins && { origins: scope.origins }), ...(scope.refuseLocal && { refuseLocal: scope.refuseLocal }) }
 }
 
 /** Puts each secret back as `{{NAME}}` where a server's answer would show it. */
@@ -419,8 +436,8 @@ async function smtpSignIn(target: Target, address: string, local: boolean, redac
 }
 
 /**
- * Opens a signed-in connection for an app (`req` with its keys as `{{NAME}}`, filled from `scope`). Rejects with a
- * `MailError`; nothing of a key is in its message.
+ * Opens a signed-in connection for an app (`req` with its keys as `{{NAME}}`, filled from `scope`, or from its account's
+ * when `req.account` names one: `accountScope`). Rejects with a `MailError`; nothing of a key is in its message.
  */
 export async function openMail(
   req: MailConnectionOptions,
@@ -431,6 +448,7 @@ export async function openMail(
    */
   { timeout = MAIL_TIMEOUT, remote = false, tlsPort }: { timeout?: number; remote?: boolean; tlsPort?: number } = {}
 ): Promise<MailLink> {
+  scope = accountScope(req, scope)
   const target = { ...filledTarget(req, scope), tlsPort }
   const redact = redactor(target, scope)
   const address = await addressOf(target, scope)

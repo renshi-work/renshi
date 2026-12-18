@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { notificationsClient, usePreviewNotifications } from '../../../notifications/renderer'
-import { appKey, previewInstallation, runningServers, settingValues, type AppSource } from '../../shared'
+import { appFields, appKey, previewInstallation, runningServers, settingValues, type AppSource } from '../../shared'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
 import { AddAsViewButton } from '../views/AddAsViewButton'
 import { AppHost } from '../host/AppHost'
@@ -98,7 +98,7 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
   const tabs: PreviewTab[] = [
     'preview',
     ...(reports ? (['notifications', 'alerts'] as const) : []),
-    ...(manifest?.settings || manifest?.fields?.length ? (['settings'] as const) : []),
+    ...(manifest?.settings || appFields(manifest ?? undefined).length ? (['settings'] as const) : []),
     ...(runningServers(manifest ?? undefined).length ? (['tools'] as const) : []),
     ...(brought ? (['skills'] as const) : [])
   ]
@@ -161,7 +161,15 @@ export function AppPreview({ sessionId, artifactId, version }: { sessionId: stri
               </div>
             </div>
           ) : (
-            <AppHost source={source} version={runs} path="/settings" bar={{ hidden: true }} />
+            <>
+              {/* Renshi's own for it ("Writing help") above the app's settings page. */}
+              {manifest.write && (
+                <div className="mx-auto w-full max-w-3xl shrink-0 p-4">
+                  <AppSettingsCards manifest={manifest} of={{ source, holderId, values: settingValues(settings, source) }} />
+                </div>
+              )}
+              <AppHost source={source} version={runs} path="/settings" bar={{ hidden: true }} />
+            </>
           )}
         </TabsContent>
       )}

@@ -15,6 +15,7 @@ import {
   TextQuoteIcon,
   type LucideIcon
 } from 'lucide-react'
+import type { NoteMode } from './note-schema'
 import { cellAt, cellBelow, filterTableActions, tableActions, tableCommand, type TableMode, type TableOp } from './note-table'
 
 /** A kind of block the "/" menu (and the drag handle's +) can insert or turn the current block into. */
@@ -99,12 +100,16 @@ export const NOTE_BLOCKS: NoteBlock[] = [
   { id: 'divider', title: 'Divider', description: 'Separate blocks visually', icon: MinusIcon, keywords: ['separator', 'hr', 'line'], shortcut: '---', run: (c) => c.setHorizontalRule() }
 ]
 
+/** What an email cannot hold (`mode: 'mail'`): its "/" menu leaves them out, as its schema does. */
+const NOT_IN_MAIL = new Set(['todo', 'code', 'table'])
+
 /** The blocks matching what was typed after "/": titles first, then other words. */
-export function filterNoteBlocks(query: string): NoteBlock[] {
+export function filterNoteBlocks(query: string, mode: NoteMode = 'notes'): NoteBlock[] {
+  const blocks = mode === 'mail' ? NOTE_BLOCKS.filter((b) => !NOT_IN_MAIL.has(b.id)) : NOTE_BLOCKS
   const q = query.trim().toLowerCase()
-  if (!q) return NOTE_BLOCKS
-  const byTitle = NOTE_BLOCKS.filter((b) => b.title.toLowerCase().split(' ').some((word) => word.startsWith(q)) || b.title.toLowerCase().startsWith(q))
-  const byKeyword = NOTE_BLOCKS.filter((b) => !byTitle.includes(b) && b.keywords.some((k) => k.startsWith(q)))
+  if (!q) return blocks
+  const byTitle = blocks.filter((b) => b.title.toLowerCase().split(' ').some((word) => word.startsWith(q)) || b.title.toLowerCase().startsWith(q))
+  const byKeyword = blocks.filter((b) => !byTitle.includes(b) && b.keywords.some((k) => k.startsWith(q)))
   return [...byTitle, ...byKeyword]
 }
 
@@ -130,7 +135,7 @@ export function slashTableTr(state: EditorState, range: Range, op: TableOp): Tra
 }
 
 /** What "/" offers where the caret is: the table's actions in a cell, the blocks elsewhere. */
-export function slashItems(state: EditorState, query: string, mode: TableMode): SlashItem[] {
+export function slashItems(state: EditorState, query: string, mode: TableMode, noteMode: NoteMode = 'notes'): SlashItem[] {
   if (cellAt(state)) {
     return filterTableActions(tableActions(state, mode), query).map((a) => ({
       id: a.id,
@@ -144,7 +149,7 @@ export function slashItems(state: EditorState, query: string, mode: TableMode): 
       }
     }))
   }
-  return filterNoteBlocks(query).map((b) => ({ ...b, run: (e, range) => b.run(e.chain().focus().deleteRange(range)).run() }))
+  return filterNoteBlocks(query, noteMode).map((b) => ({ ...b, run: (e, range) => b.run(e.chain().focus().deleteRange(range)).run() }))
 }
 
 export type SlashMenuProps = SuggestionProps<SlashItem, SlashItem>
@@ -172,6 +177,8 @@ export interface SlashCommandOptions {
   onKeyDown: (event: KeyboardEvent) => boolean
   /** The editor's content type: a markdown table offers only what the file can keep. */
   mode: TableMode
+  /** A mail editor's menu has no code, table or to-do. */
+  noteMode: NoteMode
 }
 
 export const slashCommandKey = new PluginKey('slashCommand')
@@ -181,7 +188,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
   name: 'slashCommand',
 
   addOptions() {
-    return { onChange: () => {}, onKeyDown: () => false, mode: 'json' }
+    return { onChange: () => {}, onKeyDown: () => false, mode: 'json', noteMode: 'notes' }
   },
 
   addProseMirrorPlugins() {
@@ -193,7 +200,7 @@ export const SlashCommand = Extension.create<SlashCommandOptions>({
         // Not in code, where "/" is just text. In a table cell it lists the table's actions, never blocks: a markdown
         // cell holds one line of text, so a heading, list or table put there could not be saved in an artifact.
         allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
-        items: ({ editor, query }) => slashItems(editor.state, query, this.options.mode),
+        items: ({ editor, query }) => slashItems(editor.state, query, this.options.mode, this.options.noteMode),
         command: ({ editor, range, props }) => props.run(editor, range),
         floatingUi: { strategy: 'fixed' },
         render: () => ({

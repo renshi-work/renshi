@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { holderById, isOptionalKey, isSecretKey, type AppKeyDef, type AppSource } from '../../shared'
+import { holderOrAccount, isOptionalKey, isSecretKey, type AppKeyDef, type AppSource } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
 import { FieldError, FieldGroup } from '@renshi/design/components/field'
@@ -23,7 +23,9 @@ export function ChangeAppKeyDialog({
   defs,
   container,
   open,
-  onOpenChange
+  onOpenChange,
+  onSaved,
+  title
 }: {
   /** Whose check runs: an installed app's id, or the preview's source (its files being built). */
   of: string | AppSource
@@ -34,9 +36,13 @@ export function ChangeAppKeyDialog({
   container?: HTMLElement | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The keys were checked and saved (then the dialog closes). */
+  onSaved?: () => void
+  /** Another title than Add key / Change key (an account's: "Change ‹address›"). */
+  title?: string
 }) {
   const settings = useSettings()
-  const holder = holderById(settings, holderId)
+  const holder = holderOrAccount(settings, holderId)
   const adding = !defs.some((def) => holder?.keys?.includes(def.name))
   const plain = defs.filter((def) => !isSecretKey(def))
   const secrets = defs.filter(isSecretKey)
@@ -57,6 +63,7 @@ export function ChangeAppKeyDialog({
         if (result.refused.some((name) => !form.shown.some((def) => def.name === name))) setAll(true)
         return form.refuse(result.refused, result.lines)
       }
+      onSaved?.()
       onOpenChange(false)
     } catch (err) {
       setError(errorMessage(err))
@@ -69,7 +76,7 @@ export function ChangeAppKeyDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" container={container} aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{adding ? 'Add key' : 'Change key'}</DialogTitle>
+          <DialogTitle>{title ?? (adding ? 'Add key' : 'Change key')}</DialogTitle>
         </DialogHeader>
         <form
           id="change-app-key"

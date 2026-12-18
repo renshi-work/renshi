@@ -5,6 +5,7 @@ import type { Handlers } from '../../shared/ipc-contract'
 import { isWebUrl } from '../../shared/core/links'
 import type { TelemetryScope } from '../../shared/core/telemetry'
 import { checkUiEvent } from '../../shared/telemetry'
+import { EDITOR_KEYS, type EditorKey } from '../../features/apps/shared'
 import type { Track } from '../../shared/core/telemetry-events'
 
 /** The app window's page, as the zoom and undo calls act on it (Electron's `WebContents`). */
@@ -32,6 +33,7 @@ export interface SystemHandlersDeps {
   appPage(): AppPage | null
   setFindAvailable(available: boolean): void
   setSaveAvailable(available: boolean): void
+  setEditorKeys(keys: EditorKey[]): void
   /** What holds the window while files have unsaved edits (shell/leaving.ts); null without a window. */
   leaving(): { setUnsaved(unsaved: boolean): void; heard(id: number): void; answer(id: number, may: boolean): void } | null
   track: Track
@@ -69,6 +71,8 @@ export function systemHandlers(deps: SystemHandlersDeps): Handlers<SystemCalls> 
     },
     setFindAvailable: (available) => deps.setFindAvailable(available),
     setSaveAvailable: (available) => deps.setSaveAvailable(available),
+    // Only the keys there are, each once.
+    setEditorKeys: (keys) => deps.setEditorKeys(Array.isArray(keys) ? EDITOR_KEYS.filter((key) => keys.includes(key)) : []),
     setUnsaved: (unsaved) => deps.leaving()?.setUnsaved(unsaved === true),
     leavingHeard: (id) => deps.leaving()?.heard(id),
     leavingAnswer: (id, may) => deps.leaving()?.answer(id, may === true),

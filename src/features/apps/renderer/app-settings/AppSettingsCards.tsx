@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useRef } from 'react'
-import type { AppManifest, AppSettingDef } from '../../shared'
+import { appFields, writingDefaultLabel, type AppManifest, type AppSettingDef } from '../../shared'
+import { useProviders } from '../../../agents/renderer'
+import { providerUsable, writingAgents } from '../../../agents/shared'
+import { useSettings } from '@/hooks/use-settings'
 import { Card } from '@renshi/design/components/card'
 import { FieldDescription, FieldTitle } from '@renshi/design/components/field'
 import { Separator } from '@renshi/design/components/separator'
@@ -11,14 +14,24 @@ import { AppSettingControl, type AppSettingOf } from './AppSettingControl'
 /** The target of an app's page that shows one of its settings (Settings' search, the agent's link). */
 export const settingTarget = (id: string) => `setting:${id}`
 
+/** The agent that writes for an app whose "Writing help" is unset: the first ready of `writingAgents`, named. */
+function useWritingDefault(): string {
+  const providers = useProviders()
+  const { loadout } = useSettings()
+  return writingDefaultLabel(writingAgents(loadout).find((id) => providerUsable(providers, id)))
+}
+
 /**
- * The settings Renshi draws for an app, on its page and in its preview: one card each, with the projects one under the
- * other where a setting is kept per project. `target`: the one to bring into view, lit for a moment.
+ * The settings Renshi draws for an app, on its page and in its preview: its own (manifest `settings` as a list), then
+ * Renshi's for it (`appFields`: "Writing help" for an app with `write`, also beside an app's own settings page), one card
+ * each, with the projects one under the other where a setting is kept per project. `target`: the one to bring into
+ * view, lit for a moment.
  */
-export function AppSettingsCards({ manifest, of, target }: { manifest: Pick<AppManifest, 'fields' | 'repository' | 'places'>; of: AppSettingOf; target?: { id: string; nonce: number } }) {
+export function AppSettingsCards({ manifest, of, target }: { manifest: Pick<AppManifest, 'fields' | 'write' | 'repository' | 'places'>; of: AppSettingOf; target?: { id: string; nonce: number } }) {
+  const writingDefault = useWritingDefault()
   return (
     <div className="flex flex-col gap-4">
-      {(manifest.fields ?? []).map((field) => (
+      {appFields(manifest, writingDefault).map((field) => (
         <SettingCard key={field.id} manifest={manifest} of={of} field={field} asked={target?.id === settingTarget(field.id) ? target.nonce : undefined} />
       ))}
     </div>

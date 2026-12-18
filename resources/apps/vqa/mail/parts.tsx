@@ -29,8 +29,9 @@ import {
 } from '@renshi/ui'
 import { openSession, useProjects, useStored } from '@renshi/app'
 import { ArchiveIcon, CircleAlertIcon, FileIcon, FolderIcon, InboxIcon, SendIcon, StarIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
+import { mailboxInitial } from './format'
 import { useMail } from './shell'
-import { BOX_NAMES, type Action, type Box, type Place } from './types'
+import { BOX_NAMES, mailboxTitle, type AccountView, type Action, type Box, type Place } from './types'
 
 /** Small parts the list and the conversation share. */
 
@@ -110,14 +111,48 @@ function destinations(place: Place, own: { path: string; name: string }[]): { ma
   return { main, end }
 }
 
-/**
- * Move to (V): the mailbox's folders, the last one used first, typing narrows them (`MoveTo`). `children` is the
- * button that opens it.
- */
-export function MoveMenu({ open, onOpenChange, onMove, children, align = 'start' }: { open: boolean; onOpenChange: (open: boolean) => void; onMove: (action: Action) => void; children: ReactNode; align?: 'start' | 'end' }) {
+/** The place's mailbox's own folders: none in a place of several mailboxes (a folder is one mailbox's). */
+function ownFolders(m: ReturnType<typeof useMail>) {
+  return m.several && m.place.account === undefined ? [] : (m.folders?.own ?? [])
+}
+
+/** The folders a conversation can be added to (`label`, a copy there too): the mailbox's own but the place's. */
+function labelDestinations(place: Place, own: { path: string; name: string }[]): Destination[] {
+  return own
+    .filter((f) => !('folder' in place && place.folder === f.path))
+    .map((f) => ({ key: `folder:${f.path}`, label: f.name, icon: FolderIcon, action: { kind: 'label', folder: f.path } as Action }))
+}
+
+/** Whether Add to folder has somewhere to add to here. */
+export function useCanLabel(): boolean {
   const m = useMail()
-  const [last, setLast] = useStored('mail.lastMove', '')
-  const { main, end } = destinations(m.place, m.folders?.own ?? [])
+  return labelDestinations(m.place, ownFolders(m)).length > 0
+}
+
+/**
+ * Move to (V): the mailbox's folders, the last one used first, typing narrows them (`MoveTo`). `label`: Add to folder
+ * (L), a copy in one of the mailbox's own folders, the conversation staying here. `children` is the button that opens
+ * it.
+ */
+export function MoveMenu({
+  open,
+  onOpenChange,
+  onMove,
+  children,
+  align = 'start',
+  label = false
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onMove: (action: Action) => void
+  children: ReactNode
+  align?: 'start' | 'end'
+  label?: boolean
+}) {
+  const m = useMail()
+  const [last, setLast] = useStored(label ? 'mail.lastLabel' : 'mail.lastMove', '')
+  // With several mailboxes, a folder is one mailbox's: All inboxes moves to the boxes every mailbox has.
+  const { main, end } = label ? { main: labelDestinations(m.place, ownFolders(m)), end: [] } : destinations(m.place, ownFolders(m))
   const used = main.find((d) => d.key === last)
   const ordered = used ? [used, ...main.filter((d) => d !== used)] : main
   const pick = (d: Destination) => {
@@ -132,19 +167,24 @@ export function MoveMenu({ open, onOpenChange, onMove, children, align = 'start'
       {note && <span className="text-xs text-muted-foreground">{note}</span>}
     </CommandItem>
   )
+  const words = label ? 'Add to folder' : 'Move to'
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <Tip label="Move to" keys="V">
+      <Tip label={words} keys={label ? 'L' : 'V'}>
         <PopoverTrigger asChild>{children}</PopoverTrigger>
       </Tip>
       <PopoverContent align={align} className="w-66 p-0">
         <Command>
-          <CommandInput placeholder="Move to…" aria-label="Move to" />
+          <CommandInput placeholder={`${words}…`} aria-label={words} />
           <CommandList>
             <CommandEmpty>No such folder</CommandEmpty>
             <CommandGroup>{ordered.map((d) => item(d, d === used ? 'Last used' : undefined))}</CommandGroup>
-            <CommandSeparator />
-            <CommandGroup>{end.map((d) => item(d))}</CommandGroup>
+            {end.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup>{end.map((d) => item(d))}</CommandGroup>
+              </>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -183,3 +223,57 @@ export function ProblemAlert({ title, description, action, destructive = true }:
     </Alert>
   )
 }
+
+/** A mailbox's colours (`AccountView.color`, 0–7), Renshi's project tones, the first the design's blue. */
+const MAILBOX_TONES = [
+  'bg-project-5 text-project-5-foreground',
+  'bg-project-8 text-project-8-foreground',
+  'bg-project-7 text-project-7-foreground',
+  'bg-project-1 text-project-1-foreground',
+  'bg-project-2 text-project-2-foreground',
+  'bg-project-3 text-project-3-foreground',
+  'bg-project-4 text-project-4-foreground',
+  'bg-project-6 text-project-6-foreground'
+]
+
+const MARK_SIZES = {
+  sm: 'size-3.5 rounded-sm text-3xs',
+  md: 'size-4 rounded-sm text-2xs',
+  lg: 'size-7 rounded-md text-xs'
+}
+
+/**
+ * A mailbox's coloured initial (its name's, else its domain's): before a row's time, in the sidebar, the conversation's
+ * head, Settings. `tip`: its name and address in a tooltip (a row's, where nothing else names it).
+ */
+export function MailboxMark({
+  account,
+  size = 'sm',
+  className,
+  tip = false
+}: {
+  account: Pick<AccountView, 'address' | 'color' | 'mailboxName'>
+  size?: keyof typeof MARK_SIZES
+  className?: string
+  tip?: boolean
+}) {
+  const mark = (
+    <span
+      role="img"
+      aria-label={mailboxTitle(account)}
+      className={cn('flex shrink-0 items-center justify-center leading-none font-bold', MARK_SIZES[size], MAILBOX_TONES[account.color % MAILBOX_TONES.length], className)}
+    >
+      {mailboxInitial(account.address, account.mailboxName)}
+    </span>
+  )
+  if (!tip) return mark
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{mark}</TooltipTrigger>
+      <TooltipContent>{mailboxTitle(account)}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Renshi's Ask agent key, as this computer writes it. */
+export const ASK_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘J' : 'Ctrl J'

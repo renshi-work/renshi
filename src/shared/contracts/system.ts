@@ -3,6 +3,7 @@ import type { ZoomDirection } from '../../features/browsers/shared'
 import type { SystemChecks } from '../core/system'
 import type { TelemetryScope, UiEvent } from '../core/telemetry'
 import type { AppCommand } from '../core/commands'
+import type { EditorKey } from '../core/editor-keys'
 import { defineContract } from '../ipc-contract'
 
 /** The computer and the app window: `window.api.system` (agents' status, startup checks, dialogs, clipboard, links, zoom). */
@@ -29,6 +30,11 @@ export interface SystemCalls {
   setFindAvailable(available: boolean): void
   /** Whether a file saved by hand is on screen: File › Save, and its key, follow it. */
   setSaveAvailable(available: boolean): void
+  /**
+   * The menu keys the app page with the focus claims (none: `[]`): their items hide, so ⌘B and ⌘J reach the page (a mail
+   * editor's bold, Ask agent). Sent by `features/apps` while one of its frames claims them.
+   */
+  setEditorKeys(keys: EditorKey[]): void
   /** Whether files have unsaved edits: main then asks (`leaving`) before the window closes, the app quits or restarts. */
   setUnsaved(unsaved: boolean): void
   /** The page has the question `leaving` put, and shows it. */
@@ -65,6 +71,7 @@ export const systemContract = defineContract<SystemCalls, SystemEvents>('system'
     editHistory: 'send',
     setFindAvailable: 'send',
     setSaveAvailable: 'send',
+    setEditorKeys: 'send',
     setUnsaved: 'send',
     leavingHeard: 'send',
     leavingAnswer: 'send',

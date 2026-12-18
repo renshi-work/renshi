@@ -28,11 +28,19 @@ export interface MediaAttrs {
   muted?: boolean | null
 }
 
+/** The address to load for a file, by its `src` as written: "" refuses it, `LOADING_SRC` waits (the owner is still finding it). */
 export type ResolveSrc = (src: string) => string
+
+/**
+ * What a gate gives for a file whose address its owner is still finding (an app's picture added since the text
+ * loaded): a placeholder in its place until the owner calls `showFoundMedia`. Never loaded by anything.
+ */
+export const LOADING_SRC = 'about:blank#loading'
 
 /** What the document shows for a media node. `urls`: what the gate let through. */
 export type MediaLook =
   | { as: 'media'; kind: MediaKind; urls: string[] }
+  | { as: 'loading'; kind: MediaKind }
   | { as: 'link'; kind: MediaKind; href: string; words: string }
   | { as: 'missing'; kind: MediaKind; path: string; name: string }
 
@@ -41,6 +49,7 @@ export function mediaLook(attrs: MediaAttrs, resolveSrc: ResolveSrc): MediaLook 
   const src = all[0]?.trim() ?? ''
   const kind = attrs.kind ?? mediaKindOfAddress(src) ?? 'image'
   const urls = [...new Set(all.map(resolveSrc).filter(Boolean))]
+  if (urls[0] === LOADING_SRC) return { as: 'loading', kind }
   if (urls.length) return { as: 'media', kind, urls }
   const said = attrs.alt || attrs.title || ''
   if (isWebUrl(src)) return { as: 'link', kind, href: src, words: said || src }
@@ -101,6 +110,15 @@ function missingElement(look: Extract<MediaLook, { as: 'missing' }>, why: 'not f
   return el
 }
 
+const LOADING_WORDS: Record<MediaKind, string> = { image: 'Loading picture…', video: 'Loading video…', audio: 'Loading sound…' }
+
+/** Media whose address is on its way: the look of a file being added (media-paste.ts). */
+function loadingElement(kind: MediaKind): HTMLElement {
+  const el = element('span', 'note-adding', LOADING_WORDS[kind])
+  el.setAttribute('role', 'status')
+  return el
+}
+
 /** A size as HTML takes it: pixels or a percentage. */
 const size = (value: string | null | undefined) => (value && /^\d+(\.\d+)?%?$/.test(value) ? value : null)
 
@@ -139,10 +157,17 @@ function mediaElement(look: Extract<MediaLook, { as: 'media' }>, attrs: MediaAtt
 
 /** Each editor's media that could not load, to try again (`retryMedia`). */
 const failures = new WeakMap<Editor, Set<() => void>>()
+/** Each editor's media waiting for its address (`LOADING_SRC`), drawn again by `showFoundMedia`. */
+const loading = new WeakMap<Editor, Set<() => void>>()
 
 /** Tries again the media that failed: the agent often writes a page before it copies the files it shows. */
 export function retryMedia(editor: Editor) {
   for (const retry of [...(failures.get(editor) ?? [])]) retry()
+}
+
+/** The owner found addresses it was looking for: the media waiting for them are drawn again. */
+export function showFoundMedia(editor: Editor) {
+  for (const draw of [...(loading.get(editor) ?? [])]) draw()
 }
 
 const isPlayer = (target: EventTarget | null) => target instanceof HTMLMediaElement
@@ -155,6 +180,8 @@ export const mediaView =
     dom.contentEditable = 'false'
     const failed = failures.get(editor) ?? new Set()
     failures.set(editor, failed)
+    const waiting = loading.get(editor) ?? new Set()
+    loading.set(editor, waiting)
 
     // Alone on its line, a placeholder is a box as wide as the page (tiptap.css); in a sentence, a word of it.
     const markAlone = () => {
@@ -164,9 +191,16 @@ export const mediaView =
 
     const draw = () => {
       failed.delete(draw)
+      waiting.delete(draw)
       const attrs = node.attrs as MediaAttrs
       const look = mediaLook(attrs, resolveSrc)
       dom.dataset.media = look.as === 'media' ? look.kind : look.as
+      if (look.as === 'loading') {
+        waiting.add(draw)
+        dom.replaceChildren(loadingElement(look.kind))
+        requestAnimationFrame(markAlone)
+        return
+      }
       if (look.as === 'media') {
         dom.replaceChildren(mediaElement(look, attrs, resolveSrc))
         return
@@ -203,6 +237,9 @@ export const mediaView =
       },
       // A player's clicks and keys are its own; a drag passing over it is the page's.
       stopEvent: (e) => isPlayer(e.target) && !/^(drag|drop)/.test(e.type),
-      destroy: () => void failed.delete(draw)
+      destroy: () => {
+        failed.delete(draw)
+        waiting.delete(draw)
+      }
     }
   }

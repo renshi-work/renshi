@@ -34,3 +34,8 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   of the session from the bytes alone (`appFileUpload` in `main/files/handed-files.ts`, the uploads' own limits): the chat gets
   the file, not an app-item pill. Never a path or a source from the page. Attach and Start session with a file need the
   user's press in the frame (`AppFrameHost`), as a drag out does.
+- A selection or a search (`AppItemData.set`, SDK 1.6): its card lists when it was taken, the query, how many, the first
+  five rows. The agent gets (main's `kind.ts`) a fenced set as of that time: its first rows, the ids inline up to 200
+  (beyond, a file `ids.txt`), and the call of the app's tool that reads the rest, named as this chat sees the server, or
+  a line saying that tool is not in this chat. Ask agent's item goes straight in its message, never the draft
+  (`main/ask.ts`, `Chat.sendOwn`).
