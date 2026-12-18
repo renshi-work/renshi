@@ -33,8 +33,10 @@ export function extensionAsksOf(extensions: BrowserExtensions): ExtensionAsksDep
   const { installer, host } = extensions
   return {
     prepare: (identity, from) => installer.prepare(identity, from),
-    install: (token, options) => installer.install(token, options),
-    cancel: (token) => installer.cancel(token),
+    // `asked`: the telemetry's `extension_added` says an agent asked for it.
+    install: (token, options) => installer.install(token, { ...options, asked: true }),
+    // A token already gone (added, canceled, its identity deleted) is no error.
+    cancel: (token) => installer.cancel(token).catch(() => {}),
     apply: (action) => host.apply(action),
     projectNames: (identity) => host.projectNames(identity),
     track: host.track

@@ -215,6 +215,24 @@ export class ExtensionInstaller {
     )
   }
 
+  /** Its icon from its manifest (a data URL), for the toolbar's menu while it is not loaded (off); undefined: none. */
+  async icon(identity: string, id: ExtensionId): Promise<string | undefined> {
+    const record = this.recordOf(identity, id)
+    if (!record) return undefined
+    const folder = this.folderOf(identity, record)
+    return (await factsOf(id, folder, await readManifest(folder, shown(folder)))).icon
+  }
+
+  /** Its options page's address from its manifest (before it is loaded this launch), or null when it has none. */
+  async optionsUrl(identity: string, id: ExtensionId): Promise<string | null> {
+    const record = this.recordOf(identity, id)
+    if (!record) throw new Error('That extension is no longer on this identity.')
+    if (record.off || record.pendingUpdate) throw new Error(`${record.name} is turned off.`)
+    const folder = this.folderOf(identity, record)
+    const facts = await factsOf(id, folder, await readManifest(folder, shown(folder)))
+    return facts.options ? `chrome-extension://${id}/${facts.options.replace(/^\//, '')}` : null
+  }
+
   /** The folders the runtime loads for the identity: its extensions neither off nor waiting for a review, whose files are there. */
   loadable(identity: string): { id: ExtensionId; path: string }[] {
     const extensions = this.host.settings().browserIdentities.find((i) => i.id === identity)?.extensions ?? []
@@ -239,9 +257,9 @@ export class ExtensionInstaller {
   }
 
   /** Loads one through the runtime, its failure remembered for Settings. Throws it. */
-  private async load(identity: string, id: ExtensionId) {
+  private async load(identity: string, id: ExtensionId, options: { again?: boolean } = {}) {
     try {
-      await this.parts.runtime.load(identity, id)
+      await this.parts.runtime.load(identity, id, options)
       this.loaded(identity, id)
     } catch (err) {
       this.loaded(identity, id, message(err))
@@ -566,6 +584,13 @@ export class ExtensionInstaller {
     return answer
   }
 
+  /** The store's questions still waiting for an answer, by browser: a window that shows one asks it (never dropped). */
+  consents(): { browserId: BrowserId; prepared: PreparedExtension }[] {
+    return [...this.pending.values()]
+      .filter((p) => p.from === 'store_page' && p.answer && !p.installing && p.browserId)
+      .map((p) => ({ browserId: p.browserId!, prepared: { token: p.token, consent: p.consent } }))
+  }
+
   // ---- removing, reloading ------------------------------------------------------------------------------------------
 
   /** Removes it from the identity with what it keeps on this computer: unloaded, its data in the partition, its files (a store one's). */
@@ -592,7 +617,7 @@ export class ExtensionInstaller {
     const facts = await factsOf(id, folder, await readManifest(folder, shown(folder)))
     if (facts.refused) throw new ManifestError(facts.refused)
     this.host.apply({ type: 'extension.save', identity, extension: { ...record, name: facts.name, version: facts.version, granted: facts.granted } })
-    if (!record.off) await this.load(identity, id)
+    if (!record.off) await this.load(identity, id, { again: true })
     this.host.emit.changed({ identity })
   }
 

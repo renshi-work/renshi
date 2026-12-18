@@ -76,7 +76,7 @@ export function ExtensionRows({
   openIn: OpenInIdentities
   /** Opens the extension's popup under its icon (the added row's button). */
   onOpenPopup: (id: ExtensionId) => void
-  /** Try again: the extension read again from the store, then asked about as before. */
+  /** Try again: the same adding again (main kept it), its download from the start. */
   onRetry: (row: AddingExtension) => void
 }) {
   const row = useExtensionRow(browserId)

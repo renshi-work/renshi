@@ -41,12 +41,14 @@ export function browserExtensionsHandlers(deps: BrowserExtensionsHandlersDeps): 
       return extensions().runtime.openPopup(identity, tab, id, anchor)
     },
     closePopup: () => deps.extensions()?.runtime.closePopup(),
-    openOptions(browserId, id) {
-      const { identity } = identityBrowser(browserId)
+    consents: async () => deps.extensions()?.installer.consents() ?? [],
+    async openOptions(identity, id, browserId) {
+      if (browserId && identityBrowser(browserId).identity !== identity) throw new Error('That browser is on another identity.')
       const all = extensions()
-      const url = all.runtime.optionsUrl(identity, id)
+      // Not loaded yet this launch (no browser on the identity opened): its manifest says; the tab loads it.
+      const url = all.runtime.optionsUrl(identity, id) ?? (await all.installer.optionsUrl(identity, id))
       if (!url) throw new Error('This extension has no options page.')
-      all.host.openTab(identity, url, browserId)
+      return all.host.openTab(identity, url, browserId)
     }
   }
 }

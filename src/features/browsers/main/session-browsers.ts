@@ -134,6 +134,11 @@ export class SessionBrowsers {
    */
   openLink(url: string, on: LinkBrowser, prefer?: BrowserId): WorkspaceBrowser {
     if (!isWebUrl(url)) throw new Error('Only web links can be opened.')
+    return this.openPage(url, on, prefer)
+  }
+
+  /** As `openLink`, for any address: an extension's page (its options, a tab it opens) on its identity. Main's only. */
+  openPage(url: string, on: LinkBrowser, prefer?: BrowserId): WorkspaceBrowser {
     const own = this.list().filter((b) => !b.driver && !b.meta.legacyPartition && sameKind(b.meta, on))
     const browser = own.find((b) => b.id === prefer) ?? own[0]
     if (!browser) return this.open({ ...on, url })

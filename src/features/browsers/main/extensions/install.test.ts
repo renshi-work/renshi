@@ -31,7 +31,7 @@ describe('adding from a store link', () => {
     expect(saved.granted).toEqual(['<all_urls>', 'storage'])
     const files = join(h.folder, 'work', vault.id, '1.2.0')
     expect(JSON.parse(readFileSync(join(files, 'manifest.json'), 'utf8')).key).toBe(vault.publicKey.toString('base64'))
-    expect(h.runtime.load).toHaveBeenCalledWith('work', vault.id)
+    expect(h.runtime.load).toHaveBeenCalledWith('work', vault.id, {})
     expect(h.installer.loadable('work')).toEqual([{ id: vault.id, path: files }])
     expect(h.phases().at(-1)).toBe('added')
     expect(h.events.progress.at(-1)).toMatchObject({ phase: 'added', popup: true })
@@ -132,7 +132,10 @@ describe('the store’s own button', () => {
     const { browserId, prepared } = h.events.consent[0]
     expect(browserId).toBe('b1')
     expect(prepared.consent.extension).toMatchObject({ name: 'Vault', icon: 'data:image/png;base64,AA==' })
+    // Held until answered, for a window whose session was not on screen.
+    expect(h.installer.consents()).toEqual([{ browserId: 'b1', prepared }])
     await h.installer.install(prepared.token)
+    expect(h.installer.consents()).toEqual([])
     await expect(answer).resolves.toEqual({ action: 'allow' })
     expect(h.phases()[0]).toBe('adding')
     expect(h.events.progress.at(-1)).toMatchObject({ phase: 'added', browserId: 'b1' })
@@ -236,7 +239,7 @@ describe('the list, removing, reloading', () => {
     const id = extensionIdOfPath(FAKE_VAULT, false)
     h.runtime.load.mockClear()
     await h.installer.reload('work', id)
-    expect(h.runtime.load).toHaveBeenCalledWith('work', id)
+    expect(h.runtime.load).toHaveBeenCalledWith('work', id, { again: true })
     await h.installer.remove('work', id)
     expect(existsSync(join(FAKE_VAULT, 'manifest.json'))).toBe(true)
     await expect(h.installer.reload('work', id)).rejects.toThrow('no longer on this identity')

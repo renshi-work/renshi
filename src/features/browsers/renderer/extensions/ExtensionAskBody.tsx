@@ -1,10 +1,10 @@
-import { PuzzleIcon, TriangleAlertIcon } from 'lucide-react'
+import { PuzzleIcon } from 'lucide-react'
 import type { AgentQuestion } from '../../../../shared/core/agents'
-import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import type { ExtensionAsk } from '../../shared'
 import { BrowserKindMark } from '../BrowserKindMark'
+import { ExtensionCallout } from './ExtensionCallout'
 import { ExtensionIcon } from './ExtensionIcon'
 
 /**
@@ -70,15 +70,12 @@ export function ExtensionAskBody({
           )}
         </>
       ) : ask.warning ? (
-        <Alert>
-          <TriangleAlertIcon className="text-warning" />
-          <AlertTitle>{ask.warning.title}</AlertTitle>
-          <AlertDescription className="flex flex-col gap-1">
-            {ask.can.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </AlertDescription>
-        </Alert>
+        // The same warning as Settings' "Agents can use it" (4f).
+        <ExtensionCallout title={ask.warning.title}>
+          {ask.can.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </ExtensionCallout>
       ) : (
         <div className="flex flex-col gap-1 text-sm">
           {ask.can.map((line) => (

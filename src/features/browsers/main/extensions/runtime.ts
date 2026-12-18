@@ -37,6 +37,8 @@ interface IdentityRuntime {
   ready: Promise<void> | null
   /** `host.openTab` is opening a tab for an extension: the tabs it opens, to give the library. */
   capture: WebContents[] | null
+  /** The extensions the runtime itself is removing from the session (any other removal is the store page's). */
+  removing: Set<ExtensionId>
 }
 
 /**
@@ -57,6 +59,8 @@ export function pickOwner(owners: readonly ExtensionsOwner[]): ExtensionsOwner |
  */
 export class ExtensionRuntime {
   private listeners = new Map<string, Set<() => void>>()
+  /** Icons read from the manifests (`identity/id/version` → data URL, null: none) for what has no action icon (off). */
+  private icons = new Map<string, string | null>()
   private identities = new Map<string, IdentityRuntime>()
   readonly popups: Popups
 
@@ -92,12 +96,16 @@ export class ExtensionRuntime {
       failed: new Map(),
       queue: Promise.resolve(),
       ready: null,
-      capture: null
+      capture: null,
+      removing: new Set()
     }
     this.identities.set(identity, entry)
+    // The store page's "Remove from Chrome" (`chrome.management.uninstall`) removes it from the session itself.
+    entry.session.extensions.on?.('extension-unloaded', (_event, extension) => this.removedElsewhere(entry, extension.id))
     this.parts.walls.prepare(identity, entry.session)
-    this.parts.installer.setUpStore(identity, partition)
-    entry.ready = this.parts.installer.loadable(identity).length ? this.sync(entry) : null
+    // The store registers its preload at once (its library is loaded with the installer); its promise ends after that.
+    const store = Promise.resolve(this.parts.installer.setUpStore(identity, partition)).catch(() => {})
+    entry.ready = this.parts.installer.loadable(identity).length ? store.then(() => this.sync(entry)) : null
     return entry.ready
   }
 
@@ -147,10 +155,11 @@ export class ExtensionRuntime {
       items: this.records(identity).map((e) => {
         const loaded = !!entry?.loaded.has(e.id)
         const action = loaded && entry?.actions ? entry.actions.view(e.id, tabId) : { popup: false }
+        const icon = action.icon ?? this.manifestIcon(identity, e)
         return {
           id: e.id,
           name: e.name,
-          ...(action.icon && { icon: action.icon }),
+          ...(icon && { icon }),
           ...(action.badge && { badge: action.badge }),
           ...(action.title && { title: action.title }),
           pinned: !!e.pinned,
@@ -179,6 +188,22 @@ export class ExtensionRuntime {
     } catch {
       return []
     }
+  }
+
+  /** The icon its manifest names, read once per version (the toolbars hear when it is there); undefined meanwhile. */
+  private manifestIcon(identity: string, e: IdentityExtension): string | undefined {
+    const key = `${identity}/${e.id}/${e.version}`
+    if (this.icons.has(key)) return this.icons.get(key) ?? undefined
+    this.icons.set(key, null)
+    void this.parts.installer.icon(identity, e.id).then(
+      (icon) => {
+        if (!icon) return
+        this.icons.set(key, icon)
+        this.changed(identity)
+      },
+      () => {}
+    )
+    return undefined
   }
 
   /** `listener` hears every change of the identity's toolbar state. */
@@ -212,8 +237,9 @@ export class ExtensionRuntime {
 
   /**
    * Loads one extension of the identity from its files (`installer.loadable`), once its partition is prepared (else it
-   * loads with the identity's first browser). Already loaded from the same folder: nothing, unless `again` (an unpacked
-   * one read again). One no longer loadable (off, waiting for a review, removed) unloads. Rejects with why it failed.
+   * loads with the identity's first browser). Already loaded, or failed, from the same folder (the settings change that
+   * saved it may have loaded it first): nothing, unless `again` (an unpacked one read again). One no longer loadable
+   * (off, waiting for a review, removed) unloads. Rejects with why it failed.
    */
   async load(identity: string, id: ExtensionId, options: { again?: boolean } = {}): Promise<void> {
     const entry = this.identities.get(identity)
@@ -221,7 +247,7 @@ export class ExtensionRuntime {
     await this.enqueue(entry, async () => {
       const path = this.parts.installer.loadable(identity).find((e) => e.id === id)?.path
       if (!path) return this.unloadNow(entry, id)
-      if (!options.again && entry.loaded.get(id) === path) return
+      if (!options.again && (entry.loaded.get(id) === path || entry.failed.get(id)?.path === path)) return
       await this.loadNow(entry, id, path)
     })
     const failed = entry.failed.get(id)
@@ -316,17 +342,19 @@ export class ExtensionRuntime {
     const extensions = entry.session.extensions
     try {
       await this.library(entry)
-      if (extensions.getExtension(id)) extensions.removeExtension(id)
+      this.removeFromSession(entry, id)
       entry.loaded.delete(id)
       const loaded = await extensions.loadExtension(path)
       if (loaded.id !== id) {
-        extensions.removeExtension(loaded.id)
+        this.removeFromSession(entry, loaded.id)
         throw new Error(`The folder holds the extension ${loaded.id}, not ${id}.`)
       }
       entry.loaded.set(id, path)
       entry.failed.delete(id)
+      this.parts.installer.loaded(entry.identity, id)
     } catch (err) {
       entry.failed.set(id, { path, message: errorMessage(err) })
+      this.parts.installer.loaded(entry.identity, id, errorMessage(err))
     }
     entry.actions?.forget(id)
     this.loadedOrNot(entry)
@@ -335,7 +363,7 @@ export class ExtensionRuntime {
   private unloadNow(entry: IdentityRuntime, id: ExtensionId) {
     const was = entry.loaded.delete(id) || entry.failed.delete(id)
     try {
-      if (entry.session.extensions.getExtension(id)) entry.session.extensions.removeExtension(id)
+      this.removeFromSession(entry, id)
     } catch {
       /* gone with its session */
     }
@@ -343,6 +371,26 @@ export class ExtensionRuntime {
     if (open?.identity === entry.identity && open.id === id) this.popups.close()
     entry.actions?.forget(id)
     if (was) this.loadedOrNot(entry)
+  }
+
+  /** Removes a loaded extension from the session, as the runtime's own doing (`removedElsewhere` lets it be). */
+  private removeFromSession(entry: IdentityRuntime, id: ExtensionId) {
+    if (!entry.session.extensions.getExtension(id)) return
+    // Consumed by its `extension-unloaded`, whenever Electron sends it (a stale one only misses a store removal).
+    entry.removing.add(id)
+    entry.session.extensions.removeExtension(id)
+  }
+
+  /**
+   * An extension left the session without the runtime: the store page's "Remove from Chrome" (its library deletes the
+   * files too). Removed from the identity as Settings' Remove would, so its row does not stay "missing".
+   */
+  private removedElsewhere(entry: IdentityRuntime, id: ExtensionId) {
+    if (entry.removing.delete(id) || !entry.loaded.has(id)) return
+    entry.loaded.delete(id)
+    entry.actions?.forget(id)
+    this.loadedOrNot(entry)
+    void this.parts.installer.remove(entry.identity, id).catch(() => {})
   }
 
   /** An extension loaded, failed or unloaded: the toolbars and the lists (`changed`) read again. */

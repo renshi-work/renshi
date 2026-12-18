@@ -152,6 +152,18 @@ export function useWorkspaceBrowsers<C extends StripChat>({
     ours.current = new Set(list.map((b) => b.id))
   })
   useEffect(() => browserExtensionsClient.on('consent', ({ browserId, prepared }) => ours.current.has(browserId) && setConsenting(prepared)), [])
+  // One pressed while this session was not on screen: main held it, asked once its browser is here.
+  const browserIds = list.map((b) => b.id).join(' ')
+  useEffect(() => {
+    let gone = false
+    void browserExtensionsClient.consents().then((held) => {
+      const ask = held.find((c) => ours.current.has(c.browserId))
+      if (!gone && ask) setConsenting((now) => now ?? ask.prepared)
+    }, () => {})
+    return () => {
+      gone = true
+    }
+  }, [browserIds])
   /** What the shown browser's panel needs of its identity's extensions (none on a Private one: it says why). */
   const extensionsOf = (browser: WorkspaceBrowser): PanelExtensions => {
     const found = browser.kind === 'identity' && !browser.meta.legacyPartition ? settings.browserIdentities.find((i) => i.id === browser.meta.identity) : undefined

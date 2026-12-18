@@ -10,6 +10,7 @@ const calls = vi.hoisted(() => ({ log: [] as string[] }))
 /** A partition's Electron session: extensions load from `/ext/<id>` folders (the id is the folder's last part). */
 function fakeSession(partition: string) {
   const loaded = new Map<string, { id: string; name: string; manifest: object; path: string }>()
+  const unloaded: ((event: object, ext: { id: string }) => void)[] = []
   return {
     partition,
     loaded,
@@ -32,9 +33,14 @@ function fakeSession(partition: string) {
       },
       removeExtension(id: string) {
         calls.log.push(`remove ${id}`)
+        const ext = loaded.get(id)
         loaded.delete(id)
+        if (ext) for (const listener of unloaded) listener({}, ext)
       },
-      getExtension: (id: string) => loaded.get(id) ?? null
+      getExtension: (id: string) => loaded.get(id) ?? null,
+      on(event: string, listener: (event: object, ext: { id: string }) => void) {
+        if (event === 'extension-unloaded') unloaded.push(listener)
+      }
     }
   }
 }
@@ -158,7 +164,10 @@ function setup(extensions: IdentityExtension[] = [ext('vault', { pinned: true })
   const parts = {
     walls: { prepare: vi.fn(() => calls.log.push('walls')) },
     installer: {
-      setUpStore: vi.fn(() => calls.log.push('store')),
+      setUpStore: vi.fn(async (): Promise<void> => void calls.log.push('store')),
+      loaded: vi.fn(),
+      remove: vi.fn(async () => {}),
+      icon: vi.fn(async (_identity: string, _id: string): Promise<string | undefined> => undefined),
       loadable: (identity: string) =>
         identity === 'work' ? records().filter((e) => !e.off && !e.pendingUpdate).map((e) => ({ id: e.id, path: paths.get(e.id) ?? `/ext/${e.id}` })) : []
     }
@@ -284,6 +293,42 @@ describe('following the settings', () => {
     await expect(runtime.load('work', 'broken')).rejects.toThrow(/Manifest/)
   })
 
+  it('loads once what the settings change and the installer both ask for, and tells the installer how it went', async () => {
+    const { runtime, set, session, parts } = setup([])
+    runtime.prepare('work', owner('a'))
+    set([ext('vault'), ext('broken')])
+    session().failing.add('broken')
+    await runtime.load('work', 'vault')
+    await expect(runtime.load('work', 'broken')).rejects.toThrow(/Manifest/)
+    expect(calls.log.filter((l) => l.startsWith('load'))).toEqual(['load vault', 'load broken'])
+    expect(parts.installer.loaded).toHaveBeenCalledWith('work', 'vault')
+    expect(parts.installer.loaded).toHaveBeenCalledWith('work', 'broken', expect.stringMatching(/Manifest/))
+  })
+
+  it('removes from the identity one the store page removed, never one it unloads or reloads itself', async () => {
+    const { runtime, set, session, parts } = setup()
+    await runtime.prepare('work', owner('a'))
+    set([ext('vault', { off: true }), ext('reader')])
+    await runtime.load('work', 'vault')
+    await runtime.load('work', 'reader', { again: true })
+    expect(parts.installer.remove).not.toHaveBeenCalled()
+    session().extensions.removeExtension('reader')
+    expect(parts.installer.remove).toHaveBeenCalledWith('work', 'reader')
+    expect(runtime.isLoaded('work', 'reader')).toBe(false)
+  })
+
+  it('waits for the store before loading', async () => {
+    const { runtime, parts } = setup([ext('vault')])
+    let release = () => {}
+    parts.installer.setUpStore.mockImplementationOnce(() => new Promise<void>((resolve) => (release = () => resolve(void calls.log.push('store')))))
+    const ready = runtime.prepare('work', owner('a'))
+    await flush()
+    expect(calls.log).toEqual(['walls'])
+    release()
+    await ready
+    expect(calls.log.slice(0, 3)).toEqual(['walls', 'store', 'library'])
+  })
+
   it('unloads every extension of a deleted identity', async () => {
     const { runtime, settings } = setup()
     await runtime.prepare('work', owner('a'))
@@ -382,6 +427,19 @@ describe('the toolbar', () => {
     expect(runtime.state('work', asWc(other), false).items[0].badge).toBeUndefined()
     set([ext('vault', { pinned: true, pendingUpdate: { version: '2', asks: ['tabs'] } })])
     expect(runtime.state('work', asWc(tab), false).items[0].off).toBe(true)
+  })
+
+  it('shows one turned off (not loaded) with its manifest’s icon', async () => {
+    const { runtime, parts } = setup([ext('vault', { off: true })])
+    parts.installer.icon.mockImplementation(async () => 'data:image/png;base64,Vk==')
+    await runtime.prepare('work', owner('a'))
+    const heard = vi.fn()
+    runtime.onChange('work', heard)
+    expect(runtime.state('work', null, false).items[0].icon).toBeUndefined()
+    await flush()
+    expect(heard).toHaveBeenCalled()
+    expect(runtime.state('work', null, false).items[0]).toMatchObject({ off: true, icon: 'data:image/png;base64,Vk==' })
+    expect(parts.installer.icon).toHaveBeenCalledOnce()
   })
 
   it('reads an action’s icon as a small data URL, then tells the toolbar', async () => {

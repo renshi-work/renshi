@@ -7,7 +7,7 @@ import { report } from '@/lib/report'
 import { sessionChannel } from '@/commands/session-channel'
 import { SettingRow } from '@/settings/SettingRow'
 import { CHROME_WEB_STORE_URL, type BrowserIdentity, type ExtensionFrom, type ExtensionProgress, type ExtensionView, type PreparedExtension } from '../../../shared'
-import { browserExtensionsClient, browsersClient } from '../../client'
+import { browserExtensionsClient } from '../../client'
 import { openLinkOn } from '../../link-browsers'
 import { ExtensionConsentDialog } from '../ExtensionConsentDialog'
 import { RemoveExtensionDialog } from '../RemoveExtensionDialog'
@@ -144,11 +144,9 @@ export function IdentityExtensions({
                     options: () => {
                       const session = inSession(`${view.name}’s options`)
                       if (!session) return
+                      // A tab of a browser on the identity there (one no chat drives, else a new one), shown.
                       report(
-                        browsersClient.open(session, { kind: 'identity', identity: identity.id }).then(async (browser) => {
-                          sessionChannel.post(session, { kind: 'show-browser', id: browser })
-                          await browserExtensionsClient.openOptions(browser, view.id)
-                        }),
+                        browserExtensionsClient.openOptions(identity.id, view.id).then((browser) => sessionChannel.post(session, { kind: 'show-browser', id: browser })),
                         `Could not open ${view.name}’s options`
                       )
                     },

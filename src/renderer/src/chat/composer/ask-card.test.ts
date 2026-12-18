@@ -78,7 +78,7 @@ describe('AskCard with an agent’s ask about an extension', () => {
     const html = card(access)
     expect(text(html)).toContain('The agent asks to use an extension on Work')
     expect(text(html)).toContain('Agents can’t use it today.')
-    expect(html).toContain('role="alert"')
+    expect(html).toContain('role="note"')
     expect(text(html)).toContain('An agent could sign in with your passwords')
     expect(text(html)).toContain('For every chat, until you turn it off in Settings.')
     expect(buttons(html)).toEqual(['Don’t allow Esc', 'Let agents use it ↵'])

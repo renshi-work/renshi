@@ -71,11 +71,11 @@ import { cn } from '@/lib/utils'
 import type { BrowserTool } from '@/lib/workspace'
 import { browserExtensionsClient, browsersClient } from './client'
 import { ExtensionRows, useAddingOn } from './extensions/ExtensionRows'
-import { openExtensionPopup, ToolbarExtensions, useDeferredPopup, type PanelExtensions } from './extensions/ToolbarExtensions'
+import { MoreMenuExtensions, openExtensionPopup, ToolbarExtensions, useDeferredPopup, type PanelExtensions } from './extensions/ToolbarExtensions'
 import { moreMenuExtensions } from './extensions/toolbar-extensions'
 import type { ExtensionActions } from './extensions/ExtensionIconMenu'
 import { escapeLeavesFullScreen } from './strip'
-import { focusHeir, isCompact, toolbarPlaces, type FocusPart } from './toolbar'
+import { focusHeir, isCompact, isNarrowest, toolbarPlaces, type FocusPart } from './toolbar'
 import { ignore, report } from '@/lib/report'
 
 const DEVTOOLS_SPLIT_KEY = 'renshi:browser-devtools-split'
@@ -556,11 +556,13 @@ export function BrowserPanel({
     open: openPopup,
     setPinned: (item, pinned) => setExtension(item, { pinned }),
     setOff: (item, off) => setExtension(item, { off }),
-    options: (item) => report(browserExtensionsClient.openOptions(browserId, item.id), `Could not open the options of ${item.name}`),
+    options: (item) => extIdentity && report(browserExtensionsClient.openOptions(extIdentity.id, item.id, browserId), `Could not open the options of ${item.name}`),
     remove: (item) => extensions?.onRemove({ id: item.id, name: item.name }),
     manage: () => extensions?.onManage()
   }
   const moreExtensions = extensions ? moreMenuExtensions(!!extIdentity, extState) : null
+  const openStore = () => report(browsersClient.newTab(browserId, CHROME_WEB_STORE_URL), 'Could not open the Chrome Web Store')
+  const [moreOpen, setMoreOpen] = useState(false)
   const identityName = (id: string) => settings.browserIdentities.find((i) => i.id === id)?.name ?? 'this identity'
 
   const errorRow = error && (
@@ -574,7 +576,7 @@ export function BrowserPanel({
   )
 
   const tabs = state?.tabs ?? []
-  const places = toolbarPlaces({ pages: tabs.length, compact, fullScreen, picking, recording: !!recording })
+  const places = toolbarPlaces({ pages: tabs.length, compact, narrowest: isNarrowest(width), fullScreen, picking, recording: !!recording })
   const viewport = {
     value: state?.viewport ?? 'fit',
     onChange: (v: ViewportPreset) => report(browsersClient.viewport(browserId, v), 'Could not change the viewport')
@@ -685,10 +687,11 @@ export function BrowserPanel({
               identity={extIdentity.name}
               state={extState}
               compact={!places.pinned}
+              folded={!places.puzzle}
               adding={adding}
               driver={extensions.driver}
               actions={extensionActions}
-              onStore={() => report(browsersClient.newTab(browserId, CHROME_WEB_STORE_URL), 'Could not open the Chrome Web Store')}
+              onStore={openStore}
               onTakeBack={extensions.onTakeBack}
               onShowChat={extensions.onShowChat}
             />
@@ -850,9 +853,15 @@ export function BrowserPanel({
               </ToolbarButton>
             )}
             {menu && (
-              <DropdownMenu>
+              <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" data-focus-part="more" aria-label={`${name}: more`}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    data-focus-part="more"
+                    data-extensions-anchor={places.puzzle ? undefined : ''}
+                    aria-label={`${name}: more`}
+                  >
                     <EllipsisIcon />
                   </Button>
                 </DropdownMenuTrigger>
@@ -878,6 +887,17 @@ export function BrowserPanel({
                     {settings.bookmarksBar ? 'Hide bookmarks bar' : 'Show bookmarks bar'}
                     <DropdownMenuShortcut>{shortcutLabel(SHORTCUTS.toggleBookmarksBar.keys)}</DropdownMenuShortcut>
                   </DropdownMenuItem>
+                  {!places.puzzle && extIdentity && (
+                    <MoreMenuExtensions
+                      identity={extIdentity.name}
+                      state={extState}
+                      driver={extensions?.driver}
+                      actions={extensionActions}
+                      onStore={openStore}
+                      onTakeBack={() => extensions?.onTakeBack()}
+                      onClose={() => setMoreOpen(false)}
+                    />
+                  )}
                   {moreExtensions === 'manage' && (
                     <DropdownMenuItem onSelect={extensionActions.manage}>
                       <PuzzleIcon />
@@ -931,11 +951,10 @@ export function BrowserPanel({
               const item = extState?.items.find((i) => i.id === id)
               if (item) openPopup(item)
             }}
+            // The same token tries again (main keeps it after a failure it can retry): no second question. A new
+            // failure comes back as its row; only a token gone is said here.
             onRetry={(row) =>
-              void browserExtensionsClient.prepare(row.identity, { kind: 'store', link: row.id }).then(
-                (prepared) => prepared && extensions.onConsent(prepared),
-                (err) => setError(errorMessage(err))
-              )
+              void browserExtensionsClient.install(row.token).catch((err) => /no longer waiting/.test(errorMessage(err)) && setError(errorMessage(err)))
             }
           />
         )}

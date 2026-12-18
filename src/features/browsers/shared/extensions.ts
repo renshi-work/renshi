@@ -220,8 +220,16 @@ export interface BrowserExtensionsCalls {
   openPopup(browserId: BrowserId, id: ExtensionId, anchor: Rect): Promise<void>
   /** Closes the popup open (a Renshi menu or dialog opened: two things never fight for the same place). */
   closePopup(): void
-  /** Opens the extension's options page in a tab of the browser. */
-  openOptions(browserId: BrowserId, id: ExtensionId): Promise<void>
+  /**
+   * The store's "Add to Chrome" questions still waiting for an answer (`consent` events main holds): a window showing
+   * their browser asks them, so one pressed while its session was not on screen is asked when it is.
+   */
+  consents(): Promise<{ browserId: BrowserId; prepared: PreparedExtension }[]>
+  /**
+   * Opens the extension's options page in a tab: of `browserId` when given, else of a browser on the identity in the
+   * session on screen (one no chat drives, else a new one: Settings). The browser it opened in.
+   */
+  openOptions(identity: string, id: ExtensionId, browserId?: BrowserId): Promise<BrowserId>
 }
 
 export interface BrowserExtensionsEvents {
@@ -246,6 +254,7 @@ export const browserExtensionsContract = defineContract<BrowserExtensionsCalls, 
     review: 'invoke',
     openPopup: 'invoke',
     closePopup: 'send',
+    consents: 'invoke',
     openOptions: 'invoke'
   },
   events: { changed: true, consent: true, progress: true, privateStore: true }

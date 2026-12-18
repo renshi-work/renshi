@@ -2,8 +2,8 @@
 // (docs/architecture/browser-extensions-plan.md, task C), checked in the built app against the table `EXPECTED` below;
 // `browser-extensions-matrix.sh` runs it with "Agents can use it" off and on. Sends no chat message: a blank session,
 // the agent's browser tools called through `__renshiTryAgentTools` (main's PlaywrightBridge, as an agent's call), the
-// walls and a stand-in of the runtime through `__renshiTryWalls` (both only with RENSHI_TRY_WALLS, in a build launched
-// from the repository). Until task A's runtime and task B's Load unpacked land, the stand-in loads Fake Vault itself.
+// walls' snapshot through `__renshiTryWalls` (both only with RENSHI_TRY_WALLS, in a build launched from the
+// repository). Fake Vault (with a probe) is added through the contract, as Load unpacked does, without the consent's UI.
 //
 // Env: RENSHI_TRY_WALLS=1 (required), WALLS_AGENTS=1 (Fake Vault's "Agents can use it" on), WALLS_LABEL (file prefix).
 // Writes <label>-results.json (what was seen), <label>-verdict.json (each row against the table) and PNG evidence.
@@ -140,9 +140,12 @@ module.exports = async ({ app, page, step, project, out }) => {
   const chatId = meta.activeChat ?? meta.chats[0].id
   const identity = A.identity
 
-  const ext = await step('Fake Vault on Work (the stand-in runtime)', async () => {
-    const loaded = await app.evaluate((_e, [identity, folder]) => globalThis.__renshiTryWalls.load(identity, folder), [identity, folder])
-    if (AGENTS) await page.evaluate(([identity, id]) => window.api.settings.apply({ type: 'extension.set', identity, id, change: { agents: true } }), [identity, loaded.id])
+  const ext = await step('Fake Vault on Work (Load unpacked)', async () => {
+    const loaded = await page.evaluate(async ([identity, folder, agents]) => {
+      const prepared = await window.api.browserExtensions.prepare(identity, { kind: 'unpacked', path: folder })
+      await window.api.browserExtensions.install(prepared.token, { agents })
+      return { id: prepared.consent.extension.id, name: prepared.consent.extension.name }
+    }, [identity, folder, AGENTS])
     return loaded
   })
   console.log(`[check] browser A ${A.id} on ${identity}, chat ${chatId}, ${ext.name} ${ext.id}, agents ${flag}`)
@@ -156,8 +159,7 @@ module.exports = async ({ app, page, step, project, out }) => {
     const find = (b) => webContents.getAllWebContents().find((w) => w.getURL().includes('/login?b=' + b))?.id
     return { A: find('A'), B: find('B') }
   })
-  const told = await app.evaluate((_e, [identity, active]) => globalThis.__renshiTryWalls.addTabs(identity, active), [identity, ids.A])
-  console.log(`[check] tabs ${JSON.stringify(ids)}, told to the library ${JSON.stringify(told)}`)
+  console.log(`[check] tabs ${JSON.stringify(ids)}`)
 
   // ---- the user, the extension, the agent ------------------------------------------------------------------------
   const probe = (id) =>

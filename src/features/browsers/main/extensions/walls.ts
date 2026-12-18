@@ -47,7 +47,7 @@ export class ExtensionWalls {
     private seam: WallsSeam = electronWalls
   ) {
     void this.parts
-    exposeWallsForTry(this, host)
+    exposeWallsForTry(this)
   }
 
   private walls(identity: string): IdentityWalls {

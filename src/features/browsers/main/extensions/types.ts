@@ -29,10 +29,11 @@ export interface ExtensionsHost {
   /** The OS's folder picker (Load unpacked); null when the user cancels it. */
   pickFolder(): Promise<string | null>
   /**
-   * Opens `url` in a tab of a browser on the identity: `browserId` when given and open, else the one shown last in the
-   * session on screen, else a new one there (no session on screen: refused with a readable message).
+   * Opens `url` (a web page or an extension's) in a tab of a browser on the identity: `browserId` when given and open,
+   * else one no chat drives in the session on screen, else a new one there (no session on screen: refused with a
+   * readable message). The browser it opened in.
    */
-  openTab(identity: string, url: string, browserId?: BrowserId): void
+  openTab(identity: string, url: string, browserId?: BrowserId): BrowserId
   /** The browser a page belongs to (the store's tab where "Add to Chrome" was pressed), or null. */
   browserOf(wc: WebContents): BrowserId | null
 }

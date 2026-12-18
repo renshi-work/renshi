@@ -6,8 +6,17 @@
 /** Below this panel width (px) the toolbar keeps only what needs a button of its own; the rest is in ⋯. */
 const COMPACT_WIDTH = 640
 
+/**
+ * Below this panel width (px) the puzzle folds into ⋯ too, as its "Extensions" submenu: with it the toolbar would push ⋯
+ * out of the panel near the workspace's least width (420 px).
+ */
+const PUZZLE_WIDTH = 480
+
 /** Whether the panel is narrow; 0 is a width not measured yet. */
 export const isCompact = (width: number): boolean => width > 0 && width < COMPACT_WIDTH
+
+/** Whether the panel is too narrow for the puzzle; 0 is a width not measured yet. */
+export const isNarrowest = (width: number): boolean => width > 0 && width < PUZZLE_WIDTH
 
 export interface ToolbarPlaces {
   /** The row of pages shows, New tab after the last one; without it New tab is in the toolbar. */
@@ -23,9 +32,26 @@ export interface ToolbarPlaces {
   addressFloor: boolean
   /** The pinned extensions' icons are in the toolbar; in a narrow panel they fold into the puzzle (its menu lists them all). */
   pinned: boolean
+  /** The puzzle is in the toolbar; in the narrowest panel it folds into ⋯ ("Extensions", the same menu). */
+  puzzle: boolean
 }
 
-export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }: { pages: number; compact: boolean; fullScreen: boolean; picking: boolean; recording: boolean }): ToolbarPlaces {
+export function toolbarPlaces({
+  pages,
+  compact,
+  narrowest = false,
+  fullScreen,
+  picking,
+  recording
+}: {
+  pages: number
+  compact: boolean
+  /** Below the puzzle's width (`isNarrowest`). */
+  narrowest?: boolean
+  fullScreen: boolean
+  picking: boolean
+  recording: boolean
+}): ToolbarPlaces {
   return {
     row: fullScreen || pages > 1,
     fullScreen: !fullScreen && !compact,
@@ -33,7 +59,8 @@ export function toolbarPlaces({ pages, compact, fullScreen, picking, recording }
     viewport: !compact,
     screenshot: !compact || !(picking || recording),
     addressFloor: !compact || !recording,
-    pinned: !compact
+    pinned: !compact,
+    puzzle: !narrowest
   }
 }
 

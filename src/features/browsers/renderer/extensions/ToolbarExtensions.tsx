@@ -13,7 +13,7 @@ import { browserExtensionsClient } from '../client'
 import type { OpenInIdentities } from './ExtensionRows'
 import { ExtensionIcon } from './ExtensionIcon'
 import { ExtensionItems, type ExtensionActions } from './ExtensionIconMenu'
-import { ExtensionsMenu } from './ExtensionsMenu'
+import { ExtensionsMenu, ExtensionsSubmenu } from './ExtensionsMenu'
 import { extensionLabel, extensionsMenuRows, toolbarExtensions, type AddingExtension } from './toolbar-extensions'
 
 /** The chat that controls the browser, as the hidden icons and the menu name it. */
@@ -59,6 +59,7 @@ export function ToolbarExtensions({
   identity,
   state,
   compact,
+  folded,
   adding,
   driver,
   actions,
@@ -70,6 +71,8 @@ export function ToolbarExtensions({
   state: BrowserExtensionsState | undefined
   /** Narrow: the pinned icons fold into the puzzle. */
   compact: boolean
+  /** The narrowest: the puzzle folds into ⋯ too (`MoreMenuExtensions`), nothing shows here. */
+  folded?: boolean
   adding?: AddingExtension
   driver?: ControllingChat
   actions: ExtensionActions
@@ -80,7 +83,7 @@ export function ToolbarExtensions({
   const view = toolbarExtensions(state, { compact, adding })
   const chat = driver ? `Chat ${driver.slot}` : 'A chat'
   const [hiddenOpen, setHiddenOpen] = useState<ExtensionId | null>(null)
-  if (!view.puzzle) return null
+  if (!view.puzzle || folded) return null
   return (
     <div className="ml-1 flex items-center gap-0.5">
       {view.pinned.map((item) =>
@@ -178,6 +181,40 @@ export function ToolbarExtensions({
         onTakeBack={onTakeBack}
       />
     </div>
+  )
+}
+
+/** The puzzle folded into ⋯ in the narrowest panel: ⋯'s "Extensions" submenu, once the identity has one. */
+export function MoreMenuExtensions({
+  identity,
+  state,
+  driver,
+  actions,
+  onStore,
+  onTakeBack,
+  onClose
+}: {
+  identity: string
+  state: BrowserExtensionsState | undefined
+  driver?: ControllingChat
+  actions: ExtensionActions
+  onStore: () => void
+  onTakeBack: () => void
+  /** Closes ⋯ (a row's click opens its popup). */
+  onClose: () => void
+}) {
+  if (!state?.items.length) return null
+  const chat = driver ? `Chat ${driver.slot}` : 'A chat'
+  return (
+    <ExtensionsSubmenu
+      identity={identity}
+      rows={extensionsMenuRows(state)}
+      controlled={state.controlled ? { chat } : null}
+      actions={actions}
+      onStore={onStore}
+      onTakeBack={onTakeBack}
+      onClose={onClose}
+    />
   )
 }
 

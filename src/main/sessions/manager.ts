@@ -280,12 +280,15 @@ export class SessionManager {
    * An extension's page (its options, the Chrome Web Store) opens on its identity: in `browserId` when it is open, else
    * as a link of the session on screen (a browser on the identity no chat drives, else a new one).
    */
-  private openOnIdentity(identity: string, url: string, browserId?: BrowserId) {
+  private openOnIdentity(identity: string, url: string, browserId?: BrowserId): BrowserId {
     const browser = browserId ? this.browserSession(browserId)?.browsers.get(browserId) : undefined
-    if (browser) return void browser.tabs.open(url)
+    if (browser) {
+      browser.tabs.open(url)
+      return browser.id
+    }
     const session = this.activeId ? this.sessions.get(this.activeId) : undefined
     if (!session) throw new Error('Open a session to use a browser on this identity.')
-    session.browsers.openLink(url, { kind: 'identity', identity })
+    return session.browsers.openPage(url, { kind: 'identity', identity }).id
   }
 
   /** Sessions can be started: the agents' tool server answers. */

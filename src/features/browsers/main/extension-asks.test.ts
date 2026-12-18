@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentQuestion } from '../../../shared/core/agents'
 import { EXTENSION_ASK_ANSWERS, type ExtensionAsk, type ExtensionConsent, type IdentityExtension } from '../shared'
-import { requestBrowserExtension, type ExtensionAskHost } from './extension-asks'
-import type { ExtensionSettingsAction } from './extensions'
+import { extensionAsksOf, requestBrowserExtension, type ExtensionAskHost } from './extension-asks'
+import type { BrowserExtensions, ExtensionSettingsAction } from './extensions'
 import type { BrowserSettings } from './identities/types'
 
 const PROJECT = '/work/harbour-ops'
@@ -162,5 +162,15 @@ describe('request_browser_extension', () => {
       expect(cards).toEqual([])
       expect(applied).toEqual([])
     }
+  })
+})
+
+describe('extensionAsksOf', () => {
+  it('tells the installer an agent asked, and drops a token already gone quietly', async () => {
+    const installer = { install: vi.fn(async () => {}), cancel: vi.fn(async () => Promise.reject(new Error('gone'))) }
+    const deps = extensionAsksOf({ installer, host: { track: vi.fn() } } as unknown as BrowserExtensions)
+    await deps.install('t', { agents: true })
+    expect(installer.install).toHaveBeenCalledWith('t', { agents: true, asked: true })
+    await expect(deps.cancel('t')).resolves.toBeUndefined()
   })
 })

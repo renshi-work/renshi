@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { focusHeir, isCompact, toolbarPlaces, type FocusPart } from './toolbar'
+import { focusHeir, isCompact, isNarrowest, toolbarPlaces, type FocusPart } from './toolbar'
 
 const wide = { pages: 1, compact: false, fullScreen: false, picking: false, recording: false }
 
@@ -12,7 +12,7 @@ describe('toolbarPlaces', () => {
   })
 
   it('has every tool in a wide toolbar, Full screen too until it is entered', () => {
-    const all = { row: false, fullScreen: true, comment: true, viewport: true, screenshot: true, addressFloor: true, pinned: true }
+    const all = { row: false, fullScreen: true, comment: true, viewport: true, screenshot: true, addressFloor: true, pinned: true, puzzle: true }
     expect(toolbarPlaces(wide)).toEqual(all)
     expect(toolbarPlaces({ ...wide, picking: true })).toEqual(all)
     expect(toolbarPlaces({ ...wide, recording: true })).toEqual(all)
@@ -20,7 +20,7 @@ describe('toolbarPlaces', () => {
   })
 
   it('leaves Comment, the viewport and Full screen to ⋯ in a narrow panel, the pinned extensions to the puzzle', () => {
-    expect(toolbarPlaces({ ...wide, compact: true })).toEqual({ row: false, fullScreen: false, comment: false, viewport: false, screenshot: true, addressFloor: true, pinned: false })
+    expect(toolbarPlaces({ ...wide, compact: true })).toEqual({ row: false, fullScreen: false, comment: false, viewport: false, screenshot: true, addressFloor: true, pinned: false, puzzle: true })
   })
 
   it('keeps Comment in a narrow toolbar while picking, in the place of Screenshot', () => {
@@ -33,6 +33,11 @@ describe('toolbarPlaces', () => {
 
   it('is not narrow until measured', () => {
     expect([0, 1, 639, 640].map(isCompact)).toEqual([false, true, true, false])
+    expect([0, 420, 479, 480].map(isNarrowest)).toEqual([false, true, true, false])
+  })
+
+  it('folds the puzzle into ⋯ in the narrowest panel', () => {
+    expect(toolbarPlaces({ ...wide, compact: true, narrowest: true })).toMatchObject({ pinned: false, puzzle: false })
   })
 })
 

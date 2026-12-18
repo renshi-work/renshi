@@ -91,7 +91,7 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
     folder,
     projectNames: () => ['harbour-ops'],
     pickFolder: vi.fn(async () => FAKE_VAULT),
-    openTab: () => {},
+    openTab: () => 'b1' as BrowserId,
     browserOf: () => 'b1' as BrowserId
   }
   const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn() }
