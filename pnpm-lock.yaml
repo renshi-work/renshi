@@ -12,6 +12,7 @@ overrides:
   app-builder-lib>electron-builder-squirrel-windows: '-'
   '@electron/rebuild>node-gyp': 13.2.0
   semver@>=7 <7.8.6: ^7.8.6
+  adm-zip@<0.6.1: 0.6.1
 
 importers:
 
@@ -141,8 +142,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       adm-zip:
-        specifier: 0.5.18
-        version: 0.5.18
+        specifier: 0.6.1
+        version: 0.6.1
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -292,8 +293,8 @@ importers:
         specifier: 6.1.0
         version: 6.1.0(eslint@10.15.0(jiti@2.7.0))
       '@types/adm-zip':
-        specifier: 0.5.7
-        version: 0.5.7
+        specifier: 0.6.0
+        version: 0.6.0
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
@@ -2702,8 +2703,9 @@ packages:
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
-  '@types/adm-zip@0.5.7':
-    resolution: {integrity: sha512-DNEs/QvmyRLurdQPChqq0Md4zGvPwHerAJYWk9l2jCbD1VPpnzRJorOdiq4zsw09NFbYnhfsoEhWtxIzXpn2yw==}
+  '@types/adm-zip@0.6.0':
+    resolution: {integrity: sha512-4BJwT30zsKqyYk+PgJS+LQzVrLh0bHragg9etHGg679uuBbNDbSaLsJy+DaJQZM8AvESHB+t3ruVzbrn6BUsMQ==}
+    deprecated: This is a stub types definition. adm-zip provides its own type definitions, so you do not need this installed.
 
   '@types/cacheable-request@6.0.3':
     resolution: {integrity: sha512-IQ3EbTzGxIigb1I3qPZc1rWJnH0BmSKv5QYTalEwweFvyBDLSAe24zP0le/hyi7ecGfZVlIVAg4BZqb8WBwKqw==}
@@ -3083,9 +3085,9 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  adm-zip@0.5.18:
-    resolution: {integrity: sha512-ufJnssQGbxzLNS1Ho9bCtX4rQKCCvoVuDLHoJyc3F9dOGDB4BkWs2Ci0kv53lqocAEQ/Cbi+I2XCsNYGqVYqng==}
-    engines: {node: '>=12.0'}
+  adm-zip@0.6.1:
+    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
+    engines: {node: '>=14.0'}
 
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
@@ -8560,9 +8562,9 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@types/adm-zip@0.5.7':
+  '@types/adm-zip@0.6.0':
     dependencies:
-      '@types/node': 26.6.6
+      adm-zip: 0.6.1
 
   '@types/cacheable-request@6.0.3':
     dependencies:
@@ -8896,7 +8898,7 @@ snapshots:
 
   acorn@8.19.0: {}
 
-  adm-zip@0.5.18: {}
+  adm-zip@0.6.1: {}
 
   agent-base@7.1.4: {}
 
@@ -9454,7 +9456,7 @@ snapshots:
   electron-chrome-web-store@0.13.0:
     dependencies:
       '@types/chrome': 0.0.287
-      adm-zip: 0.5.18
+      adm-zip: 0.6.1
       debug: 4.4.3
       pbf: 4.0.2
     transitivePeerDependencies:
