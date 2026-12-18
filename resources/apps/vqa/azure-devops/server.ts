@@ -7,14 +7,14 @@ import type { NameStyle } from './names'
 import { ownNames } from './people'
 import { memory, views as savedViews, workItemSessions } from './schema'
 import { workItems } from './work-items'
-import { AdoError, type Scope, type View } from './types'
+import { AdoError, DEFAULT_SORT, type Scope, type View } from './types'
 
 const db = drizzle({ client: sqlite })
 
 // ---- the tabs ----
 
 /** The first launch's one view, a start: the user changes it, or deletes it, like any of theirs. */
-const STARTER: View = { id: 'mine', name: 'Assigned to me', base: 'all', layout: 'list', group: 'state', hierarchy: false, hidden: [], text: '', filters: { assignee: ['me'], state: ['@open'] }, notify: false, position: 0 }
+const STARTER: View = { id: 'mine', name: 'Assigned to me', base: 'all', layout: 'list', group: 'state', hierarchy: false, hidden: [], sort: DEFAULT_SORT, text: '', filters: { assignee: ['me'], state: ['@open'] }, notify: false, position: 0 }
 
 export async function views(): Promise<View[]> {
   const read = () => db.select().from(savedViews).orderBy(savedViews.position)

@@ -20,8 +20,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
   Field,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
+  FieldSeparator,
   Input,
   Popover,
   PopoverContent,
@@ -40,6 +42,8 @@ import {
 import { addAppView, removeAppView, renameAppView, useAppViews, useRefresh } from '@renshi/app'
 import {
   AlignJustifyIcon,
+  ArrowDownWideNarrowIcon,
+  ArrowUpNarrowWideIcon,
   BellIcon,
   ChevronDownIcon,
   CircleUserIcon,
@@ -48,6 +52,7 @@ import {
   LayersIcon,
   ListFilterIcon,
   ListOrderedIcon,
+  Maximize2Icon,
   PanelLeftIcon,
   PanelRightIcon,
   PencilLineIcon,
@@ -57,12 +62,13 @@ import {
 } from 'lucide-react'
 import { ado } from './data'
 import { ToolbarSearch } from './toolbar-search'
-import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, queryKey, sectionsOf, stateColumn, viewPath } from './listing'
+import { canGroup, GROUPS, hasColumns, lanesOf, nameTaken, queryKey, sectionsOf, SORTS, stateColumn, viewPath } from './listing'
+import { OTHER_CLICK, useOpenIn, type OpenIn } from './panel'
 import { MoreRow, SearchEmpty, StateMark } from './parts'
 import { useLoaded } from './states'
 import { useListSearch } from './list-search'
 import { useApp } from './shared'
-import type { Column, Grouping, SavedQuery, View } from './types'
+import type { CardField, Column, Grouping, SavedQuery, SortBy, View } from './types'
 import { Button, CommandGroup, ToggleGroupItem, TooltipContent } from './ui'
 
 const TAB_DRAG = 'application/x-ado-tab'
@@ -196,7 +202,9 @@ export function ViewTabs({
   )
 }
 
-const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
+const COLUMNS: Record<Column, string> = { priority: 'Priority', severity: 'Severity', sessions: 'Sessions', tags: 'Tags', state: 'State', assignee: 'Assigned to', changed: 'Last change', effort: 'Effort' }
+/** A card's fields, in the order the popover offers them. */
+const CARD_FIELDS: Record<CardField, string> = { priority: 'Priority', severity: 'Severity', effort: 'Effort', assignee: 'Assigned to', tags: 'Tags', state: 'State', sessions: 'Sessions', changed: 'Last change' }
 
 /**
  * How the view shows its work items, saved with it and set once: one button, so the toolbar keeps its actions.
@@ -207,6 +215,8 @@ const COLUMNS: Record<Column, string> = { sessions: 'Sessions', tags: 'Tags', st
  *   the lanes by parent.
  * - Columns: what a list's rows show, in their order: the backlog ends on each work item's effort, the others on its last
  *   change. A board's: its states, each shown or not (asked when the popover opens).
+ * - A board's Sort by (the cards' order in each column, each choice first going its own way, the button beside it
+ *   turning it round) and Fields (what its cards show besides type, id and title), apart from the list's columns.
  */
 function DisplayMenu({ view }: { view: View }) {
   const { saveView, scope } = useApp()
@@ -216,9 +226,11 @@ function DisplayMenu({ view }: { view: View }) {
   const groups = (Object.keys(GROUPS) as Grouping[]).filter((g) => g !== (board ? 'state' : 'parent'))
   // None keeps what only the other layout shows: the list's states, the board's parents.
   const kept = board ? (view.group === 'none' ? 'none' : 'state') : view.group === 'parent' && hasColumns(view) ? 'parent' : 'none'
-  const offered: Column[] = ['sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
+  const offered: Column[] = ['priority', 'severity', 'sessions', 'tags', 'state', 'assignee', view.base === 'backlog' ? 'effort' : 'changed']
   // The columns not offered here (the other base's last one) keep whatever they were.
   const showColumns = (shown: string[]) => saveView({ ...view, hidden: [...view.hidden.filter((h) => !(offered as string[]).includes(h)), ...offered.filter((c) => !shown.includes(c))] })
+  const fields = Object.keys(CARD_FIELDS) as CardField[]
+  const showFields = (shown: string[]) => saveView({ ...view, hidden: [...view.hidden.filter((h) => !h.startsWith('card:')), ...fields.filter((f) => !shown.includes(f)).map((f) => `card:${f}` as const)] })
   const states = useLoaded(() => ado.boardStates(view, scope!), `${queryKey(view)}:${JSON.stringify(scope)}`, open && board && !!scope)
   // The states of types the view no longer shows keep whatever they were.
   const showStates = (shown: string[]) => {
@@ -281,6 +293,35 @@ function DisplayMenu({ view }: { view: View }) {
             </Field>
           )}
           {board && (
+            <Field orientation="horizontal" className="justify-between">
+              <FieldLabel htmlFor="ado-display-sort">Sort by</FieldLabel>
+              <div className="flex gap-1">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button id="ado-display-sort" size="sm" variant="outline" className="w-32 justify-between font-normal">
+                      {SORTS[view.sort.by].name}
+                      <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-36">
+                    <DropdownMenuRadioGroup value={view.sort.by} onValueChange={(by) => saveView({ ...view, sort: { by: by as SortBy, desc: SORTS[by as SortBy].desc } })}>
+                      {(Object.keys(SORTS) as SortBy[]).map((by) => (
+                        <DropdownMenuRadioItem key={by} value={by}>
+                          {SORTS[by].name}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Tip label={view.sort.desc ? 'Descending' : 'Ascending'}>
+                  <Button size="icon-sm" variant="outline" aria-label={view.sort.desc ? 'Descending' : 'Ascending'} onClick={() => saveView({ ...view, sort: { ...view.sort, desc: !view.sort.desc } })}>
+                    {view.sort.desc ? <ArrowDownWideNarrowIcon /> : <ArrowUpNarrowWideIcon />}
+                  </Button>
+                </Tip>
+              </div>
+            </Field>
+          )}
+          {board && (
             <Field>
               <FieldLabel>Columns</FieldLabel>
               {!states ? (
@@ -308,6 +349,18 @@ function DisplayMenu({ view }: { view: View }) {
               )}
             </Field>
           )}
+          {board && (
+            <Field>
+              <FieldLabel>Fields</FieldLabel>
+              <ToggleGroup type="multiple" size="sm" variant="outline" spacing={1} className="flex-wrap" aria-label="Fields" value={fields.filter((f) => !view.hidden.includes(`card:${f}`))} onValueChange={showFields}>
+                {fields.map((f) => (
+                  <ToggleGroupItem key={f} value={f}>
+                    {CARD_FIELDS[f]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Field>
+          )}
           {!board && (
             <Field>
               <FieldLabel>Columns</FieldLabel>
@@ -320,9 +373,34 @@ function DisplayMenu({ view }: { view: View }) {
               </ToggleGroup>
             </Field>
           )}
+          <FieldSeparator />
+          <OpenInField />
         </FieldGroup>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** How a click opens a work item, for every view: the side panel or its page. */
+function OpenInField() {
+  const [openIn, setOpenIn] = useOpenIn()
+  return (
+    <Field>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel>Open in</FieldLabel>
+        <ToggleGroup type="single" size="sm" variant="outline" spacing={0} aria-label="Open work items in" value={openIn} onValueChange={(v) => v && setOpenIn(v as OpenIn)}>
+          <ToggleGroupItem value="panel">
+            <PanelRightIcon />
+            Side panel
+          </ToggleGroupItem>
+          <ToggleGroupItem value="page">
+            <Maximize2Icon />
+            Full page
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <FieldDescription>{OTHER_CLICK} opens a work item the other way.</FieldDescription>
+    </Field>
   )
 }
 

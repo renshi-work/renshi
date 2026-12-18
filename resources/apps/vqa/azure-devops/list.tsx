@@ -6,6 +6,7 @@ import { ado } from './data'
 import { ancestorsOf, groupItems, indent, narrowed, shortcutKey, treeLines, type ItemGroup, type TreeRow } from './listing'
 import { asAdoError, PersonMark, StateMark, TypeMark, usePersonName } from './parts'
 import { FoldButton, FoldSpace, ItemRow, type RowEnd, type RowFold, type RowPlace } from './row'
+import { usePanel } from './panel'
 import { useApp, useOpenItem } from './shared'
 import type { Grouping, Page, Query, View, WorkItem } from './types'
 import { Button } from './ui'
@@ -47,14 +48,17 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
   const lines = (s: Section): (Partial<TreeLine> & { id: number })[] => s.tree ?? s.items.map((i) => ({ id: i.id, item: i }))
   const ids = sections.flatMap((s) => lines(s).map((l) => l.id))
   const open = useOpenItem(name, ids)
+  // With a work item in the side panel, the panel follows the highlight.
+  const panel = usePanel()
+  const move = (to: number | undefined) => to !== undefined && (panel?.id !== undefined ? open(to, 'panel') : setFocus(to))
 
   useEffect(() => {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => {
       if (!shortcutKey(e)) return
       const at = focus !== undefined ? ids.indexOf(focus) : -1
-      if (e.key === 'ArrowDown' || e.key === 'j') setFocus(ids[Math.min(at + 1, ids.length - 1)])
-      else if (e.key === 'ArrowUp' || e.key === 'k') setFocus(ids[Math.max(at - 1, 0)])
+      if (e.key === 'ArrowDown' || e.key === 'j') move(ids[Math.min(at + 1, ids.length - 1)])
+      else if (e.key === 'ArrowUp' || e.key === 'k') move(ids[Math.max(at - 1, 0)])
       else if (e.key === 'Enter' && at >= 0) open(ids[at])
       else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && at >= 0) openMenuOf(ids[at])
       else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && at >= 0) {
@@ -63,7 +67,7 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
         const { fold, item } = line
         if (e.key === 'ArrowRight') fold?.folded && fold.onFold()
         else if (fold && !fold.folded) fold.onFold()
-        else if (item?.parent !== undefined && ids.includes(item.parent)) setFocus(item.parent)
+        else if (item?.parent !== undefined && ids.includes(item.parent)) move(item.parent)
       } else return
       e.preventDefault()
     }
@@ -77,7 +81,7 @@ export function ItemList({ name, sections, state, end = 'date', hidden = [], nar
       {s.head && <h2 className={cn('sticky top-0 z-2 flex h-8 shrink-0 items-center gap-2 border-b bg-muted px-3 font-medium whitespace-nowrap text-muted-foreground', s.headClassName)}>{s.head}</h2>}
       {lines(s).map((l) =>
         l.item ? (
-          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} hidden={hidden} narrow={narrow} onOpen={() => open(l.id)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
+          <ItemRow key={l.id} item={l.item} state={s.state ?? state} end={end} hidden={hidden} narrow={narrow} onOpen={(how) => open(l.id, how)} place={s.place?.(l.item)} depth={l.depth} fold={l.fold} />
         ) : (
           <UnreadRow key={l.id} id={l.id} depth={l.depth ?? 0} fold={l.fold ?? null} />
         )
@@ -185,11 +189,11 @@ export function GroupedList({ view, name, items, group, hierarchy, foot, hidden,
   return <ItemList name={name} sections={sections} state={group !== 'state'} hidden={hidden} narrow={narrow} />
 }
 
-/** A work item's ancestors, the topmost first, each opening it: what a parent's group or lane is part of. */
+/** A work item's ancestors, the topmost first, each opening it: what a parent's lane is part of. Titles whole, wrapping. */
 export function Ancestors({ id, parentOf, onOpen }: { id: number; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void }) {
   return ancestorsOf(id, parentOf).map((a) => (
     <Fragment key={a.id}>
-      <button type="button" title={`Open ${a.type.name} ${a.id}`} className="max-w-40 truncate rounded-sm font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onOpen(a.id)}>
+      <button type="button" title={`Open ${a.type.name} ${a.id}`} className="rounded-sm text-left font-normal outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onOpen(a.id)}>
         {a.title}
       </button>
       <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
@@ -197,8 +201,11 @@ export function Ancestors({ id, parentOf, onOpen }: { id: number; parentOf: (id:
   ))
 }
 
-/** What a group's heading says: its state, its parent (whose title opens it), its type, or its person. */
-export function GroupLabel({ group, parentOf, onOpen }: { group: ItemGroup; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void }) {
+/**
+ * What a group's heading says: its state, its parent (whose title opens it), its type, or its person. `whole`: the
+ * parent's title wraps instead of being cut (a board's lane).
+ */
+export function GroupLabel({ group, parentOf, onOpen, whole }: { group: ItemGroup; parentOf: (id: number) => WorkItem | undefined; onOpen: (id: number) => void; whole?: boolean }) {
   const show = usePersonName()
   if (group.state)
     return (
@@ -232,7 +239,7 @@ export function GroupLabel({ group, parentOf, onOpen }: { group: ItemGroup; pare
       <span className="font-mono font-normal tabular-nums">{id}</span>
       <button
         type="button"
-        className="min-w-0 truncate rounded-sm text-left text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn('min-w-0 rounded-sm text-left text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring', !whole && 'truncate')}
         title={parent ? `Open ${parent.type.name} ${id}` : undefined}
         onClick={(e) => {
           e.stopPropagation()

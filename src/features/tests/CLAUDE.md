@@ -1,8 +1,10 @@
 # Tests
 
-The project's Playwright suite, run from Renshi, before the Testing app took it over (below). `Project.tests` lists
-the project's `playwright.config.*` files (`detectTests`, run when a project is added and 2 s after launch). Two
-workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
+The project's Playwright suite, run from Renshi, before the Testing app took it over (below). `detectTests` lists
+the `playwright.config.*` files of a folder (six folders down at most): `SessionMeta.tests` the session's own
+(`Session.syncTests`: when the manager adds it, at a turn's end, when its copy's branch moves; a worktree's branch may
+have one the project folder lacks), `Project.tests` the project folder's (added, 2 s after launch). A session whose
+folder has one gets two workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **test batch** (`TestBatch`) is the unit of execution, a **run**
 (`TestRun`) is one case's verdict in it, with a `TestRunResult` per Playwright project.
 
 ## How
@@ -24,7 +26,7 @@ workspace tabs, Test Cases and Test Results (tab id `batches`). Glossary: a **te
   batchId?)`. No event: batches reach the renderer in the session's `artifacts` event (at most every 300 ms while one
   runs).
 - `main/SessionTests`: one per `Session` (`session.tests`), a session slice. The session provides `TestsHost`:
-  `attachables` (the ledger seen through `test-batch` and `test-cases`, with `folder` for a new batch or selection), `cwd`, `config` (`pickConfig` of the project's
+  `attachables` (the ledger seen through `test-batch` and `test-cases`, with `folder` for a new batch or selection), `cwd`, `config` (`pickConfig` of the session's
   configs and the settings choice), `environment` (its name, shown on the batch),
   `reporterDir` and `runner`. Its constructor marks batches still running at quit
   stopped ("The app quit while this batch was running.", unfinished runs did-not-run); its `deleted` hook stops a
@@ -83,5 +85,5 @@ core's three kind registries.
 
 ## Still outside this folder
 
-The tab ids, labels and default slots (shared/core/workspace-tabs.ts); `Project.tests` (shared/core/projects.ts) and
-`detectProjectTests` / `detectAllProjectTests` (main/projects/projects.ts); Codex's shell environment policy (features/agents).
+The tab ids, labels and default slots (shared/core/workspace-tabs.ts); `Project.tests` (shared/core/projects.ts), `SessionMeta.tests` and
+`Session.syncTests` (main/sessions), `detectProjectTests` / `detectAllProjectTests` (main/projects/projects.ts); Codex's shell environment policy (features/agents).

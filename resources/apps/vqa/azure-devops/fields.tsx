@@ -1,27 +1,21 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
 import { Calendar, Popover, PopoverContent, PopoverTrigger, toast } from '@renshi/ui'
 import { format } from 'date-fns'
-import { PencilIcon } from 'lucide-react'
+import { PencilIcon, PlusIcon, XIcon } from 'lucide-react'
 import { ado, fits } from './data'
 import { InlineText } from './edit'
-import { itemPath } from './items'
-import { Picker, PersonMark, sayRefused, TypeMark, usePersonName, when } from './parts'
+import { Picker, PersonMark, PRIORITIES, PriorityMark, sayRefused, SEVERITIES, SeverityMark, TypeMark, usePersonName, when } from './parts'
 import { useListSearch } from './list-search'
-import { useApp } from './shared'
+import { useApp, useGoToItem } from './shared'
 import { StateButton, useLoaded } from './states'
-import { AdoError, PATH_KINDS, type FieldInput, type FieldValue, type ItemDetail, type PathKind, type Person } from './types'
-import { Button } from './ui'
+import { AdoError, PATH_KINDS, PRIORITY, SEVERITY, type FieldInput, type FieldValue, type ItemDetail, type PathKind, type Person } from './types'
+import { Badge, Button } from './ui'
 
 /**
  * The item page's sidebar: the work item's fields, each edited where it reads. A pick from a menu is saved at once,
  * typed text by itself (edit.tsx); neither says so, only a refusal is said, on a toast.
  */
 
-const PRIORITY = 'Microsoft.VSTS.Common.Priority'
-const SEVERITY = 'Microsoft.VSTS.Common.Severity'
-/** Azure DevOps' priorities, when the type does not list its own. */
-const PRIORITIES = ['1', '2', '3', '4']
 /** The row of a menu that empties the field. */
 const NONE = '\u0000none'
 
@@ -71,17 +65,24 @@ export function useWrite(item: ItemDetail, reload: () => void) {
 const withField = (item: ItemDetail, ref: string, value: Partial<FieldValue>) => item.fields.map((f) => (f.ref === ref ? { ...f, ...value } : f))
 
 /** Typed text as a number of the field, or why not. Blank empties it. */
-function numberOf(text: string, name: string, integer: boolean): number | null {
+export function numberOf(text: string, name: string, integer: boolean): number | null {
   if (!text.trim()) return null
   const n = Number(text.trim().replace(',', '.'))
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) throw new AdoError('other', `${name} takes ${integer ? 'a whole number' : 'a number'}`)
   return n
 }
 
-type Row = { name: string; value: ReactNode }
+/** A field's row; `top` when it stays under the title in one column. */
+type Row = { name: string; value: ReactNode; top?: boolean }
+
+/**
+ * Which fields: every one (the sidebar), or, when the page is one column, those read first (`top`: the state, who has it,
+ * how much it matters and weighs, its sprint and tags) and the rest (`rest`, under the activity).
+ */
+export type DetailsPart = 'all' | 'top' | 'rest'
 
 /** The fields, each label beside or above its value: state, who has it and the planning first, then the rest of what it holds. */
-export function Details({ write }: { write: Write }) {
+export function Details({ write, part = 'all' }: { write: Write; part?: DetailsPart }) {
   const { item } = write
   // A field emptied here keeps its row while the page is open: Azure DevOps leaves it out once it holds nothing.
   const seen = useRef(new Map<string, FieldValue>())
@@ -90,11 +91,20 @@ export function Details({ write }: { write: Write }) {
     .filter((f) => f.ref !== item.effortField?.ref)
     .map((f) => item.fields.find((x) => x.ref === f.ref) ?? { ...f, value: '', raw: '', person: undefined })
 
-  const choice = (ref: string, name: string, value: string | undefined, options: string[], toValue: (v: string) => FieldInput, shown: (v: FieldInput) => Partial<ItemDetail>) => (
+  const choice = (
+    ref: string,
+    name: string,
+    value: string | undefined,
+    options: string[],
+    toValue: (v: string) => FieldInput,
+    shown: (v: FieldInput) => Partial<ItemDetail>,
+    icon?: (v: string) => ReactNode
+  ) => (
     <ChoiceValue
       name={name}
       value={value}
       options={options}
+      icon={icon}
       onPick={(v) => {
         const to = v === null ? null : toValue(v)
         write.pick(write.fields({ [ref]: to }, shown(to)))
@@ -102,19 +112,24 @@ export function Details({ write }: { write: Write }) {
     />
   )
 
+  const priorities = item.allowed[PRIORITY] ?? PRIORITIES
+  const severities = item.allowed[SEVERITY] ?? SEVERITIES
   const rows = ([
-    { name: 'State', value: <StateButton item={item} flat /> },
-    { name: 'Assigned to', value: <Assignee write={write} /> },
+    { name: 'State', value: <StateButton item={item} flat />, top: true },
+    { name: 'Assigned to', value: <Assignee write={write} />, top: true },
     (item.priority !== undefined || item.allowed[PRIORITY]) && {
       name: 'Priority',
-      value: choice(PRIORITY, 'Priority', item.priority?.toString(), item.allowed[PRIORITY] ?? PRIORITIES, Number, (v) => ({ priority: typeof v === 'number' ? v : undefined }))
+      top: true,
+      value: choice(PRIORITY, 'Priority', item.priority?.toString(), priorities, Number, (v) => ({ priority: typeof v === 'number' ? v : undefined }), (v) => <PriorityMark value={v} values={priorities} />)
     },
     (item.severity !== undefined || item.allowed[SEVERITY]) && {
       name: 'Severity',
-      value: choice(SEVERITY, 'Severity', item.severity, item.allowed[SEVERITY] ?? [], String, (v) => ({ severity: v === null ? undefined : String(v) }))
+      top: true,
+      value: choice(SEVERITY, 'Severity', item.severity, severities, String, (v) => ({ severity: v === null ? undefined : String(v) }), (v) => <SeverityMark value={v} values={severities} />)
     },
     item.effortField && {
       name: item.effortField.name,
+      top: true,
       value: (
         <InlineText
           label={item.effortField.name}
@@ -130,24 +145,87 @@ export function Details({ write }: { write: Write }) {
       )
     },
     { name: 'Area', value: <PathValue write={write} kind="area" /> },
-    { name: 'Iteration', value: <PathValue write={write} kind="iteration" /> },
+    { name: 'Iteration', value: <PathValue write={write} kind="iteration" />, top: true },
     { name: 'Parent', value: <ParentValue write={write} /> },
+    { name: 'Tags', value: <Tags item={item} />, top: true },
     item.createdBy && { name: 'Created by', value: <Who person={item.createdBy} /> },
     { name: 'Created', value: <When date={item.created} /> },
     { name: 'Updated', value: <When date={item.changed} /> },
     ...others.map((f) => ({ name: f.name, value: <FieldEditor write={write} field={f} /> }))
-  ] as (Row | false | null | undefined)[]).filter((r): r is Row => !!r)
+  ] as (Row | false | null | undefined)[]).filter((r): r is Row => !!r && (part === 'all' || !!r.top === (part === 'top')))
 
   return (
-    // Side by side once the values have room beside their labels; narrower (the sidebar), each value under its label.
-    <dl className="@container flex flex-col">
-      {rows.map((r) => (
-        <div key={r.name} className="flex flex-col py-1 @sm:min-h-8 @sm:flex-row @sm:items-start @sm:gap-3 @sm:py-0.5">
-          <dt className="wrap-break-word text-muted-foreground @sm:w-26 @sm:shrink-0 @sm:pt-1.5">{r.name}</dt>
-          <dd className="flex min-h-7 min-w-0 flex-1 flex-col justify-center">{r.value}</dd>
-        </div>
+    // Side by side once the values have room beside their labels, the labels' column as wide as the longest one (a
+    // label longer than 12rem wraps); narrower (the sidebar), each value under its label.
+    <div className="@container">
+      <dl className="flex flex-col @sm:grid @sm:grid-cols-[max-content_minmax(0,1fr)] @sm:gap-x-3">
+        {rows.map((r) => (
+          <div key={r.name} className="flex flex-col py-1 @sm:contents">
+            <dt className="wrap-break-word text-muted-foreground @sm:max-w-48 @sm:pt-2 @sm:pb-0.5">{r.name}</dt>
+            <dd className="flex min-h-7 min-w-0 flex-col justify-center @sm:py-0.5">{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+/** The row that adds what was typed as a new tag. */
+const NEW_TAG = '\u0000new'
+
+/** The tags as chips: × takes one off, + adds one of the project's, or a new one. */
+function Tags({ item }: { item: ItemDetail }) {
+  const { patch } = useApp()
+  const { found, error, search } = useListSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
+  const set = (tags: string[]) => {
+    const was = item.tags
+    patch(item.id, { tags })
+    ado.setTags(item, tags).catch((error: unknown) => {
+      patch(item.id, { tags: was })
+      const e = sayRefused(error)
+      toast.error(e.message, { description: e.description })
+    })
+  }
+  const typed = search.text.trim().replace(/;/g, ',')
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const has = (tag: string) => item.tags.some((t) => same(t, tag))
+  const add = (tag: string) => {
+    if (tag && !has(tag)) set([...item.tags, tag])
+  }
+  // The project's tag of that name first, whatever its case: "frontend" picks "Frontend" rather than adding another.
+  const existing = (found?.items ?? []).filter((t) => !has(t)).sort((a, b) => Number(same(b, typed)) - Number(same(a, typed)))
+  const isNew = !!typed && !has(typed) && !(found?.items ?? []).some((t) => same(t, typed))
+  const none = item.tags.length === 0
+  return (
+    <div className="flex flex-wrap items-center gap-1 py-1">
+      {item.tags.map((t) => (
+        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal">
+          {t}
+          <Button size="icon-xs" variant="ghost" aria-label={`Remove ${t}`} className="size-4" onClick={() => set(item.tags.filter((x) => x !== t))}>
+            <XIcon className="size-3" />
+          </Button>
+        </Badge>
       ))}
-    </dl>
+      <Picker
+        options={[...(isNew ? [{ value: NEW_TAG, label: `Add “${typed}”`, icon: <PlusIcon /> }] : []), ...existing.map((t) => ({ value: t, label: t }))]}
+        value={[]}
+        onChange={([v]) => v && add(v === NEW_TAG ? typed : v)}
+        search={search}
+        error={error}
+        placeholder="Find or add a tag"
+      >
+        {none ? (
+          // Where the other fields say "None": the same place, the same words' color.
+          <Button size="sm" variant="ghost" className={`${VALUE} -my-1 text-muted-foreground`}>
+            Add tag
+          </Button>
+        ) : (
+          <Button size="icon-xs" variant="ghost" aria-label="Add a tag" className="text-muted-foreground">
+            <PlusIcon />
+          </Button>
+        )}
+      </Picker>
+    </div>
   )
 }
 
@@ -199,16 +277,29 @@ function FieldEditor({ write, field: f }: { write: Write; field: FieldValue }) {
   )
 }
 
-/** One of a list of values, or none. */
-function ChoiceValue({ name, value, options, onPick }: { name: string; value: string | undefined; options: string[]; onPick: (value: string | null) => void }) {
+/** One of a list of values, or none; `icon`, a value's mark, in the menu and before the value. */
+function ChoiceValue({
+  name,
+  value,
+  options,
+  icon,
+  onPick
+}: {
+  name: string
+  value: string | undefined
+  options: string[]
+  icon?: (value: string) => ReactNode
+  onPick: (value: string | null) => void
+}) {
   return (
     <Picker
-      options={[...options.map((o) => ({ value: o, label: o })), ...(value !== undefined ? [{ value: NONE, label: 'None' }] : [])]}
+      options={[...options.map((o) => ({ value: o, label: o, icon: icon?.(o) })), ...(value !== undefined ? [{ value: NONE, label: 'None' }] : [])]}
       value={value === undefined ? [] : [value]}
       onChange={([v]) => v !== undefined && v !== value && onPick(v === NONE ? null : v)}
       placeholder={`${name}…`}
     >
       <Button size="sm" variant="ghost" className={VALUE}>
+        {value !== undefined && icon?.(value)}
         <span className={value === undefined ? 'truncate text-muted-foreground' : 'truncate'}>{value ?? 'None'}</span>
       </Button>
     </Picker>
@@ -262,8 +353,23 @@ function Assignee({ write }: { write: Write }) {
   )
 }
 
-/** A person of the project, or no one: me first, then who it is now (both while they match what was typed), then Azure DevOps' answer. */
-function PersonValue({ project, person, empty, onPick }: { project: string; person: Person | null; empty: string; onPick: (person: Person | null) => void }) {
+/**
+ * A person of the project, or no one: me first, then who it is now (both while they match what was typed), then Azure
+ * DevOps' answer. `children`: what opens it, else their name as a value of the sidebar.
+ */
+export function PersonValue({
+  project,
+  person,
+  empty,
+  onPick,
+  children
+}: {
+  project: string
+  person: Person | null
+  empty: string
+  onPick: (person: Person | null) => void
+  children?: ReactNode
+}) {
   const { me, scope = [] } = useApp()
   const show = usePersonName()
   const { found, error, search } = useListSearch(`people:${project}:${JSON.stringify(scope)}`, (ask) => ado.people(project, scope, ask), { lazy: true })
@@ -286,12 +392,14 @@ function PersonValue({ project, person, empty, onPick }: { project: string; pers
       error={error}
       placeholder="Pick someone…"
     >
-      <Button size="sm" variant="ghost" className={VALUE}>
-        <PersonMark person={person} />
-        <span className={person ? 'truncate' : 'truncate text-muted-foreground'} title={person?.name}>
-          {person ? show(person) : empty}
-        </span>
-      </Button>
+      {children ?? (
+        <Button size="sm" variant="ghost" className={VALUE}>
+          <PersonMark person={person} />
+          <span className={person ? 'truncate' : 'truncate text-muted-foreground'} title={person?.name}>
+            {person ? show(person) : empty}
+          </span>
+        </Button>
+      )}
     </Picker>
   )
 }
@@ -323,7 +431,7 @@ function PathValue({ write, kind }: { write: Write; kind: PathKind }) {
 function ParentValue({ write }: { write: Write }) {
   const { item } = write
   const { scope = [] } = useApp()
-  const navigate = useNavigate()
+  const go = useGoToItem()
   const { found, error, search } = useListSearch(`parents:${item.project}`, (ask) => ado.choices('parent', { base: 'all', text: '', filters: { project: [item.project] } }, scope, ask), { lazy: true })
   const parent = item.parentRef
   const options = [
@@ -340,7 +448,7 @@ function ParentValue({ write }: { write: Write }) {
   return (
     <div className="group/parent flex min-w-0 items-center gap-1">
       {parent && (
-        <Button size="sm" variant="ghost" className={`${VALUE} shrink hover:underline`} title={parent.title} onClick={() => void navigate(itemPath(parent.id))}>
+        <Button size="sm" variant="ghost" className={`${VALUE} shrink hover:underline`} title={parent.title} onClick={() => go(parent.id)}>
           {parent.item && <TypeMark type={parent.item.type} />}
           <span className="truncate">{parent.title ?? `#${parent.id}`}</span>
         </Button>

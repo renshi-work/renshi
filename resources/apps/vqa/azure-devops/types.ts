@@ -74,6 +74,10 @@ export interface WorkItem {
   /** Story points, effort or size: the process' effort field. */
   effort?: number
   priority?: number
+  /** Its place in the team's backlog and on Azure DevOps' boards (the process' order field), lowest first. */
+  rank?: number
+  /** A bug's: '2 - High' and the like. */
+  severity?: string
   created: string
   changed: string
 }
@@ -130,10 +134,34 @@ export interface Query {
 }
 /** What a list's sections are, or a board's lanes (its columns being the states): `none`, one list, no lanes. */
 export type Grouping = 'state' | 'parent' | 'type' | 'assignee' | 'none'
-/** What a list's rows show after the title: the sessions on it, its tags, state, assignee, last change or effort. */
-export type Column = 'sessions' | 'tags' | 'state' | 'assignee' | 'changed' | 'effort'
+/** What a list's rows show: its priority before the type, then after the title its severity, the sessions on it, its tags, state, assignee, last change or effort. */
+export type Column = 'priority' | 'severity' | 'sessions' | 'tags' | 'state' | 'assignee' | 'changed' | 'effort'
 /** A board's column: a state, by name. */
 export type StateColumn = `state:${string}`
+/** What a board's cards show besides their type, id and title. */
+export type CardField = 'priority' | 'severity' | 'effort' | 'assignee' | 'tags' | 'state' | 'sessions' | 'changed'
+/**
+ * What a card edits of its work item, by its type: the values its priority and severity may take (empty: Azure DevOps'
+ * usual ones), its effort field (story points, effort or size). Each absent when the type has no such field.
+ */
+export interface CardEdits {
+  priority?: string[]
+  severity?: string[]
+  effort?: { ref: string; name: string }
+}
+export const PRIORITY = 'Microsoft.VSTS.Common.Priority'
+export const SEVERITY = 'Microsoft.VSTS.Common.Severity'
+/** A card's field as `View.hidden` names it. */
+export type HiddenCard = `card:${CardField}`
+/** What orders the cards of a board's column: Azure DevOps' board order, a date, a field. */
+export type SortBy = 'rank' | 'changed' | 'created' | 'priority' | 'severity' | 'effort' | 'title' | 'id'
+export interface Sort {
+  by: SortBy
+  /** Highest, latest or last first. */
+  desc: boolean
+}
+/** A board's order until the user picks one: the latest change first, as the lists are read. */
+export const DEFAULT_SORT: Sort = { by: 'changed', desc: true }
 
 /** A tab of the app: the user's, every one (the first launch makes one, Assigned to me). Its name is its path: no two share one. */
 export interface View extends Query {
@@ -143,8 +171,10 @@ export interface View extends Query {
   group: Grouping
   /** A list's rows under their parents, at any depth, in whatever group (a board's lanes and the backlog: never). */
   hierarchy: boolean
-  /** The columns it leaves out: its list's (so one Renshi adds later shows) and its board's states (so a state added later shows). */
-  hidden: (Column | StateColumn)[]
+  /** What it leaves out (so one added later shows): its list's columns, its board's states and its cards' fields. */
+  hidden: (Column | StateColumn | HiddenCard)[]
+  /** Its board's order within each column. */
+  sort: Sort
   /** Tells of work items that enter it. */
   notify: boolean
   position: number
@@ -256,7 +286,6 @@ export interface ItemDetail extends WorkItem {
   url: string
   /** Its rich text fields, in the page's order: those that hold something, and those its type is about (a bug's repro steps). */
   texts: TextField[]
-  severity?: string
   /** The values its type's picklists may take (priority, severity, …), by reference name, in the process' order. */
   allowed: Record<string, string[]>
   /** The process' effort field (story points, effort, size), when its type has it. */
@@ -374,6 +403,8 @@ export interface AdoData {
   setState(item: WorkItem, state: string): Promise<void>
   assign(item: WorkItem, person: Person | null): Promise<void>
   setTags(item: WorkItem, tags: string[]): Promise<void>
+  /** What a board's card may edit of it: its type's priority, severity and effort fields. */
+  cardEdits(item: WorkItem): Promise<CardEdits>
   /** Sets fields, by reference name; null empties one. `markdown`: the rich text fields written in Markdown. */
   update(item: WorkItem, values: Record<string, FieldInput>, markdown?: string[]): Promise<void>
   /** Under another parent, or none. */

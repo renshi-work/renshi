@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, format, isSameMonth, isThisYear, parseISO, startOfDay } from 'date-fns'
-import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sprint, type State, type StateColumn, type Tone, type View, type WorkItem } from './types'
+import { toneOf, type Choice, type Facet, type Filters, type Grouping, type ItemType, type Person, type Query, type Sort, type SortBy, type Sprint, type State, type StateColumn, type Tone, type View, type WorkItem } from './types'
 
 /**
  * A view is a tab: what it keeps is in the app's database (server.ts), what the user changed on it since is in its
@@ -277,6 +277,38 @@ export const statesInOrder = (states: State[]): State[] =>
  */
 export const boardColumns = (states: State[], items: WorkItem[], hidden: View['hidden']): State[] =>
   statesInOrder([...states, ...items.map((i) => i.state)]).filter((s) => !hidden.includes(stateColumn(s.name)))
+
+// ---- a board's order ----
+
+/** The choices of Sort by, each with the way it first goes when picked: the latest, the most urgent, the biggest first. */
+export const SORTS: Record<SortBy, { name: string; desc: boolean }> = {
+  rank: { name: 'Board order', desc: false },
+  changed: { name: 'Last change', desc: true },
+  created: { name: 'Created', desc: true },
+  priority: { name: 'Priority', desc: false },
+  severity: { name: 'Severity', desc: false },
+  effort: { name: 'Effort', desc: true },
+  title: { name: 'Title', desc: false },
+  id: { name: 'ID', desc: true }
+}
+const sortValue = (item: WorkItem, by: SortBy): string | number | undefined =>
+  by === 'changed' || by === 'created' ? Date.parse(item[by]) : by === 'title' ? item.title : item[by]
+
+/**
+ * Work items in a board's order. Those without the value (a story's severity, an unestimated effort) go last whichever
+ * way it goes; ties keep the list's order. Board order is Azure DevOps' own: the process' rank, as its boards and
+ * backlogs show it.
+ */
+export function sortItems(items: WorkItem[], { by, desc }: Sort): WorkItem[] {
+  const at = new Map(items.map((i, n) => [i.id, n]))
+  return [...items].sort((a, b) => {
+    const x = sortValue(a, by)
+    const y = sortValue(b, by)
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined) || at.get(a.id)! - at.get(b.id)!
+    const order = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'en', { numeric: true, sensitivity: 'base' }) : x - y
+    return (desc ? -order : order) || at.get(a.id)! - at.get(b.id)!
+  })
+}
 
 /** A key press the page's shortcuts may take: not typed in a field, no menu or dialog open, no modifier (⌥ when `alt`). */
 export function shortcutKey(e: KeyboardEvent, { alt = false } = {}): boolean {

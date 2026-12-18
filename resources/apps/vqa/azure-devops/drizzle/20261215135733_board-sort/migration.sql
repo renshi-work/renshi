@@ -1,0 +1,1 @@
+ALTER TABLE `views` ADD `sort` text DEFAULT '{"by":"changed","desc":true}' NOT NULL;

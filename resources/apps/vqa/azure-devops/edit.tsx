@@ -138,12 +138,15 @@ export function RichField({
   text,
   markdown,
   placeholder,
+  narrow,
   onSave
 }: {
   title: string
   text?: RichText
   markdown: boolean
   placeholder: string
+  /** A narrow page: the block handle without its +. */
+  narrow: boolean
   /** The HTML, or the Markdown as the editor wrote it. */
   onSave: (value: string) => Promise<void>
 }) {
@@ -158,6 +161,7 @@ export function RichField({
         placeholder={placeholder}
         imageSrc={(src: string) => picture(src).catch(() => src)}
         linkAttributes={['data-vss-mention']}
+        blockAdd={!narrow}
         onChange={auto.change}
         onBlur={() => void auto.flush()}
       />

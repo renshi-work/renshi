@@ -18,6 +18,8 @@ const DEEPER = 40
 const BATCH = 200
 
 export const EFFORT = ['Microsoft.VSTS.Scheduling.StoryPoints', 'Microsoft.VSTS.Scheduling.Effort', 'Microsoft.VSTS.Scheduling.Size']
+/** The processes' order fields: Agile and CMMI rank by StackRank, Scrum by BacklogPriority. */
+const RANK = ['Microsoft.VSTS.Common.StackRank', 'Microsoft.VSTS.Common.BacklogPriority']
 export const ROW_FIELDS = [
   'System.Id',
   'System.Rev',
@@ -34,7 +36,9 @@ export const ROW_FIELDS = [
   'System.CreatedDate',
   'System.ChangedDate',
   'Microsoft.VSTS.Common.Priority',
-  ...EFFORT
+  'Microsoft.VSTS.Common.Severity',
+  ...EFFORT,
+  ...RANK
 ]
 
 export type Lists = ReturnType<typeof lists>
@@ -71,8 +75,11 @@ export function lists(client: Client, meta: Metadata) {
   async function toItems(found: any[]): Promise<WorkItem[]> {
     const projects = [...new Set(found.map((w) => String(w.fields['System.TeamProject'])))]
     const known = new Map(await each(projects, async (p) => [p, await types(p).catch(() => [])] as const))
-    const efforts = new Map(await each(projects, async (p) => [p, (await process(p).catch(() => null))?.effort] as const))
-    return found.map((w) => toItem(w, known.get(String(w.fields['System.TeamProject'])) ?? [], efforts.get(String(w.fields['System.TeamProject']))))
+    const processes = new Map(await each(projects, async (p) => [p, await process(p).catch(() => null)] as const))
+    return found.map((w) => {
+      const project = String(w.fields['System.TeamProject'])
+      return toItem(w, known.get(project) ?? [], processes.get(project) ?? undefined)
+    })
   }
 
   const load = async (list: number[]) => toItems(await raw(list, ROW_FIELDS))
@@ -229,9 +236,11 @@ export function lists(client: Client, meta: Metadata) {
   return { wiql, savedQuery, raw, toItems, load, page, more, projectsOf, scopeOf, family, familyOf, searchWiql, backlogWiql, viewIds, backlog, savedQueries }
 }
 
-function toItem(w: any, known: TypeInfo[], effortField?: string): WorkItem {
+function toItem(w: any, known: TypeInfo[], fieldsOf?: { effort?: string; order: string }): WorkItem {
   const f = w.fields
-  const effort = [effortField, ...EFFORT].flatMap((ref) => (ref && typeof f[ref] === 'number' ? [f[ref] as number] : []))[0]
+  const number = (refs: (string | undefined)[]) => refs.flatMap((ref) => (ref && typeof f[ref] === 'number' ? [f[ref] as number] : []))[0]
+  const effort = number([fieldsOf?.effort, ...EFFORT])
+  const rank = number([fieldsOf?.order, ...RANK])
   return {
     id: w.id,
     rev: w.rev ?? f['System.Rev'],
@@ -246,7 +255,9 @@ function toItem(w: any, known: TypeInfo[], effortField?: string): WorkItem {
     tags: tagsOf(f['System.Tags']),
     ...(typeof f['System.Parent'] === 'number' && { parent: f['System.Parent'] }),
     ...(effort !== undefined && { effort }),
+    ...(rank !== undefined && { rank }),
     ...(typeof f['Microsoft.VSTS.Common.Priority'] === 'number' && { priority: f['Microsoft.VSTS.Common.Priority'] }),
+    ...(f['Microsoft.VSTS.Common.Severity'] && { severity: String(f['Microsoft.VSTS.Common.Severity']) }),
     created: f['System.CreatedDate'],
     changed: f['System.ChangedDate']
   }

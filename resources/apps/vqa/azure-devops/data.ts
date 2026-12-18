@@ -3,8 +3,9 @@ import { adoClient, enc, FILE, SIGNED_IN, type Op } from './client'
 import { fits, toolbarSearch } from './toolbar-search-queries'
 import { activeFacets, inSprintOrder, sprintHint, statesInOrder } from './listing'
 import { both, isIn, isNotIn, itemId, says, select, wordsOf } from './wiql'
+import { EFFORT } from './lists'
 import { FIRST, MOST, pathOf, workItems } from './work-items'
-import { AdoError, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type PathKind, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
+import { AdoError, PRIORITY, SEVERITY, toneOf, type AdoData, type Category, type Choice, type ItemType, type ChoiceAsk, type Facet, type Found, type PathKind, type Person, type Query, type Scope, type Sprint, type Tone, type WorkItem } from './types'
 
 /** Everything the pages ask Azure DevOps. */
 
@@ -286,6 +287,22 @@ export const ado: AdoData = {
   setState: (item, state) => read.setState(item, state),
   assign: (item, person) => read.assign(item, person),
   setTags: (item, tags) => read.setTags(item, tags),
+  async cardEdits(item) {
+    const [own, effortRef, known] = await Promise.all([
+      read.typeFields(item.project, item.type.name).catch(() => new Map<string, { allowed: string[] }>()),
+      read.process(item.project).then((p) => p.effort, () => undefined),
+      read.fields().catch(() => new Map<string, { name: string }>())
+    ])
+    // A type Azure DevOps did not describe: the fields the work item holds.
+    const has = (ref: string, holds: boolean) => (own.size ? own.has(ref) : holds)
+    const values = (ref: string, holds: boolean) => (has(ref, holds) ? (own.get(ref)?.allowed ?? []) : undefined)
+    const effort = [effortRef, ...EFFORT].find((ref): ref is string => !!ref && has(ref, item.effort !== undefined))
+    return {
+      priority: values(PRIORITY, item.priority !== undefined),
+      severity: values(SEVERITY, item.severity !== undefined),
+      ...(effort && { effort: { ref: effort, name: known.get(effort)?.name ?? 'Effort' } })
+    }
+  },
   update: (item, values, markdown) => read.update(item, values, markdown),
   setParent: (item, parent) => read.setParent(item, parent),
   paths: (project, kind) => tree(project, kind),

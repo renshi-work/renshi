@@ -14,7 +14,6 @@ import { chatProfile, hasAppTools, isNoProfile } from '../../shared/profiles'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { ContextSkill, ContextVariable } from '../../shared/core/context'
 import { isMac, isWindows, osName } from '../platform'
-import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing, projectIdentities } from '../../features/browsers/main'
 import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
@@ -306,10 +305,9 @@ function appRepositorySection(path: string | undefined): string {
   return `\n# Application source\nThe source code of the application under test is in a separate repository at ${path} (the project folder may only hold tests). Reading it is optional: look there when you need to understand intended behaviour, routes, API contracts, validation rules, feature flags or seed data, or to locate the code behind a bug. Treat it as read-only: do not edit files, switch branches, commit or install anything there unless the user asks.\n`
 }
 
-/** The project's Playwright config, as the session's tests use it (features/tests). */
-/** The built-in tests' config, only while they stand in for the Testing app (which says what it does in its own server's line). */
+/** The Playwright config of the session's folder, only while the built-in tests stand in for the Testing app (which says what it does in its own server's line). */
 const testConfig = (meta: SessionMeta) =>
-  builtInTestsReason(meta.project) ? pickConfig(getProject(meta.project)?.tests, testingConfigOf(meta.project) ?? getSettings().projects[meta.project]?.testConfig) : undefined
+  builtInTestsReason(meta.project) ? pickConfig(meta.tests, testingConfigOf(meta.project) ?? getSettings().projects[meta.project]?.testConfig) : undefined
 
 /** The name the user asked to be called in onboarding (Settings → General). */
 function userSection(): string {

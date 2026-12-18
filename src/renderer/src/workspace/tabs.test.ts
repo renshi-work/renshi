@@ -20,9 +20,10 @@ beforeAll(async () => {
 const testing = (error?: string) =>
   [{ id: 't', app: 'vqa/testing', name: 'Testing', views: [{ id: 'v', name: 'Testing', path: '/', place: 'sessions' }], connectors: { tests: { tools: [], ...(error && { error }) } } }] as unknown as Settings['apps']
 
-const session = (artifacts: unknown[], tests = false, apps = testing('It did not build.')) => ({
-  data: { meta: { cwd: '/repo', project: '/repo' }, artifacts } as unknown as SessionData,
-  project: { path: '/repo', git: true, ...(tests && { tests: {} }) } as Project,
+/** `tests`: the session's folder has a Playwright config; `projectTests`: the project folder has one. */
+const session = (artifacts: unknown[], tests = false, { projectTests = false, draft = false, apps = testing('It did not build.') } = {}) => ({
+  data: { meta: { cwd: '/repo', project: '/repo', ...(tests && { tests: {} }), ...(draft && { draft: {} }) }, artifacts } as unknown as SessionData,
+  project: { path: '/repo', git: true, ...(projectTests && { tests: {} }) } as Project,
   apps
 })
 
@@ -38,8 +39,8 @@ describe('workspace tab registry', () => {
 
   it('has the test tabs only while they stand in for the Testing app, installed there and down', () => {
     const { absentWorkspaceTabs } = registry
-    expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }], true, testing()))).toEqual(['uploads', 'tests', 'batches'])
-    expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }], true, []))).toEqual(['uploads', 'tests', 'batches'])
+    expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }], true, { apps: testing() }))).toEqual(['uploads', 'tests', 'batches'])
+    expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }], true, { apps: [] }))).toEqual(['uploads', 'tests', 'batches'])
     expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }], true))).toEqual(['uploads'])
   })
 
@@ -50,6 +51,13 @@ describe('workspace tab registry', () => {
     expect(absentWorkspaceTabs(session([{ kind: 'test-batch', id: 'b' }]))).toEqual(['uploads'])
     expect(absentWorkspaceTabs(session([{ kind: 'upload', id: 'u' }]))).toEqual(['uploads', 'tests', 'batches'])
     expect(absentWorkspaceTabs(session([{ kind: 'upload', id: 'u', sent: true }], true))).toEqual([])
+  })
+
+  it('shows the test tabs by the session\'s own folder, the project folder\'s only for a draft', () => {
+    const { absentWorkspaceTabs } = registry
+    expect(absentWorkspaceTabs(session([], false, { projectTests: true }))).toEqual(['uploads', 'tests', 'batches'])
+    expect(absentWorkspaceTabs(session([], true, { projectTests: false }))).toEqual(['uploads'])
+    expect(absentWorkspaceTabs(session([], false, { projectTests: true, draft: true }))).toEqual(['uploads'])
   })
 
   it('leaves out of the launcher what the session lacks, Captures and Downloads until they hold one, Changes outside git', () => {

@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger,
   Kbd,
   Skeleton,
-  toast,
   Tooltip,
   TooltipTrigger
 } from '@renshi/ui'
@@ -22,8 +21,9 @@ import {
   GitBranchIcon,
   GitCommitHorizontalIcon,
   GitPullRequestIcon,
+  Maximize2Icon,
   MoreHorizontalIcon,
-  PlusIcon,
+  PanelRightIcon,
   RocketIcon,
   XIcon
 } from 'lucide-react'
@@ -36,9 +36,9 @@ import { itemPath, workItemItem } from './items'
 import { shortcutKey } from './listing'
 import { writeMarkdown } from './markdown'
 import { ItemContextMenu, ItemMenuItems } from './menu'
-import { attempt, Picker, PersonMark, sayRefused, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
-import { useListSearch } from './list-search'
-import { useApp, useLast } from './shared'
+import { attempt, PersonMark, StateMark, Trouble, TypeMark, type ItemLinkState } from './parts'
+import { withItem, type Panel } from './panel'
+import { useApp, useGoToItem, useLast } from './shared'
 import { AdoError, type Attachment, type DevLink, type DevStatus, type ItemDetail, type ItemRef } from './types'
 import { Badge, Button, TooltipContent } from './ui'
 
@@ -51,9 +51,19 @@ const seen = new Map<number, { value: ItemDetail; at: number }>()
  */
 export function ItemPage() {
   const id = Number(useParams().id)
-  const navigate = useNavigate()
-  const embedded = useEmbedded()
   const from = (useLocation().state as ItemLinkState)?.list
+  return <ItemView id={id} from={from} />
+}
+
+/**
+ * A work item, as its page or (`panel`) in a view's side panel, beside the list. In the panel, previous / next show
+ * the list's next one there, and Esc closes it. A list's own J and K move its highlight, which the panel follows;
+ * `stepKeys` (a board, which has none): the panel's J and K step.
+ */
+export function ItemView({ id, from, panel, stepKeys }: { id: number; from?: NonNullable<ItemLinkState>['list']; panel?: Panel; stepKeys?: boolean }) {
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const embedded = useEmbedded()
   const { patched, setFocus } = useApp()
   const [recent, setRecent, recentRead] = useStored<number[]>('recent', [])
 
@@ -83,17 +93,28 @@ export function ItemPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, recentRead])
 
+  // In the panel the page keeps its view's name.
+  const inPanel = !!panel
   const title = item ? `#${item.id} ${item.title}` : `#${id}`
-  useEffect(() => void setTitle(title), [title])
+  useEffect(() => void (!inPanel && setTitle(title)), [title, inPanel])
 
   // Stepping replaces the page (no Back step per work item) and keeps the list it came from.
   const index = from ? from.ids.indexOf(id) : -1
   const step = (by: number) => {
     const other = index >= 0 ? from?.ids[index + by] : undefined
-    return other ? () => void navigate(itemPath(other), { replace: true, state: { list: from } }) : undefined
+    if (!other) return undefined
+    return () => {
+      setFocus(other)
+      if (panel) panel.show(other, from)
+      else void navigate(itemPath(other), { replace: true, state: { list: from } })
+    }
   }
   const prev = step(-1)
   const next = step(1)
+  /** The panel's work item as its page, Back coming to the list with the panel. */
+  const expand = () => void navigate(itemPath(id), { state: { list: { name: from?.name ?? '', ids: from?.ids ?? [], path: pathname + withItem(search) } } satisfies ItemLinkState })
+  /** The page's work item in the side panel of the view it was opened from, in place of the page. */
+  const toPanel = from?.path ? () => void navigate(withItem(from.path!, id), { replace: true, state: { list: from } }) : undefined
 
   // In Notifications the keys are the list's. A and S hand the work item over as the ⋯'s Attach to chat and Start session.
   const chat = useChatOnScreen()
@@ -101,9 +122,9 @@ export function ItemPage() {
     if (embedded) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !shortcutKey(e)) return
-      if (e.key === 'j') next?.()
-      else if (e.key === 'k') prev?.()
-      else if (e.key === 'Escape') void (from ? navigate(-1) : navigate('/'))
+      if (e.key === 'j' && (!panel || stepKeys)) next?.()
+      else if (e.key === 'k' && (!panel || stepKeys)) prev?.()
+      else if (e.key === 'Escape') void (panel ? panel.close() : from ? navigate(-1) : navigate('/'))
       else if (e.key === 'a' && item && chat) attachToChat(workItemItem(item, item, shownComments?.comments))
       else if (e.key === 's' && item) void startSession(workItemItem(item, item, shownComments?.comments))
       else return
@@ -113,24 +134,51 @@ export function ItemPage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const where = from && `${index + 1} / ${from.ids.length} in ${from.name}`
+  const steps = from && index >= 0 && (
+    <>
+      <Step label="Previous work item" keyName="K" where={where!} onClick={prev}>
+        <ChevronUpIcon />
+      </Step>
+      <Step label="Next work item" keyName="J" where={where!} onClick={next}>
+        <ChevronDownIcon />
+      </Step>
+    </>
+  )
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <AppToolbar>
         <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
-          {from && index >= 0 && (
-            <>
-              <Step label="Previous work item" keyName="K" where={`${index + 1} / ${from.ids.length} in ${from.name}`} onClick={prev}>
-                <ChevronUpIcon />
-              </Step>
-              <Step label="Next work item" keyName="J" where={`${index + 1} / ${from.ids.length} in ${from.name}`} onClick={next}>
-                <ChevronDownIcon />
-              </Step>
-            </>
-          )}
+          {steps}
           {item && <Crumb item={item} comments={shownComments?.comments} />}
         </div>
         {item && <Actions item={item} comments={shownComments?.comments} />}
-        {!embedded && <ToolbarSearch />}
+        {panel ? (
+          <>
+            <Tip label="Open as full page">
+              <Button size="icon-sm" variant="ghost" aria-label="Open as full page" onClick={expand}>
+                <Maximize2Icon />
+              </Button>
+            </Tip>
+            <Tip label="Close" keyName="Esc">
+              <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={panel.close}>
+                <XIcon />
+              </Button>
+            </Tip>
+          </>
+        ) : (
+          <>
+            {toPanel && (
+              <Tip label="Open in side panel">
+                <Button size="icon-sm" variant="ghost" aria-label="Open in side panel" onClick={toPanel}>
+                  <PanelRightIcon />
+                </Button>
+              </Tip>
+            )}
+            {!embedded && <ToolbarSearch />}
+          </>
+        )}
       </AppToolbar>
       {item ? (
         <Page
@@ -158,6 +206,19 @@ export function ItemPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** A toolbar button's name, and its key, shown at once on hover. */
+function Tip({ label, keyName, children }: { label: string; keyName?: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {keyName && <Kbd className="ml-1.5">{keyName}</Kbd>}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -211,14 +272,14 @@ function Step({ label, keyName, where, onClick, children }: { label: string; key
 
 /** Where it sits and what it is: its project and parent, its type and id, in the toolbar so the id stays in sight. */
 function Crumb({ item, comments }: { item: ItemDetail; comments?: Comments }) {
-  const navigate = useNavigate()
+  const go = useGoToItem()
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
       <span className="max-w-40 shrink-0 truncate">{item.project}</span>
       <ChevronRightIcon className="size-3 shrink-0" />
       {item.parentRef && (
         <>
-          <button type="button" className="min-w-0 truncate hover:text-foreground" onClick={() => item.parentRef && void navigate(itemPath(item.parentRef.id))}>
+          <button type="button" className="min-w-0 truncate hover:text-foreground" onClick={() => item.parentRef && go(item.parentRef.id)}>
             {item.parentRef.title ?? `#${item.parentRef.id}`}
           </button>
           <ChevronRightIcon className="size-3 shrink-0" />
@@ -265,7 +326,8 @@ function useWide(width: number) {
 /**
  * Ordered for someone who must check the work: the title and the texts, the files, the parent, the children and the
  * related work items, then the discussion; the fields in the sidebar. Everything shown is edited in place (edit.tsx, fields.tsx).
- * One column when the pane is narrow, the fields under the title.
+ * One column when the pane is narrow: the fields read first under the title (state, assignee, priority, severity,
+ * effort, sprint, tags), the development after the related work items, the other fields last, under the activity.
  */
 function Page({
   item,
@@ -283,12 +345,12 @@ function Page({
   const marked = useSearchParams()[0].get('comment')
   const [wide, measured] = useWide(WIDE)
   const write = useWrite(item, reloadItem)
-  const sidebar = <Panel write={write} />
 
   return (
     <div ref={measured} className="min-h-0 flex-1">
       <div className={cn('flex h-full', wide ? 'flex-row overflow-hidden' : 'scrollbar-none flex-col overflow-y-auto')}>
-        <div className={cn('min-w-0', wide ? 'scrollbar-none flex-1 overflow-y-auto px-7 pt-5 pb-10' : 'p-4')}>
+        {/* Left of the text, room for the rich text editors' block handle, which sits outside it: + and grip, the grip alone when narrow. */}
+        <div className={cn('min-w-0', wide ? 'scrollbar-none flex-1 overflow-y-auto pt-5 pr-7 pb-10 pl-14' : 'py-4 pr-4 pl-8')}>
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             {trouble}
             <header className="flex flex-col">
@@ -302,7 +364,11 @@ function Page({
                 }}
               />
             </header>
-            {!wide && <div className="flex flex-col gap-6 border-b pb-5">{sidebar}</div>}
+            {!wide && (
+              <div className="border-b pb-5">
+                <Details write={write} part="top" />
+              </div>
+            )}
             {item.texts.map((t) => (
               <RichField
                 key={t.ref}
@@ -310,6 +376,7 @@ function Page({
                 text={t.text}
                 markdown={t.format === 'markdown'}
                 placeholder={`Add ${t.name.toLowerCase()}`}
+                narrow={!wide}
                 onSave={async (value) => {
                   const source = t.text && 'markdown' in t.text ? t.text.markdown : { text: '', mentions: [] }
                   const markdown = t.format === 'markdown'
@@ -350,10 +417,24 @@ function Page({
                 </div>
               </Section>
             )}
+            {!wide && item.dev.length > 0 && (
+              <Section title="Development">
+                <Development links={item.dev} />
+              </Section>
+            )}
             <Discussion key={item.id} item={item} first={comments} marked={marked} reload={reload} />
+            {!wide && (
+              <Section title="Details">
+                <Details write={write} part="rest" />
+              </Section>
+            )}
           </div>
         </div>
-        {wide && <aside className="scrollbar-none flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-5 pb-7">{sidebar}</aside>}
+        {wide && (
+          <aside className="scrollbar-none flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l px-5 pt-5 pb-7">
+            <Panel write={write} />
+          </aside>
+        )}
       </div>
     </div>
   )
@@ -361,10 +442,10 @@ function Page({
 
 /** The parent, a child or a related work item: its type, id, title, state and who has it. */
 function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
-  const navigate = useNavigate()
+  const go = useGoToItem()
   const it = ref_.item
   const row = (
-    <button type="button" className="flex h-8 items-center gap-2.5 px-2.5 text-left text-sm hover:bg-muted/50" onClick={() => void navigate(itemPath(ref_.id))}>
+    <button type="button" className="flex h-8 items-center gap-2.5 px-2.5 text-left text-sm hover:bg-muted/50" onClick={() => go(ref_.id)}>
       {it && <TypeMark type={it.type} className="size-3.5" />}
       <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{ref_.id}</span>
       {label && <span className="shrink-0 text-muted-foreground">{label}</span>}
@@ -381,15 +462,12 @@ function Related({ ref_, label }: { ref_: ItemRef; label?: string }) {
   return it ? <ItemContextMenu item={it}>{row}</ItemContextMenu> : row
 }
 
-/** The fields, then the tags and the development. */
+/** The sidebar: the fields (the tags among them), then the development. */
 function Panel({ write }: { write: Write }) {
   const { item } = write
   return (
     <>
       <Details write={write} />
-      <PanelSection title="Tags">
-        <Tags item={item} />
-      </PanelSection>
       {item.dev.length > 0 && (
         <PanelSection title="Development">
           <Development links={item.dev} />
@@ -405,64 +483,6 @@ const PanelSection = ({ title, children }: { title: string; children: ReactNode 
     {children}
   </section>
 )
-
-/** The row that adds what was typed as a new tag. */
-const NEW_TAG = '\u0000new'
-
-/** The tags as chips: × takes one off, + adds one of the project's, or a new one. */
-function Tags({ item }: { item: ItemDetail }) {
-  const { patch } = useApp()
-  const { found, error, search } = useListSearch(`tags:${item.project}`, (ask) => ado.tags(item.project, ask), { lazy: true })
-  const set = (tags: string[]) => {
-    const was = item.tags
-    patch(item.id, { tags })
-    ado.setTags(item, tags).catch((error: unknown) => {
-      patch(item.id, { tags: was })
-      const e = sayRefused(error)
-      toast.error(e.message, { description: e.description })
-    })
-  }
-  const typed = search.text.trim().replace(/;/g, ',')
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const has = (tag: string) => item.tags.some((t) => same(t, tag))
-  const add = (tag: string) => {
-    if (tag && !has(tag)) set([...item.tags, tag])
-  }
-  // The project's tag of that name first, whatever its case: "frontend" picks "Frontend" rather than adding another.
-  const existing = (found?.items ?? []).filter((t) => !has(t)).sort((a, b) => Number(same(b, typed)) - Number(same(a, typed)))
-  const isNew = !!typed && !has(typed) && !(found?.items ?? []).some((t) => same(t, typed))
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {item.tags.map((t) => (
-        <Badge key={t} variant="secondary" className="gap-0.5 pr-0.5 font-normal">
-          {t}
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={`Remove ${t}`}
-            className="size-4"
-            onClick={() => set(item.tags.filter((x) => x !== t))}
-          >
-            <XIcon className="size-3" />
-          </Button>
-        </Badge>
-      ))}
-      <Picker
-        options={[...(isNew ? [{ value: NEW_TAG, label: `Add “${typed}”`, icon: <PlusIcon /> }] : []), ...existing.map((t) => ({ value: t, label: t }))]}
-        value={[]}
-        onChange={([v]) => v && add(v === NEW_TAG ? typed : v)}
-        search={search}
-        error={error}
-        placeholder="Find or add a tag"
-      >
-        <Button size="xs" variant="ghost" className="font-normal text-muted-foreground">
-          <PlusIcon data-icon="inline-start" />
-          Add tag
-        </Button>
-      </Picker>
-    </div>
-  )
-}
 
 const DEV_ICONS = { pr: GitPullRequestIcon, commit: GitCommitHorizontalIcon, branch: GitBranchIcon, build: RocketIcon, other: ExternalLinkIcon }
 const PR_STATUS: Record<NonNullable<DevStatus['status']>, { label: string; variant: 'info' | 'success' | 'secondary' | 'outline' }> = {

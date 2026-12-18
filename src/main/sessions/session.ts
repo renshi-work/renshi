@@ -53,10 +53,9 @@ import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
 import { SessionUploads, electronImages } from '../../features/uploads/main'
-import { nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import { detectTests, nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
 import { SessionFindings } from '../../features/findings/main'
 import { NotesSlice, notesFiles } from '../../features/notes/main'
-import { getProject } from '../projects/projects'
 import { applySettingsAction, getSettings, agentEnv, sessionSignIns, sessionVariableList } from '../settings'
 import { findEnvironment } from '../../shared/core/environments'
 import { reportError, track } from '../telemetry'
@@ -78,6 +77,9 @@ export async function sendFirstMessage(chat: Chat, opts: ChatOptions) {
   const prompt = firstWords(opts)
   if (prompt) await chat.send([{ text: prompt }])
 }
+
+/** The sessions' Playwright config walks, one after the other (`Session.syncTests`): at launch every session asks. */
+let detecting: Promise<void> = Promise.resolve()
 
 /** "Login checks 2" for a branch of "Login checks" (the next number no chat of the session has). */
 export function branchName(name: string, taken: string[]): string {
@@ -285,7 +287,7 @@ export class Session {
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
       cwd: () => this.meta.cwd,
-      config: () => pickConfig(getProject(this.meta.project)?.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
+      config: () => pickConfig(this.meta.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
       environment: () => this.meta.environment?.name,
       reporterDir: join(app.getPath('userData'), 'playwright'),
       runner: nodePlaywright(this.jobs)
@@ -552,6 +554,7 @@ export class Session {
     this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
+    void this.syncTests()
   }
 
   /** The pull request read running (one at a time), and whether another was asked for meanwhile. */
@@ -832,6 +835,31 @@ export class Session {
     if (next) worktree.checkedOut = next
     else delete worktree.checkedOut
     this.changed()
+    void this.syncTests()
+  }
+
+  // ---- tests ---------------------------------------------------------------
+
+  /**
+   * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): when the manager adds it
+   * (at launch too), at each turn's end, when its separate copy's branch moves and on Project settings' "Detect
+   * again". Saved and shown only when they changed, without bumping the session; open chats then tell their agent at
+   * its next message (their briefing's "# Automated tests" names the config). One folder walk at a time across sessions.
+   */
+  syncTests(): Promise<void> {
+    if (this.meta.draft) return Promise.resolve()
+    const run = async () => {
+      if (this.disposed) return
+      const tests = await detectTests(this.meta.cwd)
+      if (this.disposed || JSON.stringify(tests) === JSON.stringify(this.meta.tests)) return
+      if (tests) this.meta.tests = tests
+      else delete this.meta.tests
+      this.changed()
+      this.briefingsChanged()
+    }
+    const done = detecting.then(run)
+    detecting = done.catch(() => {})
+    return done
   }
 
   /** What the folder had checked out when last looked at. */

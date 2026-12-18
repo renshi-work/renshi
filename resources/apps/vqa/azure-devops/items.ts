@@ -57,7 +57,7 @@ export function workItemItem(item: WorkItem, detail?: ItemDetail, comments: Comm
     `Area: ${item.area}`,
     `Iteration: ${item.iteration}`,
     item.priority !== undefined && `Priority: ${item.priority}`,
-    detail?.severity && `Severity: ${detail.severity}`,
+    item.severity && `Severity: ${item.severity}`,
     item.effort !== undefined && `Effort: ${item.effort}`,
     item.tags.length > 0 && `Tags: ${item.tags.join(', ')}`,
     detail?.parentRef && `Parent: #${detail.parentRef.id} ${detail.parentRef.title ?? ''}`.trim(),
