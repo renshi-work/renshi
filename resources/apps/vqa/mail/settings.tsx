@@ -26,7 +26,7 @@ import { SectionHead, StateLine, useSaveAsTyped } from './settings-parts'
 import { useMailboxList } from './shell'
 import { DEFAULT_UNDO_SEND, UNDO_SEND_SECONDS, mailboxLabel, type AccountId, type AccountView, type Prefs } from './types'
 
-/** A mailbox's page in Mail's settings. */
+/** A mailbox's page in Mail's settings. Opened from the list, with `fromList`: its ‹ Mailboxes goes back. */
 export const mailboxSettingsPath = (account: AccountId) => `/settings/m/${encodeURIComponent(account)}`
 
 /**
@@ -41,7 +41,7 @@ export function MailSettings() {
   const add = useAddMailbox(accounts)
   const several = accounts.length > 1
   return (
-    <div className="flex max-w-xl flex-col gap-7 p-6">
+    <div className="box-content flex max-w-xl flex-col gap-7 p-6">
       {loading ? (
         <MailboxesLoading onAdd={add} />
       ) : accounts.length ? (
@@ -75,7 +75,7 @@ export function useAddMailbox(accounts: AccountView[]) {
       const prefs = await mail.prefs().catch(() => undefined)
       if (prefs) await mail.setPrefs(mailboxPatch(prefs, id, { name })).catch(() => undefined)
     }
-    navigate(mailboxSettingsPath(id), { state: { added: true } })
+    navigate(mailboxSettingsPath(id), { state: { added: true, fromList: true } })
   }
 }
 
@@ -112,7 +112,7 @@ function Mailboxes({ accounts, onAdd, onRetried }: { accounts: AccountView[]; on
       <div className="flex flex-col overflow-hidden rounded-xl border">
         {accounts.map((a) => {
           const state = mailboxState(a)
-          const open = () => navigate(mailboxSettingsPath(a.id))
+          const open = () => navigate(mailboxSettingsPath(a.id), { state: { fromList: true } })
           return (
             <div key={a.id} className="flex items-center gap-2 border-t pr-2 first:border-t-0 hover:bg-muted/50">
               <button

@@ -34,9 +34,9 @@ import { FIRST_ACCOUNT, MAILBOX_COLORS, mailboxLabel, type AccountView, type Pre
  */
 export function MailboxSettings() {
   const { account: id } = useParams()
-  const navigate = useNavigate()
   const location = useLocation()
   const added = (location.state as { added?: boolean } | null)?.added === true
+  const back = useBackToMailboxes()
   const { accounts, reload, loading } = useMailboxList()
   const saved = useQuery(() => mail.prefs())
   const account = accounts.find((a) => a.id === id)
@@ -46,9 +46,8 @@ export function MailboxSettings() {
   }
   const several = accounts.length > 1
   const state = mailboxState(account)
-  const back = () => navigate('/settings')
   return (
-    <div className="flex max-w-xl flex-col gap-7 p-6">
+    <div className="box-content flex max-w-xl flex-col gap-7 p-6">
       <Head account={account} several={several} onBack={back} />
       {added && !state.trouble && (
         <Alert>
@@ -261,10 +260,13 @@ function NewMessages({ account, accounts, onChanged }: { account: AccountView; a
           <span>New messages start from this mailbox.</span>
         </div>
       ) : (
-        <Button variant="outline" size="sm" className="self-start" disabled={making} onClick={() => void make()}>
-          {making ? <Spinner data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
-          Make this the default
-        </Button>
+        // In a div: a Field stretches its children (`*:w-full`), the button keeps its size.
+        <div>
+          <Button variant="outline" size="sm" disabled={making} onClick={() => void make()}>
+            {making ? <Spinner data-icon="inline-start" /> : <SendIcon data-icon="inline-start" />}
+            Make this the default
+          </Button>
+        </div>
       )}
       <FieldDescription>
         {account.default
@@ -289,10 +291,12 @@ function Servers({ account }: { account: AccountView }) {
         <Server name="Outgoing" value={account.smtp ?? first.data?.smtp} loading={loading} />
         <Server name="Address" value={account.address || first.data?.address} loading={loading} />
       </dl>
-      <Button variant="outline" size="sm" className="self-start" onClick={() => void openAccountDialog({ account: account.id })}>
-        <KeyRoundIcon data-icon="inline-start" />
-        {refused ? 'Sign in again' : 'Change password'}
-      </Button>
+      <div>
+        <Button variant="outline" size="sm" onClick={() => void openAccountDialog({ account: account.id })}>
+          <KeyRoundIcon data-icon="inline-start" />
+          {refused ? 'Sign in again' : 'Change password'}
+        </Button>
+      </div>
     </Field>
   )
 }
@@ -328,13 +332,23 @@ function Remove({ account, onRemoved }: { account: AccountView; onRemoved: () =>
   )
 }
 
+/**
+ * ‹ Mailboxes: back in the history to the list it was opened from (in Settings, where the page follows its own paths in
+ * place, as in Mail), else to the list in its place (opened from a message's Edit signatures…).
+ */
+function useBackToMailboxes() {
+  const navigate = useNavigate()
+  const fromList = (useLocation().state as { fromList?: boolean } | null)?.fromList === true
+  return () => void (fromList ? navigate(-1) : navigate('/settings', { replace: true }))
+}
+
 /** Until the mailboxes are read: the way back, and skeletons. */
 function MailboxLoading() {
-  const navigate = useNavigate()
+  const back = useBackToMailboxes()
   return (
-    <div className="flex max-w-xl flex-col gap-7 p-6" aria-busy>
+    <div className="box-content flex max-w-xl flex-col gap-7 p-6" aria-busy>
       <div>
-        <Button variant="ghost" size="sm" className="-ml-1.5 text-muted-foreground" onClick={() => navigate('/settings')}>
+        <Button variant="ghost" size="sm" className="-ml-1.5 text-muted-foreground" onClick={back}>
           <ChevronLeftIcon data-icon="inline-start" />
           Mailboxes
         </Button>
