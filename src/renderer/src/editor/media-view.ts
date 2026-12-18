@@ -5,6 +5,7 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import { ImageIcon, ImageOffIcon, VideoIcon, VideoOffIcon, VolumeOffIcon, Volume2Icon, type LucideIcon } from 'lucide-react'
 import { isWebUrl } from '../../../shared/core/links'
 import { mediaKindOfAddress, type MediaKind } from '../../../shared/core/media'
+import { cleanStyle } from './html-tree'
 
 /*
  * How a document shows an image, a video or a sound (MarkdownImage's node view, plain DOM). What loads is decided by
@@ -21,6 +22,8 @@ export interface MediaAttrs {
   title?: string | null
   width?: string | null
   height?: string | null
+  /** Its inline style, as a signature keeps it (`cleanStyle`): a picture's size, its border. */
+  style?: string | null
   /** A player's other files, in order of preference. */
   sources?: string[] | null
   poster?: string | null
@@ -36,11 +39,20 @@ export type ResolveSrc = (src: string) => string
  * loaded): a placeholder in its place until the owner calls `showFoundMedia`. Never loaded by anything.
  */
 export const LOADING_SRC = 'about:blank#loading'
+/**
+ * What a gate gives for a picture of the web being fetched to be kept (an app's `pictures.web`): "Adding…" in its place
+ * until `showFoundMedia`. Never loaded.
+ */
+export const ADDING_SRC = 'about:blank#adding'
+/** What a gate gives for a picture that could not be added (a web picture not fetched): an empty frame its size. */
+export const EMPTY_SRC = 'about:blank#empty'
 
 /** What the document shows for a media node. `urls`: what the gate let through. */
 export type MediaLook =
   | { as: 'media'; kind: MediaKind; urls: string[] }
   | { as: 'loading'; kind: MediaKind }
+  | { as: 'adding'; kind: MediaKind }
+  | { as: 'empty'; kind: MediaKind; name: string }
   | { as: 'link'; kind: MediaKind; href: string; words: string }
   | { as: 'missing'; kind: MediaKind; path: string; name: string }
 
@@ -50,6 +62,8 @@ export function mediaLook(attrs: MediaAttrs, resolveSrc: ResolveSrc): MediaLook 
   const kind = attrs.kind ?? mediaKindOfAddress(src) ?? 'image'
   const urls = [...new Set(all.map(resolveSrc).filter(Boolean))]
   if (urls[0] === LOADING_SRC) return { as: 'loading', kind }
+  if (urls[0] === ADDING_SRC) return { as: 'adding', kind }
+  if (urls[0] === EMPTY_SRC) return { as: 'empty', kind, name: `${attrs.alt || attrs.title || src}, not added` }
   if (urls.length) return { as: 'media', kind, urls }
   const said = attrs.alt || attrs.title || ''
   if (isWebUrl(src)) return { as: 'link', kind, href: src, words: said || src }
@@ -113,9 +127,23 @@ function missingElement(look: Extract<MediaLook, { as: 'missing' }>, why: 'not f
 const LOADING_WORDS: Record<MediaKind, string> = { image: 'Loading picture…', video: 'Loading video…', audio: 'Loading sound…' }
 
 /** Media whose address is on its way: the look of a file being added (media-paste.ts). */
-function loadingElement(kind: MediaKind): HTMLElement {
-  const el = element('span', 'note-adding', LOADING_WORDS[kind])
+function loadingElement(kind: MediaKind, words = LOADING_WORDS[kind]): HTMLElement {
+  const el = element('span', 'note-adding', words)
   el.setAttribute('role', 'status')
+  return el
+}
+
+/** A picture not added: an empty frame of its size (its width and height, or its style's), saying nothing loads. */
+function emptyElement(look: Extract<MediaLook, { as: 'empty' }>, attrs: MediaAttrs): HTMLElement {
+  const el = element('span', 'note-media-empty')
+  el.setAttribute('role', 'img')
+  el.setAttribute('aria-label', look.name)
+  el.title = look.name
+  const style = cleanStyle(attrs.style)
+  if (style) el.setAttribute('style', style)
+  const px = (value: string | null | undefined) => size(value) && (/%$/.test(value!) ? value! : `${value}px`)
+  if (px(attrs.width)) el.style.width = px(attrs.width)!
+  if (px(attrs.height)) el.style.height = px(attrs.height)!
   return el
 }
 
@@ -130,6 +158,8 @@ function mediaElement(look: Extract<MediaLook, { as: 'media' }>, attrs: MediaAtt
     set('width', size(attrs.width))
     set('height', size(attrs.height))
   }
+  const style = cleanStyle(attrs.style)
+  if (style) el.setAttribute('style', style)
   if (el instanceof HTMLImageElement) {
     el.alt = attrs.alt ?? ''
     // Its own width, for the least a table cell may shrink it to (tiptap.css): CSS alone cannot ask for it.
@@ -170,6 +200,14 @@ export function showFoundMedia(editor: Editor) {
   for (const draw of [...(loading.get(editor) ?? [])]) draw()
 }
 
+/** `draw` is called again at the next `showFoundMedia` (a view that waits for an address, a signature's pictures). */
+export function whenMediaFound(editor: Editor, draw: () => void): () => void {
+  const waiting = loading.get(editor) ?? new Set()
+  loading.set(editor, waiting)
+  waiting.add(draw)
+  return () => void waiting.delete(draw)
+}
+
 const isPlayer = (target: EventTarget | null) => target instanceof HTMLMediaElement
 
 export const mediaView =
@@ -195,10 +233,16 @@ export const mediaView =
       const attrs = node.attrs as MediaAttrs
       const look = mediaLook(attrs, resolveSrc)
       dom.dataset.media = look.as === 'media' ? look.kind : look.as
-      if (look.as === 'loading') {
+      if (look.as === 'loading' || look.as === 'adding') {
         waiting.add(draw)
-        dom.replaceChildren(loadingElement(look.kind))
+        dom.replaceChildren(look.as === 'adding' ? loadingElement(look.kind, 'Adding…') : loadingElement(look.kind))
         requestAnimationFrame(markAlone)
+        return
+      }
+      if (look.as === 'empty') {
+        // Drawn again when the picture is added after all (Try again, a file chosen).
+        waiting.add(draw)
+        dom.replaceChildren(emptyElement(look, attrs))
         return
       }
       if (look.as === 'media') {
