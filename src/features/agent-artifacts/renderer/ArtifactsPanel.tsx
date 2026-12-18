@@ -14,7 +14,7 @@ import { artifactFileId, artifactFiles, renameArtifactFiles } from './artifact-f
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, wentElsewhere, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
@@ -270,10 +270,10 @@ export function ArtifactsPanel({
       keyLine || dataLine || undefined
     )
   /** Closes the name field; the keyboard goes back to the row (under its new key once renamed), where the tree shows. */
-  const doneEditing = (row: string) => {
+  /** `elsewhere`: the field was left for another row or control, which keeps the keyboard. */
+  const doneEditing = (row: string, elsewhere: boolean) => {
     setEditing(null)
-    // Ended by a click on another row: the keyboard stays where the user went.
-    if (!wentElsewhere(document.activeElement, document.body)) focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
+    if (!elsewhere) focusWhenShown(rail.current, `[role="treeitem"][data-key="${CSS.escape(row)}"]`)
   }
   /** The artifact's display title; the file keeps its name. Cleared, it goes back to the document's own. */
   const renameArtifact = (a: AgentArtifact, fromMenu = true) => {
@@ -287,11 +287,11 @@ export function ArtifactsPanel({
         label: `Rename ${a.title}`,
         initial: a.title,
         validate: () => null,
-        submit: async (title) => {
+        submit: async (title, elsewhere) => {
           await client.rename(sessionId, a.id, title)
-          doneEditing(row)
+          doneEditing(row, elsewhere)
         },
-        onCancel: () => doneEditing(row)
+        onCancel: (elsewhere) => doneEditing(row, elsewhere)
       }
     })
   }
@@ -311,7 +311,7 @@ export function ArtifactsPanel({
         initial: name,
         select: nameSelection(name, entry.type === 'dir'),
         validate: (value) => entryNameError(value, name, entrySiblings(listingOf(a.id).entries ?? [], path)),
-        submit: async (value) => {
+        submit: async (value, elsewhere) => {
           const key = artifactFileId(a.id, path)
           // What waits to be saved goes to the file it was typed in first.
           const waiting = files.unsaved().filter((id) => id === key || id.startsWith(`${key}/`))
@@ -330,9 +330,9 @@ export function ArtifactsPanel({
             const moved = shown?.startsWith(`${a.id}/`) && renamedPath(shown.slice(a.id.length + 1), path, to)
             return moved ? artifactFileId(a.id, moved) : shown
           })
-          doneEditing(`f:${a.id}/${to}`)
+          doneEditing(`f:${a.id}/${to}`, elsewhere)
         },
-        onCancel: () => doneEditing(row)
+        onCancel: (elsewhere) => doneEditing(row, elsewhere)
       }
     })
   }

@@ -5,9 +5,9 @@ export function nameSelection(name: string, folder: boolean): [number, number] {
 }
 
 /**
- * Whether the user went to something else while a typed name was being applied (a click on another row ends the field
- * and submits it): the keyboard then stays there, not on the renamed row. The field itself or nothing: it did not.
+ * Whether a name field was left for something else (its blur's `relatedTarget`: another row, a button), which then keeps
+ * the keyboard; nothing taking it (Enter, Esc, a click on empty space): the row gets it back.
  */
-export function wentElsewhere(active: Pick<Element, 'hasAttribute'> | null, body: unknown): boolean {
-  return !!active && active !== body && !active.hasAttribute('data-name-field')
+export function wentElsewhere(relatedTarget: EventTarget | null): boolean {
+  return relatedTarget !== null
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { entryNameError, newEntryPathError, projectFileHidden, type EntrySibling } from '../../files/shared'
 import { askToSave } from '../../files/renderer'
 import { showError } from '@/lib/report'
-import { baseName, nameSelection, wentElsewhere, type NameEditing } from '@/workspace/list-tab'
+import { baseName, nameSelection, type NameEditing } from '@/workspace/list-tab'
 import type { DirEntry } from '../shared'
 import { projectFilesClient as client } from './client'
 import { foldersOf, parentOf, renamedSelection, underPath, type Draft } from './file-rows'
@@ -84,9 +84,10 @@ export function useEntryActions({
   const create = (parent: string, kind: Draft['kind']) => {
     setEditing(null)
     if (parent) open([...foldersOf(parent), parent])
-    const cancel = () => {
+    // Left for another row or control: the keyboard stays there.
+    const cancel = (elsewhere: boolean) => {
       setDraft(null)
-      if (parent && !wentElsewhere(document.activeElement, document.body)) goTo(parent)
+      if (parent && !elsewhere) goTo(parent)
     }
     setDraft({
       parent,
@@ -96,7 +97,7 @@ export function useEntryActions({
         label: kind === 'file' ? 'New file name' : 'New folder name',
         initial: '',
         validate: (value) => newEntryPathError(value, siblingsIn(folders.current, parent), projectFileHidden),
-        submit: async (value) => {
+        submit: async (value, elsewhere) => {
           const path = parent ? `${parent}/${value}` : value
           try {
             await client.create(sessionId, path, kind)
@@ -106,6 +107,8 @@ export function useEntryActions({
           setDraft(null)
           open(kind === 'folder' ? [...foldersOf(path), path] : foldersOf(path))
           // A file opens with the caret in it (its row, now selected, comes into view); a folder's row takes the keyboard.
+          // Left for another row or control meanwhile: what the user went to stays.
+          if (elsewhere) return
           if (kind === 'file') {
             setFresh(path)
             onSelect(path)
@@ -121,9 +124,9 @@ export function useEntryActions({
     setDraft(null)
     const name = baseName(path)
     const parent = parentOf(path)
-    const close = () => {
+    const close = (elsewhere: boolean) => {
       setEditing(null)
-      if (!wentElsewhere(document.activeElement, document.body)) goTo(path)
+      if (!elsewhere) goTo(path)
     }
     setEditing({
       path,
@@ -134,7 +137,7 @@ export function useEntryActions({
         initial: name,
         select: nameSelection(name, folder),
         validate: (value) => entryNameError(value, name, siblingsIn(folders.current, parent), projectFileHidden),
-        submit: async (value) => {
+        submit: async (value, elsewhere) => {
           const to = parent ? `${parent}/${value}` : value
           try {
             await client.rename(sessionId, path, to)
@@ -146,8 +149,7 @@ export function useEntryActions({
           const follows = renamedSelection(picked.current, path, to)
           if (follows !== undefined) onSelect(follows)
           setEditing(null)
-          // Ended by a click on another row: the keyboard stays where the user went.
-          if (!wentElsewhere(document.activeElement, document.body)) goTo(to)
+          if (!elsewhere) goTo(to)
         },
         onCancel: close
       }

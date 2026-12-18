@@ -9,12 +9,7 @@ it('selects a file\'s name up to its extension, all of a dot file, a file withou
   expect(nameSelection('a.b', true)).toEqual([0, 3])
 })
 
-it('tells a click elsewhere from the field still holding the keyboard or nothing holding it', () => {
-  const body = { hasAttribute: () => false }
-  const field = { hasAttribute: (name: string) => name === 'data-name-field' }
-  const row = { hasAttribute: () => false }
-  expect(wentElsewhere(row, body)).toBe(true)
-  expect(wentElsewhere(field, body)).toBe(false)
-  expect(wentElsewhere(body, body)).toBe(false)
-  expect(wentElsewhere(null, body)).toBe(false)
+it('tells a field left for another row or button from one ended by a key or a click on empty space', () => {
+  expect(wentElsewhere(new EventTarget())).toBe(true)
+  expect(wentElsewhere(null)).toBe(false)
 })

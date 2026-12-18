@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { wentElsewhere } from './name-field'
 
 /** What a name field edits: a tree row's name or the page header's (`FileHeader`), for a rename or a new entry. */
 export interface NameEditing {
@@ -13,9 +14,12 @@ export interface NameEditing {
   select?: [number, number]
   /** Why the (trimmed) value cannot be taken, shown under the field; '' keeps Enter off with no message, null lets it go. Left out: anything goes. */
   validate?: (value: string) => string | null
-  /** Takes the trimmed value and closes the field once it worked; a rejection shows under the field, the text kept. */
-  submit: (value: string) => Promise<unknown>
-  onCancel: () => void
+  /**
+   * Takes the trimmed value and closes the field once it worked; a rejection shows under the field, the text kept.
+   * `elsewhere` (here and in `onCancel`): it was left for another row or control (`wentElsewhere`), which keeps the keyboard.
+   */
+  submit: (value: string, elsewhere: boolean) => Promise<unknown>
+  onCancel: (elsewhere: boolean) => void
 }
 
 /** Events that would reach the row or the tree around the field (activating, dragging, type-ahead, the row's menu). */
@@ -79,12 +83,12 @@ export function NameField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const cancel = () => {
+  const cancel = (elsewhere = false) => {
     if (done.current) return
     done.current = true
-    onCancel()
+    onCancel(elsewhere)
   }
-  const take = async () => {
+  const take = async (elsewhere = false) => {
     if (busy || done.current) return
     if (invalid !== null) {
       // Nothing changed: Enter just closes it.
@@ -93,7 +97,7 @@ export function NameField({
     }
     setBusy(true)
     try {
-      await submit(name)
+      await submit(name, elsewhere)
       done.current = true
     } catch (err) {
       setFailed(errorMessage(err))
@@ -106,7 +110,6 @@ export function NameField({
     <span className={cn('flex min-w-0 flex-1 flex-col gap-1', className)}>
       <input
         ref={input}
-        data-name-field
         value={value}
         aria-label={label}
         aria-invalid={!!message}
@@ -134,14 +137,15 @@ export function NameField({
             cancel()
           }
         }}
-        onBlur={() => {
+        onBlur={(e) => {
           if (done.current || busy) return
           if (!userMoved.current && document.hasFocus()) {
             requestAnimationFrame(() => input.current?.focus())
             return
           }
-          if (invalid === null && value !== initial && !failed) void take()
-          else cancel()
+          const elsewhere = wentElsewhere(e.relatedTarget)
+          if (invalid === null && value !== initial && !failed) void take(elsewhere)
+          else cancel(elsewhere)
         }}
         onClick={stop}
         onDoubleClick={stop}
