@@ -1132,14 +1132,14 @@ describe('a new agent process', () => {
 describe('a chat’s model, options and permissions', () => {
   it('a chat on the agent’s default takes the CLI’s once its list is read, before the agent starts', async () => {
     const t = open({ chat: { model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect([t.meta.model, t.meta.effort]).toEqual(['claude-opus-4-6', 'medium'])
     expect(t.runners).toHaveLength(1)
   })
 
   it('a chat on the agent’s default whose list cannot be read ends its turn saying so, with no agent started', async () => {
     const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-    await t.chat.send([{ text: 'First' }])
+    await t.chat.send([{ text: 'First' }], BOX)
     expect(t.runners).toHaveLength(0)
     expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models.')
   })
@@ -1150,7 +1150,7 @@ describe('a chat’s model, options and permissions', () => {
     const start = async () => {
       awaited.providers = []
       const t = open({ chat: { provider: 'codex', model: 'my-deployment', effort: 'high' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       return t
     }
     afterEach(() => {
@@ -1181,7 +1181,7 @@ describe('a chat’s model, options and permissions', () => {
     try {
       logged.length = 0
       const t = open({ chat: { provider: 'codex', model: '', effort: '' } })
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect(t.items('notice').map((n) => n.text).join(' ')).toContain('Could not read Codex’s models: token for me@example.com expired')
       expect(logged.join('\n')).toContain('Could not read Codex’s models.')
       expect(logged.join('\n')).not.toContain('me@example.com')
@@ -1198,7 +1198,7 @@ describe('a chat’s model, options and permissions', () => {
       t.chat.configure({ effort: 'xhigh' })
       t.chat.configure({ fast: true })
       expect([t.meta.effort, t.meta.fast]).toEqual(['xhigh', true])
-      await t.chat.send([{ text: 'First' }])
+      await t.chat.send([{ text: 'First' }], BOX)
       expect([t.meta.model, t.meta.effort, t.meta.fast]).toEqual(['claude-opus-5-5', 'xhigh', true])
     } finally {
       Object.assign(CATALOGS, { claude })
