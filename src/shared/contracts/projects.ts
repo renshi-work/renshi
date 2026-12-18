@@ -1,4 +1,4 @@
-import type { GithubRepo, Project } from '../core/projects'
+import type { BranchRow, GithubRepo, Project } from '../core/projects'
 import { defineContract } from '../ipc-contract'
 
 /** The projects and their git folders, and the GitHub CLI: `window.api.projects`. */
@@ -20,6 +20,10 @@ export interface ProjectsCalls {
   hasCommits(path: string): Promise<boolean>
   /** Local and origin branch names of a git project, without the "origin/" prefix. */
   branches(path: string): Promise<string[]>
+  /** The branches of a git project with where each is checked out (the new session's branch picker); [] otherwise. Rejects with git's words. */
+  branchList(path: string): Promise<BranchRow[]>
+  /** Fetches origin's branches (at most once a minute per project); whether the remote answered. False for a project that is not git. */
+  fetchBranches(path: string): Promise<boolean>
   /** The signed-in GitHub CLI user's repositories, most recently updated first. */
   githubRepos(): Promise<{ repos: GithubRepo[]; error?: string }>
   /** The GitHub CLI login, if signed in. */
@@ -44,6 +48,8 @@ export const projectsContract = defineContract<ProjectsCalls, ProjectsEvents>('p
     checkedOut: 'invoke',
     hasCommits: 'invoke',
     branches: 'invoke',
+    branchList: 'invoke',
+    fetchBranches: 'invoke',
     githubRepos: 'invoke',
     githubUser: 'invoke',
     signInGithub: 'invoke'

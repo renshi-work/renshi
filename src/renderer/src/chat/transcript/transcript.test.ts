@@ -51,6 +51,11 @@ describe('a first message’s preparation', () => {
     expect(ids(turn.errors)).toEqual(['e1', 'e2'])
     expect(groupTurns([...prep, error('e3')], false)[0].preparationError).toBeUndefined()
   })
+  it('an existing branch picked up is a preparation row too, with its setup script', () => {
+    const [turn] = groupTurns([user('u1'), call('b1', 'Existing branch'), call('s1', 'Setup script'), call('t1'), end('e1')], false)
+    expect(ids(turn.preparation)).toEqual(['b1', 's1'])
+    expect(turn.body.map((e) => e.id)).toEqual(['t1'])
+  })
   it('leaves the answer streaming outside the fold', () => {
     expect(groupTurns([...prep, say('a1')], true)[0].answer.map((a) => a.id)).toEqual(['a1'])
   })

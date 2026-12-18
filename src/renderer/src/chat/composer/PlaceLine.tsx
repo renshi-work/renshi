@@ -7,7 +7,8 @@ import { Button } from '@renshi/design/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@renshi/design/components/popover'
 import { Spinner } from '@renshi/design/components/spinner'
 import { EnvironmentMenu } from '@/chat/composer/EnvironmentMenu'
-import { FolderModeIcon, FolderModeMenu, folderModeLabel, folderModeTrigger } from '@/chat/composer/FolderModeMenu'
+import { PlaceIcon, PlaceMenu } from '@/chat/composer/PlaceMenu'
+import { currentChoice, placeLabel, sameChoice } from '@/chat/composer/place-menu'
 import { ProjectAvatar } from '@/components/ProjectAvatar'
 import { useProjectBranches } from '@/chat/composer/use-project-branches'
 import { focusPicker, StartSessionPicker } from '../../../../features/apps/renderer'
@@ -168,10 +169,11 @@ function ProjectPicker({ meta, name, project, picking }: { meta: SessionMeta; na
 
 /** The branch and environment of a session nothing was sent in yet: changing one may make the session again. */
 function PlacePickers({ meta, environment, place, picking }: { meta: SessionMeta; environment?: string; place: SessionPlace; picking: PlacePicking }) {
-  const { disabled, pending, onPendingChange } = picking
+  const { disabled, pending, onPendingChange, focusMessage } = picking
   const selected = place.environments.find((e) => e.id === meta.environment?.id)
   const branches = useProjectBranches(meta.project, place.git, selected?.branch)
-  const separate = meta.draft?.separate ?? !!meta.worktree
+  const choice = currentChoice(meta)
+  const label = placeLabel(choice, branches.current, branches.base)
   const change = (kind: 'environment' | 'folder', value: SessionPlaceChange) => {
     if (pending) return
     onPendingChange(kind)
@@ -181,13 +183,19 @@ function PlacePickers({ meta, environment, place, picking }: { meta: SessionMeta
   return (
     <>
       {place.git && (
-        <FolderModeMenu separate={separate} branches={branches} onSelect={(value) => value !== separate && change('folder', { worktree: value })}>
-          <Button variant="quiet" size="xs" className="min-w-0" disabled={disabled || !!pending} aria-label={folderModeLabel(separate, branches.current)}>
-            {pending === 'folder' ? <Spinner data-icon="inline-start" /> : <FolderModeIcon separate={separate} />}
-            <span className="truncate">{folderModeTrigger(separate, branches.current)}</span>
+        <PlaceMenu
+          project={meta.project}
+          choice={choice}
+          branches={branches}
+          onChoose={(next) => !sameChoice(next, choice) && change('folder', next.kind === 'folder' ? { worktree: false } : { worktree: true, copy: next.copy })}
+          onPicked={focusMessage}
+        >
+          <Button variant="quiet" size="xs" className="min-w-0" disabled={disabled || !!pending} aria-label={`Branch: ${label}`}>
+            {pending === 'folder' ? <Spinner data-icon="inline-start" /> : <PlaceIcon choice={choice} />}
+            <span className="max-w-64 truncate">{label}</span>
             <ChevronDownIcon data-icon="inline-end" />
           </Button>
-        </FolderModeMenu>
+        </PlaceMenu>
       )}
       <EnvironmentMenu
         environments={place.environments}

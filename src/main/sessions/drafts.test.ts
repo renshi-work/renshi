@@ -213,6 +213,19 @@ describe('a draft', () => {
     expect(branches(shop)).toEqual(['main'])
   })
 
+  it('keeps a base picked for its copy across an environment change; the project folder or the default drops it', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    const manager = launch()
+    const { id } = await manager.drafts.create({ project: shop, worktree: false })
+    expect(await manager.reconfigure(id, { worktree: true, copy: { base: 'release' } })).toMatchObject({ draft: { separate: true, copy: { base: 'release' } } })
+    expect(await manager.reconfigure(id, { environment: 'staging' })).toMatchObject({ environment: { id: 'staging' }, draft: { separate: true, copy: { base: 'release' } } })
+    expect((await manager.reconfigure(id, { worktree: false })).draft).toEqual({ separate: false, git: true })
+    expect((await manager.reconfigure(id, { copy: { base: 'release' } })).draft).toEqual({ separate: true, git: true, copy: { base: 'release' } })
+    expect((await manager.reconfigure(id, { copy: {} })).draft).toEqual({ separate: true, git: true })
+    expect(branches(shop)).toEqual(['main', 'release'])
+  })
+
   it('a repository with no commit offers no branch', async () => {
     const empty = project('empty', { git: false })
     git(empty, 'init')
@@ -309,6 +322,78 @@ describe("a draft's first message", () => {
       ['message_sent', expect.objectContaining({ by: 'user', sent_via: 'message_box', starts_session: true, starts_chat: true, queued: false, attachment_count: 3 })]
     ])
     expect(told).toEqual([expect.objectContaining({ id: d.id })])
+  })
+
+  it('a base picked for the copy is where its new branch starts, and the row says so', async () => {
+    const app = project('app')
+    git(app, 'checkout', '-q', '-b', 'release')
+    git(app, 'commit', '--allow-empty', '-m', 'Release work')
+    git(app, 'checkout', '-q', 'main')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { base: 'release' } })
+    await d.chat.send(d.parts, BOX)
+    const [meta] = d.manager.list()
+    expect(meta.worktree).toMatchObject({ branch: 'fix-the-coupon', base: 'release', baseChosen: true })
+    expect(git(meta.cwd, 'log', '-1', '--format=%s')).toBe('Release work')
+    expect(d.chat.items[1]).toMatchObject({ name: 'New branch', output: `Started from release at ${git(app, 'rev-parse', '--short', 'release')} Release work.` })
+    expect(git(app, 'branch', '--show-current')).toBe('main')
+  })
+
+  it('a picked base gone by the first message fails in plain words and leaves the draft and its choice', async () => {
+    const app = project('app')
+    git(app, 'branch', 'short-lived')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { base: 'short-lived' } })
+    git(app, 'branch', '-D', 'short-lived')
+    await expect(d.chat.send(d.parts, BOX)).rejects.toThrow('The branch short-lived to start from no longer exists. Choose another one.')
+    nothingMade(d, app)
+    expect(d.meta.draft?.copy).toEqual({ base: 'short-lived' })
+  })
+
+  it('an existing branch is picked up in its own copy: the project folder and the branch stay as they were', async () => {
+    const app = project('app')
+    git(app, 'branch', 'feature/cart')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { existing: 'feature/cart' } })
+    expect(d.meta.draft).toEqual({ separate: true, git: true, copy: { existing: 'feature/cart' } })
+    await d.chat.send(d.parts, BOX)
+    const [meta] = d.manager.list()
+    expect(meta.worktree).toEqual({ branch: 'feature/cart', base: 'main', existing: true })
+    expect(git(meta.cwd, 'branch', '--show-current')).toBe('feature/cart')
+    expect(git(app, 'branch', '--show-current')).toBe('main')
+    expect(rows(d.chat.items)).toEqual(['user', 'Existing branch'])
+    expect(d.chat.items[1]).toMatchObject({ status: 'done', input: { name: 'feature/cart' }, output: `Picked up feature/cart at ${git(app, 'rev-parse', '--short', 'feature/cart')} First.` })
+    // Named after the session as usual, the branch is not renamed.
+    expect(branches(app)).toEqual(['feature/cart', 'main'])
+    expect(meta.title).toBe('Fix the coupon')
+  })
+
+  it('an existing branch taken meanwhile fails in plain words, keeping the draft, its choice and the branch', async () => {
+    const app = project('app')
+    git(app, 'branch', 'develop')
+    const d = await written(app)
+    await d.manager.reconfigure(d.id, { copy: { existing: 'develop' } })
+    const elsewhere = join(root, `elsewhere${count}`)
+    git(app, 'worktree', 'add', elsewhere, 'develop')
+    const failed = await d.chat.send(d.parts, BOX).then(() => undefined, (e: Error) => e)
+    expect(failed?.message).toMatch(/^develop is now open in .*elsewhere\d+, so this session cannot pick it up\. Choose another branch\.$/)
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+    expect(d.meta.draft?.copy).toEqual({ existing: 'develop' })
+    expect(d.chat.items).toEqual([])
+    expect(branches(app)).toEqual(['develop', 'main'])
+    expect(folders()).toBe(0)
+  })
+
+  it('the second of two drafts on the same existing branch hears which session has it', async () => {
+    const app = project('app')
+    git(app, 'branch', 'shared')
+    const manager = launch()
+    const a = await written(app, manager)
+    const b = await written(app, manager)
+    for (const d of [a, b]) await manager.reconfigure(d.id, { copy: { existing: 'shared' } })
+    await a.chat.send(a.parts, BOX)
+    await expect(b.chat.send(b.parts, BOX)).rejects.toThrow('shared is now open in the session “Fix the coupon”, so this session cannot pick it up. Choose another branch.')
+    expect(branches(app)).toEqual(['main', 'shared'])
   })
 
   it("knows its folder's Playwright configs before its first message: the copy's, and the tabs stay", async () => {
@@ -486,6 +571,19 @@ describe("a draft's first message", () => {
     }
   })
 
+  it('at launch, an unfinished copy on an existing branch goes, and the branch stays', async () => {
+    const app = project('app')
+    git(app, 'branch', 'feature')
+    const d = await written(app)
+    const copy = { cwd: join(root, `left${count}`), branch: 'feature', base: 'main', existing: true }
+    git(app, 'worktree', 'add', copy.cwd, 'feature')
+    mkdirSync(staged(d.id), { recursive: true })
+    writeFileSync(join(staged(d.id), 'message.json'), JSON.stringify({ version: 1, meta: d.meta, parts: d.parts, attachables: [], copy }))
+    await launch().drafts.returned()
+    expect(existsSync(copy.cwd)).toBe(false)
+    expect(branches(app)).toEqual(['feature', 'main'])
+  })
+
   it('a session saved before the app stopped is kept, and its message does not come back', async () => {
     const app = project('app')
     const d = await written(app)
@@ -584,5 +682,109 @@ describe('a draft in No project', () => {
       expect(existsSync(join(d.cwd, 'work.txt'))).toBe(other)
       await next.delete(d.id)
     }
+  })
+})
+
+describe("a blank session's branch", () => {
+  it('a picked base makes the copy again from it; the same choice, or another environment, keeps it in place', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    git(shop, 'checkout', '-q', '-b', 'release')
+    git(shop, 'commit', '--allow-empty', '-m', 'Release work')
+    git(shop, 'checkout', '-q', 'main')
+    const manager = launch()
+    const blank = await manager.create({ project: shop })
+    expect(blank.worktree).toMatchObject({ base: 'main' })
+    const picked = await manager.reconfigure(blank.id, { copy: { base: 'release' } })
+    expect(picked.id).not.toBe(blank.id)
+    expect(picked.worktree).toMatchObject({ base: 'release', baseChosen: true })
+    expect(git(picked.cwd, 'log', '-1', '--format=%s')).toBe('Release work')
+    // The same base, then another environment: the picked base stays, nothing made again.
+    expect((await manager.reconfigure(picked.id, { copy: { base: 'release' } })).id).toBe(picked.id)
+    const moved = await manager.reconfigure(picked.id, { environment: 'staging' })
+    expect(moved).toMatchObject({ id: picked.id, environment: { id: 'staging' }, worktree: { base: 'release', baseChosen: true } })
+    // Back to the default.
+    const back = await manager.reconfigure(picked.id, { copy: {} })
+    expect(back.id).not.toBe(picked.id)
+    expect(back.worktree?.base).toBe('main')
+    expect(back.worktree?.baseChosen).toBeUndefined()
+  })
+})
+
+describe("SessionManager.create and replace with a copy's branch", () => {
+  const environments = [
+    { id: 'default', name: 'Default', branch: 'main' },
+    { id: 'staging', name: 'Staging', branch: 'release' }
+  ]
+
+  it('creates a blank session from a picked base, or on an existing branch', async () => {
+    const shop = project('shop')
+    git(shop, 'branch', 'release')
+    git(shop, 'branch', 'feature')
+    const manager = launch()
+    expect((await manager.create({ project: shop, copy: { base: 'release' } })).worktree).toMatchObject({ base: 'release', baseChosen: true })
+    const existing = await manager.create({ project: shop, copy: { existing: 'feature' } })
+    expect(existing.worktree).toEqual({ branch: 'feature', base: 'main', existing: true })
+    expect(git(existing.cwd, 'branch', '--show-current')).toBe('feature')
+  })
+
+  it('"Default branch" after a hand pick of the same commit clears the pick, so the base follows the environment again', async () => {
+    const shop = project('shop', { settings: { environments } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    const manager = launch()
+    const blank = await manager.create({ project: shop })
+    const picked = await manager.reconfigure(blank.id, { copy: { base: 'main' } })
+    expect(picked).toMatchObject({ id: blank.id, worktree: { base: 'main', baseChosen: true } })
+    const back = await manager.reconfigure(blank.id, { copy: {} })
+    expect(back.id).toBe(blank.id)
+    expect(back.worktree?.baseChosen).toBeUndefined()
+    // Following the environment now: another environment's branch makes the copy again from it.
+    const moved = await manager.reconfigure(blank.id, { environment: 'staging' })
+    expect(moved.id).not.toBe(blank.id)
+    expect(moved.worktree?.base).toBe('release')
+  })
+
+  it('an existing branch stays in place across an environment change, compared with the new environment\'s base', async () => {
+    const shop = project('shop', { settings: { environments } as ProjectSettings })
+    git(shop, 'branch', 'release')
+    git(shop, 'branch', 'feature')
+    const manager = launch()
+    const blank = await manager.create({ project: shop, copy: { existing: 'feature' } })
+    const moved = await manager.reconfigure(blank.id, { environment: 'staging' })
+    expect(moved).toMatchObject({ id: blank.id, environment: { id: 'staging' }, worktree: { branch: 'feature', base: 'release', existing: true } })
+    // Picking up the same branch again changes nothing; another one makes the session again.
+    expect((await manager.reconfigure(blank.id, { copy: { existing: 'feature' } })).id).toBe(blank.id)
+    git(shop, 'branch', 'other')
+    const other = await manager.reconfigure(blank.id, { copy: { existing: 'other' } })
+    expect(other.id).not.toBe(blank.id)
+    expect(other.worktree).toMatchObject({ branch: 'other', existing: true })
+    expect(branches(shop)).toEqual(['feature', 'main', 'other', 'release'])
+  })
+})
+
+describe('a session on an existing branch', () => {
+  it('deleting it keeps the branch, whatever Settings › Git says; so does the launch cleanup of a blank one', async () => {
+    const app = project('app')
+    git(app, 'branch', 'kept')
+    git(app, 'branch', 'blank')
+    state.settings.deleteBranches = true
+    const manager = launch()
+    const d = await manager.drafts.create({ project: app, copy: { existing: 'kept' } })
+    await manager.chat(d.activeChat).send([{ text: 'Check the cart' }], BOX)
+    const [meta] = manager.list()
+    expect(meta.worktree).toMatchObject({ branch: 'kept', existing: true })
+    await manager.delete(meta.id)
+    expect(existsSync(meta.cwd)).toBe(false)
+    expect(branches(app)).toContain('kept')
+
+    const blank = await manager.create({ project: app, copy: { existing: 'blank' } })
+    expect(blank.worktree).toMatchObject({ branch: 'blank', existing: true })
+    flushSessions()
+    manager.shutdown()
+    managers.splice(0)
+    const next = launch()
+    await (next as unknown as { cleanup: Promise<void> }).cleanup
+    expect(next.list()).toEqual([])
+    expect(existsSync(blank.cwd)).toBe(false)
+    expect(branches(app)).toEqual(['blank', 'kept', 'main'])
   })
 })

@@ -14,7 +14,7 @@ import { ResultFrames } from '@/chat/transcript/ResultFrames'
 import { TurnFold } from '@/chat/transcript/TurnFold'
 import { TurnTimeline } from '@/chat/transcript/TurnTimeline'
 import { WorkingIndicator } from '@/chat/transcript/WorkingIndicator'
-import { copiedIds, groupTurns, turnFolds, userMessageText, type Turn, type UserItem } from '@/chat/transcript/transcript'
+import { copiedIds, groupTurns, isCopyRow, turnFolds, userMessageText, type Turn, type UserItem } from '@/chat/transcript/transcript'
 import { useChatItems } from '@/store/sessions/hooks'
 import { cn } from '@/lib/utils'
 import { RoutineRunLine } from '../../../../features/routines/renderer'
@@ -232,7 +232,7 @@ function turnBlocks(turn: Turn, ctx: BlockContext, routine?: SessionMeta['routin
   }
   const { user, preparation } = turn
   // Its session is still being made: there is no chat to branch from yet.
-  const creating = preparation[0]?.name === 'New branch' && preparation[0].status === 'running'
+  const creating = !!preparation[0] && isCopyRow(preparation[0].name) && preparation[0].status === 'running'
   if (user) {
     const actions: MessageAction[] = [
       { kind: 'copy', label: 'Copy', run: () => copyText(userMessageText(user)) },

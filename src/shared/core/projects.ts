@@ -17,6 +17,20 @@ export interface Project {
   tests?: ProjectTests
 }
 
+/** Where a branch is checked out, so no other copy can take it: the project folder, a session's copy, another folder. */
+export type BranchUse = { kind: 'folder' } | { kind: 'session'; id: string; title: string } | { kind: 'worktree'; path: string }
+
+/** A branch of a project, by its name without "origin/" (`projects.branchList`). */
+export interface BranchRow {
+  name: string
+  /** It exists locally. */
+  local: boolean
+  /** It exists on origin. */
+  remote: boolean
+  /** Checked out there; unset: free. */
+  usedBy?: BranchUse
+}
+
 export interface GithubRepo {
   nameWithOwner: string
   description?: string

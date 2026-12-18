@@ -11,6 +11,7 @@ import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactF
 import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
+import { branchList, refreshBranches } from './projects/branches'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
 import { contractServer, emitter, type EventSender } from './ipc/contract'
 import { chatsHandlers } from './ipc/chats'
@@ -736,7 +737,20 @@ function registerIpc() {
       },
       project: getProject,
       openPath: (path) => shell.openPath(path),
-      git: { defaultBase, checkedOut, hasCommits, branches: listBranches },
+      git: {
+        defaultBase,
+        checkedOut,
+        hasCommits,
+        branches: listBranches,
+        branchList: (path) =>
+          branchList(
+            path,
+            sessions()
+              .list()
+              .filter((meta) => meta.worktree && meta.project === path)
+          ),
+        fetchBranches: refreshBranches
+      },
       githubRepos,
       githubUser: () => githubUser(true),
       signInGithub: async () => runInTerminal(shellInvocation((await findOnPath('gh')) ?? 'gh', ['auth', 'login'])),

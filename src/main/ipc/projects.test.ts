@@ -17,7 +17,9 @@ function handlersWith(patch: Partial<ProjectsHandlersDeps> = {}) {
       defaultBase: vi.fn(async () => 'origin/main'),
       checkedOut: vi.fn(() => undefined),
       hasCommits: vi.fn(async () => true),
-      branches: vi.fn(async () => ['main'])
+      branches: vi.fn(async () => ['main']),
+      branchList: vi.fn(async () => [{ name: 'main', local: true, remote: true }]),
+      fetchBranches: vi.fn(async () => true)
     },
     githubRepos: async () => ({ repos: [] }),
     githubUser: async () => 'octo',
@@ -48,7 +50,12 @@ describe('projectsHandlers', () => {
       expect(await handlers.checkedOut(path)).toBeNull()
       expect(await handlers.hasCommits(path)).toBe(false)
       expect(await handlers.branches(path)).toEqual([])
+      expect(await handlers.branchList(path)).toEqual([])
+      expect(await handlers.fetchBranches(path)).toBe(false)
     }
+    expect(deps.git.branchList).not.toHaveBeenCalled()
+    expect(deps.git.fetchBranches).not.toHaveBeenCalled()
+    expect(await handlers.branchList('/code/shop')).toEqual([{ name: 'main', local: true, remote: true }])
     expect(deps.git.defaultBase).toHaveBeenCalledTimes(1)
     expect(deps.git.branches).not.toHaveBeenCalled()
     expect(await handlers.checkedOut('/code/shop')).toBeNull()

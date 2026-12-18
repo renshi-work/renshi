@@ -2,7 +2,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { Notification, powerSaveBlocker, type BrowserWindow } from 'electron'
 import type { Settings } from '../../shared/app-settings'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
-import type { ChatMeta, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange } from '../../shared/core/sessions'
+import type { ChatMeta, CopyBranch, CreateSessionOptions, SessionData, SessionMeta, SessionPlaceChange, Worktree } from '../../shared/core/sessions'
 import { isNoProject } from '../../shared/core/no-project'
 import { EVENT_CHANNEL, type ContractEvent, type WireEvent } from '../../shared/ipc-contract'
 import { mcpServersContract } from '../../features/mcp-servers/shared'
@@ -37,8 +37,8 @@ import type { CausedBy } from '../../shared/core/telemetry-events'
 import { reportError, track } from '../telemetry'
 import { hasAppTools, profileTelemetry, resolveProfile } from '../../shared/profiles'
 import { flushSessions, loadSessions, removeSession } from './store'
-import { hasCommits, worktreeBase, worktreeDirty } from '../platform/git'
-import { createWorktree, disposeWorktree } from '../projects/worktrees'
+import { branchLabel, hasCommits, pickedBase, worktreeBase, worktreeDirty } from '../platform/git'
+import { createWorktree, disposeWorktree, pickUpWorktree } from '../projects/worktrees'
 import { SessionDrafts } from './drafts'
 import { insideNoProjectDir, makeNoProjectFolder, newSessionMeta, resolvePlace } from './place'
 import { sendFirstMessage, Session } from './session'
@@ -112,6 +112,7 @@ export class SessionManager {
     deleted: (sessionId) => this.events.sessions.deleted({ sessionId }),
     adopt: (session) => this.add(session),
     uses: ({ id, cwd }) => [...this.sessions.values()].some((s) => s.meta.id === id || s.meta.cwd === cwd),
+    copySessions: (project) => this.copySessions(project),
     created: (chat) => trackSessionCreated(chat, 'user')
   })
   /** Every open chat of every session. */
@@ -442,6 +443,11 @@ export class SessionManager {
 
   // ---- sessions ------------------------------------------------------------
 
+  /** The sessions working in a separate copy of that project. */
+  copySessions(project: string): { id: string; title: string; cwd: string }[] {
+    return this.list().filter((meta) => meta.worktree && meta.project === project)
+  }
+
   list(): SessionMeta[] {
     return [...this.sessions.values()].map((s) => s.meta).sort((a, b) => b.createdAt - a.createdAt)
   }
@@ -455,7 +461,12 @@ export class SessionManager {
     const chatId = meta.activeChat
     if (isNoProject(place.project)) await makeNoProjectFolder(meta.cwd)
     if (place.copyOf) {
-      const { cwd, worktree } = await createWorktree(place.copyOf, opts.title?.trim(), place.environment?.branch).catch((err: unknown) => {
+      const { copyOf, copy } = place
+      const made =
+        copy && 'existing' in copy
+          ? pickUpWorktree(copyOf, copy.existing, place.environment?.branch, { sessions: this.copySessions(copyOf.path) })
+          : createWorktree(copyOf, opts.title?.trim(), place.environment?.branch, { base: copy?.base })
+      const { cwd, worktree } = await made.catch((err: unknown) => {
         throw new Error(`Could not create the separate copy: ${errorMessage(err)}`)
       })
       meta.cwd = cwd
@@ -528,13 +539,21 @@ export class SessionManager {
     const projectSettings = getSettings().projects[project.path] ?? {}
     const environment = findEnvironment(projectSettings, change.environment ?? s.meta.environment?.id) ?? defaultEnvironment(projectSettings)
     if (change.environment && environment.id !== change.environment) throw new Error('That environment no longer exists. Choose another one.')
-    const separate = !!project.git && (change.worktree ?? !!s.meta.worktree)
+    const separate = !!project.git && (change.copy ? true : (change.worktree ?? !!s.meta.worktree))
     if (separate && !(await hasCommits(project.path))) {
       throw new Error('This repository has no commit yet, so there is nothing to make a separate copy from. Commit once, then try again.')
     }
     const worktree = s.meta.worktree
-    const sameFolder = separate === !!worktree && (!worktree || (await worktreeBase(project.path, environment.branch)) === worktree.base)
+    // The copy's branch as chosen: given now, else the one it has (a hand-picked base or branch stays across an environment change).
+    const copy = separate ? (change.copy ?? (worktree && copyBranchOf(worktree))) : undefined
+    const sameFolder = separate === !!worktree && (!worktree || (await sameCopy(project.path, worktree, copy ?? {}, environment.branch)))
     if (sameFolder) {
+      if (worktree && copy && !('existing' in copy)) {
+        if (copy.base) worktree.baseChosen = true
+        else delete worktree.baseChosen
+      }
+      // An existing branch goes back to the new environment's base: the PR base, Changes and the briefing compare with it.
+      if (worktree?.existing) worktree.base = await worktreeBase(project.path, environment.branch)
       // No agent has started, so no briefing went out with the old one.
       s.meta.environment = { id: environment.id, name: environment.name }
       s.meta.startUrl = environment.url?.trim() || undefined
@@ -548,6 +567,7 @@ export class SessionManager {
       project: project.path,
       environment: environment.id,
       worktree: separate,
+      ...(copy && { copy }),
       provider: chat.provider,
       model: chat.model,
       effort: chat.effort,
@@ -707,4 +727,18 @@ export class SessionManager {
     this.tools.stop()
     void this.playwright.dispose()
   }
+}
+
+/** What a blank session's copy was made from, as the menu chose it: an existing branch, a hand-picked base, or the default. */
+function copyBranchOf(worktree: Worktree): CopyBranch {
+  if (worktree.existing) return { existing: worktree.branch }
+  return worktree.baseChosen ? { base: branchLabel(worktree.base) } : {}
+}
+
+/** The copy there is already what `copy` asks for, with the environment's branch `environmentBranch`. */
+async function sameCopy(root: string, worktree: Worktree, copy: CopyBranch, environmentBranch: string | undefined): Promise<boolean> {
+  if ('existing' in copy) return !!worktree.existing && worktree.branch === copy.existing
+  if (worktree.existing) return false
+  const base = copy.base ? await pickedBase(root, copy.base) : await worktreeBase(root, environmentBranch)
+  return base === worktree.base
 }
