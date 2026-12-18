@@ -7,12 +7,14 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/compo
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
-import { baseName, FoundName, ListLayoutMenu } from '@/workspace/list-tab'
+import { baseName, FoundName, ListLayoutMenu, type NameEditing } from '@/workspace/list-tab'
+import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
 import { fileRows, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
-import { useFolders } from './use-folders'
+import type { useFolders } from './use-folders'
+import type { FocusRequest } from './use-entry-actions'
 
 /** How long typing rests before the files are searched. */
 const SEARCH_MS = 80
@@ -24,25 +26,35 @@ const SEARCH_MS = 80
 export function FileList({
   stacked,
   states,
+  folders,
   selected,
   shownFolder,
+  editing,
+  focus,
   onSelect,
   ...menu
 }: {
   /** The list fills a narrow tab: it has no other place, so no layout menu. */
   stacked: boolean
   states: FileStates
+  /** The session's folder as listed (the tab's `useFolders`). */
+  folders: ReturnType<typeof useFolders>
   selected: string | null
   /** A folder to open and go to (the path's menus); a new object per request. */
   shownFolder: { folder: string } | null
+  /** The name field open on a row of the list. */
+  editing: { path: string; field: NameEditing } | null
+  /** A row to give the keyboard to once it is listed. */
+  focus: FocusRequest | null
   onSelect: (path: string) => void
+  onRename: (path: string, folder: boolean) => void
+  onDelete: (path: string, folder: boolean) => void
   sessionId: string
   chatId: ChatId
   cwd: string
   onShowDiff: (path: string) => void
 }) {
   const { sessionId } = menu
-  const folders = useFolders(sessionId, states.changes, selected, shownFolder)
   const [query, setQuery] = useState('')
   const found = useFound(sessionId, query, states.changes)
   const field = useRef<HTMLInputElement>(null)
@@ -68,6 +80,7 @@ export function FileList({
     field.current?.focus()
   }
   const rows = searching ? foundRows(found?.files ?? [], states) : fileRows(folders.listed, folders.open, states.changes)
+  useFocusRequest(root, rows, focus)
   const error = !searching && folders.error
   const empty = !searching && !rows.length && folders.listed.has('')
 
@@ -139,6 +152,7 @@ export function FileList({
           selected={selected}
           nameOf={searching ? (row) => <FoundName path={row.key} query={query} /> : undefined}
           note={!searching || !found ? undefined : !found.files.length ? 'No files found' : found.more ? `The first ${found.files.length} files` : undefined}
+          editing={editing}
           onSelect={onSelect}
           onFold={folders.fold}
           {...menu}
@@ -146,6 +160,42 @@ export function FileList({
       )}
     </div>
   )
+}
+
+/** How long a row asked for may take to be listed. */
+const FOCUS_MS = 3000
+
+/**
+ * Gives the keyboard to the row `request` names once the list has it (a rename lists the folder again), unless the user
+ * went elsewhere meanwhile. A `nearest` request (a deletion) waits for its row to go or be struck, then takes its
+ * neighbour or the struck row.
+ */
+function useFocusRequest(root: { current: HTMLElement | null }, rows: FileRow[], request: FocusRequest | null) {
+  const handled = useRef(0)
+  const since = useRef({ n: 0, at: 0 })
+  const order = useRef<string[]>([])
+  useEffect(() => {
+    const keys = rows.map((r) => r.key)
+    const before = order.current
+    order.current = keys
+    if (!request || request.n === handled.current) return
+    if (since.current.n !== request.n) since.current = { n: request.n, at: Date.now() }
+    if (Date.now() - since.current.at > FOCUS_MS) {
+      handled.current = request.n
+      return
+    }
+    const row = rows.find((r) => r.key === request.path)
+    let key: string | undefined
+    if (row && (!request.nearest || row.deleted)) key = row.key
+    else if (!row && request.nearest) key = nearestKept(before.includes(request.path) ? before : keys, request.path, keys)
+    if (!key) return
+    handled.current = request.n
+    const now = document.activeElement
+    if (now && now !== document.body && !root.current?.contains(now)) return
+    const element = root.current?.querySelector<HTMLElement>(`[role="treeitem"][data-key="${CSS.escape(key)}"]`)
+    element?.focus()
+    element?.scrollIntoView({ block: 'nearest' })
+  }, [root, rows, request])
 }
 
 /** The files found for `query`, the last ones kept until the new ones arrive; null before any. Searched again when the files change. */

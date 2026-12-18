@@ -15,6 +15,16 @@
   comments added up, or a ring for changes (`folderMarks`). The rest is in the row's tooltip (`fileFacts`).
 - A folder picked in the path's menus opens in the tree, which shows and takes the keyboard (`shownFolder`).
 
+## Rename and Delete
+
+`use-entry-actions.ts`, from a row (its menu, F2, Delete or Mod+Backspace; never a struck row) or the page's ⋯. The unsaved
+edits of the file, or of any file under the folder, are asked about first (`askToSave`, `underPath`).
+- Rename: the name is typed in the row (`NameField`, Files' name rule `projectFileHidden`), or in the page's header when
+  ⋯ asked while the tree is not on screen. The open files and the selection follow (`OpenFiles.renamePrefix`); the
+  renamed row takes the keyboard once listed (`useFocusRequest`). Comments stay with the old path.
+- Delete: `DeleteFileDialog` over the pane, Cancel focused; then main's `trash` (never for good). The open page of what
+  went closes; the keyboard stays on the struck row or goes to its neighbour. A refusal is a toast.
+
 ## The open files
 
 - `session-files.ts` `sessionFiles(id)`: the session's set of `OpenFiles` (saved by hand), kept while other tabs and

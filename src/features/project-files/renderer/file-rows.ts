@@ -60,3 +60,9 @@ export function foldersOf(path: string): string[] {
   const parts = path.split('/').slice(0, -1)
   return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
 }
+
+/** Of `ids` (paths), those of `path` itself or inside it (a folder): "a" holds "a" and "a/x", not "ab". */
+export const underPath = (ids: readonly string[], path: string): string[] => ids.filter((id) => id === path || id.startsWith(`${path}/`))
+
+/** The folder holding a path, "" at the top. */
+export const parentOf = (path: string): string => path.split('/').slice(0, -1).join('/')

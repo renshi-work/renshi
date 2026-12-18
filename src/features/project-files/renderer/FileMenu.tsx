@@ -1,4 +1,4 @@
-import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon, PaperclipIcon } from 'lucide-react'
+import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon, PaperclipIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { IS_WINDOWS } from '../../../shared/core/platform'
 import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
@@ -6,11 +6,13 @@ import {
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger
 } from '@renshi/design/components/context-menu'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
+import { shortcutLabel } from '@/lib/shortcuts'
 import { report } from '@/lib/report'
 import { isOpenableFile } from '../../files/shared'
 import { pathInFolder } from '@/workspace/list-tab'
@@ -19,14 +21,16 @@ import type { FileRow } from './file-rows'
 
 const copy = (text: string) => report(navigator.clipboard.writeText(text), 'Could not copy the path')
 
-/** The right-click menu of a row of the Files tree: a deleted file only has its paths and its diff. */
+/** The right-click menu of a row of the Files tree: a deleted file only has its paths and its diff. Rename and Delete act through the tab. */
 export function FileMenu({
   row,
   sessionId,
   chatId,
   cwd,
   changed,
-  onShowDiff
+  onShowDiff,
+  onRename,
+  onDelete
 }: {
   row: FileRow
   sessionId: string
@@ -37,6 +41,8 @@ export function FileMenu({
   /** The file has uncommitted changes. */
   changed: boolean
   onShowDiff: (path: string) => void
+  onRename: (path: string, folder: boolean) => void
+  onDelete: (path: string, folder: boolean) => void
 }) {
   const { path, dir } = row.entry
   const canOpenIn = useCanOpenIn(dir)
@@ -51,6 +57,14 @@ export function FileMenu({
             <ContextMenuItem onSelect={() => report(projectFilesClient.attach(chatId, absolute), 'Could not attach it')}>
               <PaperclipIcon />
               Attach to chat
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem onSelect={() => onRename(path, dir)}>
+              <PencilIcon />
+              Rename
+              <ContextMenuShortcut>{shortcutLabel('f2')}</ContextMenuShortcut>
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
@@ -103,6 +117,18 @@ export function FileMenu({
           </>
         )}
       </ContextMenuGroup>
+      {onDisk && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem variant="destructive" onSelect={() => onDelete(path, dir)}>
+              <Trash2Icon />
+              Delete
+              <ContextMenuShortcut>{shortcutLabel('delete')}</ContextMenuShortcut>
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        </>
+      )}
     </>
   )
 }

@@ -15,6 +15,9 @@ import type { FileStates } from './file-marks'
 import { FileList } from './FileList'
 import { ProjectFilePage } from './ProjectFilePage'
 import { askUnsaved, sessionFiles } from './session-files'
+import { DeleteFileDialog } from './DeleteFileDialog'
+import { useEntryActions } from './use-entry-actions'
+import { useFolders } from './use-folders'
 
 /** What the Files tab gets from the workspace besides every tab's context. */
 export interface FilesTabContext extends WorkspaceTabContext {
@@ -50,6 +53,13 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
   const listHidden = useFilesListHidden()
   const selected = selection.selected
   const [shownFolder, setShownFolder] = useState<{ folder: string } | null>(null)
+  const folders = useFolders(meta.id, states.changes, selected, shownFolder)
+  const actions = useEntryActions({ sessionId: meta.id, listed: folders.listed, selected, onSelect })
+  const { editing } = actions
+  /** The tree is not on screen: hidden, or under the page in a narrow tab (`stacked`). */
+  const covered = (stacked: boolean) => (stacked ? !!selected : listHidden)
+  const rename = (path: string, folder: boolean) => void actions.rename(path, folder)
+  const remove = (path: string, folder: boolean) => void actions.remove(path, folder)
   /** A folder of the path: it opens in the tree, which shows. */
   const showFolder = (folder: string) => {
     changeList('files', 'show')
@@ -74,6 +84,7 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
     ctx.reveal('changes', { id: path })
   }
   return (
+    <>
     <ListDetail
       items={selected ? [{ id: selected }] : []}
       selected={selected}
@@ -98,9 +109,15 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
         <FileList
           stacked={stacked}
           states={states}
+          folders={folders}
           selected={selected}
           shownFolder={shownFolder}
+          // From ⋯ while the tree is not on screen, the name is typed in the header.
+          editing={editing && !(editing.fromMenu && covered(stacked)) ? editing : null}
+          focus={actions.focus}
           onSelect={onSelect}
+          onRename={rename}
+          onDelete={remove}
           sessionId={meta.id}
           chatId={ctx.chat.id}
           cwd={meta.cwd}
@@ -124,6 +141,9 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           onOpen={onSelect}
           onOpenFolder={showFolder}
           onShowDiff={showDiff}
+          editing={editing?.fromMenu && editing.path === id && (onBack ? true : listHidden) ? editing.field : null}
+          onRename={() => void actions.rename(id, false, true)}
+          onDelete={() => remove(id, false)}
           onClose={() => {
             const workspace = workspaceOf()
             onSelect(null)
@@ -132,6 +152,8 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
         />
       )}
     />
+    <DeleteFileDialog entry={actions.deleting} onDelete={(entry) => void actions.trash(entry)} onClose={() => actions.setDeleting(null)} />
+    </>
   )
 }
 

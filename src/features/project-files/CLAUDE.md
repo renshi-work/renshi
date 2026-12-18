@@ -7,8 +7,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 ## Behaviour
 
 - The Files tab, its page and the unsaved edits: `renderer/CLAUDE.md`.
-- Right-click (`FileMenu`): Attach to chat, the paths, Show diff, Open in ▸, Show in the file manager. Rows drag
-  onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
+- Right-click (`FileMenu`): Attach to chat, Rename, the paths, Show diff, Open in ▸, Show in the file manager, Delete.
+  Rows drag onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
 - The list's search (`find`, `findProjectFiles`): the @ search's files and ranking, the session's folder only, no folders,
   at most 200; letters merely in order along a path only when nothing holds the query.
 - @ search (`searchProjectFiles`): `git ls-files --cached --others --exclude-standard` of the session's folder, else a

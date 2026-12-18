@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon } from 'lucide-react'
+import { CopyIcon, ExternalLinkIcon, FolderOpenIcon, GitCompareIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { IS_WINDOWS } from '../../../shared/core/platform'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@renshi/design/components/dropdown-menu'
@@ -8,7 +8,7 @@ import { attachablesClient } from '@/lib/clients'
 import { errorMessage } from '@/lib/errors'
 import { projectFileUrl } from '@/lib/artifacts'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
-import { baseName, pathInFolder } from '@/workspace/list-tab'
+import { baseName, pathInFolder, type NameEditing } from '@/workspace/list-tab'
 import { FilePage, documentMediaSrc, fileView, isTextView, useAddToChat, type PathFile, type PathSegment } from '../../files/renderer'
 import { isOpenableFile } from '../../files/shared'
 import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
@@ -34,6 +34,9 @@ export function ProjectFilePage({
   onOpen,
   onOpenFolder,
   onShowDiff,
+  editing,
+  onRename,
+  onDelete,
   onClose
 }: {
   sessionId: string
@@ -56,6 +59,10 @@ export function ProjectFilePage({
   /** A folder of the path's menus: it opens in the tree. */
   onOpenFolder: (path: string) => void
   onShowDiff: (path: string) => void
+  /** Its name typed in the header (Rename while the list is not on screen). */
+  editing: NameEditing | null
+  onRename: () => void
+  onDelete: () => void
   /** It was deleted, and the user closed it. */
   onClose: () => void
 }) {
@@ -83,7 +90,7 @@ export function ProjectFilePage({
   const segments: PathSegment[] = [
     { label: project, files: filesIn('') },
     ...folders.map((label, i) => ({ label, files: filesIn(folders.slice(0, i + 1).join('/')) })),
-    { label: baseName(path) }
+    { label: baseName(path), editing }
   ]
   const openable = isOpenableFile(path)
   const openInDefaultApp = () => run(client.open(sessionId, path))
@@ -104,6 +111,7 @@ export function ProjectFilePage({
         attached: !!attachedRef,
         onAttach: () => run(attachedRef ? attachablesClient.attach(chatId, attachedRef, false) : client.attach(chatId, absolute)),
         menu: [
+          [{ icon: PencilIcon, label: 'Rename', keys: 'f2', onSelect: onRename }],
           [
             { icon: CopyIcon, label: 'Copy path', onSelect: () => copy(absolute) },
             { icon: CopyIcon, label: 'Copy relative path', onSelect: () => copy(IS_WINDOWS ? path.replaceAll('/', '\\') : path) }
@@ -127,7 +135,8 @@ export function ProjectFilePage({
               )
             }] : []),
             { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: reveal }
-          ]
+          ],
+          [{ icon: Trash2Icon, label: 'Delete', keys: 'delete', destructive: true, onSelect: onDelete }]
         ]
       }}
       // Deleted: no address, so it says so.

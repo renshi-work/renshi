@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitFileStatus } from '../../changes/shared'
 import type { DirEntry } from '../shared'
-import { fileRows, foldersOf } from './file-rows'
+import { fileRows, foldersOf, parentOf, underPath } from './file-rows'
 
 const file = (path: string): DirEntry => ({ name: path.split('/').at(-1)!, path, dir: false })
 const dir = (path: string): DirEntry => ({ ...file(path), dir: true })
@@ -46,5 +46,17 @@ describe('the rows of the Files tree', () => {
   it('names the folders to open for a path to show', () => {
     expect(foldersOf('src/promo/apply.ts')).toEqual(['src', 'src/promo'])
     expect(foldersOf('README.md')).toEqual([])
+  })
+})
+
+describe('what a rename or a deletion takes along', () => {
+  it('is the path itself and what is inside it, never a name that merely starts the same', () => {
+    expect(underPath(['a', 'a/x', 'a/b/c.md', 'ab', 'b/a'], 'a')).toEqual(['a', 'a/x', 'a/b/c.md'])
+    expect(underPath(['src/a.ts'], 'src/a.ts')).toEqual(['src/a.ts'])
+  })
+
+  it('knows the folder holding a path', () => {
+    expect(parentOf('a/b/c.md')).toBe('a/b')
+    expect(parentOf('README.md')).toBe('')
   })
 })
