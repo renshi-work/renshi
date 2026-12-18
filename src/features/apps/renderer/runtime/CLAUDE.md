@@ -46,9 +46,8 @@ What an installed app's code gets from Renshi, and the SDK that freezes it. The 
   page with its Change key dialog (`CHANGE_KEY_TARGET`).
 - SDK 1.6 (`docs/architecture/mail-next-plan.md`): `useAccounts`, `openAccountDialog`, `useScreenContext`, `askAgent`,
   `useToolCall`, `chat`, `useChatWorking`, `write`, `RichTextToolbar` and server.ts's `accounts()`, their ops in
-  `shared/frame.ts`. Until each wave-1 task lands they are stubs, marked `// wave 1: <task>` in `app-runtime.ts`,
-  `frame-host.ts` and `main/handlers.ts`. `useToolCall`, `chat` and `useChatWorking` are built: `PageLink.chatPage`
-  (`frame/runtime/tool-call.ts`), only in a page shown in a chat.
+  `shared/frame.ts`. `useToolCall`, `chat` and `useChatWorking`: `PageLink.chatPage` (`frame/runtime/tool-call.ts`),
+  only in a page shown in a chat.
 - `write` (SDK 1.6, apps with `renshi.write`): `pageWrite` checks the limits, the frame's op `write` (its id names
   `writeText` down and `writeCancel`) goes only on the user's press or a menu key the page claimed (`AppFrameHost`), main
   checks the manifest (`main/page-write.ts`) and the agents write (`writeText` of `src/features/agents/main/write.ts`).
