@@ -291,6 +291,23 @@ describe('the agent’s tools', () => {
     expect((await tools.review_step.run({ set: set.id, thread: meridian, step: 'skip' }, page)).items[1].state).toBe('skipped')
   })
 
+  it('show a review’s email by what was received: never the user’s draft or reply, nor their own address', async () => {
+    // The user's reply in Sent, and a copy of another in the Inbox (from their bare address, as some servers file it).
+    await first.append('INBOX', rfc822({ from: SAM, to: ALEKS, subject: 'Re: Meridian arrival moved to Tuesday', id: 'm3@harbourline.example', refs: 'm1@northwind.example', date: at(15), body: 'And berth 2 on Wednesday.' }))
+    await server.sync()
+    const meridian = await threadOfSubject('Meridian arrival moved to Tuesday', '1')
+    const set = await tools.draft_replies.run({ replies: [{ thread: meridian, body: 'See you on Tuesday.' }] }, agent())
+    await server.sync()
+    // Mail's list names the conversation's latest, the user's own included.
+    const row = (await rows({ box: 'inbox', account: '1' })).find((r) => r.thread === meridian)!
+    expect(row.people).toContain(SAM)
+    const item = server.agentSet(set.id)!.items[0]
+    expect(item).toMatchObject({ people: 'Aleksandra Wiśniewska', snippet: 'Hi Sam, the updated schedule is attached.', at: Date.parse(at(0)) })
+    // A search's set is Mail's list: as the rows say.
+    const found = await tools.search_mail.run({ query: 'Meridian' }, agent())
+    expect(server.agentSet(found.id)!.items[0].people).toBe(row.people)
+  })
+
   it('wait for the user’s Confirm above 5 conversations, unless asked, then undo', async () => {
     for (let i = 0; i < 5; i++) await first.append('INBOX', rfc822({ from: 'Alerts <alerts@crane.example>', to: SAM, subject: `Crane alert ${i}`, id: `a${i}@crane.example`, date: at(60 + i), body: 'Load over limit.' }))
     await server.sync()

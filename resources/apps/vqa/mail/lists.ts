@@ -1,5 +1,5 @@
 import { db } from '@renshi/server'
-import { accountIds } from './imap'
+import { accountIds, mailAccounts } from './imap'
 import { MESSAGE_COLUMNS, allFolders, folderOf, folderRecord, marks, outsideHidden, people, person, placeAccounts, placeFolders, threadAccount, type MessageRecord } from './store'
 import { BOXES, BOX_NAMES, personName, type AccountId, type Box, type Conversation, type Folders, type ListPage, type ListRow, type MessageView, type Place } from './types'
 
@@ -122,17 +122,11 @@ function rowOf(thread: string, here: MessageRecord[], all: MessageRecord[], { dr
   const last = latest.find((m) => !inDrafts(drafts, m)) ?? latest[0]
   const draft = unique.some((m) => inDrafts(drafts, m) || m.draft)
   const lastDraft = latest.find((m) => inDrafts(drafts, m) || m.draft)
-  const names: string[] = []
   const who = sent ? unique.flatMap((m) => people(m.to)) : unique.filter((m) => !inDrafts(drafts, m) && !m.draft).map((m) => person(m.from))
-  for (const p of who) {
-    const name = personName(p)
-    if (!names.includes(name)) names.push(name)
-  }
-  const shortNames = names.length > 1 ? names.map((n, i) => (i === 0 ? n : n.split(/\s+/)[0])) : names
   return {
     thread,
     subject: (unique.find((m) => m.subject)?.subject ?? last.subject).trim(),
-    people: shortNames.join(', ') || (draft ? 'Draft' : ''),
+    people: namesLine(who) || (draft ? 'Draft' : ''),
     to: sent,
     count: unique.filter((m) => !inDrafts(drafts, m) && !m.draft).length,
     unread: here.some((m) => !m.seen),
@@ -144,6 +138,16 @@ function rowOf(thread: string, here: MessageRecord[], all: MessageRecord[], { dr
     account: here[0].account,
     ...(unique.some((m) => isHeld(held, m)) && { sending: true })
   }
+}
+
+/** "Rui Tavares, Dana": each name once, the first whole, the others' first word. */
+function namesLine(who: { name?: string; address: string }[]): string {
+  const names: string[] = []
+  for (const p of who) {
+    const name = personName(p)
+    if (!names.includes(name)) names.push(name)
+  }
+  return (names.length > 1 ? names.map((n, i) => (i === 0 ? n : n.split(/\s+/)[0])) : names).join(', ')
 }
 
 function dedupe(list: MessageRecord[]): MessageRecord[] {
@@ -222,6 +226,38 @@ export function rowsOf(threads: string[]): Map<string, ListRow> {
     const part = threads.slice(i, i + 400)
     const listed = db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE thread IN (${marks(part.length)})${hidden.sql} ORDER BY date DESC`, [...part, ...hidden.params])
     for (const row of pageOf(listed, { box: 'inbox' }, part.length).rows) found.set(row.thread, row)
+  }
+  return found
+}
+
+/** The mailboxes' own addresses, lower case. */
+function ownAddresses(): Set<string> {
+  return new Set(mailAccounts().flatMap((a) => [a.values.MAIL_ADDRESS, a.label].filter((v): v is string => !!v?.includes('@')).map((v) => v.toLowerCase())))
+}
+
+/**
+ * What a reply review says of each conversation: who wrote and the preview of the last message received, from the
+ * local copy (no body read). The user's own are left out: drafts, Sent, and anything from a mailbox's own address.
+ * A conversation with nothing received is not in the map.
+ */
+export function receivedOf(threads: string[]): Map<string, { people: string; snippet: string; at: number }> {
+  const found = new Map<string, { people: string; snippet: string; at: number }>()
+  const hidden = outsideHidden()
+  const drafts = draftFolders()
+  const sent = new Set(accountIds().flatMap((id) => folderOf(id, 'sent') ?? []).map((f) => `${f.account}\u0000${f.path}`))
+  const own = ownAddresses()
+  for (let i = 0; i < threads.length; i += 400) {
+    const part = threads.slice(i, i + 400)
+    const listed = db.query<MessageRecord>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE thread IN (${marks(part.length)})${hidden.sql} ORDER BY date`, [...part, ...hidden.params])
+    const byThread = new Map<string, MessageRecord[]>()
+    for (const m of listed) byThread.set(m.thread, [...(byThread.get(m.thread) ?? []), m])
+    for (const [thread, all] of byThread) {
+      const received = dedupe(all)
+        .filter((m) => !m.draft && !inDrafts(drafts, m) && !sent.has(`${m.account}\u0000${m.folder}`) && !own.has(person(m.from).address.toLowerCase()))
+        .sort((a, b) => a.date - b.date)
+      const last = received.at(-1)
+      if (last) found.set(thread, { people: namesLine(received.map((m) => person(m.from))), snippet: last.snippet, at: last.date })
+    }
   }
   return found
 }

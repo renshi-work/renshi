@@ -28,7 +28,8 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
   address, and `mailbox` takes an id, an address or a name only one mailbox has. Mail's prefs (names, signatures,
   images) are the user's, set in its Settings: no tool of the agent changes them.
 - `agent-sets.ts` keeps the sets (`/set/<id>`, 30 days) and actions, so the pages show them after a reload; a sent draft
-  marks its items `sent`.
+  marks its items `sent`. A review's items say who wrote and the last message received (`lists.ts` `receivedOf`, from
+  the copy): never the user's draft or reply, nor a mailbox's own address.
 
 ## Pages
 
