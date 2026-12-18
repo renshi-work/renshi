@@ -2,7 +2,7 @@
 
 The page of an open file, shared by the Artifacts, Files, Uploads and Downloads tabs, and the file helpers
 every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names (`sanitizeFilename`,
-`nameBesideRecord`), `folderEntries`, merging (`mergeEdits`, `lineEdits`), `CsvTable`.
+`nameBesideRecord`), the name rules of Files and Artifacts (`entry-name.ts`), `folderEntries`, merging, `CsvTable`.
 
 ## The page (`renderer/page/`)
 
@@ -23,7 +23,7 @@ app uses `FileHeader` alone.
   back to it; `useSteadyText` scrolls the text by as much as a strip moved it and keeps the caret in view; after Keep both
   the first place that changed comes into view (`showsChange`).
 - "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit like any other, which undo takes back. `PageHeaderProps.leading` is the place of "Show the list".
-- File › Save (⌘S) works while a file saved by hand shows: `registerSaveHost` turns the menu item on.
+- File › Save works while a file saved by hand shows (`registerSaveHost`).
 - A document's links to files open through `onOpenFile`; `linkedPaths` says which files one may mean.
 - `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message being written.
 
