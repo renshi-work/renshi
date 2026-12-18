@@ -32,8 +32,8 @@ it to the transcript.
 - `renderer/page-frame.ts` makes the iframe by hand (its `sandbox`, an empty `allow`, `credentialless`), since it must
   outlive the component by the moment its page has to close: `moveBefore` puts it in a hidden holder for
   `LIMITS.teardownMs`. Its cleanup is a layout effect for that: later, the frame is already out of the document.
-- Until it gives a height the page is unseen and `inert`: it paints its own ground, white in a dark window. One that
-  gives none is shown at the loading height once its result is there; one that says 0 fails as `empty`.
+- Until it gives a height the page is unseen and `inert`. One that gives none is shown at the loading height once its
+  result is there; one that says 0 fails as `empty`.
 
 ## Messages
 
@@ -42,9 +42,8 @@ it to the transcript.
   nothing of a page goes to telemetry.
 - `renderer/bridge.ts` is the one file that imports `@modelcontextprotocol/ext-apps`, pinned exactly, with no MCP client.
   Nothing goes to the page before its `initialized`; then the input once, then the result or the cancellation once.
-- `renderer/zod-config.ts` comes first in it: zod otherwise tries `new Function`, which the window's CSP reports.
-- `renderer/page-context.ts` is all the page is told of Renshi: theme, colours and fonts, its width, the locale. Never a
-  path, a session's or the user's name.
+- `renderer/zod-config.ts` comes first in it (zod otherwise tries `new Function`, which the CSP reports).
+- `renderer/page-context.ts` is all the page is told of Renshi: theme, colours, fonts, width, locale. Never a path or a name.
 
 ## The press rule
 
@@ -56,20 +55,18 @@ it to the transcript.
   so what covers the frame takes the press.
 - The page's request may arrive before main's word of the press: it waits `LIMITS.pressWaitMs`.
 - Escape in the page gives the keyboard back to the result's section.
-- `main/watch.ts` also says that a page did not load, or that its process ended: Electron has no event for the second, so
-  it looks at its frames every two seconds.
+- `main/watch.ts` also says that a page did not load, or that its process ended (looked at every two seconds).
 
 ## In a chat
 
-- An agent's pages come from its runner's `Runner.pages`, a `ResultSource` (`page(tool)`, `read`, `tools`, `call`): one
-  small source per agent, in features/agents' `main/`, for the user's own servers; else rows as before. DeepSeek has none.
+- An agent's pages come from its runner's `Runner.pages`, a `ResultSource` (`page(tool)`, `read`, `tools`, `call`), in
+  features/agents' `main/`, for the user's own servers. DeepSeek has none.
   - `ClaudePages`: what its `init` says it does (`CLAUDE_PAGES`); Claude Code asks before a page's call itself.
   - `CopilotPages`: `mcp.enableApps` + `COPILOT_MCP_APPS`, only where the session says `capabilities.ui.mcpApps`. Its
     CLI runs a page's call unasked: `PageAsking` asks first (as for the agent's own call; Full access runs it).
   - `CodexPages`: `codex exec` neither tells servers it shows pages nor reads them, so a side `codex app-server`, run as
-    the turns run Codex (`CodexAppServerLaunch`: same config, env, folder), started at a call of a user's server and
-    ended with the process, lists the tools, reads the page and makes a page's call (asked first, `PageAsking`). A
-    server that ships pages only to a host that says it shows them shows none: exec's call never said so.
+    the turns run Codex (`CodexAppServerLaunch`), started at a call of a user's server and ended with the process,
+    lists the tools, reads the page and makes a page's call (asked first, `PageAsking`).
 - The installed apps' connectors, which Renshi itself is the client of, have their own: features/apps' `ConnectorPages`
   (`chat.apps.pages`, a `ConnectorSource`), whatever the agent. `ChatResults` asks it for its servers' calls (`owns`)
   and the runner's for the rest, so a runner's source never sees a connector's call. A connector's row keeps the whole
@@ -84,6 +81,10 @@ it to the transcript.
   are revoked as it goes (`revokeOwned`).
 - The window: `useCallPage` and `callRequests`; core's `chat/transcript/ResultFrames.tsx` puts one frame per server and
   turn above the answer, a tab per call, and in a failed one's place its saved images or its row.
+- SDK 1.6, an installed app's own tool's `page`: `ToolPageRef`'s `app` (no `ui://`), kept as `SavedCall.app` with
+  `data` (`APP_DATA_MAX`, else its row) and `context` (what its page tells the agent: `pending`, then `told`). `open`
+  gives an `OpenedAppCall`; `send` and `context` are the page's `chat.send` and `chat.setContext`. The app's own frame
+  draws it (features/apps' `AppResult`), not `InteractiveResult`.
 - `main/watch.ts` also hears the image requests of a page shown again from a saved result (`PageSource.reopened`;
   never a call's first showing: a fresh result's addresses cannot have expired). Once all have ended, none loaded and
   `PICTURES_MS` passed since the first lost: all refused (401, 403, 404, 410, ORB) is `expired` (kept: not shown again),

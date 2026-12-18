@@ -8,8 +8,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bundleServerHost } from './host-bundle'
 import { openMail } from './mail'
 import { scriptedMailServer } from './mail-test-server'
-import { hostEnv, hostFlags, MAIL_CONNECTIONS, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
+import { hostEnv, hostFlags, MAIL_CONNECTIONS, mailConnectionsFor, NET_FLAGS, startServerHost, unpackedPath, type ServerHost, type ServerHostOptions } from './process'
 import type { FromHost, Refusal, ToHost } from './remote'
+
+describe('mail connections per child', () => {
+  it('are 8 with one account at most, then two per account and four more', () => {
+    expect([0, 1, 2, 3, 5, 10].map(mailConnectionsFor)).toEqual([MAIL_CONNECTIONS, 8, 8, 10, 14, 24])
+  })
+})
 
 describe('flags and env per tier', () => {
   const paths = { entry: '/renshi/out/main/app-server-host.cjs', dir: '/apps/linear', packages: '/pk/abc/package.json', data: '/data/1' }
@@ -303,6 +309,20 @@ describe.skipIf(!NODE)('the server host process', { timeout: 30_000 }, () => {
       expect(smtp.heard.some((line) => line.startsWith('DATA ') && line.includes('Subject: Hello'))).toBe(true)
     } finally {
       await Promise.all([imap.close(), smtp.close()])
+    }
+  })
+
+  it('opens two mail connections per account and four more with several accounts (SDK 1.6)', async () => {
+    const before = lists
+    lists = Object.assign({}, lists, { accounts: [0, 1, 2, 3, 4].map((i) => ({ id: i ? `account${i}` : '1', values: {}, state: 'connected' as const, createdAt: 0 })) })
+    try {
+      let asked = 0
+      const h = host({ preview: false, mail: () => (asked++, new Promise((_, reject) => setTimeout(() => reject(new Error('signing in failed')), 200))) })
+      const results = (await h.call(['mailMany'], [20])) as string[]
+      expect(asked).toBe(14)
+      expect(results.filter((r) => r.startsWith('At most 14'))).toHaveLength(6)
+    } finally {
+      lists = before
     }
   })
 

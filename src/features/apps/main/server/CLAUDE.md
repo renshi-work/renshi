@@ -67,6 +67,10 @@ leads out of the session's files. A link put inside it by what runs in the sessi
   goes only to a server its hosts name, `imaps://{{IMAP_SERVER}}` or `smtps://host:port` (`mailHostAllowed`,
   `shared/mail.ts`); none while `describeKeys` runs (`FetchScope.origins`). Only this computer may go unencrypted,
   its certificate unchecked (Proton Mail's bridge, a test server).
+- SDK 1.6: `account` names whose keys and frozen hosts (`accountScope`, `FetchScope.account`), so account B's password
+  never goes to A's server; none = the first; an unknown one fails `MAIL_NO_KEY`. A child may keep
+  `mailConnectionsFor(accounts)` open (8, or two per account and four more). `accounts()` comes in `ServerLists`
+  (`accountInfos`, never a secret).
 - Its error's `code` says what failed: `MAIL_PASSWORD` (the server's words, a key echoed put back as `{{NAME}}`),
   `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED` (Renshi), `MAIL_NO_KEY`. A sign-in has 30 s. A refused one reads
   "‹server› refused the sign-in: ‹its words›".

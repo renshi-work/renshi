@@ -14,8 +14,11 @@ exports React Router 7 `routes` (a default-exported component is a one-page app)
   now: a project added later starts without it (`app.views.pin`, main's `pinViews`).
 - **App setting** (`AppManifest.fields`, manifest `settings` as a list): drawn by Renshi, its values kept per installation
   or project, or a preview's own (`shared/setting-values.ts`). `settings: true` = the app's own `/settings` page.
+  Renshi adds its own to an app with `write` (`renshi.writingAgent`, "Writing help": `shared/writing.ts`, `appFields`).
 - **Preview**: the app as a session's folder artifact, before Install. `AppSource` = a preview or an installation,
   named by `appKey`.
+- **Account** (manifest `accounts`, SDK 1.6: Mail's mailboxes): one set of an installation's keys. The first is its flat
+  keys (account `1`), the others `AppInstallation.accounts`, each holder `<id>~<account>`: `shared/accounts.ts`.
 - **Holder** (`AppHolder`): who owns keys, their checks and the servers' state: an installation, or a preview not
   installed yet. The first Install moves them over.
 - **Server** (`AppServerDef`, in `mcp` by name, alone `default`): an MCP server an app gives the agents (its Tools tab): a

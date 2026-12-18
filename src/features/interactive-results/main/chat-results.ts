@@ -1,5 +1,18 @@
 import type { ToolPage } from '../../../shared/core/agents'
-import { callableByPage, LIMITS, type CallRow, type ConnectorSource, type DeclaredSites, type ResultContent, type ResultFailure, type ResultResource, type ResultSource, type ResultTool, type SavedCall } from '../shared'
+import {
+  callableByPage,
+  LIMITS,
+  type CallRow,
+  type ConnectorSource,
+  type DeclaredSites,
+  type PageContext,
+  type ResultContent,
+  type ResultFailure,
+  type ResultResource,
+  type ResultSource,
+  type ResultTool,
+  type SavedCall
+} from '../shared'
 import type { ResultStore, SavedPage, StoredCall } from './store'
 import type { ChatEventProperties } from '../../../shared/core/telemetry-events'
 
@@ -38,6 +51,25 @@ function rowServers(name: string): string[] {
   return parts.map((_, i) => parts.slice(0, i + 1).join('__'))
 }
 
+/** What an app's page in the chat has to tell the agent (`ChatResults.pendingContexts`). */
+export interface PendingContext {
+  callId: string
+  /** The app's holder (`AppHolder.id`), and the tool as people name it. */
+  holder: string
+  tool: string
+  text: string
+  at: number
+}
+
+/** A call's page context before it was told (`ChatResults.told`), to put back (`untold`). */
+export interface ToldContext {
+  callId: string
+  context: PageContext
+}
+
+/** What an app's own tool's `run` gave, as JSON, for its page in the chat: past this the call shows as its row. */
+export const APP_DATA_MAX = 1024 * 1024
+
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /**
@@ -72,8 +104,16 @@ export class ChatResults {
       const ref = await source.page(call.name).catch(() => undefined)
       if (!ref) return false
       this.host.mark(call.id, { server: ref.server })
+      const input = isObject(call.input) ? call.input : {}
+      if ('app' in ref) {
+        // SDK 1.6: an app's own tool's call, shown by the app's own page; its data comes with its end.
+        const kept = !!ofConnector && this.host.store().saveApp(call.id, { server: ref.server, app: ref.app, input })
+        if (!kept) this.host.mark(call.id, undefined)
+        else this.connectorRows.set(call.id, call)
+        return kept
+      }
       const page = resourcePage(await source.read(ref.server, ref.uri).catch(() => undefined), ref.uri)
-      const kept = !!page && this.host.store().savePage(call.id, { server: ref.server, uri: ref.uri, input: isObject(call.input) ? call.input : {} }, page)
+      const kept = !!page && this.host.store().savePage(call.id, { server: ref.server, uri: ref.uri, input }, page)
       if (!kept) this.host.mark(call.id, undefined)
       else if (ofConnector) this.connectorRows.set(call.id, call)
       this.host.track('tool_page_read', { kept })
@@ -99,9 +139,74 @@ export class ChatResults {
     if (!(await this.reading.get(callId))) return
     const row = this.connectorRows.get(callId)
     this.connectorRows.delete(callId)
-    const passed = row && this.host.connectors?.()?.result(row)
+    const connectors = this.host.connectors?.()
+    const passed = row && connectors?.result(row)
     const result: ResultContent = passed ?? ended.result ?? { content: [{ type: 'text', text: ended.output ?? '' }], ...(ended.error && { isError: true }) }
-    this.host.store().saveResult(callId, result)
+    const store = this.host.store()
+    if (store.call(callId)?.app) {
+      // An app's page gets what `run` gave; too large for it, the call shows as its row.
+      const data = row && connectors?.data?.(row)
+      if (data && !store.saveData(callId, data.value, APP_DATA_MAX)) this.host.mark(callId, undefined)
+    }
+    store.saveResult(callId, result)
+  }
+
+  /**
+   * SDK 1.6: what an app's page told the agent about its call (`chat.setContext`), the latest replacing the one before;
+   * false when the call is no app's. Kept with the call: `told` says what already went.
+   */
+  async setContext(callId: string, text: string): Promise<boolean> {
+    const saved = await this.call(callId)
+    if (!saved?.app) return false
+    const context: PageContext = { ...saved.context, pending: { text, at: Date.now() } }
+    if (context.told === text) delete context.pending
+    this.host.store().saveContext(callId, context)
+    return true
+  }
+
+  /**
+   * SDK 1.6: the context of these calls went with a message: not said again (`PageContext.told`). Gives each one's
+   * context before, for `untold`.
+   */
+  told(callIds: string[]): ToldContext[] {
+    if (!callIds.length) return []
+    const store = this.host.store()
+    const before: ToldContext[] = []
+    for (const callId of callIds) {
+      const context = store.call(callId)?.context
+      if (!context?.pending) continue
+      before.push({ callId, context })
+      store.saveContext(callId, { told: context.pending.text })
+    }
+    return before
+  }
+
+  /**
+   * SDK 1.6: the message that carried these (`told`) did not reach the agent: each waits again as it was, unless the
+   * page said something new since (that one waits already).
+   */
+  untold(before: ToldContext[]) {
+    const store = this.host.store()
+    for (const { callId, context } of before) {
+      const now = store.call(callId)?.context
+      if (now && !now.pending && now.told === context.pending?.text) store.saveContext(callId, context)
+    }
+  }
+
+  /** SDK 1.6: the calls of `callIds` whose page has something to tell the agent, newest first. */
+  pendingContexts(callIds: Iterable<string>): PendingContext[] {
+    const ids = [...callIds]
+    // A chat without pages reads no store.
+    if (!ids.length) return []
+    const store = this.host.store()
+    return ids
+      .flatMap((callId) => {
+        const saved = store.call(callId)
+        const app = saved?.app
+        const pending = app && saved.context?.pending
+        return pending && pending.text !== saved.context?.told ? [{ callId, holder: app.holder, tool: app.title ?? app.tool, text: pending.text, at: pending.at }] : []
+      })
+      .sort((a, b) => b.at - a.at)
   }
 
   /** The kept call, once its page was read (undefined: there is none). */

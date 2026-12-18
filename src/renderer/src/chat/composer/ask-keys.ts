@@ -38,3 +38,13 @@ export function isTextField(el: Element): boolean {
 export function pressesOnEnter(el: Element): boolean {
   return !!el.closest('button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]')
 }
+
+/**
+ * A key the user pressed on Renshi itself: not one a script made (an app's page relays its keys up as made events,
+ * `FramePlace.key`), and not from inside an app's frame (`data-app-frame`). Only these answer the agent's requests.
+ */
+export function userKey(e: { isTrusted: boolean; target: EventTarget | null }): boolean {
+  if (!e.isTrusted) return false
+  const target = e.target as { closest?: (selector: string) => unknown } | null
+  return !target?.closest?.('[data-app-frame]')
+}

@@ -214,3 +214,86 @@ describe('ChatResults with the apps’ connectors', () => {
     expect(asked).toContain('connector read ui://charts/other.html')
   })
 })
+
+describe("SDK 1.6: an app's own tool's call, shown by the app's page", () => {
+  const APP = { holder: 'mail-1', path: '/agent/review' as const, tool: 'draft_replies', title: 'Reply review' }
+  const review = { id: 'toolu_9', name: 'mcp__mail_mail__draft_replies', input: { thread: 't1' } }
+  let data: { value: unknown } | undefined
+  const connectors = (): ConnectorSource => ({
+    ...source(),
+    owns: (server) => server === 'mail_mail',
+    page: async (tool) => (tool === review.name ? { server: 'mail_mail', app: APP } : undefined),
+    read: async () => {
+      throw new Error('an app’s page is never read')
+    },
+    result: () => ({ content: [{ type: 'text', text: '3 drafts' }] }),
+    data: () => data
+  })
+  const appResults = () => new ChatResults({ source: () => undefined, connectors, store: () => store, mark: (callId, page) => marks.push([callId, page]), track: () => {} })
+
+  it('keeps the call with its app page, then what run gave, never a page of its own', async () => {
+    data = { value: { drafts: 3 } }
+    const chat = appResults()
+    chat.started(review)
+    await chat.ended(review.id, { error: false })
+    expect(marks).toEqual([[review.id, { server: 'mail_mail' }]])
+    expect(await chat.load(review.id)).toBeUndefined()
+    expect(await chat.call(review.id)).toEqual({
+      server: 'mail_mail',
+      uri: '',
+      app: APP,
+      input: { thread: 't1' },
+      data: { drafts: 3 },
+      result: { content: [{ type: 'text', text: '3 drafts' }] }
+    })
+  })
+
+  it('shows the call as its row when what run gave is over 1 MB', async () => {
+    data = { value: { big: 'x'.repeat(1024 * 1024) } }
+    const chat = appResults()
+    chat.started(review)
+    await chat.ended(review.id, { error: false })
+    expect(marks).toEqual([
+      [review.id, { server: 'mail_mail' }],
+      [review.id, undefined]
+    ])
+    expect((await chat.call(review.id))?.data).toBeUndefined()
+  })
+
+  it("keeps the page's latest words for the agent, once told not again, after a restart too", async () => {
+    data = undefined
+    const chat = appResults()
+    chat.started(review)
+    await chat.ended(review.id, { error: false })
+    expect(await chat.setContext('toolu_1', 'not an app’s call')).toBe(false)
+    expect(await chat.setContext(review.id, '1 of 8 sent')).toBe(true)
+    expect(await chat.setContext(review.id, '2 of 8 sent')).toBe(true)
+    expect(chat.pendingContexts([review.id, 'other'])).toEqual([{ callId: review.id, holder: 'mail-1', tool: 'Reply review', text: '2 of 8 sent', at: expect.any(Number) }])
+    chat.told([review.id])
+    // Renshi started again: the same store, a new chat.
+    const again = appResults()
+    expect(again.pendingContexts([review.id])).toEqual([])
+    // The same words again are nothing new; other words are.
+    await again.setContext(review.id, '2 of 8 sent')
+    expect(again.pendingContexts([review.id])).toEqual([])
+    await again.setContext(review.id, '3 of 8 sent')
+    expect(again.pendingContexts([review.id]).map((p) => p.text)).toEqual(['3 of 8 sent'])
+  })
+
+  it('puts the words back when the message that told them did not reach the agent, unless the page said more since', async () => {
+    data = undefined
+    const chat = appResults()
+    chat.started(review)
+    await chat.ended(review.id, { error: false })
+    await chat.setContext(review.id, '4 of 8 sent')
+    const before = chat.told([review.id])
+    expect(chat.pendingContexts([review.id])).toEqual([])
+    chat.untold(before)
+    expect(chat.pendingContexts([review.id]).map((p) => p.text)).toEqual(['4 of 8 sent'])
+    // Told again, then newer words: those wait, and putting back the older ones changes nothing.
+    const again = chat.told([review.id])
+    await chat.setContext(review.id, '5 of 8 sent')
+    chat.untold(again)
+    expect(chat.pendingContexts([review.id]).map((p) => p.text)).toEqual(['5 of 8 sent'])
+  })
+})

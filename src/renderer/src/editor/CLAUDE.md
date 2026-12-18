@@ -8,30 +8,31 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   leaves ProseMirror's element, whose left gutter is as wide as the handle) and `NoteBubbleMenu` (marks + link over a
   selection), appended to `body`: the main area's entrance transform would capture `position: fixed`.
 - `find-editor.ts`: find and replace in the editor (`FindHighlights` in its base list, `editorFindTarget`,
-  `REPLACE_META`; see `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
+  `REPLACE_META`; `src/features/find/CLAUDE.md`). `doc-text.ts` (`docText`): the document's text with the position
   of every character, also for comments' anchors.
 - `editor/tiptap.css`: all the TipTap editors' styles (`note-prose`, `artifact-prose`, the message box).
 - Markdown mode adds `MarkdownImage` (`markdown-image.ts`): an inline node wherever `![alt](src)` sits, an image, a video
   or a sound by its extension (`src/shared/core/media.ts`); without it TipTap crashes on images. `MarkdownParagraph`
   replaces StarterKit's paragraph in every mode, to keep an image alone on its line inside its paragraph.
-- HTML mode (an app's text) has `MarkdownImage` too, for `<img>` and players: what is saved is `writtenHtml(editor.getHTML())`, which puts back the addresses as written
-  (not those of `imageSrc`). `compact` drops the Notes tab's room below the
-  text and gives `note-prose` the page's own size (`.note-compact`), and `placeholder` replaces the empty editor's words.
+- HTML mode (an app's text) has `MarkdownImage` too: what is saved is `writtenHtml(editor.getHTML())`, the addresses as
+  written (not `imageSrc`'s). `compact` drops the Notes tab's room below the text and gives `note-prose` the page's own
+  size (`.note-compact`); `placeholder` replaces the empty editor's words.
 - `onChange` is the user's edits only: a transaction that changed the document, not one whose appended transactions
-  merely tidied the text as loaded (TipTap's own `update` fires for those, and owners save on change).
+  merely tidied the text as loaded (TipTap's `update` fires for those; owners save on change).
 - `mentions` (`mentions.ts`): "@" opens `NoteMentionMenu` with what the owner's `search` finds (async, debounced, by
   `@tiptap/suggestion`); the pick is replaced by the owner's `insert` HTML. Outside markdown, `selector` makes `MentionNode`:
   that element, an atom kept with its tag, attributes and text. Both menus are a `CaretMenu`.
 - Tables: every action is a `TableOp` in `note-table.ts` (one transaction, one step of undo; a dry run on a
   throwaway transaction disables what cannot apply), used by the grip menus (`NoteTableMenu`), the "/" list in a cell
-  and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (never
-  in ProseMirror's DOM, nor in `EditorContent`'s, which TipTap empties on unmount; maths: `table-geometry.ts`).
+  and the keys. `NoteTableControls` draws the grips and add bars over the editor, in `NoteEditor`'s own wrapper (not
+  in ProseMirror's or `EditorContent`'s DOM, which TipTap empties on unmount; maths: `table-geometry.ts`).
   The header is always the first row (`fixHeaderRow` after every row change). Markdown mode offers only what a GFM
   file keeps: no Header row toggle, no column widths (resizing is JSON only), Enter goes to the cell below. No moves
-  in tables with merged cells.
-- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each has its own schema).
-  prosemirror-history's branches are private: tests hold this to the installed version.
-- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's: bold is `**text**` or the toolbar.
+  in merged cells.
+- `kept-document.ts`: the document, selection and undo history as JSON, for another editor (each its own schema).
+  prosemirror-history's branches are private: tests hold this to its version.
+- The selection's toolbar has no words under 490 px. ⌘B is the sidebar's but in an email. `mode: 'mail'`, `ask`:
+  `ask/CLAUDE.md`.
 
 ## Links
 
@@ -49,20 +50,21 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
 
 ## Media
 
-- `NoteEditor`'s `imageSrc` is the one gate for what a document loads: it gives the address to load, or "" to refuse.
-  `media-view.ts` (the node view) asks it for every file, source and poster; no tag or attribute of the file reaches the
-  page. A refused web address reads as a link with its kind's icon; anything else refused, and what fails to load, is a
-  placeholder with the path, a box when alone on its line (`retryMedia` tries the failed ones again). What a copy or a drag carries never holds a
-  refused address as a `src` either.
+- `NoteEditor`'s `imageSrc` is the one gate for what a document loads: the address to load, "" to refuse, `LOADING_SRC`
+  while the owner finds it (a placeholder until `showFoundMedia`). `media-view.ts` (the node view) asks it for every
+  file, source and poster; no tag or attribute of the file reaches the page. A refused web address reads as a link with
+  its kind's icon; anything else refused, and what fails to load, is a placeholder with the path, a box when alone on its
+  line (`retryMedia` tries the failed ones again). A copy or a drag never carries a refused address as a `src`. Styles:
+  `note-prose`.
 - The players never start by themselves, keep their clicks and keys, and are selected with the block handle.
-- `media` (`NoteMedia`; documents only) takes pasted and dropped files: `media-paste.ts` has the owner copy each, a placeholder
-  holding its place through edits and text from outside (`media-insert.ts`), then inserts them as one step of undo, not
+- `media` (`NoteMedia`; documents, an app's `pictures`) takes pasted, dropped and picked (`addMediaAtCaret`) files:
+  `media-paste.ts` has the owner copy each, a placeholder holding its place through edits and text from outside (`media-insert.ts`), then inserts them as one step of undo, not
   while read-only (`settleMedia`). `web-media.ts`: the refused web addresses, swapped for the copies `saveWebMedia`
   makes, only on the user's click.
 - Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown (TipTap dropped
   them), and a node keeps its source text (`raw`), written back as it was, its line breaks
   made spaces unless it is alone in a paragraph that can hold them (`keepsLines`: not in a heading, a link, a table
-  cell, beside text). Media that was pasted, dragged from elsewhere or wrapped in other HTML is written from a short
+  cell, beside text). Media pasted, dragged in or wrapped in other HTML is written from a short
   list of attributes (`mediaToHtml`). A copy carries its source in `data-renshi-media`. Spaces in a row in an address
   become `%20` (`keepSpaces`).
 - Marks on a media node are taken off before serializing (`liftMediaMarks`), its link written around it: TipTap's
@@ -85,4 +87,4 @@ Core, entry `@/editor`; Notes, markdown artifacts and apps' `RichTextEditor` (`s
   wrapped paragraph's line breaks, `MarkdownCode` lets code be bold or a link.
 - Changed beyond the edit: the numbers after an item added or removed; a block no merge fits (its HTML tags are lost,
   its comments put after it); two lists left side by side read as one.
-- In the tests (Node) HTML is text: check a change on HTML in the built app (`pnpm try`).
+- In the tests (Node) HTML is text: check HTML changes in the built app (`pnpm try`).

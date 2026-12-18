@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { adoptUserPath, fileManagerName, findOnPath, osName, ghInstallHint, installCommand, isLinux, isMac, isWindows, runInTerminal, screenRecordingAllowedNow, setCorruptListener, setToolOverrides, shellInvocation, type CorruptFile } from './platform'
@@ -518,7 +518,10 @@ configureApps({
   previewLook: (change) => events.apps.previewLook(change),
   ownPorts: () => [manager?.tools.port, manager?.playwright.cdpPort].filter((port): port is number => !!port),
   cleanError: (text, known) => cleanError(text, known),
-  capture: (rect) => captureWindow(appWindow(), rect)
+  capture: (rect) => captureWindow(appWindow(), rect),
+  // The writing help of apps with `write` (SDK 1.6): one quiet turn of Claude Code or Copilot.
+  write: (request, options) => writeText(request, options),
+  writeText: (event) => events.apps.writeText(event)
 })
 
 /** The Terminal drawer's shells (features/terminal), all closed at quit. */
@@ -668,6 +671,7 @@ function registerIpc() {
       appPage: appContents,
       setFindAvailable: (available) => manager?.setFindAvailable(available),
       setSaveAvailable: (available) => manager?.setSaveAvailable(available),
+      setEditorKeys: (keys) => manager?.setEditorKeys(keys),
       leaving: () => leaving,
       track,
       telemetry: telemetryScope,
@@ -763,7 +767,12 @@ function registerIpc() {
     resultsHandlers({
       chat: (chatId) => {
         const chat = sessions().chat(chatId)
-        return { sessionId: chat.session.id, results: chat.results }
+        return {
+          sessionId: chat.session.id,
+          results: chat.results,
+          send: (callId, text) => chat.sendFromPage(callId, text),
+          context: (callId, text) => chat.pageContext(callId, text)
+        }
       },
       pages: resultPages
     })
@@ -810,7 +819,8 @@ function registerIpc() {
       attachFile: async (chatId, file) => {
         const [id] = await sessions().chatSession(chatId).uploads.add(chatId, [file])
         return id
-      }
+      },
+      sendOwn: (chatId, parts) => sessions().chat(chatId).sendOwn(parts)
     })
   )
   contracts.implement(

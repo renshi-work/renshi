@@ -4,7 +4,7 @@ import PostalMime from 'postal-mime'
 import { withFolder } from './imap'
 import { messageRecord } from './store'
 import { htmlText } from './text'
-import type { AttachmentInfo, MessageBody } from './types'
+import type { AccountId, AttachmentInfo, MessageBody } from './types'
 
 /**
  * A message's body, fetched when it is opened and kept (`bodies`). A message up to `WHOLE_BYTES` is fetched whole and
@@ -23,7 +23,7 @@ export async function bodyOf(id: number): Promise<MessageBody> {
   if (kept) return JSON.parse(kept.body) as MessageBody
   const message = messageRecord(id)
   if (!message) throw new Error('This message is no longer here.')
-  const body = message.size <= WHOLE_BYTES ? await wholeBody(message.folder, message.uid) : await partBody(message.folder, message.uid)
+  const body = message.size <= WHOLE_BYTES ? await wholeBody(message.account, message.folder, message.uid) : await partBody(message.account, message.folder, message.uid)
   const plain = (body.text?.trim() ? body.text : body.html ? htmlText(body.html) : '').slice(0, PLAIN_CHARS)
   db.run('INSERT INTO bodies (message_id, body, plain, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET body = excluded.body, plain = excluded.plain', [
     id,
@@ -39,17 +39,17 @@ export function plainOf(id: number): string | undefined {
   return db.query<{ plain: string }>('SELECT plain FROM bodies WHERE message_id = ?', [id])[0]?.plain
 }
 
-/** The whole message's source, as the server has it. */
-export async function sourceOf(folder: string, uid: number): Promise<Buffer> {
-  return withFolder(folder, async (flow) => {
+/** The whole message's source, as its mailbox's server has it. */
+export async function sourceOf(account: AccountId, folder: string, uid: number): Promise<Buffer> {
+  return withFolder(account, folder, async (flow) => {
     const msg = await flow.fetchOne(String(uid), { uid: true, source: true }, { uid: true })
     if (!msg || !msg.source) throw new Error('This message is no longer on the server.')
     return msg.source
   })
 }
 
-async function wholeBody(folder: string, uid: number): Promise<MessageBody> {
-  const source = await sourceOf(folder, uid)
+async function wholeBody(account: AccountId, folder: string, uid: number): Promise<MessageBody> {
+  const source = await sourceOf(account, folder, uid)
   return readSource(source)
 }
 
@@ -77,8 +77,8 @@ export async function readSource(source: Buffer | Uint8Array | string): Promise<
   return { ...(html && { html }), ...(email.text && { text: email.text }), attachments, remote }
 }
 
-async function partBody(folder: string, uid: number): Promise<MessageBody> {
-  return withFolder(folder, async (flow) => {
+async function partBody(account: AccountId, folder: string, uid: number): Promise<MessageBody> {
+  return withFolder(account, folder, async (flow) => {
     const msg = await flow.fetchOne(String(uid), { uid: true, bodyStructure: true }, { uid: true })
     if (!msg || !msg.bodyStructure) throw new Error('This message is no longer on the server.')
     const leaves: MessageStructureObject[] = []
@@ -116,13 +116,13 @@ export async function attachmentOf(id: number, ref: string): Promise<{ name: str
   const info = body.attachments.find((a) => a.ref === ref)
   if (!info) throw new Error('This attachment is no longer here.')
   if (ref.startsWith('w')) {
-    const email = await PostalMime.parse(await sourceOf(message.folder, message.uid), { attachmentEncoding: 'base64' })
+    const email = await PostalMime.parse(await sourceOf(message.account, message.folder, message.uid), { attachmentEncoding: 'base64' })
     const found = email.attachments[Number(ref.slice(1))]
     if (!found) throw new Error('This attachment is no longer here.')
     const data = typeof found.content === 'string' ? found.content : Buffer.from(found.content as Uint8Array).toString('base64')
     return { name: info.name, type: info.type, data }
   }
-  return withFolder(message.folder, async (flow) => {
+  return withFolder(message.account, message.folder, async (flow) => {
     const { content } = await flow.download(String(message.uid), ref.slice(1), { uid: true })
     if (!content) throw new Error('This attachment is no longer on the server.')
     const chunks: Buffer[] = []

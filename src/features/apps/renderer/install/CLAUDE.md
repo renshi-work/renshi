@@ -29,5 +29,9 @@ The keys' model is `main/keys/CLAUDE.md`.
   tab. Tools: `renderer/connector/CLAUDE.md`. Once installed the row has Add as view.
 - The artifact header's line under the title (`AppKeyLine`): "Needs a Sentry token" + Add key / connected / refused +
   Change key / "Key saved". Change key… is first in ⋯ (`ChangeAppKeyDialog`, "Add key" when none).
+- `AccountDialog.tsx` (SDK 1.6, manifest `accounts`, mounted once by App as `AccountDialogs`): Add ‹noun› (the set's
+  keys, `apps.addAccount`), Change (`ChangeAppKeyDialog` on the account's holder), Remove (an AlertDialog,
+  `apps.removeAccount`); `openAccountDialog` resolves to the account's id or null. A page opens it only on the user's
+  press (`openAccount`). `use-accounts.ts`: the accounts pushed to a page (`FrameState.accounts`).
 - `AppDataLine`: whether an edit's changes work with the installed data its preview was copied from.
 - Not done: link chips to a preview's key, "Reset preview data…", pruning `appPreviews` of deleted sessions.

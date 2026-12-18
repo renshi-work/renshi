@@ -1,5 +1,6 @@
 import { IS_MAC } from './platform'
 import type { AppCommand } from './commands'
+import type { EditorKey } from './editor-keys'
 
 /**
  * macOS keys, then the Windows/Linux ones where ⌘⌥ does not translate: Ctrl+Alt+letter is
@@ -49,7 +50,8 @@ export const SHORTCUTS = {
   showUploads: { label: 'Open uploads', keys: 'mod+shift+u', command: { type: 'show-workspace-tab', tab: 'uploads' } },
   showNotes: { label: 'Open notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
   showContext: { label: 'Open context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
-  toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' } },
+  // An app page's editor or screen claims ⌘J while focused (`editorKey`): Ask agent there.
+  toggleTerminal: { label: 'Toggle terminal', keys: 'mod+j', command: { type: 'toggle-terminal' }, editorKey: 'ask' },
   // ⌃⌘F / F11 stay the window's own full screen (the View menu); ⌃⇧F is another key than searchSessions' ⌘⇧F.
   browserFullScreen: { label: 'Browser full screen', keys: keys('ctrl+shift+f', 'shift+f11'), command: { type: 'browser-full-screen' } },
   toggleDevtools: { label: 'Toggle browser DevTools', keys: keys('mod+alt+i', 'mod+shift+i'), command: { type: 'toggle-devtools' } },
@@ -77,7 +79,8 @@ export const SHORTCUTS = {
   nextBrowserTab: { label: 'Next browser tab', keys: keys('mod+alt+right', 'mod+pagedown'), command: { type: 'cycle-browser-tab', offset: 1 } },
   previousBrowserTab: { label: 'Previous browser tab', keys: keys('mod+alt+left', 'mod+pageup'), command: { type: 'cycle-browser-tab', offset: -1 } },
   run: { label: 'Run', keys: 'mod+shift+r', command: { type: 'run' } },
-  toggleSidebar: { label: 'Toggle sidebar', keys: 'mod+b', command: { type: 'toggle-sidebar' } },
+  // A mail editor in an app page claims ⌘B while focused (`editorKey`): bold there.
+  toggleSidebar: { label: 'Toggle sidebar', keys: 'mod+b', command: { type: 'toggle-sidebar' }, editorKey: 'bold' },
   // Ctrl+Shift+F is Open in preferred app off macOS; J for jump.
   searchSessions: { label: 'Search sessions', keys: keys('mod+shift+f', 'mod+shift+j'), command: { type: 'search-sessions' } },
   previousSession: { label: 'Previous session', keys: keys('mod+alt+up', 'alt+up'), command: { type: 'previous-session' } },
@@ -85,7 +88,18 @@ export const SHORTCUTS = {
   stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } },
   // Send feedback (features/feedback), only in a build with Sentry (the Help menu holds it). F1 is Help off macOS.
   reportBug: { label: 'Report a bug', keys: keys('mod+alt+r', 'f1'), command: { type: 'send-feedback', entry: 'menu-bug' } }
-} satisfies Record<string, { label: string; keys: string; command: AppCommand }>
+} satisfies Record<string, Shortcut>
+
+/**
+ * A shortcut. `editorKey`: a page in an app's frame may claim its keys while it has the focus (`system.setEditorKeys`):
+ * the menu item hides (menu.ts) and the key goes to the page.
+ */
+export interface Shortcut {
+  label: string
+  keys: string
+  command: AppCommand
+  editorKey?: EditorKey
+}
 
 /**
  * macOS: a second pair of keys for the previous / next chat (Settings lists it beside the first). In a text field that

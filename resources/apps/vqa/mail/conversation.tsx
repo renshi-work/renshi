@@ -21,7 +21,7 @@ import {
   Separator,
   Skeleton
 } from '@renshi/ui'
-import { AttachToChatButton, attachToChat, setTitle, useCommands, useData, useQuery, useSessions } from '@renshi/app'
+import { askAgent, attachToChat, setTitle, useCommands, useData, useQuery, useSessions } from '@renshi/app'
 import {
   ArchiveIcon,
   ChevronDownIcon,
@@ -37,28 +37,32 @@ import {
   PlusIcon,
   ReplyAllIcon,
   ReplyIcon,
+  SparklesIcon,
   StarIcon,
+  TagIcon,
   Trash2Icon
 } from 'lucide-react'
 import { mail } from './calls'
 import { InlineReply, useCompose } from './compose/compose'
+import { SendingLine } from './compose/held'
 import { messagesText, replyAllUseful } from './format'
 import { conversationItem } from './items'
-import { SelectionPane } from './list'
 import { Fold, MessageLine, OpenMessage } from './message'
-import { ForGoodDialog, MoveMenu, ProblemAlert, SessionChip, SessionDot, Tip } from './parts'
+import { ASK_KEYS, ForGoodDialog, MailboxMark, MoveMenu, ProblemAlert, SessionChip, SessionDot, Tip, useCanLabel } from './parts'
+import { SelectionPane } from './selection-bar'
 import { useMail } from './shell'
-import type { Action, Conversation, DraftKind, MessageView } from './types'
+import { mailboxLabel, type Action, type Conversation, type DraftKind, type MessageView } from './types'
 
 /**
  * The open conversation (`/:box/:thread`): the toolbar of what acts on the whole of it, its head (subject, how many and
  * where, its sessions), the earlier messages a line each (long runs folded), the newest and the unread ones open, and
- * the reply under the last. Opening it reads it. Archive, Delete and Move open the next one; Undo is in the toast.
+ * the reply under the last. Opening it reads it. Archive, Delete and Move open the next one; Undo is in the toast. Ask
+ * agent (the toolbar, Renshi's ⌘J) hands it to a chat. With several mailboxes its head names its mailbox.
  * Embedded in Renshi's Notifications it shows without its toolbar.
  */
 export function ConversationPage() {
   const m = useMail()
-  if (m.selection.length && m.width !== 'narrow' && !m.embedded) return <SelectionPane />
+  if (m.count && m.width !== 'narrow' && !m.embedded) return <SelectionPane />
   return <OpenConversation key={m.thread} thread={m.thread!} />
 }
 
@@ -68,7 +72,7 @@ export function NothingOpen() {
   useEffect(() => {
     if (m.embedded && m.placeName) setTitle(m.placeName)
   }, [m.embedded, m.placeName])
-  if (m.selection.length) return <SelectionPane />
+  if (m.count) return <SelectionPane />
   return (
     <section aria-label="Conversation" className="flex min-w-0 flex-1 flex-col items-center justify-center">
       <Empty>
@@ -119,8 +123,9 @@ function OpenConversation({ thread }: { thread: string }) {
   const placeKey = JSON.stringify(m.place)
   const conv = useData(() => mail.conversation(thread, m.place), [thread, placeKey])
   const account = useQuery(() => mail.account(), [], { key: 'mail-account', fresh: 10 * 60_000 })
-  const me = account.data?.address
   const data = conv.data?.thread === thread ? conv.data : undefined
+  // The user's own address: the conversation's mailbox's.
+  const me = (m.several ? m.accountOf(data?.account)?.address : undefined) ?? account.data?.address
 
   // The agent's text of it: asked once the page settled, as it fetches every message's body.
   const [wantText, setWantText] = useState(false)
@@ -189,7 +194,7 @@ function OpenConversation({ thread }: { thread: string }) {
     <Loaded
       conversation={data}
       me={me}
-      item={conversationItem(data, text.data, m.pathOf(thread))}
+      item={conversationItem(data, text.data, m.pathOf(thread), m.several ? m.labelOf(data.account) : undefined)}
       open={open}
       setOpen={setOpen}
       unfolded={unfolded}
@@ -227,7 +232,16 @@ function Loaded({
   const shown = useMemo(() => shownMessages(messages, open, unfolded), [messages, open, unfolded])
   const lastShown = [...shown].reverse().find((s): s is Extract<Shown, { kind: 'message' }> => s.kind === 'message' && open.has(s.message.id))
   const writing = compose.replyIn(thread)
+  // A reply being sent shows in its place, with Undo, until it went.
+  const held = writing ? undefined : compose.heldIn(thread)
   const allUseful = !!last && replyAllUseful(last, me)
+
+  // What is on screen for the agent: this conversation (`useScreenContext`, in the shell).
+  const { setShown } = m
+  useEffect(() => {
+    setShown(conversation)
+    return () => setShown(undefined)
+  }, [conversation, setShown])
 
   // N and P: the message after or before the one last moved to, opened and in sight.
   const [current, setCurrent] = useState<number>()
@@ -302,7 +316,15 @@ function Loaded({
             thread={thread}
             subject={conversation.subject}
             me={me}
-            below={s === lastShown ? writing ? <InlineReply thread={thread} /> : replyRow : undefined}
+            below={
+              s !== lastShown ? undefined : writing ? (
+                <InlineReply thread={thread} />
+              ) : held?.sendAt != null ? (
+                <SendingLine className="pt-1" sendAt={held.sendAt} onUndo={() => compose.undoSend(held.id)} />
+              ) : (
+                replyRow
+              )
+            }
           />
         ) : (
           <MessageLine key={s.message.id} message={s.message} onOpen={() => setOpen(new Set([...open, s.message.id]))} />
@@ -332,12 +354,14 @@ function Head({ conversation }: { conversation: Conversation }) {
   const linked = m.sessionsOf(conversation.thread)
   const sessions = useSessions()
   const free = sessions.filter((s) => !linked.some((l) => l.id === s.id))
+  const mailbox = m.several ? m.accountOf(conversation.account) : undefined
   return (
     <header className="flex flex-col gap-2 pb-4">
       <h1 className={cn('text-base font-semibold text-pretty break-words', !conversation.subject.trim() && 'text-muted-foreground')}>{conversation.subject.trim() || 'No subject'}</h1>
       <div className="flex min-h-6 flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">
-          {messagesText(conversation.messages.length)} · {conversation.where}
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {mailbox && <MailboxMark account={mailbox} tip />}
+          {[mailbox && mailboxLabel(mailbox), messagesText(conversation.messages.length), conversation.where].filter(Boolean).join(' · ')}
         </span>
         {linked.map((s) => (
           <SessionChip key={s.id} session={s} />
@@ -382,6 +406,8 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
   const at = rows.findIndex((r) => r.thread === thread)
   const row = rows[at]
   const [moving, setMoving] = useState(false)
+  const [labelling, setLabelling] = useState(false)
+  const canLabel = useCanLabel()
   const [forGood, setForGood] = useState(false)
   const [star, setStar] = useState<boolean>()
   const starred = star ?? (conversation ? conversation.messages.some((x) => x.starred) : !!row?.starred)
@@ -427,8 +453,14 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
                       : { id: 'archive', label: 'Archive', icon: 'archive', keys: 'e', run: () => away({ kind: 'archive' }) },
                     { id: 'delete', label: 'Delete', icon: 'trash-2', keys: '#', run: () => away({ kind: 'delete' }) }
                   ]),
-              ...(item ? [{ id: 'attach', label: 'Attach to chat…', icon: 'paperclip', run: () => attachToChat(item) }] : []),
+              ...(item
+                ? [
+                    { id: 'ask-agent', label: 'Ask agent…', icon: 'sparkles', run: () => void askAgent({ item }) },
+                    { id: 'attach', label: 'Attach to chat…', icon: 'paperclip', run: () => attachToChat(item) }
+                  ]
+                : []),
               { id: 'move', label: 'Move to…', icon: 'folder-input', keys: 'v', run: () => setMoving(true) },
+              ...(canLabel ? [{ id: 'label', label: 'Add to folder…', icon: 'tag', keys: 'l', run: () => setLabelling(true) }] : []),
               unread
                 ? { id: 'read', label: 'Mark as read', icon: 'mail-open', keys: 'shift+i', run: markRead }
                 : { id: 'unread', label: 'Mark as unread', icon: 'mail', keys: 'shift+u', run: markUnread },
@@ -490,6 +522,13 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
           <FolderInputIcon />
         </Button>
       </MoveMenu>
+      {canLabel && (
+        <MoveMenu label open={labelling} onOpenChange={setLabelling} onMove={(action) => void m.act([thread], action)}>
+          <Button size="icon-sm" variant="ghost" aria-label="Add to folder">
+            <TagIcon />
+          </Button>
+        </MoveMenu>
+      )}
       {unread ? (
         <Tip label="Mark as read" keys="⇧ I">
           <Button size="icon-sm" variant="ghost" aria-label="Mark as read" onClick={markRead}>
@@ -509,7 +548,14 @@ function ConversationToolbar({ thread, conversation, item, extra = [], openAll }
         </Button>
       </Tip>
       <Separator orientation="vertical" className={cn('h-4 self-center', narrow ? 'mx-0.5' : 'mx-1')} />
-      {item && <AttachToChatButton item={item} iconOnly={narrow} />}
+      {item && (
+        <Tip label="Ask agent" keys={ASK_KEYS}>
+          <Button size={narrow ? 'icon-sm' : 'sm'} variant="ghost" aria-label="Ask agent" onClick={() => void askAgent({ item })}>
+            <SparklesIcon data-icon={narrow ? undefined : 'inline-start'} />
+            {!narrow && 'Ask agent'}
+          </Button>
+        </Tip>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost" aria-label="More">

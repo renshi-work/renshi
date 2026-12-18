@@ -18,3 +18,7 @@ row, never mod, ctrl or alt). This folder is where the window keeps them.
 - Settings → Shortcuts (`AppKeysSettings`): each installation's keys as its pages last declared them, kept in
   `localStorage` (`renshi:app-keys:<installation>`, a group declared again replaces its own and counts as new; 12 groups
   of 40 keys at most). An app never opened is not listed. A frame that loads again drops its place's commands.
+- What each place's page shows (SDK 1.6 `useScreenContext`, `setScreen`; `setPlaceShown` from an
+  IntersectionObserver): `screenFor(sessionId)` is the visible place of that session's workspace that had the keyboard
+  last, else the latest declared; `resolveScreen` asks its page for the item (`AppFrameHost.screenItem`). The chat's
+  chip and `current_app_page` (`pages/use-shown-app-page.ts`) read it.

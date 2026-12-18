@@ -15,7 +15,7 @@ import { isRoutineAsk } from '../../../../features/routines/shared'
 import { RoutineAskBody } from '../../../../features/routines/renderer'
 import { serverName } from '../../../../features/interactive-results/renderer'
 import { permissionDetail } from '@/chat/composer/permissions'
-import { isPermission, isTextField, permissionKey, pressesOnEnter } from '@/chat/composer/ask-keys'
+import { isPermission, isTextField, permissionKey, pressesOnEnter, userKey } from '@/chat/composer/ask-keys'
 import { askFocusAfter, askFocusTake, type AskFocus } from './ask-focus'
 import { useOverlayOpen } from '@/hooks/use-overlay-open'
 import { useStableCallback } from '@/hooks/use-stable-callback'
@@ -86,7 +86,8 @@ export function AskCard({
     if (!permission) return
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target
-      if (e.defaultPrevented || !(target instanceof Element)) return
+      // Never a key a page made (a page in the chat could otherwise press Enter for the user).
+      if (e.defaultPrevented || !(target instanceof Element) || !userKey(e)) return
       // Sessions and chats not shown stay mounted, hidden: only the one on screen answers.
       const pane = scope.current
       if (!pane?.checkVisibility() || (target !== document.body && !pane.contains(target))) return
@@ -120,7 +121,7 @@ export function AskCard({
       className="flex max-h-96 animate-in flex-col gap-3 overflow-y-auto rounded-2xl border bg-card p-3 shadow-xs duration-200 fade-in slide-in-from-bottom-1"
       onKeyDown={(e) => {
         // A permission: Esc denies, mod+Enter allows for this chat; Enter presses the focused button (Allow once at first).
-        if (!isPermission(request)) return
+        if (!isPermission(request) || !userKey(e.nativeEvent)) return
         const decision = permissionKey(e.nativeEvent, request)
         if (!decision || decision === 'allow') return
         e.preventDefault()

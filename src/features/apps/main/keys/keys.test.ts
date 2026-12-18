@@ -40,6 +40,8 @@ vi.mock('./holders', () => ({
   holder: () => state.holder,
   holderManifest: () => state.manifest,
   installation: () => undefined,
+  isAccountHolder: (id: string) => id.includes('~'),
+  holderAccounts: () => [],
   keyStore: { get: (id: string) => state.secrets.get(id), set: (id: string, v: string | null) => (v ? state.secrets.set(id, v) : state.secrets.delete(id)) },
   savedKey: (found: AppHolder | undefined, name: string) => (found?.keys?.includes(name) ? (found.keyValues?.[name] ?? state.secrets.get(`${found.id}:${name}`)) : undefined),
   saveHolder: (_id: string, patch: Partial<AppHolder>) => state.saved.push(patch)

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { text, toolRegistrar } from '../../../main/tools/registrar'
 import { untrusted } from '../../../shared/core/untrusted'
-import { appPageIdentity, appPageUrl, hasDotStep, matchAppLink, matchAppPath, type AppInstallation, type AppManifest, type AppPageMatch, type AppPageRequest } from '../shared'
+import { appPageIdentity, appPageUrl, hasDotStep, matchAppLink, matchAppPath, type AppInstallation, type AppManifest, type AppPageMatch, type AppPageRequest, type ShownAppPage } from '../shared'
 import { MAX_PAGE_NAME, MAX_PAGE_PATH, MAX_PAGES } from './briefing'
 import { withUntrustedRule } from './check-report'
 import { appsHost } from './host'
@@ -59,7 +59,7 @@ export function registerAppPageTools(server: McpServer, { sessionId }: AppPageTo
 
   tool(
     'current_app_page',
-    'What the user means by "this one", "this ticket" or "the one I have open": the page of an installed app on screen in this session\'s workspace, with its app, item, path, web address and title.',
+    'What the user means by "this one", "this ticket", "these" or "the one I have open": the page of an installed app on screen in this session\'s workspace, with its app, item, path, web address, title, and what it shows now (one thing open, a selection, a search).',
     {},
     async () => {
       const shown = shownPage(sessionId)
@@ -73,12 +73,19 @@ export function registerAppPageTools(server: McpServer, { sessionId }: AppPageTo
         ...Object.entries(match?.params ?? {}).map(([name, value]) => `${name}: ${short(value, 200)}`),
         `Path: ${short(shown.path, MAX_ADDRESS)}`,
         ...(url ? [`Web address: ${short(url, MAX_ADDRESS)}`] : []),
-        ...(shown.title ? [`Title: ${short(shown.title, 200)}`] : [])
+        ...(shown.title ? [`Title: ${short(shown.title, 200)}`] : []),
+        ...(shown.screen ? [`On screen: ${screenLine(shown.screen)}`] : [])
       ].join('\n')
       const head = `On screen in this session's workspace: ${installationLabel(found)}${match ? `, its page "${short(match.page.name, 40)}"` : ''}.`
       return text(withUntrustedRule([head, untrusted(found.name, content)]).join('\n'))
     }
   )
+}
+
+/** What the page says it shows (SDK 1.6), on one line: "a search, Search in Inbox, 248, query from:acme invoice, in Inbox". */
+function screenLine({ kind, label, count, query, scope }: NonNullable<ShownAppPage['screen']>): string {
+  const what = { item: 'one thing open', selection: 'a selection', search: 'a search' }[kind]
+  return [what, short(label, 200), ...(count !== undefined ? [`${count}`] : []), ...(query ? [`query ${short(query, 500)}`] : []), ...(scope ? [`in ${short(scope, 200)}`] : [])].join(', ')
 }
 
 /** The longest address or path taken or told, in characters. */

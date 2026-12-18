@@ -8,12 +8,23 @@ import { join } from 'node:path'
 import type { Attachable } from '../../shared/attachables'
 import type { ChatId } from '../../shared/core/ids'
 
+/** One of an app's servers as the chat's agent sees it (an app item's set names it: `ChatConnector`). */
+export interface PromptServer {
+  installationId: string
+  /** Its name in the app's manifest. */
+  server: string
+  /** Its name for this chat's agent (`mail_mail`). */
+  name: string
+}
+
 /** What a prompt section may depend on besides the Attachable. */
 export interface PromptContext {
   /** The chat has the app's tools (not "No profile"): comments on an agent artifact or a project file are answered with reply_to_comment only then; unknown: true. */
   appTools?: boolean
   /** False when the message sends its images as paths only (too many). */
   inlineImages: boolean
+  /** The apps' servers the chat's agent has now (an app item's set says how to read the rest). */
+  servers?: PromptServer[]
 }
 
 export interface MainKind<A> {

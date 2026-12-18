@@ -21,8 +21,18 @@ export interface QueuedMessage {
   id: string
   parts: Array<{ text: string } | { artifactId: string }>
   createdAt: number
+  /** SDK 1.6: sent from an app's page in the chat (`MessageFrom`). */
+  from?: MessageFrom
   /** Who sent it and with what, for `message_sent` when it goes out. Unset: a retry (`message_retried`), or older versions. */
   origin?: MessageOrigin
+}
+
+/** SDK 1.6: a user's message an app's page in the chat sent on their press (`chat.send`): "via Mail" under it. */
+export interface MessageFrom {
+  /** The app's name, as it was then. */
+  app: string
+  /** The call whose page sent it. */
+  callId: string
 }
 
 export type TranscriptItem =
@@ -35,6 +45,8 @@ export type TranscriptItem =
       artifacts?: Attachable[]
       /** The message as written, with its attachments where they were put (only when it had some inline). */
       parts?: MessagePart[]
+      /** SDK 1.6: an app's page in the chat sent it, on the user's press. */
+      from?: MessageFrom
     }
   | AgentItem
   /**
