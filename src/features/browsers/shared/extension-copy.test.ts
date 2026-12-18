@@ -50,6 +50,32 @@ describe('the consent’s words (2b, 2f, 4k)', () => {
     expect(words.canLabel).toBe('Now it also asks to')
     expect(words.action).toBe('Update and turn on')
   })
+
+  it('says agents can use one they can, with the warning (4f)', () => {
+    const words = consentWords(consent({ update: true, agents: true, can: ['Read your bookmarks'] }))
+    expect(words.scope).toBe('It runs in every Work browser, in harbour-ops and harbourline-website. Agents can use it, in the browsers a chat controls too.')
+    expect(words.notices).toEqual([expect.objectContaining({ tone: 'warning', title: 'An agent could sign in with your passwords' })])
+    expect(consentWords(consent({ update: true, can: [] })).notices).toEqual([])
+    const other = consentWords(consent({ update: true, agents: true, extension: { ...consent().extension, id: 'b'.repeat(32), name: 'Dark Reader' } }))
+    expect(other.notices[0]).toMatchObject({ title: 'Agents can use it', lines: [expect.stringContaining('Dark Reader stays in the browsers a chat controls')] })
+  })
+
+  it('names an unpacked folder, and warns when agents work there', () => {
+    const unpacked = { ...consent().extension, name: 'Fake Vault', version: '1.0.0', source: 'unpacked' as const, folder: '~/code/fake-vault' }
+    const words = consentWords(consent({ extension: unpacked, workFolder: 'harbour-ops' }))
+    expect(words.source).toBe('Fake Vault 1.0.0, unpacked from ~/code/fake-vault: not from the Chrome Web Store.')
+    expect(words.notices).toEqual([
+      {
+        tone: 'warning',
+        title: 'An agent could change this extension',
+        gaps: [],
+        lines: ['Its folder is inside harbour-ops, where agents work. What they change there runs in every Work browser once it loads again.']
+      }
+    ])
+    expect(consentWords(consent({ extension: unpacked, update: true })).source).toBe(
+      'Fake Vault 1.0.0 in ~/code/fake-vault asks for more than when you added it. It stays off until you say yes.'
+    )
+  })
 })
 
 describe('rows and lists', () => {

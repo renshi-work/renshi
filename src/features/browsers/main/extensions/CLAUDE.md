@@ -43,24 +43,24 @@ each tab is told to the library, `setControlled` follows the driver (`WorkspaceB
 
 ## Adding, updating, removing (`install.ts`)
 
-- Files: `<data>/browser-extensions/<identity>/<id>/<version>/` (a store one's manifest gets the CRX's `key`, so its
-  id is the store's); an unpacked one stays in the user's folder (id from `key`, else Chrome's id of its real path),
-  never deleted. Downloads go to `.staging/` (dropped on cancel, failure, next launch) until added.
+- Files: `<data>/browser-extensions/<identity>/<id>/<version>/` (the CRX's `key` added, so its id is the store's); an
+  unpacked one stays in the user's folder (id from `key`, else of its real path), never deleted (the consent warns
+  of one in a project or session). Downloads go to `.staging/` (dropped on cancel, failure, next launch) until added.
 - A download is untrusted until loaded (`crx.ts`): a CRX3 whose `crx_id` is the id asked for, signed by the key that id
   hashes from; unzipped entry by entry (no name outside, ≤ 300 MB and 20 000 files, sizes and CRCs checked).
-- `manifest.ts` computes, never stores: name (`__MSG_`), icon, options, `can` (Chrome's warnings in our words), `gaps`
-  and `support` (`known.ts` first: 1Password, Bitwarden, Loom), the refusal (not manifest version 3). Settings keep
-  `granted`. What is added may not ask for more than the consent showed.
+- `manifest.ts` computes, never stores: name, icon, options, `can` (Chrome's warnings in our words), `gaps`, `support`
+  (`known.ts` first, not for an unpacked folder), the refusal. Settings keep `granted`; `newAccess` compares match
+  patterns. What is added may not ask for more than the consent showed.
 - A store link is downloaded by `prepare` (bytes in `progress`); the store's button by `install`. Failed: `failed` with
-  `retry`, and `install` of the same token tries again. Progress carries `identity`, and `browserId` from the store's
+  `retry` (`install` of the same token). Progress carries `identity`, and `browserId` from the store's
   button; `changed` follows every add, remove, reload and update.
 - The store's button (`store.ts`): `beforeInstall` emits `consent` and waits; held until answered (`consents`: a window
   showing that browser asks it later); `allow` only once added and loaded.
-- Updates (`updates.ts`): at `setUpStore` and every 5 h; nothing new asked → swapped; more → kept beside, the extension
-  off with `pendingUpdate` until `review` + `install`. `RENSHI_EXTENSION_STORE` (loopback) points at
-  `scripts/fixtures/browser-extensions/fake-store.cjs` for try checks.
-- Removing: unloaded, its storage and `chrome.storage` (`Local Extension Settings/<id>`) cleared, a store one's folder
-  deleted, then the record. `optionsUrl` reads the manifest when it is not loaded yet (Settings' Options).
+- Updates (`updates.ts`): at `setUpStore` and every 5 h; nothing new asked → swapped; more → kept beside, off with
+  `pendingUpdate` until `review` + `install`; so is an unpacked folder asking for more (Reload, `loadable`).
+  `RENSHI_EXTENSION_STORE` (loopback, not packaged): `fake-store.cjs` for try checks.
+- Removing: unloaded (awaited), its storage and `chrome.storage` cleared, a store one's folder deleted, then the
+  record; a file still held keeps it, off. `optionsUrl` reads the manifest before it loads.
 
 ## The walls (`walls.ts`)
 

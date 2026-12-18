@@ -94,9 +94,10 @@ export function harness(options: { load?: () => Promise<void>; storeOrigin?: str
     openTab: () => 'b1' as BrowserId,
     browserOf: () => 'b1' as BrowserId
   }
-  const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn() }
+  const runtime = { load: vi.fn(options.load ?? (async () => {})), unload: vi.fn(async () => {}) }
   const parts = { runtime } as unknown as ExtensionParts
   const electron = {
+    packaged: false,
     installChromeWebStore: vi.fn(async () => {}),
     session: (partition: string) => ({ partition }) as never,
     contentsOf: () => ({}) as never,

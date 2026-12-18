@@ -73,26 +73,45 @@ export interface ConsentCallout {
   lines: string[]
 }
 
-/** What the one question before adding says (2b, 2f, a refusal, an update's review 4k). `action` null (and no `scope`): nothing to add. */
+/**
+ * What the one question before adding says (2b, 2f, a refusal, an update's review 4k). `action` null (and no `scope`):
+ * nothing to add. `notices`: callouts after the gaps' (agents could change its folder; agents can use it).
+ */
 export function consentWords(consent: ExtensionConsent): {
   title: string
   source: string
   canLabel: string
   callout?: ConsentCallout
+  notices: ConsentCallout[]
   scope: string
   action: string | null
 } {
   const { extension, identity } = consent
-  const scope = `${runsIn(identity.name, consent.projects)} Agents can’t use it unless you say so.`
+  const scope = consent.agents
+    ? `${runsIn(identity.name, consent.projects)} Agents can use it, in the browsers a chat controls too.`
+    : `${runsIn(identity.name, consent.projects)} Agents can’t use it unless you say so.`
   if (consent.refused)
     return {
       title: `Add ${extension.name} to ${identity.name}?`,
       source: sourceLine(consent),
       canLabel: 'It can',
       callout: { tone: 'destructive', title: 'This extension can’t be added', gaps: [], lines: [consent.refused] },
+      notices: [],
       scope: '',
       action: null
     }
+  const notices: ConsentCallout[] = []
+  if (consent.workFolder)
+    notices.push({
+      tone: 'warning',
+      title: 'An agent could change this extension',
+      gaps: [],
+      lines: [`Its folder is inside ${consent.workFolder}, where agents work. What they change there runs in every ${identity.name} browser once it loads again.`]
+    })
+  if (consent.agents) {
+    const warning = agentAccessWarning(extension, identity.name, consent.projects)
+    notices.push({ tone: 'warning', title: warning.heading ?? 'Agents can use it', gaps: [], lines: warning.lines })
+  }
   const most = consent.support === 'most-missing'
   const callout: ConsentCallout | undefined = consent.gaps.length
     ? {
@@ -109,9 +128,13 @@ export function consentWords(consent: ExtensionConsent): {
   if (consent.update)
     return {
       title: `Update ${extension.name} in ${identity.name}?`,
-      source: `${extension.name} ${extension.version} asks for more than when you added it. It stays off until you say yes.`,
+      source:
+        extension.source === 'unpacked'
+          ? `${extension.name} ${extension.version} in ${extension.folder ?? 'its folder'} asks for more than when you added it. It stays off until you say yes.`
+          : `${extension.name} ${extension.version} asks for more than when you added it. It stays off until you say yes.`,
       canLabel: 'Now it also asks to',
       callout,
+      notices,
       scope,
       action: 'Update and turn on'
     }
@@ -120,13 +143,15 @@ export function consentWords(consent: ExtensionConsent): {
     source: sourceLine(consent),
     canLabel: 'It can',
     callout,
+    notices,
     scope,
     action: most ? 'Add anyway' : 'Add extension'
   }
 }
 
 function sourceLine({ extension }: ExtensionConsent): string {
-  return `${extension.name} ${extension.version}, ${extension.source === 'store' ? 'from the Chrome Web Store' : 'from a folder on this computer'}.`
+  if (extension.source === 'store') return `${extension.name} ${extension.version}, from the Chrome Web Store.`
+  return `${extension.name} ${extension.version}, unpacked from ${extension.folder ?? 'a folder on this computer'}: not from the Chrome Web Store.`
 }
 
 /** "Remove 1Password from Work?" (4j): what goes, and for a password manager what does not. */
