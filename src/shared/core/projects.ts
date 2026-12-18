@@ -103,6 +103,8 @@ export interface ProjectSettings {
   avatar?: ProjectAvatarSettings
   /** Kept at the top of the sidebar's project menu. */
   pinned?: boolean
+  /** Its chats send traces while Settings → Tracing is on Selected projects (features/tracing). Default off. */
+  traced?: boolean
 }
 
 export interface ProjectAvatarSettings {

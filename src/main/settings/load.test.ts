@@ -41,6 +41,12 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile(JSON.parse(JSON.stringify(once)) as Record<string, unknown>)).toEqual(once)
   })
 
+  it('gives tracing its defaults when the saved value is not one it knows', () => {
+    expect(settingsFromFile({ tracing: 'on' }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
+    expect(settingsFromFile({ tracing: { enabled: 'yes', tool: 'jaeger' } }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
+    expect(DEFAULT_SETTINGS.tracing.enabled).toBe(false)
+  })
+
   it('keeps fields it does not know (a newer Renshi wrote them)', () => {
     expect(settingsFromFile(fixture('current'))).toMatchObject({ theme: 'system', futureField: { from: 'a newer Renshi' } })
   })

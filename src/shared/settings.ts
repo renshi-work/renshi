@@ -1,4 +1,5 @@
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, LEGACY_LOADOUT } from '../features/agents/shared'
+import { DEFAULT_TRACING } from '../features/tracing/shared'
 import type { Settings } from './app-settings'
 import { QA_PROFILE_ID, STARTER_PROFILES, withLegacyTools } from './profiles'
 
@@ -38,5 +39,6 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: { apps: {}, views: [] },
   viewOrder: [],
   browserIdentities: [],
-  bookmarksBar: true
+  bookmarksBar: true,
+  tracing: structuredClone(DEFAULT_TRACING)
 }

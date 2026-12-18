@@ -8,6 +8,7 @@ import type { EnvVar, ProjectEnvironment, ProjectSettings } from '../../shared/c
 import type { Settings } from '../../shared/app-settings'
 import { renameLegacyText } from '../../shared/core/legacy-names'
 import { migrateProjectIdentities, type IdentityLastUse } from '../../features/browsers/shared'
+import { normalizeTracing } from '../../features/tracing/shared'
 
 /**
  * settings.json as read: the stored object brought to today's `Settings`. Every migration of an older file runs here,
@@ -35,6 +36,7 @@ export function settingsFromFile(file: Record<string, unknown>, lastUse: Identit
     loadout: normalizeLoadout(stored.loadout, agents, stored.defaultProvider ?? DEFAULT_SETTINGS.defaultProvider),
     connections: normalizeConnections(stored.connections),
     notifications: storedNotifications(stored.notifications),
+    tracing: normalizeTracing(stored.tracing),
     browserIdentities: identities.browserIdentities,
     profiles: storedProfiles(stored),
     starterProfiles: STARTER_PROFILES.map((p) => p.id),
