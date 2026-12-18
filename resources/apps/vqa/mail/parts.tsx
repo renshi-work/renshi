@@ -31,7 +31,7 @@ import { openSession, useProjects, useStored } from '@renshi/app'
 import { ArchiveIcon, CircleAlertIcon, FileIcon, FolderIcon, InboxIcon, SendIcon, StarIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
 import { mailboxInitial } from './format'
 import { useMail } from './shell'
-import { BOX_NAMES, type AccountView, type Action, type Box, type Place } from './types'
+import { BOX_NAMES, mailboxTitle, type AccountView, type Action, type Box, type Place } from './types'
 
 /** Small parts the list and the conversation share. */
 
@@ -242,16 +242,36 @@ const MARK_SIZES = {
   lg: 'size-7 rounded-md text-xs'
 }
 
-/** A mailbox's coloured initial: before a row's time, in the sidebar, the conversation's head, Settings. */
-export function MailboxMark({ account, size = 'sm', className }: { account: Pick<AccountView, 'address' | 'color'>; size?: keyof typeof MARK_SIZES; className?: string }) {
-  return (
+/**
+ * A mailbox's coloured initial (its name's, else its domain's): before a row's time, in the sidebar, the conversation's
+ * head, Settings. `tip`: its name and address in a tooltip (a row's, where nothing else names it).
+ */
+export function MailboxMark({
+  account,
+  size = 'sm',
+  className,
+  tip = false
+}: {
+  account: Pick<AccountView, 'address' | 'color' | 'mailboxName'>
+  size?: keyof typeof MARK_SIZES
+  className?: string
+  tip?: boolean
+}) {
+  const mark = (
     <span
       role="img"
-      aria-label={account.address}
+      aria-label={mailboxTitle(account)}
       className={cn('flex shrink-0 items-center justify-center leading-none font-bold', MARK_SIZES[size], MAILBOX_TONES[account.color % MAILBOX_TONES.length], className)}
     >
-      {mailboxInitial(account.address)}
+      {mailboxInitial(account.address, account.mailboxName)}
     </span>
+  )
+  if (!tip) return mark
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{mark}</TooltipTrigger>
+      <TooltipContent>{mailboxTitle(account)}</TooltipContent>
+    </Tooltip>
   )
 }
 

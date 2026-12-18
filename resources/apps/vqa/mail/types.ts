@@ -236,12 +236,23 @@ export interface Draft {
   previous?: string
 }
 
-export interface Prefs {
-  /** "Name shown to others": the From's name (the first mailbox's; the others' in `accounts`). */
+/** One mailbox's own prefs (the first one's are `Prefs`' top fields, v1's). */
+export interface MailboxPrefs {
+  /** "Your name": the From's name, shown to the people written to. */
   name: string
   signature: string
-  /** The other mailboxes' name and signature, by account. */
-  accounts?: Record<AccountId, { name: string; signature: string }>
+  /** Its name in Mail ("Work"), the user's alone: without one, its address stands for it (`mailboxLabel`). */
+  mailboxName?: string
+}
+
+export interface Prefs {
+  /** "Your name": the From's name (the first mailbox's; the others' in `accounts`). */
+  name: string
+  signature: string
+  /** The first mailbox's name in Mail (`MailboxPrefs.mailboxName`). */
+  mailboxName?: string
+  /** The other mailboxes' prefs, by account. */
+  accounts?: Record<AccountId, MailboxPrefs>
   /** Where a new message is sent from outside a mailbox's place; the first without. */
   defaultAccount?: AccountId
   /** Remote images: shown always, or asked for each message. */
@@ -261,7 +272,9 @@ export interface Account {
 export interface AccountView {
   id: AccountId
   address: string
-  /** Its name shown to others, and its signature. */
+  /** Its name in Mail ("Work"), when the user gave one: shown for it, else the address (`mailboxLabel`). */
+  mailboxName?: string
+  /** The user's name shown to others, and the signature. */
   name: string
   signature: string
   /** Renshi's word on its keys (`AppAccountInfo.state`): a refused one cannot send. */
@@ -381,6 +394,17 @@ export function personName(p: Person): string {
 /** `Name <address>`, or the address. */
 export function personLine(p: Person): string {
   return p.name?.trim() ? `${p.name.trim()} <${p.address}>` : p.address
+}
+
+/** A mailbox as the pages and texts name it: its name in Mail ("Work"), else its address. */
+export function mailboxLabel(a: { mailboxName?: string; address: string }): string {
+  return a.mailboxName?.trim() || a.address
+}
+
+/** A mailbox named with its address where there is room (a tooltip, the agent): "Work (sam@…)", else the address. */
+export function mailboxTitle(a: { mailboxName?: string; address: string }): string {
+  const name = a.mailboxName?.trim()
+  return name && name !== a.address ? `${name} (${a.address})` : a.address
 }
 
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024

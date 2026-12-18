@@ -1,5 +1,6 @@
 import { db } from '@renshi/server'
-import { imap, mailAccounts, withFolder } from './imap'
+import { mailboxLabelOf } from './compose'
+import { imap, withFolder } from './imap'
 import { threadInPlace } from './lists'
 import { MESSAGE_COLUMNS, folderOf, folderRecord, marks, messageRecord, threadAccount, type MessageRecord } from './store'
 import { forgetMessages, syncFolder } from './sync'
@@ -141,11 +142,8 @@ function lacksFolder(accounts: AccountId[], folder: string) {
   if (lacking.length) throw new Error(`${lacking.map(mailboxName).join(' and ')} ha${lacking.length === 1 ? 's' : 've'} no folder ${folder}: nothing was done.`)
 }
 
-/** A mailbox as the user knows it: its address. */
-function mailboxName(account: AccountId): string {
-  const known = mailAccounts().find((a) => a.id === account)
-  return known?.label || known?.values.MAIL_ADDRESS || `Mailbox ${account}`
-}
+/** A mailbox as the user knows it: its name in Mail, else its address. */
+const mailboxName = (account: AccountId): string => mailboxLabelOf(account) || `Mailbox ${account}`
 
 /** An action cut short: what was done keeps its Undo (`undo`), which the caller hands on. */
 export class Stopped extends Error {

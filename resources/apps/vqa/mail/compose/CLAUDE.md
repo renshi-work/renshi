@@ -15,7 +15,8 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
   user's signature. The reply review in a chat uses the same `MailEditor`.
 - From, with several mailboxes (`from.ts`, pure): a refused one listed, not choosable, "Password refused"; the
   signature follows the mailbox picked (`swapSignature`, written as `compose.ts`'s `signatureHtml` writes it). Its
-  marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`.
+  marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`, each named by its name in Mail, else its
+  address (the address beside a name).
 
 ## Revisions
 

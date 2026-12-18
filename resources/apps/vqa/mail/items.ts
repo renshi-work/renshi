@@ -19,7 +19,7 @@ export const SET_IDS = 10_000
 
 const subjectOf = (subject: string) => subject.trim() || 'No subject'
 
-/** A list row's: built from the row (a drag never waits for the server). `mailbox`: its address, with several. */
+/** A list row's: built from the row (a drag never waits for the server). `mailbox`: its name or address, with several. */
 export function rowItem(row: ListRow, where: string, path: string, mailbox?: string): Item {
   const title = subjectOf(row.subject)
   const meta = [messagesText(Math.max(1, row.count)), row.where ?? where, mailbox].filter(Boolean).join(' · ')

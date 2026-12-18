@@ -17,7 +17,7 @@ import {
 } from '../../../../../resources/apps/vqa/mail/format'
 import { MAIL_SERVER, REST_TOOL, setItem } from '../../../../../resources/apps/vqa/mail/items'
 import * as sel from '../../../../../resources/apps/vqa/mail/selection'
-import { conversationPath, placePath, type ListQuery, type ListRow } from '../../../../../resources/apps/vqa/mail/types'
+import { conversationPath, mailboxLabel, mailboxTitle, placePath, type ListQuery, type ListRow } from '../../../../../resources/apps/vqa/mail/types'
 import {
   cleanCss,
   cleanSrcset,
@@ -336,10 +336,23 @@ describe('places of several mailboxes', () => {
     expect(scopeOf({ box: 'inbox' }, 'All inboxes', three)).toBe('All mailboxes')
     expect(scopeOf({ box: 'starred' }, 'Starred', three)).toBe('Starred · All mailboxes')
     expect(scopeOf({ box: 'inbox', account: 's' }, 'Inbox', three)).toBe('Inbox · support@harbourline.example')
+    expect(scopeOf({ box: 'inbox', account: 'p' }, 'Inbox', [...one, { id: 'p', address: 'sam.okafor@tidemail.example', mailboxName: 'Personal' }])).toBe('Inbox · Personal')
     expect(andList(['A'])).toBe('A')
     expect(andList(['A', 'B', 'C'])).toBe('A, B and C')
     expect(mailboxInitial('sam@harbourline.example')).toBe('H')
     expect(mailboxInitial('ölaf@äpfel.example')).toBe('Ä')
+    expect(mailboxInitial('sam@harbourline.example', ' work')).toBe('W')
+    expect(mailboxInitial('sam@harbourline.example', '  ')).toBe('H')
+  })
+
+  it('names a mailbox by its name in Mail, else its address, with the address where there is room', () => {
+    const address = 'sam@harbourline.example'
+    expect(mailboxLabel({ address })).toBe(address)
+    expect(mailboxLabel({ address, mailboxName: '  ' })).toBe(address)
+    expect(mailboxLabel({ address, mailboxName: ' Work ' })).toBe('Work')
+    expect(mailboxTitle({ address })).toBe(address)
+    expect(mailboxTitle({ address, mailboxName: 'Work' })).toBe(`Work (${address})`)
+    expect(mailboxTitle({ address, mailboxName: address })).toBe(address)
   })
 
   it('shows the mailboxes from Renshi’s accounts until server.ts’s view answers', () => {
@@ -348,22 +361,25 @@ describe('places of several mailboxes', () => {
         { id: '1', label: 'sam@harbourline.example', values: { MAIL_ADDRESS: 'sam@harbourline.example', IMAP_SERVER: 'imap.h.example:993' }, state: 'connected' },
         { id: 'k3x9q2ab', values: { MAIL_ADDRESS: 'support@harbourline.example' }, state: 'refused', line: 'Wrong password' }
       ],
-      { name: 'Sam', signature: '—Sam', accounts: { k3x9q2ab: { name: 'Support', signature: '' } }, defaultAccount: 'k3x9q2ab' }
+      { name: 'Sam', signature: '—Sam', mailboxName: 'Work', accounts: { k3x9q2ab: { name: 'Support', signature: '', mailboxName: ' ' } }, defaultAccount: 'k3x9q2ab' }
     )
-    expect(views.map((v) => [v.id, v.address, v.name, v.default, v.color, v.state])).toEqual([
-      ['1', 'sam@harbourline.example', 'Sam', false, 0, 'connected'],
-      ['k3x9q2ab', 'support@harbourline.example', 'Support', true, 1, 'refused']
+    expect(views.map((v) => [v.id, v.address, v.mailboxName, v.name, v.default, v.color, v.state])).toEqual([
+      ['1', 'sam@harbourline.example', 'Work', 'Sam', false, 0, 'connected'],
+      ['k3x9q2ab', 'support@harbourline.example', undefined, 'Support', true, 1, 'refused']
     ])
     expect(views[0].imap).toBe('imap.h.example:993')
     expect(views[1].line).toBe('Wrong password')
     expect(accountViewsOf([])).toEqual([])
   })
 
-  it('saves a mailbox’s name and signature where its mailbox keeps them', () => {
+  it('saves a mailbox’s names and signature where its mailbox keeps them', () => {
     const prefs = { name: 'Sam', signature: '', accounts: { a: { name: 'A', signature: 'sig A' } } }
     expect(mailboxPatch(prefs, '1', { name: 'Sam O.' })).toEqual({ name: 'Sam O.' })
     expect(mailboxPatch(prefs, 'a', { signature: 'new' })).toEqual({ accounts: { a: { name: 'A', signature: 'new' } } })
     expect(mailboxPatch(prefs, 'b', { name: 'B' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A' }, b: { name: 'B', signature: '' } } })
+    // Its name in Mail: the first mailbox's at the top too, the others' beside their name and signature.
+    expect(mailboxPatch(prefs, '1', { mailboxName: 'Work' })).toEqual({ mailboxName: 'Work' })
+    expect(mailboxPatch(prefs, 'a', { mailboxName: 'Support' })).toEqual({ accounts: { a: { name: 'A', signature: 'sig A', mailboxName: 'Support' } } })
   })
 
   it('says what a run of bulk does', () => {

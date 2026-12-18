@@ -26,7 +26,7 @@ import {
 
 export { addAttachment, contactsLike as contacts, discardDraft, draftFromMessage, draftKinds, draftOf, openDrafts, removeAttachment, saveDraft, sendDraft, startDraft } from './compose'
 export { checkKeys, describeKeys } from './sign-in'
-import { DEFAULT_PREFS, prefs as readPrefs } from './compose'
+import { DEFAULT_PREFS, mailboxLabelOf, prefs as readPrefs } from './compose'
 
 /**
  * Mail's server.ts: the pages read the local copy (`folders`, `list`, `conversation`) and ask for the servers' news
@@ -114,7 +114,7 @@ export const bulk = (query: ListQuery, except: string[], action: Action, cursor?
 
 // ---- mailboxes and settings ----
 
-/** Every mailbox, the first first: address, name, signature, state, default, colour, last problem. */
+/** Every mailbox, the first first: address, its name in Mail, the user's name, signature, state, default, colour, last problem. */
 export const accountsView = (): AccountView[] => readAccountsView()
 
 /** Where a new message goes from outside a mailbox's place. */
@@ -158,7 +158,7 @@ export async function conversationText(thread: string, place: Place): Promise<Co
     parts.push(`${lines.join('\n')}\n\n${text}`)
   }
   const n = view.messages.length
-  const mailbox = accountIds().length > 1 && view.account ? ` · ${await myAddress(view.account)}` : ''
+  const mailbox = accountIds().length > 1 && view.account ? ` · ${mailboxLabelOf(view.account) ?? (await myAddress(view.account))}` : ''
   const meta = `${n} message${n === 1 ? '' : 's'} · ${view.where}${mailbox}`
   return {
     title: view.subject || 'No subject',
@@ -210,7 +210,7 @@ async function checkInboxes() {
     if (!p) continue
     failed.push(p)
     if (p.kind === 'password') {
-      const address = await myAddress(id)
+      const address = mailboxLabelOf(id) ?? (await myAddress(id))
       notifications.send({
         id: `password:${id}`,
         kind: 'password',
@@ -225,7 +225,7 @@ async function checkInboxes() {
   const page = listPage(inbox, { limit: 40 * ids.length })
   const hidden = outsideHidden(inbox)
   const addresses = new Map<string, string | undefined>()
-  for (const id of ids) addresses.set(id, several ? await myAddress(id) : undefined)
+  for (const id of ids) addresses.set(id, several ? (mailboxLabelOf(id) ?? (await myAddress(id))) : undefined)
   notifications.sync(
     page.rows
       .filter((row) => row.unread)

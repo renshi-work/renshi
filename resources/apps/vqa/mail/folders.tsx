@@ -6,14 +6,14 @@ import { ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, FolderIcon, PenSqua
 import { useCompose } from './compose/compose'
 import { BOX_ICONS, MailboxMark, Tip } from './parts'
 import { useMail } from './shell'
-import { BOX_NAMES, BOXES, placePath, type AccountView, type Box, type Folders, type Place } from './types'
+import { BOX_NAMES, BOXES, mailboxLabel, mailboxTitle, placePath, type AccountView, type Box, type Folders, type Place } from './types'
 
 /**
  * Where the mail is. One mailbox: the boxes with their counts (unread; Drafts its drafts), then the user's folders, as
- * v1. Several: All inboxes, Starred and Drafts of every mailbox, then each mailbox (its initial, its address; folds)
- * with its Inbox, Drafts, Sent, Archive and folders, the rest under More. Add mailbox last in both; folders that cannot
- * be read say why, with Try again (or Sign in again), in their place. A column from 1152 px
- * (`FolderNav`), a select in the list's toolbar below that (`FolderSelect`).
+ * v1. Several: All inboxes, Starred and Drafts of every mailbox, then each mailbox (its initial, its name or address,
+ * both in its tooltip; folds) with its Inbox, Drafts, Sent, Archive and folders, the rest under More. Add mailbox last
+ * in both; folders that cannot be read say why, with Try again (or Sign in again), in their place. A column from
+ * 1152 px (`FolderNav`), a select in the list's toolbar below that (`FolderSelect`).
  */
 
 interface Entry {
@@ -155,22 +155,24 @@ export function FolderNav() {
             const trouble = account.state === 'refused' || account.state === 'missing' || account.problem?.kind === 'password'
             return (
               <div key={account.id} className="flex flex-col gap-px">
-                <button
-                  type="button"
-                  aria-expanded={!isFolded}
-                  className="flex h-7 w-full items-center gap-2 rounded-md pr-1.5 pl-2 text-left text-xs font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => setFolded(isFolded ? folded.filter((id) => id !== account.id) : [...folded, account.id])}
-                >
-                  <MailboxMark account={account} size="md" />
-                  <span className="flex-1 truncate">{account.address}</span>
-                  {!trouble && account.progress !== undefined && (
-                    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums" aria-label={`Syncing, ${Math.round(account.progress * 100)}%`}>
-                      {Math.round(account.progress * 100)}%
-                    </span>
-                  )}
-                  {trouble && <CircleAlertIcon className="size-3.5 shrink-0 text-destructive" aria-label={account.state === 'refused' ? 'Password refused' : 'Not signed in'} />}
-                  {isFolded ? <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />}
-                </button>
+                <Tip label={mailboxTitle(account) || 'No address'} side="right">
+                  <button
+                    type="button"
+                    aria-expanded={!isFolded}
+                    className="flex h-7 w-full items-center gap-2 rounded-md pr-1.5 pl-2 text-left text-xs font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => setFolded(isFolded ? folded.filter((id) => id !== account.id) : [...folded, account.id])}
+                  >
+                    <MailboxMark account={account} size="md" />
+                    <span className="flex-1 truncate">{mailboxLabel(account) || 'No address'}</span>
+                    {!trouble && account.progress !== undefined && (
+                      <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums" aria-label={`Syncing, ${Math.round(account.progress * 100)}%`}>
+                        {Math.round(account.progress * 100)}%
+                      </span>
+                    )}
+                    {trouble && <CircleAlertIcon className="size-3.5 shrink-0 text-destructive" aria-label={account.state === 'refused' ? 'Password refused' : 'Not signed in'} />}
+                    {isFolded ? <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+                  </button>
+                </Tip>
                 {!isFolded && (
                   <>
                     {shown.map(item)}
@@ -204,7 +206,7 @@ export function FolderSelect() {
   const navigate = useNavigate()
   const entries = useEntries()
   const groups: { label?: string; entries: Entry[] }[] = entries.several
-    ? [{ entries: entries.top }, ...entries.mailboxes.map((g) => ({ label: g.account.address, entries: [...g.shown, ...g.more] }))]
+    ? [{ entries: entries.top }, ...entries.mailboxes.map((g) => ({ label: mailboxLabel(g.account), entries: [...g.shown, ...g.more] }))]
     : [{ entries: entries.boxes }, ...(entries.own.length ? [{ label: 'Folders', entries: entries.own }] : [])]
   const all = groups.flatMap((g) => g.entries)
   const shown = all.find((e) => e.key === entries.current)

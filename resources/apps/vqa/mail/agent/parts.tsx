@@ -68,7 +68,7 @@ export function useMailboxes(): Map<string, AccountView> {
 export function RowMailbox({ mailboxes, account }: { mailboxes: Map<string, AccountView>; account: string }) {
   const box = mailboxes.get(account)
   if (!box) return null
-  return <MailboxMark account={box} />
+  return <MailboxMark account={box} tip />
 }
 
 /** Opens one conversation in Mail: the page leaves the chat, and Renshi shows Mail at that path beside it. */
