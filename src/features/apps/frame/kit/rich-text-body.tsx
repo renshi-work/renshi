@@ -147,11 +147,15 @@ interface HandleParts {
   choose?: (replace?: string) => void
 }
 
-/** The app's handle on one editor (SDK 1.6 adds the selection, proposals, Ask agent, formats, pictures, signature). */
+/**
+ * The app's handle on one editor (SDK 1.6 adds the selection, proposals, Ask agent, formats, pictures, signature). A
+ * page kept hidden by an <Activity> may still hold it once TipTap destroyed its editor: it then changes nothing, until
+ * `onReady` gives the next editor's.
+ */
 function handleOf(editor: Editor, parts: HandleParts): RichTextEditorHandle {
   return {
-    insert: (html) => editor.chain().focus().insertContent(html).run(),
-    focus: () => editor.commands.focus(),
+    insert: (html) => void (!editor.isDestroyed && editor.chain().focus().insertContent(html).run()),
+    focus: () => void (!editor.isDestroyed && editor.commands.focus()),
     selection: () => {
       const { from, to, empty } = editor.state.selection
       if (empty || editor.isDestroyed) return null
@@ -160,7 +164,7 @@ function handleOf(editor: Editor, parts: HandleParts): RichTextEditorHandle {
     },
     propose: (range, html) => askControls(editor)?.propose(range, html) ?? Promise.reject(new Error('This editor cannot show a proposed change.')),
     openAsk: (instruction) => void askControls(editor)?.open(instruction),
-    format: (mark, value) => void applyFormat(editor, mark, value),
+    format: (mark, value) => void (!editor.isDestroyed && applyFormat(editor, mark, value)),
     settled: () =>
       new Promise<void>((resolve) => {
         const check = () => {
