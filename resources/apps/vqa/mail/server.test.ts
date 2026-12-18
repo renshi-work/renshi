@@ -825,6 +825,73 @@ describe('the agent’s filing', () => {
   })
 })
 
+describe('a message another client moved', () => {
+  const payslip = 'Payslip for November'
+  const opened = async () => {
+    await server.sync()
+    const thread = await threadOfSubject(payslip, '1')
+    const id = (await server.conversation(thread, inbox)).messages[0].id
+    return { thread, id }
+  }
+
+  it('opens from the archive when it was archived before Mail’s next sync, keeping its id', async () => {
+    const { thread, id } = await opened()
+    first.moveAway('INBOX', payslip, 'Archive')
+    expect((await server.body(id)).text).toContain('Your payslip is ready.')
+    expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ id, folder: 'Archive' }])
+    expect(Buffer.from((await server.messageSource(id)).data, 'base64').toString()).toContain('Your payslip is ready.')
+  })
+
+  it('keeps its conversation when the Inbox syncs after it was archived, and the archive’s first sync keeps it', async () => {
+    const { thread, id } = await opened()
+    first.moveAway('INBOX', payslip, 'Archive')
+    await server.sync()
+    expect((await rows({ box: 'inbox', account: '1' })).map((r) => r.subject)).not.toContain(payslip)
+    const conv = await server.conversation(thread, inbox)
+    expect(conv.gone).toBeUndefined()
+    expect(conv.messages).toMatchObject([{ id, folder: 'Archive' }])
+    await server.sync({ box: 'archive', account: '1' })
+    expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ id, folder: 'Archive' }])
+    expect((await server.body(id)).text).toContain('Your payslip is ready.')
+  })
+
+  it('finds one moved to another folder when it is opened', async () => {
+    first.create('Payroll')
+    const { id } = await opened()
+    first.moveAway('INBOX', payslip, 'Payroll')
+    expect((await server.body(id)).text).toContain('Your payslip is ready.')
+  })
+
+  it('leaves gone what was moved to Trash or deleted', async () => {
+    const { thread, id } = await opened()
+    first.moveAway('INBOX', payslip, 'Trash')
+    await expect(server.body(id)).rejects.toThrow('This message is no longer on the server.')
+    await server.sync()
+    expect((await server.conversation(thread, inbox)).gone).toBe(true)
+    const meridian = await threadOfSubject('Meridian arrival moved to Tuesday', '1')
+    first.folder('INBOX').messages = first.folder('INBOX').messages.filter((m) => m.parsed.subject !== 'Meridian arrival moved to Tuesday')
+    await server.sync()
+    expect((await server.conversation(meridian, inbox)).messages.map((m) => m.folder)).toEqual(['Sent'])
+  })
+
+  it('looks for many archived at once 50 Message-IDs a search', async () => {
+    for (let i = 0; i < 60; i++) {
+      await first.append('INBOX', rfc822({ from: 'Tides <tides@port.example>', to: SAM, subject: `Tide table ${i}`, id: `t${i}@port.example`, date: at(i), body: `Table ${i}.` }))
+    }
+    await server.sync()
+    const threads = [...new Set((await server.list({ box: 'inbox', account: '1' }, { limit: 100 })).rows.filter((r) => r.subject.startsWith('Tide table')).map((r) => r.thread))]
+    expect(threads).toHaveLength(60)
+    for (let i = 0; i < 60; i++) first.moveAway('INBOX', `Tide table ${i}`, 'Archive')
+    first.searches = []
+    await server.sync()
+    const asked = first.searches.filter((s) => s.path === 'Archive')
+    expect(asked.map((s) => (s.criteria.or as unknown[]).length)).toEqual([50, 10])
+    expect((await rows({ box: 'inbox', account: '1' })).filter((r) => r.subject.startsWith('Tide table'))).toEqual([])
+    await server.sync({ box: 'archive', account: '1' })
+    for (const thread of threads) expect((await server.conversation(thread, inbox)).messages).toMatchObject([{ folder: 'Archive' }])
+  })
+})
+
 describe('signatures', () => {
   const MB = 1024 * 1024
   const bytes = (n: number) => Buffer.alloc(n, 1).toString('base64')

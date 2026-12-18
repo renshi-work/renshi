@@ -2,7 +2,7 @@ import { db } from '@renshi/server'
 import type { FetchMessageObject, FetchQueryObject, ImapFlow, MessageStructureObject } from 'imapflow'
 import { createHash } from 'node:crypto'
 import { imap, isGmail, myAddress, withFolder } from './imap'
-import { ROLE_OF_USE, allFolders, folderRecord, marks, type Role } from './store'
+import { ROLE_OF_USE, allFolders, folderOf, folderRecord, marks, messageRecord, type MessageRecord, type Role } from './store'
 import { bareId, decodePart, htmlText, idsIn, snippetOf } from './text'
 import { FIRST_ACCOUNT, type AccountId, type Person } from './types'
 
@@ -66,7 +66,8 @@ const QUERY: FetchQueryObject = {
 /** Brings one folder of a mailbox up to date. Returns how many messages arrived. */
 export async function syncFolder(account: AccountId, path: string): Promise<number> {
   const me = (await myAddress(account))?.toLowerCase()
-  return withFolder(account, path, async (flow, box) => {
+  let gone: { id: number; messageId: string | null }[] = []
+  const arrived = await withFolder(account, path, async (flow, box) => {
     let record = folderRecord(account, path)
     if (!record) {
       db.run('INSERT INTO folders (account, path, name) VALUES (?, ?, ?)', [account, path, path])
@@ -101,9 +102,12 @@ export async function syncFolder(account: AccountId, path: string): Promise<numb
       await syncFlags(flow, account, path, low, record.modseq, box.highestModseq, box.noModseq)
       // What is gone from the server (expunged here, moved elsewhere).
       const there = new Set((await flow.search({ uid: `${low}:*` }, { uid: true })) || [])
-      const here = db.query<{ id: number; uid: number }>('SELECT id, uid FROM messages WHERE account = ? AND folder = ? AND uid >= ?', [account, path, low])
-      const gone = here.filter((m) => !there.has(m.uid)).map((m) => m.id)
-      forgetMessages(gone)
+      const here = db.query<{ id: number; uid: number; messageId: string | null }>('SELECT id, uid, message_id AS messageId FROM messages WHERE account = ? AND folder = ? AND uid >= ?', [
+        account,
+        path,
+        low
+      ])
+      gone = here.filter((m) => !there.has(m.uid))
     }
     const unread = ((await flow.search({ seen: false }, { uid: true })) || []).length
     db.run('UPDATE folders SET uid_validity = ?, uid_next = ?, modseq = ?, oldest = ?, complete = ?, unread = ?, total = ?, synced_at = ? WHERE account = ? AND path = ?', [
@@ -120,6 +124,79 @@ export async function syncFolder(account: AccountId, path: string): Promise<numb
     ])
     return arrived
   })
+  if (gone.length) {
+    // Moved by another client (archived in Gmail or Apple Mail) rather than deleted: the row follows it to the
+    // archive, so a conversation (and a session opened from it) keeps its message. The rest left for good.
+    const archive = folderOf(account, 'archive')
+    const role = folderRecord(account, path)?.role
+    const follows = archive && archive.path !== path && !(role && NOT_FOLLOWED.includes(role))
+    const found = follows ? await relocate(account, gone.slice(0, RELOCATE_MAX), [archive.path]).catch(() => new Set<number>()) : new Set<number>()
+    forgetMessages(gone.filter((m) => !found.has(m.id)).map((m) => m.id))
+  }
+  return arrived
+}
+
+/** At most this many messages gone from a folder are looked for in the archive at one sync (a mass archive elsewhere). */
+const RELOCATE_MAX = 500
+/** Message-IDs a header search asks for at once. */
+const RELOCATE_BATCH = 50
+/** Folders whose departures are not followed: a draft replaced, a message deleted for good, the archive itself. */
+const NOT_FOLLOWED: Role[] = ['drafts', 'trash', 'spam', 'archive', 'all']
+
+/**
+ * Finds messages another client moved out of their folder, by Message-ID, in `folders` in order, and moves their rows
+ * there in place, as Mail's own moves do: the same id (the page's), kept body and thread. A row already at the place
+ * found (copied there earlier) is forgotten for this one. Returns the ids found.
+ */
+export async function relocate(account: AccountId, rows: { id: number; folder?: string; messageId: string | null }[], folders: string[]): Promise<Set<number>> {
+  const found = new Set<number>()
+  for (const folder of folders) {
+    const left = rows.filter((m) => m.messageId && !found.has(m.id) && m.folder !== folder)
+    for (let i = 0; i < left.length; i += RELOCATE_BATCH) {
+      const batch = left.slice(i, i + RELOCATE_BATCH)
+      const ids = [...new Set(batch.map((m) => m.messageId!))]
+      const hits = await withFolder(account, folder, async (flow, box) => {
+        const criteria = ids.length === 1 ? { header: { 'message-id': ids[0] } } : { or: ids.map((id) => ({ header: { 'message-id': id } })) }
+        const uids = ((await flow.search(criteria, { uid: true })) || []) as number[]
+        const byId = new Map<string, number[]>()
+        if (uids.length) {
+          for await (const msg of flow.fetch(uids.join(','), { uid: true, envelope: true }, { uid: true })) {
+            const id = bareId(msg.envelope?.messageId)
+            if (id) byId.set(id, [...(byId.get(id) ?? []), msg.uid])
+          }
+        }
+        // A folder never synced takes its UID validity now, so its first sync keeps the rows moved here.
+        if (byId.size && !folderRecord(account, folder)?.uidValidity) {
+          db.run('INSERT INTO folders (account, path, name) VALUES (?, ?, ?) ON CONFLICT(account, path) DO NOTHING', [account, folder, folder])
+          db.run('UPDATE folders SET uid_validity = ? WHERE account = ? AND path = ?', [String(box.uidValidity), account, folder])
+        }
+        return byId
+      })
+      for (const m of batch) {
+        const uid = hits.get(m.messageId!)?.shift()
+        if (uid == null) continue
+        const there = db.query<{ id: number }>('SELECT id FROM messages WHERE account = ? AND folder = ? AND uid = ? AND id != ?', [account, folder, uid, m.id])
+        forgetMessages(there.map((r) => r.id))
+        db.run('UPDATE messages SET folder = ?, uid = ? WHERE id = ?', [folder, uid, m.id])
+        found.add(m.id)
+      }
+    }
+  }
+  return found
+}
+
+/**
+ * Where a message another client moved now is, for reading it: the archive first, then every other folder but Trash
+ * and Spam (moved there, it stays gone). Its row moved there, or undefined when it is found nowhere.
+ */
+export async function findMoved(message: MessageRecord): Promise<MessageRecord | undefined> {
+  if (!message.messageId) return undefined
+  const archive = folderOf(message.account, 'archive')?.path
+  const others = allFolders(message.account)
+    .filter((f) => f.path !== archive && f.role !== 'trash' && f.role !== 'spam')
+    .map((f) => f.path)
+  const found = await relocate(message.account, [message], [...(archive ? [archive] : []), ...others])
+  return found.has(message.id) ? messageRecord(message.id) : undefined
 }
 
 /** The next `FIRST_SYNC` older messages of a folder ("more" at the end of a list). */

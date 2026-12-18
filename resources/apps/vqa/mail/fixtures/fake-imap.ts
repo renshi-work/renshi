@@ -28,6 +28,8 @@ export class FakeMailServer {
   folders = new Map<string, Folder>()
   /** The password is refused at the next sign-in. */
   refuse = false
+  /** Every search asked, with the folder it was asked in. */
+  searches: { path: string; criteria: Record<string, unknown> }[] = []
   constructor(readonly address: string) {
     for (const [path, specialUse] of [['INBOX'], ['Sent', '\\Sent'], ['Drafts', '\\Drafts'], ['Archive', '\\Archive'], ['Junk', '\\Junk'], ['Trash', '\\Trash']] as const) {
       this.create(path, specialUse)
@@ -50,6 +52,18 @@ export class FakeMailServer {
     const parsed = await PostalMime.parse(bytes)
     const uid = f.uidNext++
     f.messages.push({ uid, flags: new Set(flags), raw: bytes, parsed, internalDate: new Date(parsed.date ?? Date.now()) })
+    return uid
+  }
+
+  /** Moves a message as another mail client would: out of `from`, into `to` under a new UID. */
+  moveAway(from: string, subject: string, to: string): number {
+    const source = this.folder(from)
+    const m = source.messages.find((x) => x.parsed.subject === subject)
+    if (!m) throw new Error(`No ${subject} in ${from}`)
+    source.messages = source.messages.filter((x) => x !== m)
+    const target = this.folder(to)
+    const uid = target.uidNext++
+    target.messages.push({ ...m, uid })
     return uid
   }
 
@@ -200,12 +214,14 @@ export class FakeImapFlow {
       const hay = `${m.parsed.subject ?? ''}\n${m.parsed.text ?? ''}\n${m.parsed.from?.address ?? ''}`.toLowerCase()
       if (!c.text.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false
     }
+    if (Array.isArray(c.or) && !c.or.some((sub: Criteria) => this.matches(m, sub))) return false
     const header = c.header as Record<string, string> | undefined
     if (header?.['message-id'] && !(m.parsed.messageId ?? '').includes(header['message-id'])) return false
     return true
   }
 
   async search(c: Criteria, _options?: { uid?: boolean }) {
+    this.server.searches.push({ path: this.selected!.path, criteria: c })
     return this.selected!.messages.filter((m) => this.matches(m, c)).map((m) => m.uid)
   }
 
