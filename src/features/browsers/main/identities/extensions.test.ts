@@ -36,6 +36,7 @@ describe('an identity’s extensions in settings', () => {
     expect(() => saveExtension(settings(), 'work', ext(OP, ' '))).toThrow('An extension needs a name.')
     expect(() => saveExtension(settings(), 'work', ext(OP, 'X', { source: { kind: 'unpacked', path: '' } }))).toThrow('needs its folder')
     expect(() => saveExtension(settings(), 'gone', ext(OP, 'X'))).toThrow('That browser identity no longer exists.')
+    expect(() => saveExtension(settings(), 'work', ext(DR, 'Dark Reader', { pendingUpdate: { version: '2', asks: [] } }))).toThrow('stays off')
   })
 
   it('sets and clears the user’s switches, leaving the others', () => {

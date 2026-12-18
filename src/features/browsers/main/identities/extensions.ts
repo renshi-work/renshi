@@ -54,6 +54,8 @@ export function saveExtension(settings: Settings, identity: string, extension: I
   if (!name) throw new Error('An extension needs a name.')
   if (!extension.version.trim()) throw new Error('An extension needs a version.')
   if (extension.source.kind === 'unpacked' && !extension.source.path.trim()) throw new Error('An unpacked extension needs its folder.')
+  // An update that asks for more waits with the extension off: it never runs with access the user did not grant.
+  if (extension.pendingUpdate && !extension.off) throw new Error('An extension whose update waits for review stays off.')
   const saved: IdentityExtension = { ...extension, name }
   const at = list.findIndex((e) => e.id === extension.id)
   return withExtensions(settings, identity, at === -1 ? [...list, saved] : list.map((e, i) => (i === at ? saved : e)))
