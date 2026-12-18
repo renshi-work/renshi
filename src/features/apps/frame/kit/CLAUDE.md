@@ -33,3 +33,9 @@ TipTap loaded lazily into `rich-text-body.tsx`) and its toolbar (`RichTextToolba
   whether the editor writes back the same layout (`sameLayout`, and no table `fixTables` had to mend). A paste reads
   `font` and `center` alike. The editor side: `src/renderer/src/editor/ask/CLAUDE.md`.
 - Tests (Node): `rich-text-pictures.test.ts`, `rich-text-web.test.ts`, `picture-sources.test.ts`.
+
+## Select
+
+`select.tsx`: `@renshi/ui`'s `Select` keeps its open state and drops the close Radix makes on the window's `resize`
+(`select-open.ts`): Renshi resizes the frame when it lifts it for the open list, which closed it at once (DUC-1600).
+Never swallow `resize` itself: `page-box.ts` and `overlays.ts` need it.
