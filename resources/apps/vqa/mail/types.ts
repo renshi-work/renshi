@@ -60,6 +60,8 @@ export interface FolderRow {
   /** Its whole name, parents included: "Customers / Meridian". */
   name: string
   unread: number
+  /** Its mailbox, when the folders of several are listed together (`folders()` with several mailboxes). */
+  account?: AccountId
 }
 
 export interface Folders {
@@ -97,7 +99,7 @@ export interface ListRow {
 }
 
 /** Why the server was not reached: shown over the list or the conversation, the local copy still readable. */
-export type Problem = { kind: 'offline' | 'password' | 'server'; text: string }
+export type Problem = { kind: 'offline' | 'password' | 'server'; text: string; account?: AccountId }
 
 export interface ListPage {
   rows: ListRow[]
@@ -181,6 +183,8 @@ export type Action =
   | { kind: 'notSpam' }
   | { kind: 'inbox' }
   | { kind: 'move'; folder: string }
+  /** A copy in that folder too, the conversation staying where it is: Gmail's label. */
+  | { kind: 'label'; folder: string }
   | { kind: 'read'; read: boolean }
   | { kind: 'star'; star: boolean }
 
@@ -272,6 +276,8 @@ export interface AccountView {
   color: number
   /** Its last sync's problem. */
   problem?: Problem
+  /** Its first sync, while it runs: how far, 0–1. */
+  progress?: number
 }
 
 // ---- the agent's sets, drafts and actions (the chat's pages, `/agent/*` and `/set/:set`)

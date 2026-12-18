@@ -165,6 +165,8 @@ export function actionVerb(action: Action, folderName?: string): string {
       return 'Moving to Inbox'
     case 'move':
       return `Moving to ${folderName ?? action.folder}`
+    case 'label':
+      return `Adding to ${folderName ?? action.folder}`
     case 'read':
       return action.read ? 'Marking as read' : 'Marking as unread'
     case 'star':

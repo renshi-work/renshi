@@ -195,6 +195,8 @@ export function actionWords(action: Action, count: number): ActionWords {
       return { question: `Move ${n} to the Inbox?`, button: 'Move to Inbox', done: `Moved ${n} to the Inbox` }
     case 'move':
       return { question: `Move ${n} to ${action.folder}?`, button: 'Move', done: `Moved ${n} to ${action.folder}` }
+    case 'label':
+      return { question: `Add ${n} to ${action.folder}?`, button: 'Add', done: `Added ${n} to ${action.folder}` }
     case 'read':
       return action.read
         ? { question: `Mark ${n} as read?`, button: 'Mark as read', done: `Marked ${n} as read` }

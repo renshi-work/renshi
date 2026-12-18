@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { useData, useToolCall } from '@renshi/app'
 import { Alert, AlertDescription, Button, Spinner } from '@renshi/ui'
-import { ArchiveIcon, CheckIcon, CircleAlertIcon, FolderInputIcon, MailOpenIcon, StarIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
+import { ArchiveIcon, CheckIcon, CircleAlertIcon, FolderInputIcon, MailOpenIcon, StarIcon, TagIcon, Trash2Icon, type LucideIcon } from 'lucide-react'
 import { mail } from '../calls'
 import { said } from '../compose/context'
 import { SEND_KEY } from '../compose/writer'
@@ -21,6 +21,7 @@ const ICONS: Record<Action['kind'], LucideIcon> = {
   notSpam: FolderInputIcon,
   inbox: FolderInputIcon,
   move: FolderInputIcon,
+  label: TagIcon,
   read: MailOpenIcon,
   star: StarIcon
 }

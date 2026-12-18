@@ -1,30 +1,50 @@
 # Mail
 
-An included app that reads and writes any mailbox over IMAP and SMTP (`docs/architecture/mail-app-plan.md`). One
-installation is one mailbox. Keys: `MAIL_ADDRESS`, `IMAP_SERVER`, `SMTP_SERVER` (plain, `host:port`, filled from the
-address by `describeKeys`) and `MAIL_PASSWORD`, whose hosts are `imaps://{{IMAP_SERVER}}` and `smtps://{{SMTP_SERVER}}`:
-it reaches only those servers, through `mailConnection` (`src/features/apps/main/server/CLAUDE.md`), never server.ts.
+An included app that reads and writes mailboxes over IMAP and SMTP (`docs/architecture/mail-app-plan.md`, then
+`mail-next-plan.md`). An installation holds several mailboxes, Renshi's accounts (manifest `accounts`), each with keys
+`MAIL_ADDRESS`, `IMAP_SERVER`, `SMTP_SERVER` (plain, `host:port`, filled from the address by `describeKeys`) and
+`MAIL_PASSWORD`, whose hosts are `imaps://{{IMAP_SERVER}}` and `smtps://{{SMTP_SERVER}}`: it reaches only its own
+mailbox's servers, through `mailConnection({ account })` (`src/features/apps/main/server/CLAUDE.md`), never server.ts.
 
 ## Server
 
-- `imap.ts`: one ImapFlow on a stream Renshi signed in (`openImap`), a folder's lock per use (`withFolder`). The stream's
-  `user` is the mailbox's address (the From), its `server` the label Settings shows (`incomingServer`; SMTP is signed in
-  to once for its own, `outgoingServer`, kept while the app runs).
-- `sync.ts`: the folders (`syncFolders`, roles from special use; Gmail's All Mail is Archive where there is none), then a
-  folder: its newest 200 first, then new UIDs, flags (CONDSTORE's CHANGEDSINCE when offered), and what left the server.
-  Snippets come from the first 3,000 bytes of the text part. A message's conversation (`threadOf`): Gmail's thread id,
-  else its parent's, else the root of its References.
-- `lists.ts`: the pages' reads, from the local copy only (`schema.ts`), so they answer offline; a conversation lists
-  its messages in every folder but Trash and Spam (the same Message-ID once).
-- `body.ts`: a body when opened, kept (`bodies`): up to 4 MB fetched whole and read by PostalMime (inline images as
-  `data:`), larger part by part. `actions.ts`: archive, delete, move, spam, read, star on whole conversations, with
-  Undo (UIDPLUS's new UIDs, else found again by Message-ID). `compose.ts`: drafts kept here at each change and in the
-  mailbox's Drafts now and then, sending with Nodemailer, a copy in Sent unless Gmail keeps it. Draft attachments live
-  in the database (`draft_files`): Mail opens no file, so it runs `confined`.
-- `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused; no server found: the two
-  asked), `checkKeys` (both servers, saying which refused and why).
-- `server.ts`: the calls, `background` (the Inbox each minute: its unread conversations as notifications),
-  `onSession` (a conversation's sessions), `conversationText` (what an item gives the agent).
+- Every row of the copy (`schema.ts`) is one mailbox's (`account`; `1`, the default, the first one, holding all of v1's
+  rows: folders' key is `(account, path)`). A place without `account` (`/inbox`) covers every mailbox; v1's
+  `/folder/<path>` the first that has it (`store.ts` `placeAccounts`, `placeFolders`). Trash and Spam are hidden by
+  role in each row's own mailbox (`outsideHidden`).
+- `imap.ts`: `mailAccounts()` (Renshi's `accounts()`, else the first alone), one ImapFlow per mailbox on a stream Renshi
+  signed in (`imap(account)`), a folder's lock per use (`withFolder(account, path, …)`). The From is the account's
+  address; the stream's `server` the label Settings shows.
+- `mailboxes.ts`: each mailbox synced on its own (`syncPlace`, `Promise.allSettled`), a problem each (naming its `account`),
+  `accountsView` (state, default, a colour kept per mailbox, problem), `forgetMailbox` (server.ts `onAccountRemoved`:
+  its copy, drafts, links, set items, prefs).
+- `sync.ts`: the folders, then a folder: its newest 200 first, then new UIDs, flags (CONDSTORE's CHANGEDSINCE when
+  offered), and what left the server. Snippets from the first 3,000 bytes of the text part. A conversation
+  (`threadOf(m, account)`): Gmail's thread id, else its parent's in that mailbox, else the root of its References;
+  mailbox `1` keeps v1's ids (links, views, notifications, sessions resolve), another's carry its id, so the same
+  message in two mailboxes is two conversations.
+- `lists.ts`: the pages' reads, from the local copy only, so they answer offline; each row names its mailbox.
+- `body.ts`: a body when opened, kept (`bodies`): up to 4 MB fetched whole and read by PostalMime, larger part by part.
+- `actions.ts`: archive, delete, move, label (a copy), spam, read, star on whole conversations of a place (`act`) or
+  wherever they live (`actOnThreads`, the agent's), each mailbox on its own, with Undo (UIDPLUS's new UIDs, else found
+  by Message-ID); a token may gather a run's steps. `query.ts`: a `ListQuery` on the servers by UID SEARCH, no limit
+  (`matching`, the matches copied here), `matchCount`, `bulk` (500 messages a call, a cursor, one Undo).
+- `compose.ts`: drafts kept here at each change and in their mailbox's Drafts now and then (the agent's at once); a
+  reply's mailbox is its message's, a new one's the place's, else the default (`defaultAccount`). `revision`, `by`,
+  `previous` are the server's: a change of text or subject is a new revision; the agent's keeps the text before
+  (`writeDraft`, `revertDraft`). A refused mailbox cannot send (`cannotSend`). What goes has inline margins on `p`,
+  `blockquote` and lists (`emailHtml`). Attachments in the database (`draft_files`): Mail runs `confined`.
+- `sign-in.ts`: `describeKeys` (Google: an app password and its three steps; Microsoft refused), `checkKeys` (both
+  servers, which refused and why).
+- The agent: `mcp/mail.ts` (`renshi.mcp.mail`): `list_mailboxes`, `search_mail` (page `/agent/list`),
+  `list_conversations` (a set's, thread ids' or a query's rest), `read_conversation` (both `untrusted`), `draft_replies`
+  (page `/agent/review`, recipients from the thread), `update_draft`, `archive`/`move`/`label`/`mark_read`/`star`
+  (page `/agent/action`; over 5 conversations and not asked: pending until Confirm), `send_draft` (`asks: 'always'`),
+  `review_status`; the pages' own (`visibility: ['app']`): `confirm_action`, `undo_action`, `review_step`,
+  `send_reviewed`. `agent-sets.ts` keeps their sets (`/set/<id>`, 30 days) and actions. Skill: `skills/reply-batch`.
+- `server.ts`: the calls (every one of `MailNextCalls`), `background` (each minute every inbox, their unread
+  conversations as one list of notifications, `password:<account>` for a refused one), `onSession`,
+  `conversationText` (what an item gives the agent).
 
 ## Pages
 
@@ -76,7 +96,10 @@ it reaches only those servers, through `mailConnection` (`src/features/apps/main
 
 ## Tests
 
+`server.test.ts` runs the server's modules on two fake mailboxes (`fixtures/`: an IMAP in memory, `@renshi/server` with
+the migrated database): several mailboxes, a query in steps, the agent's tools, a v1 database migrated.
 `src/features/apps/main/server/mail-app.test.ts` runs server.ts in a confined host against a real Dovecot when
-`RENSHI_DOVECOT` names its ports (skipped otherwise); `mail-pages.test.ts` and `mail-compose.test.ts` the pages' pure
-parts (the sanitiser on a tree of its own, times, people, places, the selection, the set item, the writing help's
-context, From); `mail-agent-pages.test.ts` the chat pages' logic (`agent/data.ts`, `agent/diff.ts`).
+`RENSHI_DOVECOT` names its ports (skipped otherwise), with one mailbox and with two; `mail-pages.test.ts` and
+`mail-compose.test.ts` the pages' pure parts (the sanitiser on a tree of its own, times, people, places, the selection,
+the set item, the writing help's context, From); `mail-agent-pages.test.ts` the chat pages' logic (`agent/data.ts`,
+`agent/diff.ts`).
