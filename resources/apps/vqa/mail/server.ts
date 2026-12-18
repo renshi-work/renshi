@@ -221,7 +221,8 @@ export const notificationQuick = ['attach-to-chat']
 export const background = { every: '1m', run: checkInboxes }
 
 async function checkInboxes() {
-  await sendDue().catch(() => undefined)
+  // Not awaited: a delivery going (its copy in Sent may take long) keeps no check waiting, nor the inboxes.
+  void sendDue().catch(() => undefined)
   const inbox = { box: 'inbox' } as const
   const ids = accountIds()
   await syncPlace(inbox)

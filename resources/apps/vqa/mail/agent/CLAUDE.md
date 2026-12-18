@@ -19,7 +19,7 @@ Mail's tools for the agent and its pages in a chat (`../CLAUDE.md` for the rest)
   `confirm_action({ action, confirm })`, `undo_action({ action })`, `review_step({ set, thread, step })` (skip, keep,
   archive with its Undo token, revert, reopen after that Undo), `send_reviewed({ set, thread, draft, revision })`,
   `undo_send({ set, thread })`. Every send is held for Undo (`compose/CLAUDE.md`, Sending): `send_draft` tells the agent
-  when it goes, `review_status` says `sending`, and only the user undoes it (here, or in Mail).
+  when it goes, `review_status` says `sending` (and counts it so), and only the user undoes it (here, or in Mail).
 - The pages' reads are `readOnly` page tools (`page_set`, `page_action`, `page_draft`, `page_conversation`, `page_body`,
   `page_mailboxes`, `page_prefs`): in a chat a server.ts `call` waits for a press. `agent/tools.ts` `useReads` picks
   them in a chat, server.ts in Mail. The review saves 1 s after a key (`REVIEW_SAVE_MS`): a page's own write is refused

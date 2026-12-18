@@ -335,9 +335,6 @@ export async function writeForDraft(draft: Draft, request: WriteRequest, options
   return write({ ...request, context: context.length ? context : undefined }, options)
 }
 
-/** A picture the editor shows: a `data:` one of these kinds as it is (never one that could run). */
-const SHOWN_DATA = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]*$/i
-
 /**
  * A draft's text in Renshi's editor, as an email holds it (`mode="mail"`): Ask agent ✦ on a selection (Shorter,
  * Clearer, Friendlier, Fix, Translate, or the user's words) and ⌘J at the caret, written by the agent picked in Mail's
@@ -370,7 +367,6 @@ export function MailEditor({
   const shown = useRef(new Map<string, Promise<string>>())
   const imageSrc = useMemo(
     () => (src: string) => {
-      if (SHOWN_DATA.test(src)) return src
       if (!/^cid:/i.test(src.trim())) return ''
       const key = `${latest.current.id} ${src}`
       let found = shown.current.get(key)
