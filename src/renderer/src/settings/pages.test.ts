@@ -105,11 +105,13 @@ describe('Settings page registry', () => {
     }
     expect(searchSettings('   ', ['/p'], settings)).toEqual([])
     expect(searchSettings('local tracker', [], settings).map((r) => `${r.page} ${r.label}`)).toEqual(['app:i1 Local Tracker'])
+    expect(searchSettings('langfuse', ['/work/shop'], none).map((r) => `${r.page}#${r.id}`)).toContain('project:/work/shop#project-tracing')
     expect(searchSettings('run command', ['/work/shop'], none).map((r) => `${r.page}#${r.id}`)).toEqual(['project:/work/shop#project-run'])
     expect(searchSettings('shop', ['/work/shop'], none).map((r) => r.id)).toEqual([
       'project-environments',
       'project-env',
       'project-identities',
+      'project-tracing',
       'project-skills',
       'project-app-repo',
       'project-notes',
