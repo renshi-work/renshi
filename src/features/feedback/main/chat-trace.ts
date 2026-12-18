@@ -1,4 +1,5 @@
 import type { TranscriptItem } from '../../../shared/core/transcript'
+import { MAX_VALUE, cutValue as cut, genAiMessage as message } from '../../tracing/main'
 import type { FeedbackSpan, FeedbackTrace } from '../shared'
 
 export type { FeedbackSpan, FeedbackTrace }
@@ -26,14 +27,8 @@ export interface ChatTraceOptions {
 /** One of a user message's attachments. */
 type Attachment = NonNullable<Extract<TranscriptItem, { kind: 'user' }>['artifacts']>[number]
 
-/** The longest text one attribute carries. */
-export const MAX_VALUE = 8000
-
-function cut(text: string): string {
-  return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}… (cut, ${text.length} characters)` : text
-}
-
-const message = (role: 'user' | 'assistant', content: string, extra: object[] = []) => ({ role, parts: [...(content ? [{ type: 'text', content }] : []), ...extra] })
+/** The longest text one attribute carries (shared with the user's own traces). */
+export { MAX_VALUE }
 
 interface Turn {
   span: FeedbackSpan

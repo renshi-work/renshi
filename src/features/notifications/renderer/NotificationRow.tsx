@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { ArchiveIcon } from 'lucide-react'
 import type { AppNotification, NotificationApp } from '../shared'
 import { notificationsApps } from './apps'
 import { NamedIcon } from '@/components/NamedIcon'
@@ -16,6 +17,7 @@ export function NotificationRow({
   now,
   selected,
   menuOpen,
+  marked = false,
   onPick
 }: {
   notification: AppNotification
@@ -26,6 +28,8 @@ export function NotificationRow({
   selected: boolean
   /** Its options are showing. */
   menuOpen: boolean
+  /** Archived ones say so (All). */
+  marked?: boolean
   onPick: (e: MouseEvent) => void
 }) {
   const { AppLogo } = notificationsApps()
@@ -55,6 +59,12 @@ export function NotificationRow({
           {!n.read && <span className="sr-only">Unread</span>}
           {n.key && <span className="shrink-0 font-mono text-xs text-muted-foreground">{n.key}</span>}
           <span className={cn('min-w-0 flex-1 truncate', n.read ? 'text-muted-foreground' : 'font-semibold')}>{n.title}</span>
+          {marked && n.archived && (
+            <>
+              <ArchiveIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="sr-only">Archived</span>
+            </>
+          )}
           <span className="shrink-0 pl-1 text-xs text-muted-foreground">{notificationAge(n.at, now)}</span>
         </span>
         <span className={cn('truncate text-xs', n.read && 'text-muted-foreground')}>{n.text}</span>

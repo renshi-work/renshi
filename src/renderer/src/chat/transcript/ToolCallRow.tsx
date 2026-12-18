@@ -30,7 +30,7 @@ const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
 const MONO: Record<ToolKind, boolean> = { shell: true, read: true, edit: true, search: true, browser: false, web: true, other: false }
 
 /** Renshi's own rows under a session's first message (main's sessions/drafts.ts, session.ts): a branch, a command. */
-const PREPARATION: Record<string, LucideIcon | undefined> = { 'New branch': GitBranchIcon, 'Setup script': TOOL_ICONS.other }
+const PREPARATION: Record<string, LucideIcon | undefined> = { 'New branch': GitBranchIcon, 'Existing branch': GitBranchIcon, 'Setup script': TOOL_ICONS.other }
 
 /** The icon of a call's row: its kind's, at the rows' size. */
 function ToolIcon({ kind, name = '' }: { kind: ToolKind; name?: string }) {

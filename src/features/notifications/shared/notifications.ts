@@ -73,6 +73,8 @@ export interface AppNotification {
   item?: AppItemData
   at: number
   read: boolean
+  /** Archived by the user: out of Inbox, always read, kept by Renshi after its app stops listing it. */
+  archived?: true
 }
 
 /** Why an installation's list may be out of date: its key is refused, or its check keeps failing. */
@@ -107,6 +109,8 @@ export interface NotificationFilter {
   apps: string[]
   /** `notificationKindKey`s: two apps may both call a kind "comment". */
   kinds: string[]
+  /** Archived ones: only them (Archived), or with the others (All). Unset hides them (Inbox, views saved before the archive). */
+  archived?: 'only' | 'any'
 }
 
 export const NO_FILTER: NotificationFilter = { query: '', unread: false, apps: [], kinds: [] }
@@ -174,6 +178,7 @@ export function effectiveAlerts(settings: NotificationSettings, app: string, kin
 }
 
 export function matchesFilter(n: AppNotification, filter: NotificationFilter, appName: string): boolean {
+  if (filter.archived === 'only' ? !n.archived : n.archived && filter.archived !== 'any') return false
   if (filter.unread && n.read) return false
   if (filter.apps.length && !filter.apps.includes(n.app)) return false
   if (filter.kinds.length && !filter.kinds.includes(notificationKindKey(n.app, n.kind))) return false

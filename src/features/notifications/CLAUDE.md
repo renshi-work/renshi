@@ -15,6 +15,9 @@ banner's click). Apps only: a session that finished or needs the user never ente
   gone, the checks, banners and sound. The list is the service's own (Linear: its latest 200, read ones too). At most
   200 kept per installation (the newest); one sent on its own leaves after 30 days, read or not. A check that brings
   the same list writes nothing and tells the screen nothing.
+- Archive (`archive`): read (told as a read), then kept here as it was, 500 per installation, whatever the list says;
+  newer activity re-keys it (`of`) beside a new live one. Unarchived (`kept`) ones stay too. Tabs: Inbox, All
+  (marked), Archived (`NotificationFilter.archived`); E / Shift+E.
 - Checks: started once per launch, not per window (on macOS they go on with the window closed); one at a time, 30 s at
   most; slower after 3 failures in a row (×2 each, 15 min at most), the app's own key check asked at the 1st and 3rd;
   stopped on a refused key until it changes; all again when the computer wakes.

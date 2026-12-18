@@ -33,8 +33,13 @@ export interface NotificationsPlace {
   searching: boolean
 }
 
+/** Where the screen starts: what is not archived. */
+export const INBOX_VIEW = 'inbox'
+/** Everything, archived ones marked: picking it keeps the open one. */
 export const ALL_VIEW = 'all'
-const START: NotificationsPlace = { selected: null, together: [], lead: null, view: ALL_VIEW, filter: NO_FILTER, searching: false }
+export const ARCHIVED_VIEW = 'archived'
+const ALL_FILTER: NotificationFilter = { ...NO_FILTER, archived: 'any' }
+const START: NotificationsPlace = { selected: null, together: [], lead: null, view: INBOX_VIEW, filter: NO_FILTER, searching: false }
 let place = START
 const listeners = new Set<() => void>()
 
@@ -43,8 +48,14 @@ export function setNotificationsPlace(patch: Partial<NotificationsPlace>) {
   for (const l of listeners) l()
 }
 
-/** The whole list, on one notification (a banner's click) or none (the sidebar row). */
-export const openNotifications = (selected: string | null = null) => setNotificationsPlace({ ...START, selected })
+/** Inbox, on one notification (a banner's click) or none (the sidebar row); All when that one is archived. */
+export function openNotifications(selected: string | null = null) {
+  const archived = !!selected && notifications().items.some((n) => n.id === selected && n.archived)
+  setNotificationsPlace({ ...START, selected, ...(archived && { view: ALL_VIEW, filter: ALL_FILTER }) })
+}
+
+/** The place now, outside React. */
+export const notificationsPlace = () => place
 
 export const useNotificationsPlace = () =>
   useSyncExternalStore(
@@ -66,17 +77,23 @@ export function kindChoices(apps: NotificationApp[]): { label: string; keys: str
   return [...choices].map(([label, keys]) => ({ label, keys }))
 }
 
-/** All, Unread and, when an app has them, Mentions: before the saved views, never renamed or deleted. */
+/** Inbox, All, Unread, Mentions when an app has them, and Archived: before the saved views, never renamed or deleted. */
 export function predefinedViews(apps: NotificationApp[]): NotificationView[] {
   const mentions = apps.flatMap(({ app, kinds }) => kinds.filter((k) => k.id === MENTION).map((k) => notificationKindKey(app, k.id)))
   return [
-    { id: ALL_VIEW, name: 'All', filter: NO_FILTER },
+    { id: INBOX_VIEW, name: 'Inbox', filter: NO_FILTER },
+    { id: ALL_VIEW, name: 'All', filter: ALL_FILTER },
     { id: 'unread', name: 'Unread', filter: { ...NO_FILTER, unread: true } },
-    ...(mentions.length ? [{ id: 'mentions', name: 'Mentions', filter: { ...NO_FILTER, kinds: mentions } }] : [])
+    ...(mentions.length ? [{ id: 'mentions', name: 'Mentions', filter: { ...NO_FILTER, kinds: mentions } }] : []),
+    { id: ARCHIVED_VIEW, name: 'Archived', filter: { ...NO_FILTER, archived: 'only' } }
   ]
 }
 
-const normal = (f: NotificationFilter) => JSON.stringify([f.query.trim(), f.unread, [...f.apps].sort(), [...f.kinds].sort()])
+/** A tab's count: unread ones, but none on Unread (its list says it), All and Archived. */
+export const tabCount = (view: NotificationView, items: AppNotification[], apps: NotificationApp[]): number =>
+  [ALL_VIEW, 'unread', ARCHIVED_VIEW].includes(view.id) ? 0 : unreadCount(items.filter((n) => matchesFilter(n, view.filter, appNameOf(apps, n.app))))
+
+const normal = (f: NotificationFilter) => JSON.stringify([f.query.trim(), f.unread, [...f.apps].sort(), [...f.kinds].sort(), f.archived ?? ''])
 export const sameFilter = (a: NotificationFilter, b: NotificationFilter) => normal(a) === normal(b)
 
 export const toggled = (list: string[], values: string[]) =>
@@ -92,7 +109,9 @@ export function suggestedViewName(apps: NotificationApp[], filter: NotificationF
     ...(filter.unread ? ['Unread'] : []),
     ...(filter.query.trim() ? [filter.query.trim()] : [])
   ]
-  return parts.slice(0, 2).join(' · ') || 'View'
+  // One of the archive always says so: it is told apart from its Inbox twin.
+  const archived = filter.archived === 'only' ? ['Archived'] : []
+  return [...parts.slice(0, 2 - archived.length), ...archived].join(' · ') || 'View'
 }
 
 /** What the list shows. With unread ones only, the selected ones stay until others are. */
@@ -145,6 +164,13 @@ const ids = (list: AppNotification[]) => list.map((n) => n.id)
 export const markRead = (list: AppNotification[], read: boolean) =>
   change(list, (what) => `mark ${what} as ${read ? 'read' : 'unread'}`, () => notificationsClient.mark(ids(list), read))
 
+/** Archive reads them in their service (what it may refuse); Unarchive tells no service. */
+export const archiveNotifications = (list: AppNotification[], archived: boolean) =>
+  change(list, (what) => `mark ${what} as read`, () => notificationsClient.archive(ids(list), archived))
+
+/** What Archive all read takes: those shown that are read and not archived yet. */
+export const archivableRead = (shown: AppNotification[]) => shown.filter((n) => n.read && !n.archived)
+
 export const deleteNotifications = (list: AppNotification[]) => change(list, (what) => `delete ${what}`, () => notificationsClient.delete(ids(list)))
 
 export const runAction = (list: AppNotification[], action: NotificationAction, option?: string) =>
@@ -173,6 +199,6 @@ export const quickOf = (app: NotificationApp | undefined, list: AppNotification[
   return quick[0].filter((id) => quick.every((q) => q.includes(id)))
 }
 
-/** The app's own options for a notification, or for several of the same app: those they all have. */
+/** The app's own options for a notification, or for several of the same app: those they all have. None on an archived one: they act on its service's. */
 export const actionsOf = (app: NotificationApp | undefined, list: AppNotification[]): NotificationAction[] =>
-  (app?.actions ?? []).filter((a) => list.every((n) => n.app === app?.app && (!a.kinds || a.kinds.includes(n.kind))))
+  list.some((n) => n.archived) ? [] : (app?.actions ?? []).filter((a) => list.every((n) => n.app === app?.app && (!a.kinds || a.kinds.includes(n.kind))))

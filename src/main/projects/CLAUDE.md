@@ -28,8 +28,14 @@ by project path) hold environments, shared variables, app repository, project in
   `makeNoProjectFolder` (`src/main/sessions/place.ts`) with the session, refused inside a git repository; no
   environment, copy or setup script; global variables only, `RENSHI_ROOT_PATH` = the folder. Never a project: `adoptLegacyFolders` skips it, `removeProject` refuses it, no settings
   action may write `projects['no-project']`. Deleting the session removes its folder (only inside `noProjectDir()`).
-- Words: "separate copy" and "project folder" in prose; the picker reads **New branch** / **Current branch (‹branch›)**;
-  "worktree" is only a gloss in Project settings.
+- A separate copy's branch (`CopyBranch`, chosen before the first message, made at it): a new branch from the
+  environment's default, or from a branch the user picked (`pickedBase`: origin's unless the local one has commits
+  origin lacks; saved with `Worktree.baseChosen`), or an **existing branch** picked up as it is (`pickUpWorktree`; one
+  only on origin becomes a local branch following it). An existing branch (`Worktree.existing`) is never deleted or
+  renamed; one checked out anywhere is refused. `projects.branchList` lists the branches with where each is checked out.
+- Words: "separate copy" and "project folder" in prose; the picker reads **Work in project folder** / **Create a
+  separate copy**, then **Start a new branch from…** / **Pick up an existing branch…**; "worktree" is only a gloss in
+  Project settings.
 - Non-git projects are always the project folder and show no choice; so is a repository with no commit yet
   (`hasCommits`) until its first commit.
 - The project's default is `ProjectSettings.worktrees` (true = separate copy; user-only for the agent);

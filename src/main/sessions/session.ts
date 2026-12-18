@@ -914,6 +914,11 @@ export class Session {
   private async nameBranch() {
     const worktree = this.meta.worktree
     if (!worktree?.autoNamed) return
+    // Never a branch that was there before the session (it is never autoNamed either).
+    if (worktree.existing) {
+      delete worktree.autoNamed
+      return this.touch()
+    }
     worktree.autoNamed = false
     if (!getSettings().renameBranches) return this.touch()
     this.renaming = true

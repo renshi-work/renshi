@@ -873,6 +873,15 @@ describe('the branch checked out in a separate copy', () => {
     expect(meta.worktree?.checkedOut).toBeUndefined()
   })
 
+  it('never renames a branch that was there before the session', async () => {
+    const { session, meta } = copy()
+    meta.worktree = { ...meta.worktree!, existing: true, autoNamed: true }
+    renameBranch.mockClear()
+    await session.beforeFirstSend()
+    expect(renameBranch).not.toHaveBeenCalled()
+    expect(meta.worktree).toMatchObject({ branch: 'fix-login', existing: true })
+  })
+
   it('never brings back a branch from a status read slower than a newer read of HEAD', () => {
     const { session, meta, head } = copy()
     head('other')

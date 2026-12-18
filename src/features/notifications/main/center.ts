@@ -27,6 +27,8 @@ const NEWS_AGE = 24 * 3600_000
 const SENT_AGE = 30 * 24 * 3600_000
 /** At most this many per installation are kept, the newest: an app that sends at every check cannot grow the file without end. */
 const PER_INSTALLATION = 200
+/** Archived ones are kept apart: at most this many per installation, the newest, whatever the live ones. */
+const ARCHIVED_PER_INSTALLATION = 500
 const CHECK_TIMEOUT = 30_000
 /** Failed checks in a row before the list is said to be out of date, and checks slow down. */
 const FAILURES = 3
@@ -106,6 +108,8 @@ export interface NotificationCenter {
   tryCheck(installationId: string): Promise<string[]>
   /** Each one changes here at once, then in its service; those it refuses are put back. Resolve with how many. */
   mark(ids: string[], read: boolean): Promise<number>
+  /** Archive: read here and in the service (only what was unread). Unarchive: back to the live list, read, no service told. */
+  archive(ids: string[], archived: boolean): Promise<number>
   delete(ids: string[]): Promise<number>
   runAction(ids: string[], actionId: string, option?: string): Promise<number>
   /** `notifications` of `@renshi/server` for an installation; a preview's (none) only collects, for `tryBackground`. */
@@ -118,7 +122,14 @@ interface Stored extends AppNotification {
   sent?: true
   /** The app cannot tell its service what is read, so the user's word stays. */
   readHere?: true
+  /** Unarchived by the user: back in Inbox, and the app's next list does not remove it. */
+  kept?: true
+  /** A frozen copy of an archived one, re-keyed (`<id>~<at>`) when newer activity came under its id: never told to the service. */
+  of?: string
 }
+
+/** Kept by Renshi whatever the app's next list says. */
+const survives = (n: Stored) => !!(n.sent || n.archived || n.kept || n.of)
 
 interface List {
   items: Stored[]
@@ -168,18 +179,32 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
     list = { items: stored.items ?? [], since: stored.since ?? {}, dismissed: stored.dismissed ?? {} }
   }
 
-  /** Newest first; sent ones past their age leave, and each installation keeps its newest `PER_INSTALLATION`. */
+  /**
+   * Newest first; sent ones past their age leave (not archived ones), and each installation keeps its newest
+   * `PER_INSTALLATION` live ones and, apart, its newest `ARCHIVED_PER_INSTALLATION` archived ones.
+   */
   function prune() {
     const old = Date.now() - SENT_AGE
     const kept = new Map<string, number>()
     list.items = list.items
-      .filter((n) => !n.sent || n.at > old)
+      .filter((n) => n.archived || !n.sent || n.at > old)
       .sort((a, b) => b.at - a.at)
       .filter((n) => {
-        const count = (kept.get(n.installation) ?? 0) + 1
-        kept.set(n.installation, count)
-        return count <= PER_INSTALLATION
+        const bucket = `${n.installation}${n.archived ? '\0archived' : ''}`
+        const count = (kept.get(bucket) ?? 0) + 1
+        kept.set(bucket, count)
+        return count <= (n.archived ? ARCHIVED_PER_INSTALLATION : PER_INSTALLATION)
       })
+  }
+
+  /**
+   * An archived one that newer activity came for keeps its state under another id, the live one takes its own. Its
+   * date may repeat (a service's row can fall back to an older date, and be archived again): a taken id gets a number.
+   */
+  function rekeyed(n: Stored, taken: (id: string) => boolean): Stored {
+    let id = `${n.id}~${n.at}`
+    for (let i = 2; taken(id); i++) id = `${n.id}~${n.at}~${i}`
+    return { ...n, id, of: n.id }
   }
 
   function changed() {
@@ -215,7 +240,7 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
       ...(host.preview && { checking: [...watches].filter(([, w]) => w.checking).map(([id]) => id) }),
       items: list.items
         .filter((n) => effectiveAlerts(settings, n.app, kindOf(n)).list)
-        .map(({ data: _data, sent: _sent, readHere: _here, ...n }) => n),
+        .map(({ data: _data, sent: _sent, readHere: _here, kept: _kept, of: _of, ...n }) => n),
       apps: [...apps.values()],
       trouble
     }
@@ -264,22 +289,32 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
       const n = stored(found, one)
       if ((incoming.get(n.id)?.at ?? -1) < n.at) incoming.set(n.id, n)
     }
-    const next: Stored[] = [...before.values()].filter((n) => n.sent && !incoming.has(n.id))
+    // Sent, archived, unarchived ones and frozen copies stay when the list no longer holds them.
+    const next: Stored[] = [...before.values()].filter((n) => survives(n) && !incoming.has(n.id))
     const arrived: Stored[] = []
     for (const n of incoming.values()) {
-      const known = before.get(n.id)
+      let known = before.get(n.id)
       const busy = (settled.get(n.id) ?? 0) >= startedAt
       if (busy) {
         if (known) next.push(known)
         continue
       }
-      if (!known && n.at <= (list.dismissed[n.id] ?? 0)) continue
+      if (known?.archived) {
+        // An archived one stays as it was; newer activity is a new notification beside it.
+        if (n.at <= known.at) {
+          next.push(known)
+          continue
+        }
+        next.push(rekeyed(known, (id) => before.has(id) || next.some((other) => other.id === id)))
+        known = undefined
+      } else if (!known && n.at <= (list.dismissed[n.id] ?? 0)) continue
       const news = !known || n.at > known.at
-      next.push(known?.readHere && !news ? { ...n, read: known.read, readHere: true } : n)
+      const updated = known?.readHere && !news ? { ...n, read: known.read, readHere: true as const } : n
+      next.push(known?.kept ? { ...updated, kept: true } : updated)
       if (news && !n.read && n.at > Date.now() - NEWS_AGE) arrived.push(n)
     }
     // Changed here while this list was being fetched without it: what the user did stands.
-    for (const n of before.values()) if (!incoming.has(n.id) && !n.sent && settled.get(n.id) === Infinity) next.push(n)
+    for (const n of before.values()) if (!incoming.has(n.id) && !survives(n) && settled.get(n.id) === Infinity) next.push(n)
     for (const id of Object.keys(list.dismissed)) if (id.startsWith(`${found.id}:`) && !incoming.has(id)) delete list.dismissed[id]
     list.items = [...list.items.filter((n) => n.installation !== found.id), ...next]
     prune()
@@ -293,7 +328,10 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
     const found = source(installationId)
     if (!found) return
     const n: Stored = { ...stored(found, one), sent: true }
-    list.items = [...list.items.filter((other) => other.id !== n.id), n]
+    const known = list.items.find((other) => other.id === n.id)
+    if (known?.archived && n.at <= known.at) return
+    const kept = known?.archived ? [rekeyed(known, (id) => list.items.some((other) => other.id === id))] : []
+    list.items = [...list.items.filter((other) => other.id !== n.id), ...kept, n]
     changed()
     if (!n.read && !run.getStore()?.quiet) alert([n])
   }
@@ -439,7 +477,15 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
   // ---- what the user does ------------------------------------------------------------------------------
 
   /** What server.ts gets back. */
-  const given = ({ installation: from, app: _app, readHere: _here, sent: _sent, id, ...n }: Stored): SentNotification => ({ ...n, id: id.slice(from.length + 1) })
+  const given = ({ installation: from, app: _app, readHere: _here, sent: _sent, archived: _archived, kept: _kept, of: _of, id, ...n }: Stored): SentNotification => ({
+    ...n,
+    id: id.slice(from.length + 1)
+  })
+  /** The ids archived or not: an archived one is always read, and nothing of its app acts on it. */
+  const whichAre = (ids: string[], archived: boolean) => {
+    const found = new Set(list.items.filter((n) => !!n.archived === archived).map((n) => n.id))
+    return ids.filter((id) => found.has(id))
+  }
 
   /** Changes some here at once, then in their service; those it refuses are put back. Returns how many. */
   async function change(ids: string[], apply: (n: Stored) => Stored | null, tell: (n: Stored, background: AppBackground | undefined) => unknown): Promise<number> {
@@ -470,28 +516,45 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
     return failed
   }
 
+  const readHere = (n: Stored) => !watches.get(n.installation)?.background?.read && { readHere: true as const }
+
   const mark = (ids: string[], read: boolean) =>
     change(
-      ids,
-      (n) => ({ ...n, read, ...(!watches.get(n.installation)?.background?.read && { readHere: true as const }) }),
-      (n, background) => n.read !== read && !n.sent && background?.read?.(given(n), read)
+      whichAre(ids, false),
+      (n) => ({ ...n, read, ...readHere(n) }),
+      (n, background) => n.read !== read && !n.sent && !n.of && background?.read?.(given(n), read)
     )
+
+  const archive = (ids: string[], archived: boolean) =>
+    archived
+      ? change(
+          whichAre(ids, false),
+          ({ kept: _kept, ...n }) => ({ ...n, archived: true, read: true, ...readHere(n) }),
+          // Archiving reads it in its service, as reading does; nothing is archived there.
+          (n, background) => !n.read && !n.sent && !n.of && background?.read?.(given(n), true)
+        )
+      : change(
+          whichAre(ids, true),
+          ({ archived: _archived, ...n }) => ({ ...n, kept: true }),
+          () => undefined
+        )
 
   const remove = (ids: string[]) =>
     change(
       ids,
       (n) => {
         // Its app cannot delete it in its service: kept away here, saved with the deletion itself (one write).
-        if (!n.sent && !watches.get(n.installation)?.background?.delete) list.dismissed[n.id] = n.at
+        // A frozen copy is Renshi's own: its service's notification is the live one.
+        if (!n.sent && !n.of && !watches.get(n.installation)?.background?.delete) list.dismissed[n.id] = n.at
         return null
       },
-      (n, background) => !n.sent && background?.delete?.(given(n))
+      (n, background) => !n.sent && !n.of && background?.delete?.(given(n))
     )
 
   async function runAction(ids: string[], actionId: string, option?: string): Promise<number> {
     const actions = new Map(
       list.items.flatMap((n) => {
-        const action = ids.includes(n.id) && watches.get(n.installation)?.background?.actions.get(actionId)
+        const action = ids.includes(n.id) && !n.archived && !n.of && watches.get(n.installation)?.background?.actions.get(actionId)
         return action ? [[n.id, action] as const] : []
       })
     )
@@ -549,5 +612,5 @@ export function createNotificationCenter(host: NotificationCenterHost): Notifica
     ]
   }
 
-  return { start, state, checkNow: check, mark, delete: remove, runAction, serverNotifications, has, showBanner, tryCheck }
+  return { start, state, checkNow: check, mark, archive, delete: remove, runAction, serverNotifications, has, showBanner, tryCheck }
 }
