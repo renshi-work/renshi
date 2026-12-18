@@ -309,7 +309,7 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
         <Separator orientation="vertical" className="my-1.5" />
         <RichTextToolbar editor={handle} picture signature className="min-w-0 flex-1" />
 
-        {item.edited && draft.savedAt != null && !sending && <span className="flex-none text-xs text-muted-foreground">Saved {format(draft.savedAt, 'HH:mm')}</span>}
+        {item.edited && draft.savedAt != null && !sending && <span className="min-w-0 truncate text-xs text-muted-foreground">Saved {format(draft.savedAt, 'HH:mm')}</span>}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Discard draft" disabled={sending} onClick={() => w.discard(id)}>

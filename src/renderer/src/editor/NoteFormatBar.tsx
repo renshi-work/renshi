@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import {
   BoldIcon,
@@ -7,6 +7,7 @@ import {
   LinkIcon,
   ListIcon,
   ChevronDownIcon,
+  EllipsisIcon,
   ListOrderedIcon,
   RemoveFormattingIcon,
   SignatureIcon,
@@ -23,7 +24,7 @@ import { Toggle } from '@renshi/design/components/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { cn } from '@/lib/utils'
 import { shortcutLabel } from '@/lib/shortcuts'
-import { applyFormat, sizeLabel, TEXT_COLOURS, TEXT_SIZES, textStyleOf, type NoteFormat } from './format'
+import { applyFormat, FOLDS, foldStep, sizeLabel, TEXT_COLOURS, TEXT_SIZES, textStyleOf, type FormatGroupName, type NoteFormat } from './format'
 import { LinkField } from './LinkField'
 import { SignatureMenu } from './NoteSignatureMenu'
 import type { NoteSignatures } from './signature-block'
@@ -50,19 +51,6 @@ const Named = ({ name, keys, children }: { name: string; keys?: string; children
     </TooltipContent>
   </Tooltip>
 )
-
-/** The width the bar's place has (its parent's), followed. */
-function usePlaceWidth(element: HTMLElement | null): number | undefined {
-  const [width, setWidth] = useState<number>()
-  useEffect(() => {
-    const place = element?.parentElement
-    if (!place) return
-    const observer = new ResizeObserver(() => setWidth(place.getBoundingClientRect().width))
-    observer.observe(place)
-    return () => observer.disconnect()
-  }, [element])
-  return width
-}
 
 /** Link: the address of the link at the caret, in a field under the button (↵ applies, an empty one takes it off). */
 function LinkButton({ editor, href }: { editor: Editor | null; href: string | null }) {
@@ -181,12 +169,11 @@ export interface NoteFormatPicture {
   add: (files: File[]) => void
 }
 
-/**
- * The buttons themselves, in a line. `choose`: opens the file picker of the picture button (none without one);
- * `signature`: the Signature button at the end.
- */
-function FormatButtons({ editor, choose, signature }: { editor: Editor | null; choose?: () => void; signature?: NoteFormatSignature }) {
-  const state = useEditorState({
+/** What the buttons show of the selection. */
+type FormatState = { active: Record<string, boolean>; href: string | null; size: string; color: string } | null
+
+function useFormatState(editor: Editor | null): FormatState {
+  return useEditorState({
     editor,
     selector: ({ editor: e }) => {
       if (!e || e.isDestroyed) return null
@@ -197,6 +184,15 @@ function FormatButtons({ editor, choose, signature }: { editor: Editor | null; c
       }
     }
   })
+}
+
+const Bar = () => <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
+
+/**
+ * The bar's groups, each folded on its own as the room shrinks (`FOLDS`): the marks (B, I, U, Link, with `choose` Add
+ * picture: it opens the file picker), the blocks (lists, quote, clear), the style (size, colour).
+ */
+function FormatGroup({ group, editor, state, choose }: { group: FormatGroupName; editor: Editor | null; state: FormatState; choose?: () => void }) {
   const button = (b: (typeof BUTTONS)[number]) => (
     <Named key={b.format} name={b.label} keys={b.keys}>
       <Toggle size="icon-sm" pressed={!!state?.active[b.format]} disabled={!editor} aria-label={b.label} onMouseDown={keep} onPressedChange={() => editor && applyFormat(editor, b.format)}>
@@ -204,6 +200,25 @@ function FormatButtons({ editor, choose, signature }: { editor: Editor | null; c
       </Toggle>
     </Named>
   )
+  if (group === 'style')
+    return (
+      <>
+        <SizeButton editor={editor} size={state?.size ?? ''} />
+        <ColourButton editor={editor} color={state?.color ?? ''} />
+      </>
+    )
+  if (group === 'blocks')
+    return (
+      <>
+        {BUTTONS.filter((b) => b.group === 1).map(button)}
+        <Bar />
+        <Named name="Clear formatting">
+          <Toggle size="icon-sm" pressed={false} disabled={!editor} aria-label="Clear formatting" onMouseDown={keep} onPressedChange={() => editor && applyFormat(editor, 'clear')}>
+            <RemoveFormattingIcon />
+          </Toggle>
+        </Named>
+      </>
+    )
   return (
     <>
       {BUTTONS.filter((b) => b.group === 0).map(button)}
@@ -215,30 +230,21 @@ function FormatButtons({ editor, choose, signature }: { editor: Editor | null; c
           </Toggle>
         </Named>
       )}
-      <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
-      {BUTTONS.filter((b) => b.group === 1).map(button)}
-      <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
-      <Named name="Clear formatting">
-        <Toggle size="icon-sm" pressed={false} disabled={!editor} aria-label="Clear formatting" onMouseDown={keep} onPressedChange={() => editor && applyFormat(editor, 'clear')}>
-          <RemoveFormattingIcon />
-        </Toggle>
-      </Named>
-      <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
-      <SizeButton editor={editor} size={state?.size ?? ''} />
-      <ColourButton editor={editor} color={state?.color ?? ''} />
-      {signature && editor && (
-        <>
-          <Separator orientation="vertical" className="mx-0.5 h-4 data-vertical:self-center" />
-          <SignatureMenu editor={editor} signatures={signature.signatures} side="top">
-            <Button variant="ghost" size="sm" aria-label="Signature" onMouseDown={keep}>
-              <SignatureIcon data-icon="inline-start" />
-              Signature
-            </Button>
-          </SignatureMenu>
-        </>
-      )}
     </>
   )
+}
+
+/** The Signature button: its word while there is room, else its icon alone (named in its tooltip). */
+function SignatureButton({ editor, signature, word }: { editor: Editor; signature: NoteFormatSignature; word: boolean }) {
+  const trigger = (
+    <SignatureMenu editor={editor} signatures={signature.signatures} side="top">
+      <Button variant="ghost" size={word ? 'sm' : 'icon-sm'} aria-label="Signature" onMouseDown={keep}>
+        <SignatureIcon data-icon={word ? 'inline-start' : undefined} />
+        {word && 'Signature'}
+      </Button>
+    </SignatureMenu>
+  )
+  return word ? trigger : <Named name="Signature">{trigger}</Named>
 }
 
 /** The picture button's file picker, outside the buttons: folded, they unmount when the picker takes the focus. */
@@ -262,12 +268,13 @@ function PictureInput({ picture, input }: { picture: NoteFormatPicture; input: R
 /**
  * A mail editor's formatting buttons, for its footer beside Send: B, I, U, Link, (with `picture`) Add picture,
  * bulleted, numbered, quote, clear, text size (Small, Normal, Large) and colour, then (with `signature`) Signature.
- * Paste as plain text is ⇧⌘V. Where its place is narrower than `foldBelow` they fold behind "Aa", which opens them as
- * a line above. Without an editor (not shown yet) they wait, disabled.
+ * Paste as plain text is ⇧⌘V. It takes the room its place gives it (a flex row's `min-w-0 flex-1`) and folds into it
+ * (`FOLDS`, `foldStep`), never wider than the room: what is folded opens as a line above. Narrower than `foldBelow`
+ * (none by default), only "Aa" and Signature. Without an editor (not shown yet) they wait, disabled.
  */
 export function NoteFormatBar({
   editor,
-  foldBelow = 420,
+  foldBelow = 0,
   picture,
   signature,
   className
@@ -278,40 +285,96 @@ export function NoteFormatBar({
   signature?: NoteFormatSignature
   className?: string
 }) {
-  const [element, setElement] = useState<HTMLElement | null>(null)
+  const state = useFormatState(editor)
   const input = useRef<HTMLInputElement>(null)
-  const width = usePlaceWidth(element)
-  const folded = width !== undefined && width < foldBelow
+  const room = useRef<HTMLSpanElement>(null)
+  const row = useRef<HTMLSpanElement>(null)
+  const [step, setStep] = useState(0)
+  /** The width each step's row took when last shown. */
+  const needs = useRef<(number | undefined)[]>([])
+  const stepNow = useRef(step)
+  const fit = useCallback(() => {
+    if (!room.current || !row.current) return
+    needs.current[stepNow.current] = row.current.getBoundingClientRect().width
+    const next = foldStep(stepNow.current, room.current.getBoundingClientRect().width, needs.current, foldBelow)
+    if (next !== stepNow.current) setStep(next)
+  }, [foldBelow])
+  // What the bar holds changes the steps' widths: measured again.
+  const holds = `${!!picture}:${!!signature && !!editor}`
+  useLayoutEffect(() => {
+    needs.current = []
+  }, [holds])
+  // Each render (a new step, the size's word): the row measured, stepped before it paints.
+  useLayoutEffect(() => {
+    stepNow.current = step
+    fit()
+  })
+  useEffect(() => {
+    const observer = new ResizeObserver(() => fit())
+    if (room.current) observer.observe(room.current)
+    return () => observer.disconnect()
+  }, [fit])
   const choose =
     picture &&
     (() => {
       picture.pressed?.()
       input.current?.click()
     })
-  const picker = picture && <PictureInput picture={picture} input={input} />
-  if (!folded) {
-    return (
-      <span ref={setElement} role="toolbar" aria-label="Formatting" className={cn('flex items-center gap-px', className)}>
-        <FormatButtons editor={editor} choose={choose} signature={signature} />
-        {picker}
-      </span>
-    )
-  }
+  const { folded, word } = FOLDS[step]
+  const inRow = (group: FormatGroupName) => !(folded as readonly string[]).includes(group)
+  const groups = (['marks', 'blocks', 'style'] as const).filter((g) => !inRow(g))
+  const all = folded.length === 3
   return (
-    <span ref={setElement} className={cn('flex items-center', className)}>
-      {picker}
-      <Popover>
-        <PopoverTrigger asChild>
-          <Toggle size="sm" aria-label="Formatting" disabled={!editor} onMouseDown={keep}>
-            Aa
-          </Toggle>
-        </PopoverTrigger>
-        <PopoverContent side="top" align="start" padding="sm" className="w-auto" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
-          <span role="toolbar" aria-label="Formatting" className="flex items-center gap-px">
-            <FormatButtons editor={editor} choose={choose} signature={signature} />
-          </span>
-        </PopoverContent>
-      </Popover>
+    <span ref={room} className={cn('flex min-w-0 items-center overflow-hidden', className)}>
+      {picture && <PictureInput picture={picture} input={input} />}
+      <span ref={row} role="toolbar" aria-label="Formatting" className="flex w-max flex-none items-center gap-px">
+        {inRow('marks') && (
+          <>
+            <FormatGroup group="marks" editor={editor} state={state} choose={choose} />
+            <Bar />
+          </>
+        )}
+        {!!groups.length && (
+          <Popover>
+            <Named name={all ? 'Formatting' : 'More formatting'}>
+              <PopoverTrigger asChild>
+                {!inRow('marks') ? (
+                  <Toggle size="sm" aria-label={all ? 'Formatting' : 'More formatting'} disabled={!editor} onMouseDown={keep}>
+                    Aa
+                  </Toggle>
+                ) : (
+                  <Toggle size="icon-sm" aria-label="More formatting" disabled={!editor} onMouseDown={keep}>
+                    <EllipsisIcon />
+                  </Toggle>
+                )}
+              </PopoverTrigger>
+            </Named>
+            <PopoverContent side="top" align="start" padding="sm" className="w-auto" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+              <span role="toolbar" aria-label="More formatting" className="flex items-center gap-px">
+                {groups.map((g, i) => (
+                  <Fragment key={g}>
+                    {i > 0 && <Bar />}
+                    <FormatGroup group={g} editor={editor} state={state} choose={choose} />
+                  </Fragment>
+                ))}
+              </span>
+            </PopoverContent>
+          </Popover>
+        )}
+        {inRow('blocks') && <FormatGroup group="blocks" editor={editor} state={state} />}
+        {inRow('style') && (
+          <>
+            <Bar />
+            <FormatGroup group="style" editor={editor} state={state} />
+          </>
+        )}
+        {signature && editor && (
+          <>
+            <Bar />
+            <SignatureButton editor={editor} signature={signature} word={word} />
+          </>
+        )}
+      </span>
     </span>
   )
 }

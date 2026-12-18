@@ -576,7 +576,7 @@ export type RichTextFormat =
 export interface RichTextToolbarProps {
   /** The editor it formats (`onReady`'s); the buttons wait while there is none. */
   editor: RichTextEditorHandle | null | undefined
-  /** Below this width (px) the buttons fold behind "Aa". 420 by default. */
+  /** The bar folds into the room it has, step by step (size and colour stay while they fit); below this width (px) every button but Signature folds behind "Aa" at once. 0 by default. */
   foldBelow?: number
   /** SDK 1.6: a picture button (a file picker), when the editor has `pictures`. Shown by default then. */
   picture?: boolean

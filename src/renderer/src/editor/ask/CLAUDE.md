@@ -11,8 +11,9 @@ and 7; plan: `docs/architecture/mail-next-plan.md`, part D.
   formats, sizes and colours from `TEXT_SIZES` / `TEXT_COLOURS`, nothing else reaches a style.
 - `NoteFormatBar`: B I U, link, (with `picture`) Add picture, lists, quote, Clear formatting, then size (Small, Normal,
   Large; a size written otherwise, Huge's 24 px too, shows by its name: `OLD_TEXT_SIZES`) and colour as dropdowns, then
-  (with `signature`) Signature; under `foldBelow` (420 px) the parent's width folds it behind "Aa". Add picture's file
-  input sits outside the buttons (folded, they unmount while the picker is open). The kit's `RichTextToolbar` draws it.
+  (with `signature`) Signature. It folds into the room it is given, measured, a step at a time (`FOLDS`, `foldStep`):
+  lists, quote and clear behind ⋯, Signature's word, the marks ("Aa"), size and colour last; under `foldBelow` all at
+  once. Add picture's file input sits outside the buttons (folded, they unmount while the picker is open). The kit's `RichTextToolbar` draws it.
 - `../plain-paste.ts`: ⇧⌘V pastes the clipboard's text (blank lines are paragraphs, a newline a line break).
 - `NoteBubbleMenu` sits under the selection in mail (`bottom-start`) and takes `slots`: Ask agent `after` the marks, the
   panel `below`, the proposal or the caret's line as a `takeover`, `pinned` while it shows.
