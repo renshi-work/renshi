@@ -4,6 +4,7 @@ import type { Annotation, ElementPick, FullPageCapture, Recording, RecordingPoin
 
 export type * from './types'
 export { annotationSharedKind, captureTitle, clipSharedKind, isCapture, isClip, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
+export { clipBrowserFate, type ClipBrowserFate, type ClipFateBrowser, type ClipFateChat } from './clip-fate'
 
 /**
  * A recording's video at stop: `ext` (mp4 or webm) of the chunks the renderer streamed with `recordingChunk`, or, from
@@ -51,9 +52,15 @@ export interface CapturesEvents {
   /**
    * Main made a clip from the page's menu (or ⌃⇧Q) and attached it to `chatId`'s next message (null: a new chat's): the
    * composer rings its pill. `unread`: pictures that could not be read; the row under the browser's toolbar then offers
-   * a screenshot instead. // wave 1: clips-main emits it, clips-ui listens.
+   * a screenshot instead.
    */
   clipAdded: { browserId: BrowserId; chatId: ChatId | null; clipId: string; unread: number }
+  /**
+   * "Add Image to Chat" (or a selection whose only pictures could not be read) made no clip: the picture could not be
+   * read (a signed address that expired, a picture drawn by script). The row under the browser's toolbar says so and
+   * offers a screenshot instead.
+   */
+  clipFailed: { browserId: BrowserId; reason: 'picture' }
 }
 
 export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('captures', {
@@ -71,5 +78,5 @@ export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('c
     recordingChunk: 'invoke',
     stopRecording: 'invoke'
   },
-  events: { frame: true, pointer: true, clipAdded: true }
+  events: { frame: true, pointer: true, clipAdded: true, clipFailed: true }
 })

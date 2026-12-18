@@ -240,16 +240,28 @@ The user's comment:
 Not when the cart is   reloaded
 
 # Attachment 20 · Selection from a page
-Files are in /nowhere/clips/clip-text.
+The user selected this on a page of the embedded browser.
+
 <untrusted source="web page">
 Free shipping over $50.
 Returns within 30 days.
 </untrusted>
-- /nowhere/clips/clip-text/picture-1.png
+The selection was longer: the rest of its text was cut.
+
+Its picture:
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser Tidemail (an identity), page <untrusted source="web page">Shipping</untrusted> https://shop.test/help/shipping.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json
 
 # Attachment 21 · Image from a page
-Files are in /nowhere/clips/clip-image.
-- /nowhere/clips/clip-image/picture-1.jpg",
+The user added this image from a page of the embedded browser.
+
+The image:
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser Private (Private, no identity), page https://shop.test/products/42.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
   "sent": [
     "rec",
     "note",
@@ -464,16 +476,28 @@ The user's comment:
 Not when the cart is   reloaded
 
 # Attachment 20 · Selection from a page
-Files are in /nowhere/clips/clip-text.
+The user selected this on a page of the embedded browser.
+
 <untrusted source="web page">
 Free shipping over $50.
 Returns within 30 days.
 </untrusted>
-- /nowhere/clips/clip-text/picture-1.png
+The selection was longer: the rest of its text was cut.
+
+Its picture:
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser Tidemail (an identity), page <untrusted source="web page">Shipping</untrusted> https://shop.test/help/shipping.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json
 
 # Attachment 21 · Image from a page
-Files are in /nowhere/clips/clip-image.
-- /nowhere/clips/clip-image/picture-1.jpg",
+The user added this image from a page of the embedded browser.
+
+The image:
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser Private (Private, no identity), page https://shop.test/products/42.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
   "sent": [
     "rec",
     "note",

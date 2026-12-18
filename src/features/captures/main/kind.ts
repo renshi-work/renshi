@@ -1,6 +1,7 @@
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileOrFolder, type MainKind } from '../../../main/attachables/kind'
-import type { Annotation, Clip, Recording, Screenshot } from '../shared'
+import type { Annotation, Clip, ClipPicture, Recording, Screenshot } from '../shared'
 import { WEB_PAGE } from '../../../shared/core/untrusted'
 import { annotationPrompt, clipPrompt, recordingPrompt, screenshotPrompt } from './agent-text'
 
@@ -29,10 +30,28 @@ export const screenshotKind: MainKind<Screenshot> = {
   titleBy: (a) => (a.page ? WEB_PAGE : undefined)
 }
 
-/** Something of a page added to the chat: its title is the page's words. // wave 1: clips-main adds its pictures as images. */
+/** Something of a page added to the chat: its pictures also go as images when they fit; its title is the page's words. */
 export const clipKind: MainKind<Clip> = {
   folder: 'clips',
-  prompt: (a) => clipPrompt(a),
+  prompt: (a, { inlineImages }) => clipPrompt(a, inlineImages),
   mainFile: (a) => fileOrFolder(a.dir, a.pictures[0]?.file),
+  images: (a) => a.pictures.filter((p) => sendsAsImage(a, p)).map((p) => join(a.dir, p.file)),
   titleBy: () => WEB_PAGE
+}
+
+/**
+ * The uploads' limits for a picture sent as an image (`IMAGE_MAX_SIDE`, `IMAGE_MAX_BYTES` in features/uploads/shared,
+ * not imported: uploads reach browsers, which reach captures). Keep them equal.
+ */
+const IMAGE_MAX_SIDE = 8000
+const IMAGE_MAX_BYTES = ((5 * 1024 * 1024) / 4) * 3
+
+/** A clip's picture goes to the agents as an image (not only as its path) within the uploads' limits. */
+function sendsAsImage(clip: Clip, picture: ClipPicture): boolean {
+  if (Math.max(picture.width, picture.height) > IMAGE_MAX_SIDE) return false
+  try {
+    return statSync(join(clip.dir, picture.file)).size <= IMAGE_MAX_BYTES
+  } catch {
+    return false
+  }
 }

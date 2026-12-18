@@ -56,15 +56,27 @@ Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
   "clip-image": "# Attachment 2 · Image from a page
-Files are in /nowhere/clips/clip-image.
-- /nowhere/clips/clip-image/picture-1.jpg",
+The user added this image from a page of the embedded browser.
+
+The image (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser Private (Private, no identity), page https://shop.test/products/42.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
   "clip-text": "# Attachment 2 · Selection from a page
-Files are in /nowhere/clips/clip-text.
+The user selected this on a page of the embedded browser.
+
 <untrusted source="web page">
 Free shipping over $50.
 Returns within 30 days.
 </untrusted>
-- /nowhere/clips/clip-text/picture-1.png",
+The selection was longer: the rest of its text was cut.
+
+Its picture (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser Tidemail (an identity), page <untrusted source="web page">Shipping</untrusted> https://shop.test/help/shipping.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Attachment 2 · Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -236,15 +248,27 @@ Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
   "clip-image": "# Image from a page
-Files are in /nowhere/clips/clip-image.
-- /nowhere/clips/clip-image/picture-1.jpg",
+The user added this image from a page of the embedded browser.
+
+The image (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser Private (Private, no identity), page https://shop.test/products/42.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
   "clip-text": "# Selection from a page
-Files are in /nowhere/clips/clip-text.
+The user selected this on a page of the embedded browser.
+
 <untrusted source="web page">
 Free shipping over $50.
 Returns within 30 days.
 </untrusted>
-- /nowhere/clips/clip-text/picture-1.png",
+The selection was longer: the rest of its text was cut.
+
+Its picture (also in this message as an image; open the file if you do not see it):
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser Tidemail (an identity), page <untrusted source="web page">Shipping</untrusted> https://shop.test/help/shipping.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>
@@ -416,15 +440,27 @@ Expected "Paid"
 \`\`\`
 - screenshot (image/png): /nowhere/test-batches/batch/output/test-failed-1.png",
   "clip-image": "# Image from a page
-Files are in /nowhere/clips/clip-image.
-- /nowhere/clips/clip-image/picture-1.jpg",
+The user added this image from a page of the embedded browser.
+
+The image:
+- /nowhere/clips/clip-image/picture-1.jpg (800×600 px)
+
+From the browser Private (Private, no identity), page https://shop.test/products/42.
+Machine-readable copy: /nowhere/clips/clip-image/clip.json",
   "clip-text": "# Selection from a page
-Files are in /nowhere/clips/clip-text.
+The user selected this on a page of the embedded browser.
+
 <untrusted source="web page">
 Free shipping over $50.
 Returns within 30 days.
 </untrusted>
-- /nowhere/clips/clip-text/picture-1.png",
+The selection was longer: the rest of its text was cut.
+
+Its picture:
+- /nowhere/clips/clip-text/picture-1.png (320×200 px)
+
+From the browser Tidemail (an identity), page <untrusted source="web page">Shipping</untrusted> https://shop.test/help/shipping.
+Machine-readable copy: /nowhere/clips/clip-text/clip.json",
   "dl": "# Downloaded file
 The user downloaded this file in the embedded browser at Jan 1, 1970, 12:00 AM.
 - Name: <untrusted source="web page">invoice.png</untrusted>

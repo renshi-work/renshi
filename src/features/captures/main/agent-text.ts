@@ -114,13 +114,44 @@ function screenshotShows(s: Screenshot): string {
   return `part of what the browser showed: x ${r.x}, y ${r.y}, ${r.width}×${r.height} CSS px from the top-left corner of the view`
 }
 
+/** The browser a clip came from, in words: "Customer (identity Work)", "Private 2 (Private, no identity)". */
+function clipBrowserWords(c: Clip): string {
+  const { name, identity, identityName } = c.browser
+  return `${name} (${identityName ? `identity ${identityName}` : identity ? 'an identity' : 'Private, no identity'})`
+}
+
 /**
- * A clip as the agent sees it: the page's words fenced, its pictures, the browser and page it came from.
- * // wave 1: clips-main writes the real one (the plan's "From the browser ‹name› (‹identity›), page ‹title› ‹url›.").
+ * A clip as the agent sees it: the page's words fenced (`untrusted`), its pictures (also sent as images when they fit,
+ * `clipKind.images`; `inlineImages` false: paths only), then the browser and page it came from. Whether its browser went
+ * with the message is the browsers' note, before the message.
  */
-export function clipPrompt(c: Clip): string {
-  const lines = [`# ${c.clip === 'image' ? 'Image' : 'Selection'} from a page`, `Files are in ${c.dir}.`]
-  if (c.text) lines.push(untrusted(WEB_PAGE, c.text.value))
-  for (const p of c.pictures) lines.push(`- ${join(c.dir, p.file)}`)
+export function clipPrompt(c: Clip, inlineImages = true): string {
+  const image = c.clip === 'image'
+  const lines = [
+    `# ${image ? 'Image' : 'Selection'} from a page`,
+    image
+      ? 'The user added this image from a page of the embedded browser.'
+      : `The user selected this on a page of the embedded browser${c.text ? '' : ' (pictures only, no text)'}.`
+  ]
+  if (c.text) {
+    lines.push('', untrusted(WEB_PAGE, c.text.value))
+    if (c.text.cut) lines.push('The selection was longer: the rest of its text was cut.')
+  }
+  if (c.alt) lines.push(`Its alternative text: ${untrusted(WEB_PAGE, c.alt)}`)
+  if (c.pictures.length) {
+    const several = c.pictures.length > 1
+    const open = inlineImages
+      ? ` (also in this message as ${several ? 'images' : 'an image'}; open ${several ? 'the files' : 'the file'} if you do not see ${several ? 'them' : 'it'})`
+      : ''
+    lines.push('', `${several ? "Its pictures, in the page's order" : image ? 'The image' : 'Its picture'}${open}:`)
+    for (const p of c.pictures) lines.push(`- ${join(c.dir, p.file)} (${p.width}×${p.height} px)`)
+  }
+  if (c.unread) lines.push(`${plural(c.unread, 'picture')} of the selection could not be read and ${c.unread === 1 ? 'is' : 'are'} left out.`)
+  const title = c.page.title.trim()
+  lines.push(
+    '',
+    `From the browser ${clipBrowserWords(c)}, page ${title ? `${untrusted(WEB_PAGE, title)} ` : ''}${c.page.url}.`,
+    `Machine-readable copy: ${join(c.dir, 'clip.json')}`
+  )
   return lines.join('\n')
 }

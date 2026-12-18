@@ -23,7 +23,6 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - The current browser is the one its agent's tools act on, else the first it drives. A browser call with none opens a
   Private one ("open the page" just works); the first call after the user took the current one back is refused ("The
   user took back…").
-- Report and bug screenshots never open a browser.
 - Browsers given or taken since the last message become a note before the agent's next one.
 - Each Playwright MCP call marks the agent as acting in the current browser until 30 s without one (`BROWSER_QUIET_MS`)
   or the turn's end: the page's frame glows, the overlay below shows, downloads count as the agent's, the page menu is
@@ -31,12 +30,11 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 
 ## The window's browsers (`window-browsers.ts`)
 
-- `views` (`browser-views.ts`) places every tab's native view and its DevTools. All stay attached (background tabs
-  keep rendering) and share the bounds the renderer reports (CSS px × the window's zoom factor). All are hidden while
-  no session is on screen; only the shown browser of that session shows its DevTools.
-- `show(id)`: the browser the workspace shows, whatever chat is active. Its pages open if needed, its active tab is
-  raised. `pageOnScreen()`: the menu's page and find items, `shownIn(session)` the paperclip's
-  "Screenshot the page".
+- `views` (`browser-views.ts`) places every tab's native view and DevTools. All stay attached (background tabs keep
+  rendering), share the bounds the renderer reports (CSS px × the window's zoom), hide while no session is on screen;
+  only the shown browser of that session shows its DevTools.
+- `show(id)`: the browser the workspace shows, whatever chat is active (pages opened, active tab raised).
+  `pageOnScreen()`: the menu's page and find items; `shownIn(session)`: the paperclip's "Screenshot the page".
 - `reset()`: the interface reloaded (no cleanup ran): nothing is shown or placed until it says so; pages live on.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
@@ -46,25 +44,22 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## Tabs and the Playwright bridge
 
 - A browser is a set of tabs on one partition. The toolbar, comments, DevTools and the agent act on the active one; a
-  recording stays on the tab it started on. Popups and `target=_blank` become tabs (`window.opener` kept). New tabs
-  always go last so Playwright MCP's `browser_tabs` indexes match the strip. Tabs are not persisted; closing the last
-  leaves a blank one.
+  recording stays on its tab. Popups and `target=_blank` become tabs (`window.opener` kept), always last so Playwright
+  MCP's `browser_tabs` indexes match the strip. Not persisted; closing the last leaves a blank one.
 - Playwright connects to `CdpBridge` (`cdp-bridge.ts`): a loopback `ws` server behind a random path (one client, no
   `Origin`) holding only the tabs `pageFor` exposes, never the app window, each on its own CDP session. Only that
   session's and its children's events go out; a page gets no `Target.*` but `setAutoAttach` / `getTargetInfo`.
 - One context for all: `scopeToTabs` shows each Playwright MCP server its browser's tabs; `hookPage` replaces
   `bringToFront` (show the tab) and `screenshot` (no agent overlay) once per page.
-- A chat's Playwright connection is one proxy server forwarding each call to a server bound to its current browser
-  (one per browser, made on its first call): switching or handing over a browser re-binds the agent without a new
-  connection. Listing the tools opens no browser.
-- MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` go in
-  as `redactUrlParams`.
+- A chat's Playwright connection is one proxy forwarding each call to a server bound to its current browser (one per
+  browser, made on first call): switching or handing over re-binds the agent, no new connection. Listing opens none.
+- MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` are
+  `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
   name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's
   folder and the output folder, saying to copy them in.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
-- Accepted: an approved `browser_navigate` takes what the agent read to any site; controls: a project's identities,
-  `secrets`.
+- Accepted: an approved `browser_navigate` takes what the agent read anywhere; controls: identities, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
   browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned;
@@ -81,13 +76,15 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - DevTools: a fresh view per opening through `setDevToolsWebContents`; closing tears it down here
   (`closeDevTools()` emits no `devtools-closed`). The console count resets on navigation.
 - Find is per tab; it searches the new page after a navigation and clears its highlights for bug-report screenshots.
+  Report and bug screenshots never open a browser.
 - The right-click menu is the OS's own (`Menu.popup`), never Radix, so the page stays live. "Comment on This Element"
-  picks the element at that point with no pick step. No menu while the agent acts.
+  picks the element at that point; "Add Image to Chat" / "Add Selection to Chat" make a clip (captures), as ⌃⇧Q does
+  in the shown browser's focused page (`WindowBrowsers.addFocusedSelection`). No menu or ⌃⇧Q while the agent acts.
 - Spellcheck is Chromium's; off macOS its language follows the identity's.
-- The agent's cursor and glow run in an isolated world, in one element with a closed shadow root (`aria-hidden`,
-  `inert`), CSSOM and Web Animations only so a strict CSP page allows them; redrawn on `dom-ready` at the last
-  pointer position and left out of bug-report and Playwright screenshots (`withoutAgentOverlay`). Its colour copies
-  the `agent` token as a hex: change both. The user's own mouse moves it too.
+- The agent's cursor and glow run in an isolated world, one element with a closed shadow root (`aria-hidden`, `inert`),
+  CSSOM and Web Animations only (strict CSP pages allow them); redrawn on `dom-ready` at the last pointer position, left
+  out of bug-report and Playwright screenshots (`withoutAgentOverlay`). Its colour copies the `agent` token as a hex:
+  change both. The user's mouse moves it too.
 
 ## The agent's browser tools (`agent-browsers.ts`, `tools.ts`, `briefing.ts`)
 
