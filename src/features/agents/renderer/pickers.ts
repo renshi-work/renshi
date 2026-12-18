@@ -1,20 +1,23 @@
 import type { PermissionMode, ProviderId } from '../../../shared/core/agents'
-import { shortDate } from '@/lib/time'
 import {
   AGENT_NAMES,
   AUTO_MODE,
   SANDBOXED,
   agentDefaults,
   agentPermission,
+  catalogModel,
   effortLabel,
+  effortName,
+  fastOption,
   fitOptions,
   modelCapabilities,
   modelLabel,
   permissionLabel,
   permissionModes,
-  sessionDefaults,
-  type AgentCatalog,
+  resolvedDefaults,
+  startingEffort,
   type AgentCatalogs,
+  type EffortOption,
   type AgentSettings,
   type LoadoutModel,
   type ModelValue
@@ -49,7 +52,7 @@ export const DEFAULT_PERMISSION_CHOICES: PermissionMode[] = ['ask', 'acceptEdits
 const AGAIN: Record<PermissionMode, string> = { ask: 'asks first', acceptEdits: 'accepts edits', auto: 'runs on Auto', bypass: 'has Full access' }
 
 /**
- * The permissions menu's last line: why the model has no Auto, or which choice waits for another agent (one of the
+ * The permissions menu's last line: that the organization turned Full access off, why the model has no Auto, or which choice waits for another agent (one of the
  * `connected`). A started chat keeps its agent (`fixed`), so nothing waits there. "Sandboxed" is the `ask` mode: on an
  * agent that can ask, the same chat asks first.
  */
@@ -59,6 +62,7 @@ export function permissionNote(
   connected: ProviderId[]
 ): string | undefined {
   const { provider, model } = chat
+  if (catalogs[provider].policy?.fullAccess === false) return `Your organization turned off Full access for ${AGENT_NAMES[provider]}.`
   if (AUTO_MODE[provider] && !modelCapabilities(catalogs, provider, model).auto) {
     return `Auto is not available with ${modelLabel(catalogs, provider, model)}.${chat.chosen === 'auto' ? ' It comes back with a model that has it.' : ''}`
   }
@@ -72,31 +76,33 @@ export function permissionNote(
 /** "Claude Code: Auto · Codex: Sandboxed": what each of `agents` runs with when new sessions start on `mode`, on its default model. */
 export function defaultPermissionLine(catalogs: AgentCatalogs, settings: AgentSettings, mode: PermissionMode, agents: ProviderId[]): string {
   return agents
-    .map((id) => `${AGENT_NAMES[id]}: ${permissionLabel(id, agentPermission(id, mode, modelCapabilities(catalogs, id, sessionDefaults(settings, id).model)))}`)
+    .map((id) => `${AGENT_NAMES[id]}: ${permissionLabel(id, agentPermission(id, mode, modelCapabilities(catalogs, id, resolvedDefaults(settings, id, catalogs).model)))}`)
     .join(' · ')
 }
 
-/** What turning Fast on costs, under its label; undefined where there is nothing to add. */
-export const FAST_HINTS: Record<ProviderId, string | undefined> = { claude: undefined, codex: 'Uses more of your plan', copilot: undefined, deepseek: undefined }
+/** A model's effort levels as its agent names and describes them ("Extra high" where it gives no name). */
+export function effortOptions(catalogs: AgentCatalogs, provider: ProviderId, model: string): EffortOption[] {
+  const listed = catalogModel(catalogs, provider, model)
+  return modelCapabilities(catalogs, provider, model).efforts.map((id) => {
+    const own = listed?.effortOptions?.find((o) => o.id === id)
+    return { id, name: own?.name ?? effortLabel(id), ...(own?.description && { description: own.description }) }
+  })
+}
 
 /** "High · Fast": the options a model runs with, only those it has ("" for a model with none). */
 export function optionsLabel(catalogs: AgentCatalogs, value: ModelValue): string {
   const { effort, fast } = fitOptions(catalogs, value)
-  const levels = modelCapabilities(catalogs, value.provider, value.model).efforts.length > 0
-  return [levels && effortLabel(effort), fast && 'Fast'].filter(Boolean).join(' · ')
+  const can = modelCapabilities(catalogs, value.provider, value.model)
+  return [can.efforts.length > 0 && effortName(catalogs, value.provider, value.model, effort), fast && can.fast && fastOption(catalogs, value.provider, value.model).name].filter(Boolean).join(' · ')
 }
 
-/** A model added to the loadout: its agent's default effort, fitted to it, and no Fast until the user asks for it. */
+/**
+ * A model added to the loadout: its agent's picked effort, else the model's default as the agent says, else Medium,
+ * fitted to it, and no Fast until the user asks for it.
+ */
 export function newSlot(catalogs: AgentCatalogs, settings: AgentSettings, provider: ProviderId, model: string): LoadoutModel {
-  return fitOptions(catalogs, { provider, model, effort: agentDefaults(settings.agents, provider).effort, fast: false })
-}
-
-/** Said under an agent's models when it did not answer: whose list this is, and from when. */
-export function listNote(provider: ProviderId, { readAt }: Pick<AgentCatalog, 'readAt'>, now = Date.now()): string {
-  const said = `${AGENT_NAMES[provider]} did not answer.`
-  if (readAt === undefined) return `${said} This is the list that came with Renshi.`
-  const today = new Date(readAt).toDateString() === new Date(now).toDateString()
-  return `${said} This is its list from ${today ? 'earlier today' : shortDate(readAt)}.`
+  const effort = agentDefaults(settings.agents, provider).effort || startingEffort(catalogs, provider, model)
+  return fitOptions(catalogs, { provider, model, effort, fast: false })
 }
 
 /** Drag-and-drop type of a model dragged into (or within) the loadout. */

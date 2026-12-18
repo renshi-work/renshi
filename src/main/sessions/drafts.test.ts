@@ -130,7 +130,10 @@ beforeEach(() => {
   told.length = 0
   runners.length = 0
   state.projects.clear()
-  state.settings = { ...structuredClone(DEFAULT_SETTINGS), branchPrefix: 'none', projects: {} }
+  // A model picked: no chat here waits for an agent's list.
+  const settings = structuredClone(DEFAULT_SETTINGS)
+  settings.agents.claude = { model: 'claude-opus-5-5', effort: 'medium' }
+  state.settings = { ...settings, branchPrefix: 'none', projects: {} }
 })
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.shutdown()

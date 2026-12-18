@@ -1,5 +1,5 @@
 import type { ProviderId } from '../../../shared/core/agents'
-import { fitOptions, modelCapabilities } from './capabilities'
+import { fitEffort, fitOptions, modelCapabilities, modelKnown } from './capabilities'
 import { agentDefaults, DEFAULT_CONNECTIONS } from './defaults'
 import type { AgentCatalogs, AgentConnection, AgentConnections, AgentDefaults, AgentSettings } from './types'
 
@@ -301,7 +301,26 @@ export function sessionDefaults(settings: Pick<AgentSettings, 'agents' | 'connec
   return { ...defaults, model: connectionModel(settings.connections, provider, defaults.model) }
 }
 
-/** The model a chat runs: its own, else its agent's default, as the agent's connection serves it. */
+/** The effort a model starts on when none was picked: the one it runs by default as its agent says, else Medium fitted to it. */
+export function startingEffort(catalogs: AgentCatalogs, provider: ProviderId, model: string): string {
+  const can = modelCapabilities(catalogs, provider, model)
+  return can.defaultEffort ?? fitEffort(can, 'medium')
+}
+
+/**
+ * The model and effort new sessions of an agent start with: those picked, else the CLI's default model once its list is
+ * read (`''` until then), at its default effort, else Medium. The CLI's default is never written to settings.
+ */
+export function resolvedDefaults(settings: Pick<AgentSettings, 'agents' | 'connections'>, provider: ProviderId, catalogs: AgentCatalogs): AgentDefaults {
+  const own = agentDefaults(settings.agents, provider)
+  const catalog = catalogs[provider]
+  const picked = own.model || (catalog.state === 'live' ? (catalog.defaultModel ?? '') : '')
+  // A connection with its own list runs its first model when nothing was picked.
+  const model = picked || !connectionModels(settings.connections, provider).catalog ? connectionModel(settings.connections, provider, picked) : ''
+  return { ...own, model, effort: own.effort || (model ? startingEffort(catalogs, provider, model) : '') }
+}
+
+/** The model a chat runs: its own, else its agent's default, as the agent's connection serves it. `''`: the CLI's default, not read yet. */
 export function chatModel(settings: Pick<AgentSettings, 'agents' | 'connections'>, chat: { provider: ProviderId; model?: string }): string {
   return connectionModel(settings.connections, chat.provider, chat.model || sessionDefaults(settings, chat.provider).model)
 }
@@ -309,6 +328,9 @@ export function chatModel(settings: Pick<AgentSettings, 'agents' | 'connections'
 /**
  * What a chat's agent starts with: its model, and its effort and Fast fitted to that model, whatever was saved (by an
  * older Renshi, or before the model's options changed). `effort` is undefined for a model without levels: send none.
+ * A model no list describes (a gateway's, a deployment, a typed id) is sent neither effort nor Fast: it runs on its own
+ * default, never on a level it may not have, and the chat keeps its choices for the next model. Nothing offers or shows
+ * them for it either (`modelCapabilities`).
  */
 export function launchOptions(
   settings: Pick<AgentSettings, 'agents' | 'connections'>,
@@ -316,8 +338,10 @@ export function launchOptions(
   chat: { provider: ProviderId; model?: string; effort?: string; fast?: boolean }
 ): { model: string; effort?: string; fast: boolean } {
   const { provider } = chat
-  const model = chatModel(settings, chat)
-  const { effort, fast } = fitOptions(catalogs, { provider, model, effort: chat.effort || sessionDefaults(settings, provider).effort, fast: !!chat.fast })
+  const defaults = resolvedDefaults(settings, provider, catalogs)
+  const model = chatModel(settings, { provider, model: chat.model || defaults.model })
+  const { effort, fast } = fitOptions(catalogs, { provider, model, effort: chat.effort || defaults.effort || startingEffort(catalogs, provider, model), fast: !!chat.fast })
+  if (!modelKnown(catalogs, provider, model)) return { model, fast: false }
   return { model, effort: modelCapabilities(catalogs, provider, model).efforts.length ? effort : undefined, fast }
 }
 
@@ -331,7 +355,7 @@ export function agentSwitch(
   provider: ProviderId,
   catalogs: AgentCatalogs
 ): { provider: ProviderId; model: string; effort: string; fast: boolean } {
-  const defaults = sessionDefaults(settings, provider)
+  const defaults = resolvedDefaults(settings, provider, catalogs)
   return fitOptions(catalogs, { provider, model: defaults.model, effort: defaults.effort, fast: !!defaults.fast })
 }
 

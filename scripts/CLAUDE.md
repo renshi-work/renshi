@@ -45,6 +45,9 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
   One with a `server` runs on that MCP server of the chat (an app's connector), for Claude Code and Codex;
   `try-listed.log` says what each server listed. An MCP server's pages, for all three: `try-pages.json` (its servers,
   pages and the pages' calls; `try-page-calls.log` lists what they read and ran).
+- `models({ codex: { delayMs, error, fullAccess, long }, … })`: how Claude Code, Codex and Copilot answer for their
+  models from then on (late, failing in those words, Codex without Full access, a long-named model; `fake-agent.cjs`).
+  `module.exports.models` sets it before the app opens. Their models come with descriptions, Codex's levels and Fast too.
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.

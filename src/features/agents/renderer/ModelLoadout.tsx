@@ -16,8 +16,8 @@ import {
 import { useProviders } from './use-providers'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { useCatalogs } from './use-catalogs'
-import { effortLabel, modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
-import { FAST_HINTS, MODEL_DRAG_TYPE, newSlot, optionsLabel, type ModelDrag } from './pickers'
+import { fastOption, modelCapabilities, modelLabel, providerName, providerUsable } from '../shared'
+import { effortOptions, MODEL_DRAG_TYPE, newSlot, optionsLabel, type ModelDrag } from './pickers'
 import { cn } from '@/lib/utils'
 
 /**
@@ -84,6 +84,8 @@ export function ModelLoadout() {
         const note = !usable ? 'Not connected' : !offered ? 'Unavailable' : unlisted ? 'No longer listed' : optionsLabel(catalogs, m)
         const can = modelCapabilities(catalogs, m.provider, m.model)
         const { effort, fast } = fitOptions(catalogs, m)
+        // Its Fast as the agent names and describes it, when its list said.
+        const speed = fastOption(catalogs, m.provider, m.model)
         const change = (patch: Partial<LoadoutModel>) => save(loadout.map((x, j) => (j === i ? { ...x, ...patch } : x)))
         return (
           <DropdownMenu key={`${m.provider}:${m.model}`}>
@@ -120,9 +122,9 @@ export function ModelLoadout() {
                 <>
                   <DropdownMenuLabel>Effort</DropdownMenuLabel>
                   <DropdownMenuRadioGroup value={effort} onValueChange={(next) => change({ effort: next })}>
-                    {can.efforts.map((e) => (
-                      <DropdownMenuRadioItem key={e} value={e}>
-                        <span className="truncate">{effortLabel(e)}</span>
+                    {effortOptions(catalogs, m.provider, m.model).map((e) => (
+                      <DropdownMenuRadioItem key={e.id} value={e.id}>
+                        <span className="truncate">{e.name}</span>
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
@@ -132,8 +134,8 @@ export function ModelLoadout() {
               {can.fast && (
                 <>
                   <DropdownMenuCheckboxItem checked={fast} onCheckedChange={(on) => change({ fast: on })} className="flex-col items-start gap-0.5">
-                    Fast
-                    {FAST_HINTS[m.provider] && <span className="text-xs text-muted-foreground">{FAST_HINTS[m.provider]}</span>}
+                    {speed.name}
+                    {speed.description && <span className="text-xs text-muted-foreground">{speed.description}</span>}
                   </DropdownMenuCheckboxItem>
                   <DropdownMenuSeparator />
                 </>
