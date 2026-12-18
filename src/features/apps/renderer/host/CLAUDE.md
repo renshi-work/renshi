@@ -27,7 +27,7 @@
   the page: `onStep`), Reload (remount +
   `runtime.refresh()`), Home (to the bar's `home`; off when there), the address as a read-only button that copies
   (dropped below 420 px), actions, ⋯. No background.
-  `AppHostBar.hidden`: no row (an app's settings page inside Settings).
+  `AppHostBar.hidden`: no row (an app's settings page in Settings, `within` in place).
 - App menus are `w-56`.
 - `AppHostProps.result` (SDK 1.6, `AppResult`): a page in a chat, drawing the agent's words. `FrameResult` gives
   `useToolCall` its call (pushed on change), `chatWorking`, `chat.send` (one message a press in an

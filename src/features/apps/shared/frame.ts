@@ -545,6 +545,8 @@ export interface FrameStart extends FrameBuild {
   state: FrameState
   /** Embedded in a Renshi screen at this path: no AppToolbar, a link elsewhere is a `leave`. */
   embedded: boolean
+  /** Embedded: the page's own subtree (`/settings`), whose paths it follows in place; a link elsewhere is a `leave`. */
+  within?: string
   /** The app's `useViewState` values. */
   viewState: Record<string, unknown>
   /** The answers of the app's keyed queries, with when each was asked (SDK 1.1). */

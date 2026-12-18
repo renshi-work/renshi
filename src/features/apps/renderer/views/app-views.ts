@@ -32,6 +32,8 @@ interface Entry {
 
 /** A replace this soon after a page opened is that page sending on, not the user's doing. */
 const REDIRECT_MS = 300
+/** The entries `ViewHistory.reopen` made: their keys. */
+let reopened = 0
 
 export class ViewHistory {
   /** Pages that sent on to another as they opened (`/` to `/issues`): Home is there once it arrives. */
@@ -110,6 +112,18 @@ export class ViewHistory {
     if (this.navigate) return this.navigate(path)
     this.entries = [{ key: 'default', path }]
     this.index = 0
+    this.publish()
+  }
+
+  /**
+   * A place opening on this history at `path` (an installation opened full screen at a page): a new entry after the one
+   * shown, Back going there, for the router the place is about to start (`initial`). Never the live router's: a host
+   * still attached is the place's last one, going away.
+   */
+  reopen(path: string) {
+    if (this.state.path === path || this.entries[this.index]?.path === path) return
+    this.entries = [...this.entries.slice(0, this.index + 1), { key: `open-${++reopened}`, path }]
+    this.index = this.entries.length - 1
     this.publish()
   }
 

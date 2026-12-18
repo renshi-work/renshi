@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { AddAsViewButton, AppHost, AppViewMenuItems, viewHistory, type AppOpenedFrom } from '../../../features/apps/renderer'
@@ -16,12 +16,15 @@ export function AppScreen({
   installation,
   path,
   from,
+  opened,
   onBack,
   onGone
 }: {
   installation: string
   path?: string
   from?: AppOpenedFrom
+  /** Changes each time the screen is asked for (`showApp`): asked again at the same page while it shows another, it goes back there. */
+  opened?: object
   onBack: (to: AppOpenedFrom) => void
   onGone: () => void
 }) {
@@ -35,12 +38,16 @@ export function AppScreen({
   }, [seen, found, onGone])
   const slot = `home:${installation}`
   const fromSettings = !!from && from !== 'notification-center'
-  // Opened at a page (an app's setup at first run): there, even when it was open elsewhere before.
+  // Opened at a page (an app's setup at first run, a link of a page in Notifications): there, even when it was open
+  // elsewhere before, with Back to that. Before the host mounts: a prepared frame starts its router at once, on this history.
+  useState(() => path && viewHistory(slot, path).reopen(path))
+  const openedFirst = useRef(opened)
   useEffect(() => {
-    if (!path) return
+    if (!path || opened === openedFirst.current) return
+    openedFirst.current = undefined
     const history = viewHistory(slot, path)
-    if (history.snapshot().path && history.snapshot().path !== path) history.goTo(path)
-  }, [slot, path])
+    if (history.snapshot().path !== path) history.goTo(path)
+  }, [opened, slot, path])
   if (!found) return null
   return (
     <div className="flex min-w-0 flex-1 flex-col">

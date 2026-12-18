@@ -260,7 +260,7 @@ export class AppFrameHost {
   }
 
   /** The page's first render: Renshi's state, the build, where its router starts. */
-  start(init: { build: FrameBuild; state: FrameState; embedded: boolean; geometry: FrameGeometry; pointer: boolean }) {
+  start(init: { build: FrameBuild; state: FrameState; embedded: boolean; within?: string; geometry: FrameGeometry; pointer: boolean }) {
     const peers = frames.get(this.key) ?? new Set()
     frames.set(this.key, peers)
     peers.add(this)
@@ -283,6 +283,7 @@ export class AppFrameHost {
       appKey: this.key,
       state: this.ownState(init.state),
       embedded: init.embedded,
+      ...(init.within !== undefined && { within: init.within }),
       viewState: this.viewStates(),
       queries: this.share.snapshot(),
       geometry: init.geometry,

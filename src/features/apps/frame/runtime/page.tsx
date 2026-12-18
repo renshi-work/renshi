@@ -1,5 +1,5 @@
 import { Activity, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRevalidator, useRouteError, type BlockerFunction, type RouteObject } from 'react-router'
+import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterProvider, useBlocker, useLocation, useNavigationType, useRevalidator, useRouteError, type RouteObject } from 'react-router'
 import { AlertCircleIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
@@ -11,7 +11,7 @@ import type { PageBox } from '../page-box'
 import type { FramePort } from '../port'
 import { AppRuntime } from './app-runtime'
 import { hostRequire, loadBuild, loadedBuild, type BuildCode } from './build-code'
-import { EmbeddedContext } from './embedded'
+import { EmbeddedContext, leavesEmbedded } from './embedded'
 import { frameLink } from './frame-link'
 import { isMissingItem, MissingItem } from './missing'
 import { appRoutes } from './modules'
@@ -20,6 +20,8 @@ interface PageContext {
   port: FramePort
   runtime: AppRuntime
   embedded: boolean
+  /** Embedded: the subtree the page moves in, in place (`FrameStart.within`). */
+  within?: string
   missing: MissingItem
 }
 
@@ -119,7 +121,7 @@ export function FramePage({ port, start, box, commands }: { port: FramePort; sta
   }, [port, router])
 
   if (!view) return null
-  const context: PageContext = { port, runtime, embedded: start.embedded, missing }
+  const context: PageContext = { port, runtime, embedded: start.embedded, within: start.within, missing }
   return (
     <Activity mode={state.hidden ? 'hidden' : 'visible'}>
       <Live runtime={runtime} />
@@ -185,7 +187,7 @@ function useTheme(theme: 'dark' | 'light') {
 
 /** The root route: the app's page, reported to Renshi (its row, its history) each time it changes. */
 function FrameRoute({ failed = false }: { failed?: boolean }) {
-  const { port, runtime, embedded, missing } = useContext(PageContext)!
+  const { port, runtime, embedded, within, missing } = useContext(PageContext)!
   const location = useLocation()
   const type = useNavigationType()
   const [reloads, setReloads] = useState(0)
@@ -219,7 +221,7 @@ function FrameRoute({ failed = false }: { failed?: boolean }) {
   const page = useRef<HTMLDivElement>(null)
   return (
     <>
-      {embedded && <LeaveEmbedded port={port} />}
+      {embedded && <LeaveEmbedded port={port} within={within} />}
       <div key={reloads} ref={page} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {embedded && <StartAtTop key={location.pathname} page={page} />}
         <RemountContext.Provider value={remount}>
@@ -238,11 +240,9 @@ function StartAtTop({ page }: { page: RefObject<HTMLDivElement | null> }) {
   return null
 }
 
-const leaves: BlockerFunction = ({ currentLocation, nextLocation, historyAction }) => historyAction === 'PUSH' && nextLocation.pathname !== currentLocation.pathname
-
-/** An embedded page's links to other pages: not followed here, given to Renshi. Renshi's own moves replace, and pass. */
-function LeaveEmbedded({ port }: { port: FramePort }) {
-  const blocker = useBlocker(leaves)
+/** An embedded page's links to other pages: not followed here, given to Renshi; those within its subtree are followed. */
+function LeaveEmbedded({ port, within }: { port: FramePort; within?: string }) {
+  const blocker = useBlocker(useMemo(() => leavesEmbedded(within), [within]))
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     const path = createPath(blocker.location)
