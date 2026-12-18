@@ -51,7 +51,7 @@ import { MailboxMark } from '../parts'
 import { useMailboxes } from '../shell'
 import { MAX_PICTURE_BYTES, PICTURE_TYPES, personLine, type AccountView, type Draft, type DraftKind, type Place } from '../types'
 import { writeContext } from './ask'
-import { defaultSignatureOf, fromChoices, signatureChoices } from './from'
+import { changeFrom, defaultSignatureOf, fromChoices, signatureChoices } from './from'
 import { AttachmentChips, AttachmentRows } from './attachments'
 import { said, useWriter, type Writing } from './context'
 import { firstName, mentionsAttachment, ROWS, type Row } from './people'
@@ -203,11 +203,15 @@ export function WritingBox({ item, shape = 'inline', narrow = false }: { item: W
           <FromRow
             draft={draft}
             onFrom={async (account) => {
-              w.change(id, { account })
-              // The server reads the signature of the draft's mailbox: the new one is kept first.
-              await w.saveNow(id)
-              const signature = defaultSignatureOf(accounts.find((a) => a.id === account)) ?? null
-              await editor.current?.setSignature(signature).catch((err: unknown) => void toast.error(said(err)))
+              await changeFrom(draft.account, account, {
+                setAccount: (to) => w.change(id, { account: to }),
+                save: () => w.saveNow(id),
+                setSignature: async () => {
+                  const signature = defaultSignatureOf(accounts.find((a) => a.id === account)) ?? null
+                  await editor.current?.setSignature(signature).catch((err: unknown) => void toast.error(said(err)))
+                },
+                failed: (words) => void toast.error(words)
+              })
             }}
           />
         )}

@@ -18,7 +18,8 @@ What Mail writes (`../CLAUDE.md` for the rest; the server side is `compose.ts`).
   the From mailbox's choices, `signatureBlock`, Edit signatures… opening `/settings/m/<account>`) and the formatting
   row's Signature button.
 - From, with several mailboxes (`from.ts`, pure): a refused one listed, not choosable, "Password refused"; the
-  block becomes the new mailbox's default (`saveNow`, then `setSignature`; none when it has none). Its
+  block becomes the new mailbox's default (`changeFrom`: `saveNow`, then `setSignature`; none when it has none; a
+  failed save keeps the old From and block, "Could not change the mailbox."). Its
   marks are `parts.tsx`'s `MailboxMark`, its list `shell.tsx`'s `useMailboxes`, each named by its name in Mail, else its
   address (the address beside a name).
 

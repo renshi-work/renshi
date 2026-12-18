@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ANSWERED_MAX, CONTEXT_MAX, capText, ownText, withoutSignature, writeContext } from '../../../../../resources/apps/vqa/mail/compose/ask'
-import { defaultSignatureOf, fromChoices, signatureChoices } from '../../../../../resources/apps/vqa/mail/compose/from'
+import { changeFrom, defaultSignatureOf, FROM_NOT_CHANGED, fromChoices, signatureChoices } from '../../../../../resources/apps/vqa/mail/compose/from'
 import { mentionsAttachment, parsePeople, problemsOf, sizeText, withoutSignatureBlock, withPeople } from '../../../../../resources/apps/vqa/mail/compose/people'
 import { signatureBlockHtml, splitSignatureBlock } from '../../../../../resources/apps/vqa/mail/signature'
 import type { AccountView } from '../../../../../resources/apps/vqa/mail/types'
@@ -117,6 +117,27 @@ describe('Mail writing', () => {
       expect(defaultSignatureOf(support)).toBe('s2')
       expect(defaultSignatureOf(box('1', 'connected'))).toBeUndefined()
       expect(defaultSignatureOf({ signatures: [{ id: 's1', name: 'Full' }], defaultSignature: 'gone' })).toBeUndefined()
+    })
+
+    it('changes From only once the draft is saved with it, then puts its signature; a failed save keeps the old ones', async () => {
+      const steps = (saved: boolean) => {
+        const done: string[] = []
+        return {
+          done,
+          setAccount: (account: string) => void done.push(`from ${account}`),
+          save: async () => (done.push('save'), saved),
+          setSignature: async () => void done.push('signature'),
+          failed: (words: string) => void done.push(words)
+        }
+      }
+      const ok = steps(true)
+      expect(await changeFrom('1', 'b2', ok)).toBe(true)
+      expect(ok.done).toEqual(['from b2', 'save', 'signature'])
+      // Not saved: mailbox A's signature never goes in a message from B; From goes back, and the user is told.
+      const failed = steps(false)
+      expect(await changeFrom('1', 'b2', failed)).toBe(false)
+      expect(failed.done).toEqual(['from b2', 'save', 'from 1', FROM_NOT_CHANGED])
+      expect(FROM_NOT_CHANGED).toBe('Could not change the mailbox.')
     })
   })
 })

@@ -45,3 +45,33 @@ export function defaultSignatureOf(account: Pick<AccountView, 'signatures' | 'de
   const id = account?.defaultSignature
   return id && account.signatures.some((s) => s.id === id) ? id : undefined
 }
+
+/** Said when From could not change (the draft was not saved with the new mailbox). */
+export const FROM_NOT_CHANGED = 'Could not change the mailbox.'
+
+/** What changing From does to the writer: the draft's mailbox, its save, its signature, words for the user. */
+export interface FromSteps {
+  setAccount: (account: AccountId) => void
+  /** Saves the draft now: false when it could not be. */
+  save: () => Promise<boolean>
+  /** Puts the new mailbox's default signature in the text. */
+  setSignature: () => Promise<void>
+  failed: (words: string) => void
+}
+
+/**
+ * A new message's From changed from `before` to `account`: the draft saved with it first (the server reads the
+ * signature of the draft's mailbox), then that mailbox's default put in. A save that fails changes nothing: From goes
+ * back to `before`, the old signature stays (one mailbox's signature never goes in a message from another), and the
+ * user is told. True when it changed.
+ */
+export async function changeFrom(before: AccountId, account: AccountId, steps: FromSteps): Promise<boolean> {
+  steps.setAccount(account)
+  if (!(await steps.save())) {
+    steps.setAccount(before)
+    steps.failed(FROM_NOT_CHANGED)
+    return false
+  }
+  await steps.setSignature()
+  return true
+}
