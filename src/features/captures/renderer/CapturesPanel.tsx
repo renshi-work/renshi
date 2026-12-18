@@ -18,7 +18,9 @@ import {
 } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { CaptureView } from './CaptureView'
-import { CAPTURE_ICONS, CAPTURE_LABELS, screenshotExtent } from './lib'
+import { CAPTURE_LABELS, screenshotExtent } from './lib'
+import { CaptureIcon } from './CaptureIcon'
+import { clipHeading } from './clip-card'
 import { attachablesClient } from '@/lib/clients'
 
 
@@ -132,7 +134,6 @@ function CaptureRow({
   onSelect: () => void;
 }) {
   const recording = artifact.kind === 'recording' ? artifact : null
-  const Icon = CAPTURE_ICONS[artifact.kind]
   const title =
     artifact.kind === 'annotation'
       ? artifact.feedback.replace(/\s+/g, ' ').trim() || captureTitle(artifact)
@@ -142,13 +143,15 @@ function CaptureRow({
       dragType={ARTIFACT_DRAG_TYPE}
       dragId={artifact.id}
       leading={
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        <CaptureIcon capture={artifact} className="size-4 shrink-0 text-muted-foreground" />
       }
       title={title}
       state={state}
       facts={
         artifact.kind === 'screenshot' ? (
           <span className="truncate">{screenshotExtent(artifact)}</span>
+        ) : artifact.kind === 'clip' ? (
+          <span className="truncate">{clipHeading(artifact)}</span>
         ) : recording && (
           <>
             <span className="truncate">

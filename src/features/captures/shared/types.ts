@@ -265,6 +265,8 @@ export interface Clip {
   pictures: ClipPicture[]
   browser: ClipBrowser
   page: { title: string; url: string }
+  /** Sending it gave its browser to the chat (main sets it on send): its sent pill's card says so. */
+  given?: true
 }
 
 /** Anything the user captures in the browser: what the Captures tab lists. */

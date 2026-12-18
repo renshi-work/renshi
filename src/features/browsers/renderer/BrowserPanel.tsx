@@ -62,7 +62,19 @@ import { applySettings, useSettings } from '@/hooks/use-settings'
 import { bookmarkFor } from './browser-history'
 import { severalChats, useChatTargets } from '@/chat/chat-targets'
 import { errorMessage } from '@/lib/errors'
-import { AnnotationDialog, RecordingSavedRow, ScreenshotEditor, capturesClient, formatDuration, startRecording, stopRecording } from '../../captures/renderer'
+import {
+  AnnotationDialog,
+  ClipFailedRow,
+  RecordingSavedRow,
+  ScreenshotEditor,
+  capturesClient,
+  clearClipNotice,
+  formatDuration,
+  startRecording,
+  stopRecording,
+  useClipArrivals,
+  useClipNotice
+} from '../../captures/renderer'
 import { markArrived } from '@/chat/composer/arrivals'
 import { clearRecordingNotice, noteRecording, noticeChat, settleRecordingNotice, useRecordingNotice } from './recording-notice'
 import { shortcutLabel } from '@/lib/shortcuts'
@@ -307,6 +319,16 @@ export function BrowserPanel({
   useEffect(() => {
     if (toolStarted) clearRecordingNotice(browserId)
   }, [toolStarted, browserId])
+  // A clip from the page's menu (or ⌃⇧Q) lands in the chat on screen: the caret goes to its message box. A picture it
+  // could not read gives the row offering a screenshot instead, which a screenshot here ends.
+  const clipNotice = useClipNotice(browserId)
+  useClipArrivals(browserId, (to) => {
+    if (to && to === chatId) targets?.show(to)
+  })
+  const shooting = !!shot || shotBusy
+  useEffect(() => {
+    if (shooting) clearClipNotice(browserId)
+  }, [shooting, browserId])
   const freeze = () =>
     capturesClient.startScreenshot(browserId).then(
       (frame) => setCapture({ browserId, frame }),
@@ -903,6 +925,18 @@ export function BrowserPanel({
               clearRecordingNotice(browserId)
             }}
             onDismiss={() => clearRecordingNotice(browserId)}
+          />
+        )}
+        {clipNotice && !shot && (
+          <ClipFailedRow
+            notice={clipNotice}
+            compact={compact}
+            canScreenshot={canShoot}
+            onScreenshot={() => {
+              clearClipNotice(browserId)
+              startScreenshot()
+            }}
+            onDismiss={() => clearClipNotice(browserId)}
           />
         )}
         {!shot && errorRow}

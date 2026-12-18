@@ -40,11 +40,32 @@ export const screenshotSharedKind: SharedKind<Screenshot> = {
   movesWithSession: false
 }
 
-/** The first words of a clip's text, else its page's title or address. */
-function clipTitle(a: Clip): string {
-  const words = a.text?.value.replace(/\s+/g, ' ').trim()
-  if (words) return words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words
-  return a.page.title.trim() || pageHost(a.page.url) || (a.clip === 'image' ? 'Image' : 'Selection')
+/** A title's length, as the quote pill's: longer ones are cut there with "…". */
+const CLIP_TITLE_MAX = 40
+
+const cut = (text: string) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > CLIP_TITLE_MAX ? `${line.slice(0, CLIP_TITLE_MAX).trimEnd()}…` : line
+}
+
+/** "shop.example.com": a web address's host, without "www."; '' for anything else. */
+function hostOf(url: string): string {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.host.replace(/^www\./, '') : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * A clip's pill title: a selection's first words, quoted (“Free shipping over $50…”), cut at 40 characters as a quote's;
+ * an image (or a selection of pictures only) by its page's title, else its host.
+ */
+export function clipTitle(a: Pick<Clip, 'clip' | 'text' | 'page'>): string {
+  const words = a.clip === 'selection' && a.text ? cut(a.text.value) : ''
+  if (words) return `“${words}”`
+  return cut(a.page.title) || hostOf(a.page.url) || (a.clip === 'image' ? 'Image' : 'Selection')
 }
 
 export const clipSharedKind: SharedKind<Clip> = {

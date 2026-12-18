@@ -3,7 +3,8 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { Annotation, ElementPick, FullPageCapture, Recording, RecordingPointer, Screenshot, ScreenshotFrame, ScreenshotSave } from './types'
 
 export type * from './types'
-export { annotationSharedKind, captureTitle, clipSharedKind, isCapture, isClip, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
+export { clipBrowserFate, type ClipBrowserFate, type ClipFateInput } from './clip-fate'
+export { annotationSharedKind, captureTitle, clipSharedKind, clipTitle, isCapture, isClip, isRecording, recordingSharedKind, screenshotSharedKind } from './kind'
 
 /**
  * A recording's video at stop: `ext` (mp4 or webm) of the chunks the renderer streamed with `recordingChunk`, or, from
@@ -54,6 +55,8 @@ export interface CapturesEvents {
    * a screenshot instead. // wave 1: clips-main emits it, clips-ui listens.
    */
   clipAdded: { browserId: BrowserId; chatId: ChatId | null; clipId: string; unread: number }
+  /** "Add Image to Chat" could not read the right-clicked image: no clip; the row under the toolbar offers a screenshot. */
+  clipFailed: { browserId: BrowserId; reason: 'picture' }
 }
 
 export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('captures', {
@@ -71,5 +74,5 @@ export const capturesContract = defineContract<CapturesCalls, CapturesEvents>('c
     recordingChunk: 'invoke',
     stopRecording: 'invoke'
   },
-  events: { frame: true, pointer: true, clipAdded: true }
+  events: { frame: true, pointer: true, clipAdded: true, clipFailed: true }
 })

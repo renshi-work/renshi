@@ -714,6 +714,7 @@ function ChatView({
 
   const pills: AttachmentPillContextValue = {
     sessionId: session.id,
+    chatId: chat.id,
     find: (id) => {
       const artifact = artifacts.find((a) => a.id === id)
       return artifact ? { artifact } : undefined
