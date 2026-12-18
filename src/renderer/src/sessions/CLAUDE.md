@@ -34,8 +34,9 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest
   version as a folder artifact there (`apps.edit`), renamed "Edit ‹app›", opened, then an `open-artifact` Session
   request posted to it (`commands/CLAUDE.md`). A failure is a toast.
-- `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; its session opens and the
-  chat is activated.
+- `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; `'new'`, or neither,
+  is `startFromApp`. In the session on screen the chat is activated; elsewhere nothing moves, and it answers the chat
+  (`AttachedChat`) for the app's "Attached" toast, whose Open is `showChat(chat)`: its session opens on it.
 - `retry(project, retry)`: Try again on the error screen (`NewSessionRetry`): the page or the blank start again with its
   message, or the session created again.
 

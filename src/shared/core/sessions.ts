@@ -6,10 +6,12 @@ import type { ProjectFileComment } from '../../features/project-files/shared'
 import type { SessionAppItem } from '../../features/apps/shared'
 import type { BrowserState, SessionBrowser } from '../../features/browsers/shared'
 import type { Finding, FindingCounts } from '../../features/findings/shared'
+import type { ProjectTests } from '../../features/tests/shared'
 import type { Attachable } from '../attachables'
 import type { BackgroundTask, ContextUsage, PermissionMode, ProviderId, TurnUsage } from './agents'
 import type { BrowserId, ChatId } from './ids'
 import type { AgentProfile } from './profiles'
+import type { SentVia } from './telemetry'
 import type { PermissionRequest, QueuedMessage, TranscriptItem } from './transcript'
 import type { Worktree } from './worktree'
 
@@ -145,6 +147,11 @@ export interface SessionMeta {
   pullRequest?: 'open' | 'merged' | 'closed'
   /** The branch the Changes tab compares its changes with, once the user chose one; unset: where its branch started. */
   targetBranch?: string
+  /**
+   * The Playwright configs in its own folder (`cwd`), which may differ from the project folder's (another branch):
+   * its Test Cases and Test Results tabs and the config its tests run with. Looked for again by `Session.syncTests`.
+   */
+  tests?: ProjectTests
   /** The user saved a file of its folder in Files: it is no blank session, and stays where it works. */
   filesEdited?: true
   /** Findings of all its chats. */
@@ -155,6 +162,8 @@ export interface SessionMeta {
   activeChat: ChatId
   /** Its browsers, in tab order (private ones are dropped on load: their storage was in memory). */
   browsers?: SessionBrowser[]
+  /** Set on a session that a routine started (features/routines): the routine, its name then, the run, and the time it was for. */
+  routine?: { id: string; name: string; run: string; at: number }
   /** The apps' items in its messages, sent or being written (worked out from its artifacts): apps show the sessions on an item. */
   appItems?: SessionAppItem[]
 }
@@ -226,6 +235,8 @@ export interface CreateSessionOptions extends ChatOptions {
   startUrl?: string
   /** Where it works in a git project: true = a separate copy (worktree), false = the project folder. Default: the project's `worktrees`. */
   worktree?: boolean
+  /** What the person pressed to send `prompt` (`message_sent`'s `sent_via`). */
+  sentVia?: SentVia
 }
 
 /** Where a blank session works (`Api.reconfigureSession`): unset fields stay as they are. */

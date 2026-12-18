@@ -30,7 +30,7 @@ export function IdentityProjects({ identity, onChange }: { identity: BrowserIden
         const id = `identity-project-${path}`
         return (
           <Field key={path} orientation="horizontal" className="h-12 px-4">
-            <FieldLabel htmlFor={id} className="flex min-w-0 flex-1 items-center gap-2.5 font-normal">
+            <FieldLabel htmlFor={id} variant="option" className="flex min-w-0 flex-1 items-center gap-2.5">
               <ProjectAvatar path={path} />
               <span className="truncate">{name}</span>
             </FieldLabel>

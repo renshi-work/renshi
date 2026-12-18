@@ -7,7 +7,7 @@ import type { ProviderId } from '../../shared/core/agents'
 import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { ChatData, ChatMeta, ChatOptions, NewChatOptions, SessionData } from '../../shared/core/sessions'
 import type { TranscriptItem } from '../../shared/core/transcript'
-import { SessionAppItems } from '../../features/apps/main'
+import { SessionAppItems, testingConfigOf } from '../../features/apps/main'
 import { nodeGit, type PullRequestState } from '../../features/changes/main'
 import {
   activeChat,
@@ -32,7 +32,7 @@ import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
 import { SessionQuotes } from '../../features/quotes/main'
-import { sessionDefaults } from '../../features/agents/shared'
+import { resolvedDefaults } from '../../features/agents/shared'
 import { resolveProfile } from '../../shared/profiles'
 import { SessionAgentArtifacts } from '../../features/agent-artifacts/main'
 import { ensureFilesDir } from './files'
@@ -45,34 +45,43 @@ import {
   type WorkspaceBrowserHost
 } from '../../features/browsers/main'
 import { defaultBrowserName } from '../../features/open-in/main'
+import { SessionJobs } from '../jobs/session-jobs'
 import { isMac } from '../platform'
+import { FolderMarks } from '../platform/folder-marks'
 import { checkedOut } from '../platform/git'
 import { Chat, freezeChatProfile } from '../chats/chat'
 import { writeContextFile } from './context'
 import { SessionDownloads } from '../../features/downloads/main'
 import { SessionUploads, electronImages } from '../../features/uploads/main'
-import { nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import { detectTests, nodePlaywright, pickConfig, SessionTests } from '../../features/tests/main'
+import type { ProjectTests } from '../../features/tests/shared'
 import { SessionFindings } from '../../features/findings/main'
 import { NotesSlice, notesFiles } from '../../features/notes/main'
-import { getProject } from '../projects/projects'
-import { applySettingsAction, getSettings, agentEnv, sessionSignIns } from '../settings'
+import { applySettingsAction, getSettings, agentEnv, sessionSignIns, sessionVariableList } from '../settings'
+import { findEnvironment } from '../../shared/core/environments'
 import { reportError, track } from '../telemetry'
 import { draftFilesDir, removeChat, saveChat, saveSession, sessionDataDir, type StoredChat, type StoredSession } from './store'
+import { ToolImages } from './tool-images'
+import { ResultStore } from '../../features/interactive-results/main'
 import { nameBranch, runSetupScript, type SetupRun } from '../projects/worktrees'
 import { Attachables } from './attachables'
 import { chatHost } from './chat-host'
 import type { SessionSlice } from './slice'
 import type { SessionManager } from './manager'
 import { errorMessage } from '../../shared/core/errors'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 
 /** The words of a new chat's first message. */
 const firstWords = (opts: ChatOptions) => opts.prompt?.trim() || undefined
 
-/** A new chat's first message, once its folder exists. */
-export async function sendFirstMessage(chat: Chat, opts: ChatOptions) {
+/** A new chat's first message, once its folder exists. `origin`: who sent it and with what (`message_sent`, counted by the chat). */
+export async function sendFirstMessage(chat: Pick<Chat, 'send'>, opts: ChatOptions, origin: MessageOrigin) {
   const prompt = firstWords(opts)
-  if (prompt) await chat.send([{ text: prompt }])
+  if (prompt) await chat.send([{ text: prompt }], origin)
 }
+
+/** The sessions' Playwright config walks, one after the other (`Session.syncTests`): at launch every session asks. */
+let detecting: Promise<void> = Promise.resolve()
 
 /** "Login checks 2" for a branch of "Login checks" (the next number no chat of the session has). */
 export function branchName(name: string, taken: string[]): string {
@@ -88,7 +97,8 @@ export function newChatMeta(sessionId: string, slot: number, opts: ChatOptions):
   const provider = opts.provider ?? settings.defaultProvider
   const chatId = randomUUID() as ChatId
   const now = Date.now()
-  const defaults = sessionDefaults(settings, provider)
+  // Never picked: the CLI's default once read, else empty until the first message (`Chat.resolveModel`).
+  const defaults = resolvedDefaults(settings, provider, agentCatalogs())
   const model = opts.model?.trim() || defaults.model
   // Fitted to the model its connection runs for it (a cloud's alias).
   const runs = chatModel(settings, { provider, model })
@@ -139,6 +149,10 @@ export class Session {
   readonly captures: SessionCaptures
   /** The files, folders and texts the user gave its agents (features/uploads). */
   readonly uploads: SessionUploads
+  /** The commands run in its folder with its variables; they stop with it (`../jobs`). */
+  readonly jobs: SessionJobs
+  /** What changed in its folder since a moment: a run, say. Kept in its data folder. */
+  readonly marks: FolderMarks
   /** The project's Playwright tests in its folder: listing, batches, cases attached (features/tests). */
   readonly tests: SessionTests
   /** The checks and bugs its chats' agents recorded, and the exported report (features/findings). */
@@ -151,6 +165,10 @@ export class Session {
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
+  /** The images its chats' tools returned. */
+  readonly toolImages: ToolImages
+  /** The pages its chats' MCP servers shipped, and those calls' results. */
+  readonly toolResults: ResultStore
   /** Its features' slices, in the order their hooks run (built before the chats load and before the load-time sweep). */
   private readonly slices: SessionSlice[]
 
@@ -179,6 +197,8 @@ export class Session {
         }
       }
     })
+    this.toolImages = new ToolImages(sessionDataDir(data.meta.id))
+    this.toolResults = new ResultStore(sessionDataDir(data.meta.id))
     // Sessions saved before `sent` was set on every message are repaired here.
     this.attachables = new Attachables(data, {
       deleted: (a) => this.attachableDeleted(a),
@@ -259,14 +279,21 @@ export class Session {
       images: electronImages,
       settled: () => this.placing?.catch(() => {})
     })
+    this.jobs = new SessionJobs({
+      cwd: () => this.meta.cwd,
+      environment: () => this.meta.environment?.id,
+      environmentName: (id) => findEnvironment(getSettings().projects[this.meta.project], id)?.name,
+      env: (environment) => agentEnv(this.meta.project, environment, this.meta.cwd),
+      variables: (environment) => sessionVariableList(this.meta.project, environment, this.meta.cwd).map((v) => ({ name: v.key, set: !!v.value }))
+    })
+    this.marks = new FolderMarks({ cwd: () => this.meta.cwd, dir: join(sessionDataDir(data.meta.id), 'marks') })
     this.tests = new SessionTests({
       attachables: this.attachables.view('test-batch', 'test-cases'),
       cwd: () => this.meta.cwd,
-      config: () => pickConfig(getProject(this.meta.project)?.tests, getSettings().projects[this.meta.project]?.testConfig),
-      env: () => agentEnv(this.meta.project, this.meta.environment?.id, this.meta.cwd),
+      config: () => pickConfig(this.meta.tests, testingConfigOf(this.meta.project) ?? getSettings().projects[this.meta.project]?.testConfig),
       environment: () => this.meta.environment?.name,
       reporterDir: join(app.getPath('userData'), 'playwright'),
-      runner: nodePlaywright
+      runner: nodePlaywright(this.jobs)
     })
     this.notes = new NotesSlice({ written: () => notesFiles.written(this.meta.id) })
     this.projectFiles = new SessionProjectFiles({
@@ -306,7 +333,7 @@ export class Session {
       session: () => ({ id: this.meta.id, title: this.meta.title, project: this.meta.project })
     })
     // The artifacts first: a message's chips are filled and the folder scanned before the other slices' hooks.
-    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.notes, this.apps, this.projectFiles]
+    this.slices = [this.agentArtifacts, this.downloads, this.uploads, this.tests, this.jobs, this.notes, this.apps, this.projectFiles]
     // Chats (closed ones too) that started before profile snapshots keep the profile they run with now, saved so
     // deleting that profile later does not change them.
     let frozen = false
@@ -325,6 +352,11 @@ export class Session {
 
   get meta() {
     return this.data.meta
+  }
+
+  /** The app's routines, for its agents' routine tools. */
+  get routines() {
+    return this.manager.routines
   }
 
   /** Deleted: whatever still finishes in the background (the setup script) leaves it alone. */
@@ -505,9 +537,14 @@ export class Session {
     this.eachSlice('beforeSend', (slice) => slice.beforeSend?.(chatId, artifacts))
   }
 
-  /** The slices' Catch-up notes for a chat's message going out (the renames inside artifact folders), one paragraph. */
+  /**
+   * The Catch-up notes for a chat's message going out: what a run is told (its session's first chat, once), then the
+   * slices' (the renames inside artifact folders).
+   */
   sliceNotes(chatId: ChatId): string {
     const notes: string[] = []
+    const run = this.meta.routine && this.meta.chats[0]?.id === chatId ? this.routines.note(this.meta.id) : undefined
+    if (run) notes.push(run)
     this.eachSlice('note', (slice) => {
       const note = slice.note?.(chatId)
       if (note) notes.push(note)
@@ -520,6 +557,7 @@ export class Session {
     this.syncCheckedOut()
     this.eachSlice('turnEnded', (slice) => slice.turnEnded?.(chatId))
     void this.readPullRequest()
+    this.checkTests()
   }
 
   /** The pull request read running (one at a time), and whether another was asked for meanwhile. */
@@ -579,7 +617,8 @@ export class Session {
     if (openChats(this.meta).length >= MAX_OPEN_CHATS) throw new Error('Close a chat to open another.')
     const chat = this.addChat(newChatMeta(this.meta.id, nextSlot(this.meta.chats), opts), { items: [], attached: [] })
     // Errors end up in the transcript as a notice.
-    void sendFirstMessage(chat, opts).catch((err: unknown) => chat.notice('error', errorMessage(err)))
+    // A chat made in main has no first message today (the tabs' + gives none); one would be a person's.
+    void sendFirstMessage(chat, opts, { by: 'user' }).catch((err: unknown) => chat.notice('error', errorMessage(err)))
     return chat
   }
 
@@ -722,6 +761,8 @@ export class Session {
     this.meta.chats.splice(this.meta.chats.indexOf(meta), 1)
     delete this.data.chats[chatId]
     removeChat(this.meta.id, chatId)
+    this.toolImages.sweep(Object.values(this.data.chats).map((chat) => chat.items))
+    this.toolResults.sweep(Object.values(this.data.chats).flatMap((chat) => chat.items.flatMap((item) => (item.kind === 'tool' && item.page ? [item.id] : []))))
     // Its hand-over file, not yet read: a later chat on the same slot would find it.
     if (meta.branch?.note?.kind === 'handover') writeContextFile(this.meta, meta.branch.note.file, null)
     this.briefingsChanged()
@@ -789,7 +830,13 @@ export class Session {
   syncCheckedOut() {
     if (this.renaming) return
     const head = checkedOut(this.meta.cwd)
-    if (head !== this.head) this.briefingsChanged()
+    const moved = head !== this.head
+    if (moved) this.briefingsChanged()
+    // Another branch may have another Playwright config (or none), in a separate copy as in the project folder. The
+    // first read is no move, but a session not looked at yet this launch looks now (before its first message).
+    if (moved && this.headRead) this.checkTests()
+    else this.lookForTestsOnce()
+    this.headRead = true
     this.head = head
     const worktree = this.meta.worktree
     if (!worktree || !head) return
@@ -799,6 +846,63 @@ export class Session {
     else delete worktree.checkedOut
     this.changed()
   }
+
+  // ---- tests ---------------------------------------------------------------
+
+  /**
+   * Looks for Playwright configs in the session's own folder again (`SessionMeta.tests`): the first time it is shown
+   * or sent to this launch (`SessionManager.activate`, `syncCheckedOut`), at each turn's end, when the branch checked
+   * out moves. Saved and shown only when they changed, without bumping the
+   * session; open chats then hear of it with the next message (their "# Automated tests" names the config). One
+   * folder walk at a time across sessions; a session asking again before its walk started shares it.
+   */
+  syncTests(): Promise<void> {
+    if (this.meta.draft) return Promise.resolve()
+    this.testsLooked = true
+    if (this.testsQueued) return this.testsQueued
+    const run = async () => {
+      this.testsQueued = undefined
+      if (this.disposed) return
+      const tests = await detectTests(this.meta.cwd)
+      if (this.disposed || JSON.stringify(tests) === JSON.stringify(this.meta.tests)) return
+      if (tests) this.meta.tests = tests
+      else delete this.meta.tests
+      this.changed()
+      this.briefingsChanged()
+    }
+    const done = detecting.then(run)
+    this.testsQueued = done
+    detecting = done.catch(() => {})
+    return done
+  }
+
+  /** `checkTests` unless it ran (or was seeded) since launch. */
+  lookForTestsOnce() {
+    if (!this.testsLooked) this.checkTests()
+  }
+
+  /** `syncTests` in the background: a failure is reported, never an unhandled rejection. */
+  checkTests() {
+    this.syncTests().catch(reportError)
+  }
+
+  /**
+   * The configs a new session's folder had when it was made (a draft placed, `SessionManager.create`), looked for
+   * before its first message so its briefing and tabs have them at once: set without telling, the caller saves and
+   * shows the session.
+   */
+  seedTests(tests: ProjectTests | undefined) {
+    this.testsLooked = true
+    if (tests) this.meta.tests = tests
+    else delete this.meta.tests
+  }
+
+  /** `syncTests` ran (or was seeded) since launch. */
+  private testsLooked = false
+  /** This session's walk waiting in the queue, not started yet. */
+  private testsQueued?: Promise<void>
+  /** HEAD was read once already: a different one next is a checkout. */
+  private headRead = false
 
   /** What the folder had checked out when last looked at. */
   private head?: string
@@ -928,6 +1032,7 @@ export class Session {
     this.titleAbort.abort()
     for (const chat of this.chats.values()) chat.dispose()
     this.browsers.dispose()
+    this.marks.dispose()
     this.eachSlice('dispose', (slice) => slice.dispose?.())
   }
 }

@@ -150,7 +150,8 @@ function ProjectPicker({ meta, name, project, picking }: { meta: SessionMeta; na
       <PopoverContent
         side="top"
         align="start"
-        className="w-60 gap-0 p-0"
+        padding="none"
+        className="w-60"
         aria-label="Start session in"
         onOpenAutoFocus={focusPicker}
         onCloseAutoFocus={(e) => {

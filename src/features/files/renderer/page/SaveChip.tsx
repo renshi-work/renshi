@@ -21,12 +21,12 @@ export function SaveChip({ file, onSave }: { file: OpenFile; onSave: () => void 
         side="bottom"
         tooltip="Save"
         shortcut={SHORTCUTS.saveFile.keys}
-        className="h-5.5 gap-1.5 rounded-md pr-2 pl-1.75"
+        className="h-5.5"
         disabled={file.saving || !!file.writing}
         onMouseDown={keepFocus}
         onClick={onSave}
       >
-        <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
+        <span aria-hidden className="mr-0.5 size-1.5 rounded-full bg-foreground" />
         Save
       </ToolbarButton>
     )

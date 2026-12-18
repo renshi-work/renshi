@@ -15,11 +15,13 @@ import { agentArtifactsContract } from '../features/agent-artifacts/shared'
 import { capturesContract } from '../features/captures/shared'
 import { browsersContract } from '../features/browsers/shared'
 import { notificationsContract } from '../features/notifications/shared'
+import { routinesContract } from '../features/routines/shared'
 import { appsContract } from '../features/apps/shared'
 import { vqaImportContract } from '../features/vqa-import/shared'
 import { quotesContract } from '../features/quotes/shared'
 import { mcpServersContract } from '../features/mcp-servers/shared'
 import { tracingContract } from '../features/tracing/shared'
+import { interactiveResultsContract } from '../features/interactive-results/shared'
 import { attachablesContract } from './contracts/attachables'
 import { chatsContract } from './contracts/chats'
 import { projectsContract } from './contracts/projects'
@@ -57,9 +59,11 @@ export const CONTRACTS = {
   captures: capturesContract,
   browsers: browsersContract,
   notifications: notificationsContract,
+  routines: routinesContract,
   apps: appsContract,
   quotes: quotesContract,
   mcpServers: mcpServersContract,
+  interactiveResults: interactiveResultsContract,
   vqaImport: vqaImportContract,
   tracing: tracingContract
 } as const

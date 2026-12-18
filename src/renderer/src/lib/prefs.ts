@@ -7,6 +7,8 @@ export const PREFS = {
   sidebarOpen: 'renshi:sidebar-open',
   /** The project the sidebar's chip shows, a Project.path; none: All projects (App). */
   sidebarProject: 'renshi:sidebar-project',
+  /** The app sidebar's width as dragged, in px (App; sidebar/sidebar-width). */
+  sidebarWidth: 'renshi:sidebar-width',
   /** The sidebar's Working group is open ('false' when closed: AppSidebar). */
   workingOpen: 'renshi:sidebar-working-open',
   /** The sidebar's Settled group is open ('true'; closed by default: AppSidebar). */

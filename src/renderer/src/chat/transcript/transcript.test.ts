@@ -299,6 +299,10 @@ describe('Fold: the rest folds into TurnFold when it holds two items or a note (
     expect(turnFolds(groupTurns([user('u1'), call('t1'), info('i1')], false)[0])).toBe(true)
   })
 
+  it('a call with a page folds alone: its frame is outside', () => {
+    expect(turnFolds(groupTurns([user('u1'), call('t1', 'mcp__m__search', { page: { server: 'm' } }), say('a')], true)[0])).toBe(true)
+  })
+
   it('the same rule live and finished, so the block keeps its shape when the turn ends', () => {
     const items = [user('u1'), call('t1'), say('n1'), call('t2'), say('tail')]
     const live = groupTurns(items, true)[0]
@@ -465,5 +469,17 @@ describe('userMessageText and copiedIds', () => {
     const items = [user('u1'), say('a1'), user('u2')]
     expect([...copiedIds(items, { from: 'c' as never, fromName: 'x', items: 2 })]).toEqual(['u1', 'a1'])
     expect(copiedIds(items, undefined).size).toBe(0)
+  })
+})
+
+describe('what a newer Renshi saved', () => {
+  it('an item keeps its place in the turn, as a quiet line', () => {
+    const [turn] = groupTurns([user('u1'), call('t1'), { id: 'x', kind: 'hologram', ts: at() } as never, call('t2'), say('a1'), end('e')], false)
+    expect(turn.body.map((e) => e.kind)).toEqual(['tool', 'notice', 'tool'])
+    expect(turn.body[1]).toMatchObject({ id: 'x', item: { text: 'Needs a newer Renshi', level: 'info' } })
+    expect(ids(turn.answer)).toEqual(['a1'])
+  })
+  it('a part of a message is copied as what it is', () => {
+    expect(userMessageText({ id: 'u', kind: 'user', text: 'see', ts: 0, parts: [{ text: 'see ' }, { hologramId: 'x' } as never] })).toBe('see [Needs a newer Renshi]')
   })
 })

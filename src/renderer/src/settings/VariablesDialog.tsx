@@ -165,15 +165,15 @@ function VariableField({
   const about = error || row.description
   return (
     <Field data-invalid={!!error || undefined}>
-      <FieldLabel htmlFor={id} className="flex-wrap font-mono text-xs font-normal wrap-anywhere">
-        {row.key}
-        {place && <span className="font-sans text-muted-foreground">{place}</span>}
+      <FieldLabel htmlFor={id} variant="option" className="flex-wrap wrap-anywhere">
+        <span className="font-mono text-xs">{row.key}</span>
+        {place && <span className="text-xs text-muted-foreground">{place}</span>}
       </FieldLabel>
       <InputGroup>
         <InputGroupInput
           ref={inputRef}
           id={id}
-          className="font-mono text-xs"
+          variant="mono"
           type={row.secret && !shown ? 'password' : 'text'}
           autoComplete="off"
           spellCheck={false}

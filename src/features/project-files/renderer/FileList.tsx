@@ -83,7 +83,7 @@ export function FileList({
             aria-label="Search files"
             placeholder="Search files"
             spellCheck={false}
-            className="text-2sm md:text-2sm"
+            textSize="sm"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -106,9 +106,9 @@ export function FileList({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant="quiet"
               size="icon-sm"
-              className="w-6.5 text-muted-foreground"
+              className="w-6.5"
               aria-label="Collapse all folders"
               disabled={searching}
               onClick={folders.collapseAll}

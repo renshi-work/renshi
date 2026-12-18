@@ -53,31 +53,70 @@ export interface ModelCapabilities {
   fast: boolean
   /** It runs in the agent's Auto permission mode (Claude Code's classifier). */
   auto: boolean
+  /** False when the user's organization turned Full access off (Codex's managed policy); absent: allowed. */
+  fullAccess?: boolean
+}
+
+/** An effort level as the agent names and describes it (ACP names its levels, Codex and ACP describe them). */
+export interface EffortOption {
+  id: string
+  /** The agent's own name for it; absent: `effortLabel`. */
+  name?: string
+  description?: string
+}
+
+/** A model's Fast as the agent names it (Codex's `priority` service tier). */
+export interface FastOption {
+  name: string
+  description?: string
 }
 
 /** A model an agent lists, with what it can be asked for. */
 export interface CatalogModel extends ModelCapabilities {
   id: string
+  /** The agent's own name for it, untouched; the id when it gives none. */
   label: string
+  /** What the agent says of it, in its words (Claude Code, Codex, ACP; Copilot says nothing). */
+  description?: string
+  /** `efforts` with the agent's names and descriptions, when it gives any. */
+  effortOptions?: EffortOption[]
+  /** Fast as the agent names it, when it does; absent on a model with Fast: "Fast". */
+  fastOption?: FastOption
   /** Other names the agent knows it by (Claude Code's `opus` for the current Opus). */
   aliases?: string[]
   /** When it first appeared in the agent's list, for a model that came out after Renshi knew that list: "New" in the pickers. */
   newSince?: number
 }
 
-/** An agent's models: what its installed CLI lists, else the last list saved, else the one shipped with Renshi. */
+/** An organization's limits on an agent (Codex's managed policy). */
+export interface AgentPolicy {
+  /** False: Full access is turned off. */
+  fullAccess: boolean
+}
+
+/**
+ * An agent's models: what its installed CLI answered in this run of the app, never a list shipped with Renshi nor one
+ * saved by an earlier run. `loading`: not read yet (or read again after a failure); `failed`: it could not say, `error`
+ * in its words.
+ */
 export interface AgentCatalog {
-  source: 'live' | 'saved' | 'fallback'
-  /** In the agent's order. Never empty for an agent with a fallback list. */
+  state: 'loading' | 'live' | 'failed'
+  /** In the agent's order; empty unless `live`. */
   models: CatalogModel[]
   /** The agent lists every model it runs: only then is a model missing from `models` no longer offered. */
   complete: boolean
-  /** When the agent gave this list (none: the fallback). */
+  /** When the agent gave this list. */
   readAt?: number
-  /** The list is being read again. */
+  /** A live list is being read again. */
   refreshing?: boolean
-  /** The agent did not answer the last time it was asked. */
-  failed?: boolean
+  /** With `failed`: what the agent said, at most 300 characters; absent when it said nothing. */
+  error?: string
+  /** The model the agent runs by default (one of `models`). */
+  defaultModel?: string
+  /** The models of the last list an earlier read gave: names and options of a model in use, never offered. */
+  remembered: CatalogModel[]
+  /** What the user's organization allows, when the agent says. */
+  policy?: AgentPolicy
 }
 
 export type AgentCatalogs = Record<ProviderId, AgentCatalog>
@@ -127,9 +166,9 @@ export type AgentAction =
 /** What a chat runs on, as the model pickers show it. */
 export interface ModelValue {
   provider: ProviderId
-  /** Always a concrete model id: callers fill in the app's default (`agentDefaults`). */
+  /** A model id, filled in by callers (`resolvedDefaults`); `''`: the CLI's default, its list not read yet. */
   model: string
-  /** Always a concrete effort level, like `model`. */
+  /** An effort level, like `model`. */
   effort: string
   fast: boolean
 }

@@ -5,6 +5,7 @@ import type { AppKeyRequest } from '../../features/apps/shared'
 import type { Attachable } from '../attachables'
 import type { AgentItem, AgentQuestion } from './agents'
 import type { ChatId } from './ids'
+import type { MessageOrigin } from './telemetry'
 
 /**
  * A message as the composer writes it: text, and attachments where they were put
@@ -20,6 +21,8 @@ export interface QueuedMessage {
   id: string
   parts: Array<{ text: string } | { artifactId: string }>
   createdAt: number
+  /** Who sent it and with what, for `message_sent` when it goes out. Unset: a retry (`message_retried`), or older versions. */
+  origin?: MessageOrigin
 }
 
 export type TranscriptItem =
@@ -51,4 +54,8 @@ export interface PermissionRequest {
   questions?: AgentQuestion[]
   /** Set when check_app waits for keys of the app being built: answered with `answerAppKeys`. */
   appKey?: AppKeyRequest
+  /** Set when an agent's call runs a command for the session (`Chat.approveJob`), by main only: what the card says instead of `input`. */
+  job?: { title: string; /** Another environment than the session's, by name. */ environment?: string }
+  /** A page an MCP server shipped asked for this call, not the agent: that server's name. */
+  page?: string
 }

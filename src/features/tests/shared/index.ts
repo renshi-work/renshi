@@ -1,6 +1,5 @@
 import { defineContract } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
-import type { Project } from '../../../shared/core/projects'
 import type { TestBatch, TestCatalog } from './types'
 
 export type * from './types'
@@ -11,8 +10,6 @@ export { isTestBatch, isTestCaseSelection, testBatchSharedKind, testCasesSharedK
  * session; `file` is relative to the batch's folder.
  */
 export interface TestsCalls {
-  /** Looks for Playwright again in a project's folder and saves what it found. */
-  detect(projectPath: string): Promise<Project>
   /** The test cases of the session's folder; listed again with `refresh` (or when none are cached). */
   list(sessionId: string, refresh?: boolean): Promise<TestCatalog>
   /** Runs the given cases (all of them when empty) as a new batch, shown in Test Results. */
@@ -31,7 +28,6 @@ export interface TestsCalls {
 
 export const testsContract = defineContract<TestsCalls>('tests', {
   calls: {
-    detect: 'invoke',
     list: 'invoke',
     run: 'invoke',
     stop: 'invoke',

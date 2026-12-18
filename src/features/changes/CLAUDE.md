@@ -26,7 +26,7 @@ status under the message box (`BranchStatus`), and the git polling both read.
   and leaves every other file as it is.
 - What it lists (`ChangesView`, `changes-view.ts`): **Uncommitted**, **All changes** (since the branch left its target,
   committed or not, untracked files included) or one commit's files. `shownView` is the rule: the user's pick (kept per
-  session until Renshi quits) while it has something to show (a commit: while git can read it, listed or not), else Uncommitted while there are files, else All changes.
+  session until Renshi quits) while it has something to show (Uncommitted: always, an empty list on a clean tree; a commit: while git can read it, listed or not), else Uncommitted while there are files, else All changes.
   What leads to the tab for the latest work (both counts of the place line, Commit…, Files' Diff) drops the pick
   (`showLatestChanges`). "No changes yet" fills the tab only for a separate copy
   whose base is known, with no file, no commit and no target chosen (`nothingChanged`): elsewhere the menu stays, to pick another target.

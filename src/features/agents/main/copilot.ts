@@ -17,11 +17,13 @@ import type { AgentCommand, BackgroundTask, PermissionMode } from '../../../shar
 import { isNoProfile } from '../../../shared/core/no-profile'
 import { fileExtension } from '../../files/shared'
 import { NATIVE_IMAGE_TYPES } from '../../uploads/shared'
-import { agentPermission, fitEffort, launchOptions, sessionDefaults } from '../shared'
+import { agentPermission, fitEffort, launchOptions } from '../shared'
 import { copilotClient, stopCopilotClient } from './copilot-cli'
+import { COPILOT_PAGES, CopilotPages, copilotWholeResult } from './copilot-pages'
 import { writesAgentConfig, writesInside } from './agent-config'
 import { agentCatalogs } from './catalog'
 import { agentsHost } from './host'
+import { PageAsking } from './page-asking'
 import type { ReportedServer, Runner, RunnerChange, RunnerConnectors, RunnerHost } from './runner'
 import { runnablePath, startFailure } from './status'
 import type { TurnErrorCause } from './tested-versions'
@@ -56,7 +58,9 @@ export function copilotMcpServers(servers: Partial<Record<AppServer, string>>, c
     config[name] = { type: 'http', url, ...(timeout && { timeout: timeout * 1000 }) }
   }
   // Their Ask tools wait for the user in the app.
-  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000 }
+  // `deferTools: 'never'` (an app's server that says `always`) is in the runtime's config (generated/rpc.d.ts), not yet in
+  // the SDK's own type; the SDK sends the config as it is (`toWireMcpServers`).
+  for (const c of connectors.servers) config[c.name] = { type: 'http', url: c.url, timeout: CONNECTOR_TIMEOUT_S * 1000, ...(c.always && ({ deferTools: 'never' } as object)) }
   return config
 }
 
@@ -195,7 +199,7 @@ export function copilotTurnFailure(err: unknown, aborted: boolean): { error: str
 }
 
 /** A permission request as the prompt shows it: a familiar tool name and input. */
-function permissionPrompt(request: PermissionRequest): { name: string; input: unknown; canAlwaysAllow: boolean } {
+export function permissionPrompt(request: PermissionRequest): { name: string; input: unknown; canAlwaysAllow: boolean } {
   switch (request.kind) {
     case 'shell':
       return {
@@ -203,12 +207,15 @@ function permissionPrompt(request: PermissionRequest): { name: string; input: un
         input: { command: request.fullCommandText, description: request.intention },
         canAlwaysAllow: request.canOfferSessionApproval
       }
-    case 'write':
+    case 'write': {
+      const others = [...new Set(writtenPaths(request))].filter((path) => path && path !== request.fileName)
       return {
         name: 'Edit',
-        input: { file_path: request.fileName, diff: request.diff, description: request.intention },
+        // `changes`: every other file it writes, for what judges the request by its files (a routine's allowances).
+        input: { file_path: request.fileName, diff: request.diff, description: request.intention, ...(others.length && { changes: others.map((path) => ({ path })) }) },
         canAlwaysAllow: request.canOfferSessionApproval
       }
+    }
     case 'read':
       return { name: 'Read', input: { file_path: request.path, description: request.intention }, canAlwaysAllow: false }
     case 'url':
@@ -285,6 +292,18 @@ export class CopilotRunner implements Runner {
   private toolCounts = new Map<string, number>()
   private serversRead: Promise<void> | undefined
   private serversChanged = false
+  /** Asks before a page's tool call, which Copilot runs without asking anyone. */
+  private asking = new PageAsking({
+    provider: 'copilot',
+    mode: () => this.host.chat.permissionMode,
+    requestPermission: (...args) => this.host.requestPermission(...args)
+  })
+  /** The pages its MCP servers ship (features/interactive-results). */
+  readonly pages = new CopilotPages({
+    session: () => this.session,
+    own: (server) => this.servers.has(server),
+    allows: (server, tool, args) => this.asking.allows(server, tool, args)
+  })
 
   constructor(private host: RunnerHost) {}
 
@@ -300,7 +319,8 @@ export class CopilotRunner implements Runner {
     const bare = isNoProfile(this.host.profile)
     const appRepo = this.host.appRepository()
 
-    const client = copilotClient(executable, this.host.env(), meta.cwd)
+    // The runtime's flag for servers' pages; the session asks for them too (`COPILOT_PAGES`).
+    const client = copilotClient(executable, { ...this.host.env(), [COPILOT_PAGES.env]: 'true' }, meta.cwd)
     // Set before starting, so a dispose meanwhile stops it; each await below also checks.
     this.client = client
     const abandoned = async () => {
@@ -318,7 +338,7 @@ export class CopilotRunner implements Runner {
     const { model, effort } = launchOptions(settings, agentCatalogs(), chat)
     this.model = model
     this.toldNoVision = false
-    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || sessionDefaults(settings, 'copilot').effort, effort)
+    const reasoningEffort = await this.supportedEffort(client, model, chat.effort || effort || '', effort)
     await abandoned()
 
     // The app's own servers this chat's profile gets and the installed apps' connectors, then the user's own connector
@@ -347,7 +367,7 @@ export class CopilotRunner implements Runner {
       skills: { ...(!bare && { directories: [join(this.host.skillsPluginDir(), 'skills')] }), disabledSkills: GITHUB_BROWSER_SKILLS },
       filesystem: appRepo ? { additionalDirectories: [appRepo] } : undefined,
       // GitHub's own browser and computer-use plugins are off here: agents use Renshi's browsers.
-      mcp: { servers, disabledServers },
+      mcp: { servers, disabledServers, enableApps: true },
       permissions: { onRequest: (request) => this.decide(request) },
       // Its ask_user tool: one question, its choices, a typed answer when allowed.
       interaction: { onUserInputRequest: async (request) => {
@@ -583,11 +603,14 @@ export class CopilotRunner implements Runner {
       case 'tool.execution_start': {
         this.finishStreaming()
         const { name, input } = copilotToolRow(event.data)
+        // Before its row: the chat asks at once whether its server ships a page.
+        this.pages.started(event.data)
         this.host.upsert({ id: event.data.toolCallId, kind: 'tool', name, input, status: 'running', ts: Date.now() })
         break
       }
       case 'tool.execution_complete': {
-        this.host.toolEnded(event.data.toolCallId, copilotToolResult(event.data))
+        const whole = copilotWholeResult(event.data)
+        this.host.toolEnded(event.data.toolCallId, { ...copilotToolResult(event.data), ...(whole && { whole }) })
         break
       }
       case 'assistant.usage': {
@@ -704,6 +727,8 @@ export class CopilotRunner implements Runner {
     this.subagents.clear()
     this.unclaimed = []
     this.toolCounts.clear()
+    this.pages.reset()
+    this.asking.reset()
     this.host.setBackground([])
     this.host.setMcpServers(null)
     if (client) await stopCopilotClient(client)
@@ -717,6 +742,7 @@ export class CopilotRunner implements Runner {
   dispose() {
     this.disposed = true
     this.turn.abort()
+    this.asking.reset()
     const { session, client } = this
     this.session = null
     this.client = null

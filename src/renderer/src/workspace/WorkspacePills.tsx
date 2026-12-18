@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger
 } from '@renshi/design/components/dropdown-menu'
 import { PopoverAnchor } from '@renshi/design/components/popover'
-import { BrowserNameField, NewBrowserItems, NewIdentityPopover, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
+import { BrowserNameField, NewBrowserItems, NewIdentityPopover, useNewIdentityNaming, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { ChatBadge } from '@/chat/ChatBadge'
 import { useReorderDrag } from '@/hooks/use-reorder-drag'
 import { pillKeyMove } from '@/lib/pill-keys'
@@ -96,7 +96,7 @@ export function WorkspacePills({
   // Hidden, the tabs share the bar with the chats and the button weighs in the sharing: no width is sure to come back.
   const overflow = useRowOverflow(row, hidden ? 0 : ALL_TABS_WIDTH)
   const { over, dragProps } = useReorderDrag<PillKey>(WORKSPACE_PILL_DRAG_TYPE, (key, target, side) => dispatch({ type: 'reorder', key, target, side }))
-  const [naming, setNaming] = useState(false)
+  const { naming, setNaming, onNewIdentity, onCloseAutoFocus } = useNewIdentityNaming()
 
   const pillElement = (key: PillKey) => list.current?.querySelector<HTMLElement>(`[data-workspace-pill="${CSS.escape(key)}"]`)
   /** How a tab looks on its pill (`active`: the one shown) and in All tabs; null while nothing is known of it. */
@@ -258,17 +258,17 @@ export function WorkspacePills({
             <PopoverAnchor asChild>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="ghost"
+                  variant="quiet"
                   size="icon-sm"
-                  className="shrink-0 text-muted-foreground app-no-drag"
+                  className="shrink-0 app-no-drag"
                   aria-label="Open in the workspace"
                 >
                   <PlusIcon className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
             </PopoverAnchor>
-            {/* Focus goes to the name field, not back to the +, when "New identity…" closes the menu. */}
-            <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={(e) => naming && e.preventDefault()}>
+            {/* After "New identity…" (in the submenu: picking closes the whole menu), the menu closed opens the name field. */}
+            <DropdownMenuContent align="start" className="w-60" onCloseAutoFocus={onCloseAutoFocus}>
               {menuGroups(items).map((group, i) => (
                 <DropdownMenuGroup key={i}>
                   {i > 0 && <DropdownMenuSeparator />}
@@ -282,7 +282,7 @@ export function WorkspacePills({
                             {label}
                           </DropdownMenuSubTrigger>
                           <DropdownMenuSubContent className="w-52">
-                            <NewBrowserItems project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} onNewIdentity={() => setNaming(true)} />
+                            <NewBrowserItems project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} onNewIdentity={onNewIdentity} />
                           </DropdownMenuSubContent>
                         </DropdownMenuSub>
                       )
@@ -316,9 +316,9 @@ function WorkspaceToggle({ shown, onToggle }: { shown: boolean; onToggle: () => 
   )
 }
 
-/** The + menu's sections: New browser, the tabs, the apps' views, Terminal and Run. */
+/** The + menu's sections: New browser, the tabs with the apps' views among them, Terminal and Run. */
 function menuGroups(items: WorkspaceLaunchItem[]): WorkspaceLaunchItem[][] {
-  const section = (item: WorkspaceLaunchItem) => (item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind)
+  const section = (item: WorkspaceLaunchItem) => (item.kind === 'terminal' || item.kind === 'run' ? 'shell' : item.kind === 'app' ? 'tab' : item.kind)
   const groups: WorkspaceLaunchItem[][] = []
   items.forEach((item, i) => {
     if (i > 0 && section(item) === section(items[i - 1])) groups.at(-1)!.push(item)
@@ -435,12 +435,12 @@ function Pill({
         <Button
           // Not `ghost`, whose hover in the dark theme hardly shows on the pill's own fill.
           variant="sidebar"
-          size="icon-xs"
+          size="icon-2xs"
           // Delete closes from the keyboard: the × is not a stop of its own in the tablist.
           tabIndex={-1}
           className={cn(
             // Hidden, it takes no press; at once, where the button's transition would keep it a moment.
-            '-ml-0.5 size-4 rounded-sm text-muted-foreground transition-none group-has-[input]/workspace-pill:invisible hover:bg-foreground/10',
+            '-ml-0.5 transition-none group-has-[input]/workspace-pill:invisible',
             !active && 'invisible group-hover/workspace-pill:visible'
           )}
           aria-label={`Close ${name}`}

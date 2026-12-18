@@ -14,6 +14,18 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('starts a new install on no model: each agent’s CLI default, once read', () => {
+    const fresh = settingsFromFile({})
+    expect(fresh.loadout).toEqual([])
+    expect(Object.values(fresh.agents).map((a) => a.model)).toEqual(['', '', '', ''])
+  })
+
+  it('keeps the models a file saved, as picked', () => {
+    const saved = settingsFromFile({ agents: { codex: { model: 'gpt-6-sol', effort: 'low' } }, loadout: [{ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: false }] })
+    expect(saved.agents.codex).toMatchObject({ model: 'gpt-6-sol', effort: 'low' })
+    expect(saved.loadout).toEqual([{ provider: 'codex', model: 'gpt-6-sol', effort: 'low', fast: false }])
+  })
+
   describe('the default permission mode', () => {
     it('is Auto on a new install', () => {
       expect(settingsFromFile({})).toMatchObject({ defaultPermissionMode: 'auto', autoPermissionDefault: true })
@@ -45,6 +57,14 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({ tracing: 'on' }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
     expect(settingsFromFile({ tracing: { enabled: 'yes', tool: 'jaeger' } }).tracing).toEqual(DEFAULT_SETTINGS.tracing)
     expect(DEFAULT_SETTINGS.tracing.enabled).toBe(false)
+  })
+
+  it('gives each installed app a short name once: what its connector was called, which a rename leaves alone', () => {
+    const app = (id: string, name: string) => ({ id, app: 'vqa/linear', name, createdAt: 0, views: [] })
+    const once = settingsFromFile({ apps: [app('a', 'Linear · Acme'), app('b', 'Linear · Acme')] })
+    expect(once.apps.map((a) => a.slug)).toEqual(['linear-acme', 'linear-acme-2'])
+    const renamed = { ...once, apps: once.apps.map((a) => ({ ...a, name: 'Other' })) }
+    expect(settingsFromFile(JSON.parse(JSON.stringify(renamed)) as Record<string, unknown>).apps.map((a) => a.slug)).toEqual(['linear-acme', 'linear-acme-2'])
   })
 
   it('keeps fields it does not know (a newer Renshi wrote them)', () => {
@@ -185,6 +205,25 @@ describe('settingsFromFile', () => {
 
     it('falls back to the default profile when none is saved', () => {
       expect(settingsFromFile({ defaultProfile: '' }).defaultProfile).toBe(DEFAULT_SETTINGS.defaultProfile)
+    })
+  })
+
+  describe('where links open', () => {
+    const browserIdentities = [{ id: 'work', name: 'Work', createdAt: 1 }]
+    const linksOpenIn = (saved?: unknown) => settingsFromFile({ browserIdentities, ...(saved !== undefined && { linksOpenIn: saved }) }).linksOpenIn
+
+    it('is the main browser in a file saved before the setting, or one that makes no sense', () => {
+      for (const saved of [undefined, null, 'work', {}, { kind: 'chrome' }, { kind: 'identity' }]) expect(linksOpenIn(saved)).toEqual({ kind: 'main' })
+    })
+
+    it('is kept as chosen', () => {
+      for (const saved of [{ kind: 'main' }, { kind: 'private' }, { kind: 'private', deleted: 'Admin' }, { kind: 'identity', identity: 'work' }]) expect(linksOpenIn(saved)).toEqual(saved)
+    })
+
+    it('is Private when the identity is gone (an older Renshi deleted it), and stays so', () => {
+      const once = linksOpenIn({ kind: 'identity', identity: 'gone' })
+      expect(once).toEqual({ kind: 'private', deleted: '' })
+      expect(linksOpenIn(once)).toEqual(once)
     })
   })
 

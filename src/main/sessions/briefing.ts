@@ -9,21 +9,22 @@ import { isCommitId, refLabel } from '../../shared/core/git-refs'
 import { checkSignInAddress } from '../../shared/core/http-sign-in'
 import { sessionArtifactsDir, sessionContextDir, sessionFilesDir } from '../../shared/core/session-files'
 import { contextSkills as projectContextSkills, skillsBriefing, skillsPlugin } from '../../features/skills/main'
-import { projectSkills } from '../../features/skills/shared'
+import { hasOwnSkill, skillFolder } from '../../features/skills/shared'
 import { chatProfile, hasAppTools, isNoProfile } from '../../shared/profiles'
 import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { ContextSkill, ContextVariable } from '../../shared/core/context'
 import { isMac, isWindows, osName } from '../platform'
-import { getProject } from '../projects/projects'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing, projectIdentities } from '../../features/browsers/main'
 import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
-import { appPagesBriefing, connectorBriefing, type ChatConnector } from '../../features/apps/main'
+import { serverTitle } from '../../features/apps/shared'
+import { appPagesBriefing, builtInTestsReason, connectorBriefing, hasPreviewSkills, testingConfigOf } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
 import { automatedTestsSection, pickConfig } from '../../features/tests/main'
 import { agentArtifactsSection } from '../../features/agent-artifacts/main'
 import { resultsSection } from '../../features/findings/main'
 import { isNoProject } from '../../shared/core/no-project'
+import { sessionSkills } from './skills'
 import { briefingText, inlineValue, type Briefing, type BriefingSection, type Facts, type SectionFacts, type SectionId, type VariableRules } from './briefing-changes'
 
 /** The session's own context folder (git-ignored, see context.ts). */
@@ -35,9 +36,12 @@ export const filesDir = (meta: SessionMeta) => join(meta.cwd, ...sessionFilesDir
 /**
  * The `renshi` plugin of the sessions working in a folder (the project's skills and the manifest, context.ts), in Renshi's
  * data folder: outside every folder an agent, a browser tool or project code may write, so nothing can plant hooks in it.
+ * A session building an app that brings skills has one of its own: no other session in the folder gets them.
  */
-export const skillsPluginDir = (meta: Pick<SessionMeta, 'cwd'>) =>
-  join(app.getPath('userData'), 'agent-context', createHash('sha256').update(resolve(meta.cwd)).digest('hex').slice(0, 16))
+export const skillsPluginDir = (meta: Pick<SessionMeta, 'id' | 'cwd'>) => {
+  const whose = hasPreviewSkills(meta.id) ? `${resolve(meta.cwd)}\0${meta.id}` : resolve(meta.cwd)
+  return join(app.getPath('userData'), 'agent-context', createHash('sha256').update(whose).digest('hex').slice(0, 16))
+}
 
 /** The session's folder as a chat's agent sees it now: what is checked out, and who else works in the project folder. */
 export interface FolderFacts {
@@ -180,7 +184,7 @@ const variablesFacts = (variables: ContextVariable[], appTools: boolean, noProje
 
 /** The app's skills for this session, rendered with the project's values. */
 export function contextSkills(meta: SessionMeta, chat: ChatMeta): ContextSkill[] {
-  return projectContextSkills(getSettings(), meta.project, chat.provider)
+  return projectContextSkills(sessionSkills(meta), meta.project, chat.provider)
 }
 
 function contextSection(meta: SessionMeta, chat: ChatMeta, hasVariables: boolean): string {
@@ -203,11 +207,12 @@ function skillsSection(meta: SessionMeta, chat: ChatMeta, skills: ContextSkill[]
 /** The skills as the Context tab shows them too (`sessionContext`), each with a hash of the files the agent reads. */
 function skillsFacts(meta: SessionMeta, skills: ContextSkill[]): SectionFacts['skills'] | undefined {
   if (!skills.length) return undefined
-  const files = Object.entries(skillsPlugin(getSettings(), meta.project).files)
+  const files = Object.entries(skillsPlugin(sessionSkills(meta), meta.project).files)
   return {
+    ...(hasPreviewSkills(meta.id) && { dir: skillsPluginDir(meta) }),
     skills: skills.map((skill) => {
       const hash = createHash('sha256')
-      for (const [file, content] of files) if (file.startsWith(`skills/${skill.name}/`)) hash.update(`${file}\0${content}\0`)
+      for (const [file, content] of files) if (file.startsWith(`skills/${skillFolder(skill.name)}/`)) hash.update(`${file}\0${content}\0`)
       return { ...skill, content: hash.digest('hex').slice(0, 16) }
     })
   }
@@ -300,8 +305,9 @@ function appRepositorySection(path: string | undefined): string {
   return `\n# Application source\nThe source code of the application under test is in a separate repository at ${path} (the project folder may only hold tests). Reading it is optional: look there when you need to understand intended behaviour, routes, API contracts, validation rules, feature flags or seed data, or to locate the code behind a bug. Treat it as read-only: do not edit files, switch branches, commit or install anything there unless the user asks.\n`
 }
 
-/** The project's Playwright config, as the session's tests use it (features/tests). */
-const testConfig = (meta: SessionMeta) => pickConfig(getProject(meta.project)?.tests, getSettings().projects[meta.project]?.testConfig)
+/** The built-in tests' config of the session's folder, only while they stand in for the Testing app (which says what it does in its own server's line). */
+const testConfig = (meta: SessionMeta) =>
+  builtInTestsReason(meta.project) ? pickConfig(meta.tests, testingConfigOf(meta.project) ?? getSettings().projects[meta.project]?.testConfig) : undefined
 
 /** The name the user asked to be called in onboarding (Settings → General). */
 function userSection(): string {
@@ -315,7 +321,7 @@ function computerSection(meta: SessionMeta): string {
     ? 'PowerShell: write commands for the user in PowerShell syntax, and prefer winget for installing tools'
     : basename(process.env.SHELL || (isMac ? 'zsh' : 'bash'))
   // No project has no project to set up, nor the tools the skill uses.
-  const skill = !isNoProject(meta.project) && projectSkills(getSettings(), meta.project).some((s) => s.name === 'set-up-project')
+  const skill = !isNoProject(meta.project) && hasOwnSkill(getSettings(), meta.project, 'set-up-project')
     ? ' When the user asks to set up or change the project, or a tool, package or variable is missing, follow the set-up-project skill.'
     : ''
   return `\n# This computer
@@ -408,7 +414,7 @@ const present = (sections: BriefingSection[]): Briefing => ({ sections: sections
  * A section has facts only while it says something (a section gone is one without): a change a section does not state
  * must not be one of its facts, or an agent is told of something it never heard of.
  */
-export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): Briefing {
+export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Parameters<typeof connectorBriefing>[0]): Briefing {
   const settings = getSettings()
   const profile = chatProfile(settings, chat)
   const variables = contextVariables(meta)
@@ -440,7 +446,7 @@ export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFact
     section('profile', base ? `${base}\n` : ''),
     section('browsers', browserSection(meta), browserFacts(meta)),
     section('tools', otherToolsSection(meta, connectorBriefing(connectors) + pages), {
-      connectors: connectors.map(({ name, label, building }) => ({ name, label, building })),
+      connectors: connectors.map((c) => ({ name: c.name, label: serverTitle(c), building: c.building, about: c.about })),
       pages: pages || undefined
     }),
     section('settings', settingsSection(chat, meta)),
@@ -462,7 +468,7 @@ export function briefingOf(meta: SessionMeta, chat: ChatMeta, folder: FolderFact
 }
 
 /** The chat's briefing as its agent reads it when it starts now. */
-export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Pick<ChatConnector, 'name' | 'label' | 'building'>[]): string {
+export function chatBriefing(meta: SessionMeta, chat: ChatMeta, folder: FolderFacts, connectors: Parameters<typeof connectorBriefing>[0]): string {
   return briefingText(briefingOf(meta, chat, folder, connectors))
 }
 

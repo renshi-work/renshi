@@ -4,7 +4,8 @@
 import type { ChatId } from '../../../shared/core/ids'
 import type { ProviderId } from '../../../shared/core/agents'
 import type { NotificationAlerts, NotificationSettings } from '../../notifications/shared'
-import type { AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
+import type { AppSettingValue, AppSettingValues } from './setting-values'
+import type { AppConnectors, AppConnectorState, AppItemData, AppItemOrigin, AppKeyCheck, AppPreviewState, AppRepository, ConnectorAccess, ConnectorUse } from './apps'
 
 /** An app's item a session is on. */
 export interface SessionAppItem {
@@ -31,7 +32,10 @@ export interface AppItem extends AppItemOrigin {
   source?: string
   /** The session was started on it: its app knows already (`tellAppOfSession`). */
   started?: true
+  /** `files` and `image` are the copies, relative to `dir` (main/files/item-files.ts). */
   item: AppItemData
+  /** The files that could not come, one line each: its name, then why. */
+  leftOut?: string[]
 }
 
 /** One named copy of an app (./apps.ts): its own keys, database and views. */
@@ -41,7 +45,14 @@ export interface AppInstallation {
   app: string
   /** "Linear", "Linear · Acme": shown only where there are several installations of the app. */
   name: string
+  /**
+   * Its short name, fixed at install (`slugOfName`): its servers and skills are called after it
+   * (`release_desk_testrail`, `testing:set-up`), whatever it is renamed to. Read with `installationSlug`.
+   */
+  slug?: string
   createdAt: number
+  /** When each skill it brings first came, by name: of two skills the agents would mix up, the first keeps its name. */
+  skillsSince?: Record<string, number>
   /** The folder artifact the app was installed from: "Edit with the agent" goes back there. */
   builtIn?: { sessionId: string; artifactId: string }
   /** When its app's files were last installed or updated: the places showing it compile it again. */
@@ -55,7 +66,11 @@ export interface AppInstallation {
   /** Where each secret key may go (`AppKeyDef.hosts` patterns), frozen by main when the user entered it (`keyHostsOf`). */
   keyHosts?: Record<string, string[]>
   views: AppView[]
-  /** Its connector (an app whose manifest has `mcp`): the tools listed, the user's choices. */
+  /** Its settings Renshi draws (`AppManifest.fields`): what was chosen, for the app and per project. */
+  settings?: AppSettingValues
+  /** Its app's MCP servers (manifest `mcp`), by name: the tools listed, the user's choices. Read with `savedConnectors`. */
+  connectors?: AppConnectors
+  /** The `default` one again, where it was before `connectors`: written for an older Renshi, read only without `connectors`. */
   connector?: AppConnectorState
   /**
    * Its server.ts runs with all of Node: the user allowed its preview that (`AppPreviewState.allowed`), carried by the
@@ -72,8 +87,10 @@ export interface AppView {
   id: string
   name: string
   place: AppPlace
-  /** `sessions` only: the project whose sessions show it (Project.path); unset = every session. */
+  /** `sessions` only: the project whose sessions show it (Project.path); unset = every session. Before `projects`: read with `viewProjects`. */
   project?: string
+  /** `sessions` only: the projects whose sessions show it; unset = every project. */
+  projects?: string[]
   /** The app's router path with its query: `/issues?tab=assigned`. */
   path: string
 }
@@ -82,12 +99,14 @@ export interface AppView {
 export interface AppsSettingsPart {
   /** Installed apps, each with its views. */
   apps: AppInstallation[]
-  /** Apps' previews in sessions, before their first installation: their own keys and connector (`AppPreviewState`). */
+  /** Apps' previews in sessions, before their first installation: their own keys and servers' state (`AppPreviewState`). */
   appPreviews?: Record<string, AppPreviewState>
   /** The Git repositories apps are shared from. */
   appRepositories: AppRepository[]
   /** The order the user dragged the views into (view ids, every place); views not in it follow, by installation. */
   viewOrder: string[]
+  /** Included apps marked preinstalled that were installed, or left out, once: none comes back by itself. */
+  preinstalledApps?: string[]
   /** An app that moves (shared, copied) takes what its notifications do along (`app.move`). */
   notifications: NotificationSettings
 }
@@ -104,15 +123,29 @@ export type AppAction =
   | { type: 'app.view.save'; installation: string; view: AppView }
   /** Removes one view of an installation. */
   | { type: 'app.view.remove'; installation: string; view: string }
+  /** One of an app's settings Renshi draws, for a project where the field says so; null unsets it. `installation` = a holder id (an installation's, or a preview's). */
+  | { type: 'app.setting'; installation: string; id: string; project?: string; value: AppSettingValue | null }
+  /** Included apps marked preinstalled this Renshi decided about (main only). */
+  | { type: 'app.preinstalled'; apps: string[] }
+  /**
+   * A project was added (main only): the sessions views in "All projects" keep to `projects`, those there before, so a
+   * new project starts without them.
+   */
+  | { type: 'app.views.pin'; projects: string[] }
   /** The views in the order they show (a drag in the sidebar). */
   | { type: 'app.view.order'; views: string[] }
-  /** What the agent may do with some of a connector's tools (a tool, or every tool of a group); `installation` = a holder id (an installation's, or a preview's). */
-  | { type: 'app.connector.access'; installation: string; access: Record<string, ConnectorAccess> }
-  /** Which connector an agent uses for the installation's service. */
-  | { type: 'app.connector.agent'; installation: string; provider: ProviderId; use: ConnectorUse }
-  /** The Connector tab was opened: its "New" marks are seen. */
-  | { type: 'app.connector.seen'; installation: string }
-  /** A preview's own keys and connector (main only: keys go through changeAppKeys); null forgets it. */
+  /**
+   * What the agent may do with some tools of one of the app's servers (a tool, or every tool of a group); `installation` =
+   * a holder id (an installation's, or a preview's), `server` = its name in the manifest, here and in the three below.
+   */
+  | { type: 'app.connector.access'; installation: string; server: string; access: Record<string, ConnectorAccess> }
+  /** Which server an agent uses for the service: its own, or the app's. */
+  | { type: 'app.connector.agent'; installation: string; server: string; provider: ProviderId; use: ConnectorUse }
+  /** A server given to the agents or not, its tools' choices kept. */
+  | { type: 'app.connector.off'; installation: string; server: string; off: boolean }
+  /** The Tools tab was opened: the server's "New" marks are seen. */
+  | { type: 'app.connector.seen'; installation: string; server: string }
+  /** A preview's own keys and servers (main only: keys go through changeAppKeys); null forgets it. */
   | { type: 'app.preview.save'; id: string; preview: AppPreviewState | null }
   /** A preview's Alerts tab: its general switches, or one kind's (`id` = its holder id). */
   | { type: 'app.preview.alerts'; id: string; kind?: string; patch: Partial<NotificationAlerts> }

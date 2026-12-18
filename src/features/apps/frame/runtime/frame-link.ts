@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { StartSessionOptions } from '@renshi/app-sdk'
-import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
-import type { FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import { APP_OBJECT_DRAG_TYPE, type AppFetchRequest, type AppFetchResponse, type AppFile, type AppItemData, type AppReport, type AppSqlRequest } from '../../shared'
+import type { FrameAttached, FrameState, FrameStart, LegacyApiEvent, SharedQueryState } from '../../shared/frame'
+import { PageCommands } from '../commands'
 import { dragItem } from '../drag'
 import type { FramePort } from '../port'
 import type { LegacyApiHost } from './legacy-api'
@@ -21,7 +22,14 @@ export interface FrameLink extends PageLink {
  * app, renderer/host/frame-host.ts), Renshi's state as the parent pushes it. Nothing here names an app or reads
  * `window.api`.
  */
-export function frameLink(port: FramePort, start: FrameStart): FrameLink {
+export function frameLink(
+  port: FramePort,
+  start: FrameStart,
+  commands = new PageCommands(
+    (groups) => port.tell('commands', { groups }),
+    () => port.tell('shortcuts', {})
+  )
+): FrameLink {
   let state = start.state
   const listeners = new Set<() => void>()
   const viewState = new Map(Object.entries(start.viewState))
@@ -54,6 +62,8 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
   port.on('stale', () => {
     for (const cache of caches.values()) cache.stale()
   })
+  // ⌘K ran one of the page's commands.
+  port.on('command', ({ id, group }) => void commands.run(id, group))
   port.on('legacyEvent', ({ event }) => {
     for (const l of [...legacyListeners]) l(event)
   })
@@ -72,32 +82,49 @@ export function frameLink(port: FramePort, start: FrameStart): FrameLink {
     useChatOnScreen: () => useField('chatOnScreen'),
     useChats: () => useField('chats'),
     currentProject: () => state.currentProject,
+    useSetting: (id: string) => useSyncExternalStore(subscribe, () => (Object.hasOwn(state.settings, id) ? state.settings[id] : undefined)),
+    useSession: () => useField('session'),
 
     // ---- calls
     fetch: (request: AppFetchRequest) => port.ask('fetch', { request }) as Promise<AppFetchResponse>,
     fetchDataUrl: (request: AppFetchRequest) => port.ask('fetchDataUrl', { url: request.url, headers: request.headers }) as Promise<string>,
     sql: (request: AppSqlRequest) => port.ask('sql', { request }),
     call: (name: string, args: unknown[]) => port.ask('call', { name, args }),
+    tool: (server: string, name: string, input: unknown) => port.ask('tool', { server, name, input }),
     report: (report: AppReport) => port.tell('report', { report }),
     startSession: (item: AppItemData | null, options: StartSessionOptions) =>
       port.ask('startSession', { item, options: { prompt: options.prompt, project: options.project, send: options.send } }) as Promise<string | undefined>,
-    openSession: (session: string) => port.tell('openSession', { session }),
-    attach: (item: AppItemData, chat?: string) => port.tell('attach', { item, ...(chat !== undefined && { chat }) }),
+    openSession: (session: string, chat?: string) => port.tell('openSession', { session, ...(chat !== undefined && { chat }) }),
+    attach: (item: AppItemData, chat?: string) => port.ask('attach', { item, ...(chat !== undefined && { chat }) }) as Promise<FrameAttached | null>,
+    composeSkill: (skill: string, text?: string) => port.ask('composeSkill', { skill, ...(text !== undefined && { text }) }) as Promise<'written' | 'off' | undefined>,
     addView: (view: ViewDraft) => port.tell('addView', { view }),
     renameView: async (view: string, name: string, path?: string) => void (await port.ask('renameView', { view, name, ...(path !== undefined && { path }) })),
     removeView: async (view: string) => void (await port.ask('removeView', { view })),
     openAppSettings: () => port.tell('openAppSettings', {}),
+    openVariables: (names: string[], environment?: string) => port.tell('openVariables', { names, ...(environment !== undefined && { environment }) }),
+    openEnvironments: () => port.tell('openEnvironments', {}),
     openUrl: (url: string) => port.tell('openUrl', { url }),
+    fileUrl: (path: string) => new URL(`/files/${start.files}/${encodeURIComponent(path)}`, window.location.href).href,
+    readFile: (path: string) => port.ask('readFile', { path }) as Promise<string>,
+    showInFiles: async (path: string, line?: number) => void (await port.ask('showInFiles', { path, ...(line !== undefined && { line }) })),
+    showInFolder: async (path: string) => void (await port.ask('showInFolder', { path })),
+    filePress: () => port.ask('filePress', {}) as Promise<string>,
+    saveFile: (file: AppFile, grant?: string) => port.ask('saveFile', { file, ...(grant && { grant }) }) as Promise<boolean>,
+    saveFiles: (files: AppFile[], grant?: string) => port.ask('saveFiles', { files, ...(grant && { grant }) }) as Promise<boolean>,
+    openFile: async (file: AppFile, grant?: string) => void (await port.ask('openFile', { file, ...(grant && { grant }) })),
     setCount: (count: number | undefined) => port.tell('setCount', { count }),
     setTitle: (title: string | undefined) => port.tell('setTitle', { title }),
     // The drag relay (../drag.ts) hands the item to Renshi with the drag's start; Renshi names its app. In the page the drag
     // carries the item under Renshi's type, as in Renshi's window (without a source).
     dragStart: (item: AppItemData, data: DataTransfer) => {
       dragItem(item)
-      data.setData(APP_OBJECT_DRAG_TYPE, JSON.stringify(item))
+      // A file's bytes go up with the drag's start only, not into the page's own drop zones.
+      const { file: _bytes, ...inPage } = item
+      data.setData(APP_OBJECT_DRAG_TYPE, JSON.stringify(inPage))
       data.effectAllowed = 'copy'
     },
     dragEnd: ignore,
+    commands,
 
     // ---- state kept with Renshi
     readViewState: (name: string) => (viewState.has(name) ? { value: viewState.get(name) } : undefined),

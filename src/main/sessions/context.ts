@@ -7,7 +7,7 @@ import type { ChatMeta, SessionMeta } from '../../shared/core/sessions'
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import { briefingFile, contextDir, contextVariables, skillsPluginDir, variablesList } from './briefing'
 import { briefingText, factsOf, type Briefing } from './briefing-changes'
-import { getSettings } from '../settings'
+import { sessionSkills } from './skills'
 
 /**
  * A session's context folder: `.context/sessions/<id>` of the folder it works in (`.context` itself for sessions from
@@ -17,9 +17,9 @@ import { getSettings } from '../settings'
  *   env.md         the variables (secret values left out), rewritten when they change (writeVariables)
  *   downloads.md   the files the browsers downloaded, rewritten when one starts or ends (features/downloads)
  *   playwright/    Playwright MCP's snapshots, screenshots and logs (sessions/briefing.ts `playwrightOutputDir`)
- * Shared by every session in the folder, outside it in Renshi's data folder (`skillsPluginDir`, so no agent, browser tool
- * or project code can plant hooks or skills there): the `renshi` plugin, skills/ (the project's app skills,
- * `<name>/SKILL.md` with the project's values filled in) and `.claude-plugin/plugin.json`. It is rewritten at an agent's
+ * Shared by every session in the folder (but one building an app with skills, which has its own), outside it in Renshi's data folder (`skillsPluginDir`, so no agent, browser tool
+ * or project code can plant hooks or skills there): the `renshi` plugin, skills/ (the project's skills,
+ * `<name>/SKILL.md` with the project's values filled in; plain/ for the agents that take no colon in a name) and `.claude-plugin/plugin.json`. It is rewritten at an agent's
  * start only, and only when its content changed, so an agent starting in one chat (or session) never pulls files from
  * under another's running agent.
  * Anything else in `.context` (notes, plans) belongs to the user and the agents and is left alone.
@@ -46,11 +46,11 @@ const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 /** Writes the files every chat's agent shares, when they changed, for an agent about to start. Returns the plugin to load, when there are skills. */
 export function writeSharedContext(meta: SessionMeta): { plugin?: string } {
   const shared = skillsPluginDir(meta)
-  const plugin = skillsPlugin(getSettings(), meta.project)
+  const plugin = skillsPlugin(sessionSkills(meta), meta.project)
   const sharedHash = hashOf(plugin.files)
   if (written.get(shared) !== sharedHash) {
     // Skills are the app's: removed ones must not linger.
-    rmSync(join(shared, 'skills'), { recursive: true, force: true })
+    for (const name of ['skills', 'plain']) rmSync(join(shared, name), { recursive: true, force: true })
     for (const [file, content] of Object.entries(plugin.files)) {
       const path = join(shared, ...file.split('/'))
       mkdirSync(dirname(path), { recursive: true })

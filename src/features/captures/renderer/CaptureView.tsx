@@ -213,7 +213,7 @@ function RecordingDetails({ sessionId, recording }: { sessionId: string; recordi
           className="max-h-120 w-full rounded-lg border bg-muted"
         />
       ) : (
-        <Empty className="border">
+        <Empty variant="outline">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <VideoOffIcon />
@@ -430,8 +430,8 @@ function AnnotationDetails({ sessionId, annotation }: { sessionId: string; annot
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="min-w-0 font-medium wrap-break-word">{element.description}</span>
-            <Badge variant="outline" className="font-mono">
-              &lt;{element.tag}&gt;
+            <Badge variant="outline">
+              <span className="font-mono">&lt;{element.tag}&gt;</span>
             </Badge>
             {element.frameUrl && <Badge variant="secondary">iframe</Badge>}
           </div>

@@ -53,7 +53,8 @@ export function attachedStyle(e: Edges, parity: 0 | 1, tall?: number): Record<st
     width: `calc(100% + ${e.left + e.right}px)`,
     height: tall === undefined ? `calc(100% + ${e.top + e.bottom + parity}px)` : `${tall}px`,
     zIndex: '',
-    clipPath: ''
+    clipPath: '',
+    transform: ''
   }
 }
 
@@ -73,7 +74,8 @@ export function liftedStyle(win: Size, parity: 0 | 1, clip: string): Record<stri
     width: `${win.width}px`,
     height: `${win.height + parity}px`,
     zIndex: LIFTED_Z,
-    clipPath: clip
+    clipPath: clip,
+    transform: ''
   }
 }
 
@@ -93,6 +95,34 @@ export function liftedGeometry(place: Rect, visible: Rect, win: Size, parity: 0 
     page: [e.top, e.right, tall ? null : e.bottom + parity, e.left],
     size: [win.width, win.height + parity],
     clip: clip.some((n) => n > 0.5) ? clip : null
+  }
+}
+
+/** A page shown at a width of its own is at least this tall (as a window is), or as tall as its place. */
+const SIZED_MIN_HEIGHT = 1000
+
+/**
+ * check_app's picture at `width`: the page box that wide at the frame's left, shrunk to fit a narrower place. The frame
+ * stays at least as wide as the window, as a pane's is, so a media query (`lg:`) answers as it will for the user. Never
+ * lifted: the page's overlays stay inside it.
+ */
+export function sizedFrame(place: Rect, win: Size, width: number, parity: 0 | 1): { style: Record<string, string>; geometry: FrameGeometry } {
+  const scale = Math.min(1, place.width / width)
+  const frame = Math.max(win.width, width)
+  const height = Math.round(Math.min(place.height / scale, Math.max(place.height, SIZED_MIN_HEIGHT))) - parity
+  return {
+    style: {
+      position: 'absolute',
+      left: '0px',
+      top: '0px',
+      width: `${frame}px`,
+      height: `${height}px`,
+      zIndex: '',
+      clipPath: '',
+      transformOrigin: '0 0',
+      transform: scale < 1 ? `scale(${scale})` : ''
+    },
+    geometry: { page: [0, frame - width, 0, 0], size: [frame, height], clip: null }
   }
 }
 

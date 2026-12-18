@@ -19,6 +19,9 @@ notifications).
   where Renshi's place is (`page-box.ts`, insets applied once the viewport has the size they are for), with the text
   metrics the place inherits. `overlays.ts` reports the page's portals and toasts, held unseen until Renshi lifted the
   frame; `keys.ts` relays keys and the input modality, and turns Edit › Undo / Redo (`history`: the menu takes ⌘Z first) into the key on the focused element, sent back when no handler prevented it. `history-buttons.ts`: the mouse's Back / Forward over the page go up as `step`. Link chips (`kit/LinkChip.tsx`) ask Renshi their look and open.
+- `commands.ts` (`PageCommands`): `useCommands`' declarations with their runs, sent up as `commands` (`frame-link.ts` runs
+  the one Renshi pushes); `keys.ts` gives it each key the page left (pressed there or relayed down, in no field, no menu
+  or dialog of the page open: `holdsKeys`), and a key it takes is prevented, never relayed up (`renderer/commands/CLAUDE.md`).
 - A missing item (`runtime/missing.ts`): a page that throws `new Response(null, { status: 404 })` goes up as `missing`
   (false once it is gone; nothing while an `<Activity>` hides it) and shows nothing, Renshi's cover being over it. A path
   no route matches stays "This page does not exist". Opened again (Reload, Try again, a `refresh`), it first drops the
@@ -31,7 +34,7 @@ notifications).
   the element at the point. Only text, HTML and a link's address cross; an item goes up as `AppItemData`, never with a
   source. A drop no handler takes puts its text in the field, as a native drop.
 - `runtime/`: `@renshi/app` (`app-runtime.ts`) on a `PageLink` (`page-link.ts`), given by `frame-link.ts` over the port
-  (`homeDir` comes with `start`; `api.onEvent`'s events are asked with `legacyEvents` while a listener is on).
+  (`homeDir` comes with `start`; `useSetting` reads `FrameState.settings`, pushed on change; `api.onEvent`'s events are asked with `legacyEvents` while a listener is on).
   `page.tsx` = the memory router, the report (`location`, `leave`), Renshi's `navigate` / `reload`, `<Activity>` from
   `hidden`, the theme, and the app's CSS linked then pruned of Renshi's classes (`css.ts`; a re-emitted `.hidden` after
   vQA's `md:block` once hid vQA's sidebar). `useQuery`'s keyed answers: `shared-queries.ts` asks the parent's
@@ -39,11 +42,11 @@ notifications).
 - The parent is `renderer/host/frame-host.ts` (`AppFrameHost`): each op runs with the source it was made with.
 - Main serves it (`main/frame-protocol.ts`, `main/frames.ts`): the kit (the built renderer) on `kit.apps.renshi` with
   CORS for app origins; per app (`frameHost`, a hash of its `appKey`, made known by `apps.frameUrl`) the page with its
-  CSP (no inline script, no `connect-src 'self'`; no WebSocket for a preview the user did not allow: `frameCsp`), `app.js` (the build the window last got) and `app.css`. The page
-  links the window's own stylesheet in CORS mode, so its rules stay readable. The window's CSP frames `renshi-app:`.
-- Main's rules on the window: `will-frame-navigate` / `will-redirect` keep an app's page where Renshi put it and inside its
-  origin (`frameNavigationAllowed`); app frames get only the clipboard and fullscreen (`framePermissionAllowed`), every
-  other page Electron's own answers. No `Origin-Agent-Cluster` header: it crashes Electron 45.
+  CSP (no inline script, no `connect-src 'self'`; no WebSocket for a preview the user did not allow: `frameCsp`), `app.js` (the
+  build the window last got), `app.css` and the app's own files (`files/`, `fileUrl`: `../main/files/CLAUDE.md`). The page links the window's own stylesheet in CORS mode, so its rules stay readable. The window's CSP frames `renshi-app:`.
+- Main's rules on the window are core's, for every kind of frame (`src/main/shell/frame-kinds.ts`): `appFrameKind`
+  (`main/frame-protocol.ts`) says what is the apps' own (`stream`: a video plays and seeks). A page stays where Renshi put it and inside its origin, and gets
+  only the clipboard and fullscreen; the kit's host has no frame. No `Origin-Agent-Cluster` header: it crashes Electron 45.
 - The window runs `BlockingFocusWithoutUserActivation`: it applies only to sandboxed frames (or `allow=
   "focus-without-user-activation 'none'"`), so the app iframe must keep its `sandbox`; artifact iframes are not
   concerned (probed on Electron 45).

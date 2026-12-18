@@ -8,6 +8,7 @@ import { NO_PROFILE_ID } from '../../../shared/core/no-profile'
 import type { RunnerChat, RunnerChange } from './runner'
 import { configureAgents, type AgentsHost } from './host'
 import { fakeRunnerHost } from './test-host'
+import { TEST_CATALOGS } from '../shared/testing/catalogs'
 
 // Only the pure parts and the stream's end run: no Claude Code process is started.
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/renshi-test', isPackaged: false }, clipboard: {}, nativeImage: {} }))
@@ -35,6 +36,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     }
   }
 }))
+vi.mock('./catalog', async (original) => ({ ...(await original<object>()), agentCatalogs: () => TEST_CATALOGS }))
 vi.mock('./status', () => ({ runnablePath: async () => '/usr/local/bin/claude', startFailure: async (_id: string, error: string) => error }))
 
 const { ClaudeRunner, claudeCanUseTool, claudeConfigGuard } = await import('./claude')
@@ -75,6 +77,24 @@ describe('claudeCanUseTool', () => {
     const always = await deps(null, 'always').callback('Bash', { command: 'ls' }, options({ suggestions }))
     expect(always).toEqual({ behavior: 'allow', updatedInput: { command: 'ls' }, updatedPermissions: [{ ...suggestions[0], destination: 'session' }] })
     expect(await deps(null, 'allow').callback('Bash', { command: 'ls' }, options({ suggestions }))).toEqual({ behavior: 'allow', updatedInput: { command: 'ls' }, updatedPermissions: undefined })
+  })
+})
+
+describe('claudeCanUseTool: a call a page asked for', () => {
+  it('is asked like any call, the card naming the page', async () => {
+    const asked: unknown[] = []
+    const callback = claudeCanUseTool({
+      ownTool: () => false,
+      askQuestions: async () => null,
+      requestPermission: async (name, input, always, signal, asker) => (asked.push([name, asker]), 'deny'),
+      askedByPage: (name) => (name === 'mcp__claude_ai_Mobbin__save_content' ? 'claude.ai Mobbin' : undefined)
+    })
+    expect(await callback('mcp__claude_ai_Mobbin__save_content', {}, options())).toMatchObject({ behavior: 'deny' })
+    await callback('mcp__claude_ai_Mobbin__search_screens', {}, options())
+    expect(asked).toEqual([
+      ['mcp__claude_ai_Mobbin__save_content', { page: 'claude.ai Mobbin' }],
+      ['mcp__claude_ai_Mobbin__search_screens', undefined]
+    ])
   })
 })
 

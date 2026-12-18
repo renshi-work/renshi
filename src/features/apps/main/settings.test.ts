@@ -41,3 +41,55 @@ describe('app.preview.alerts', () => {
     expect(() => appSettingsPatch(settings, { type: 'app.preview.alerts', id: 'i1', patch: { list: false } })).toThrow(/Not a preview/)
   })
 })
+
+describe("an app's servers", () => {
+  const tools = [{ name: 'save_issue' }]
+  const older = { ...jira, connector: { tools, access: { save_issue: 'allow' as const }, agents: { claude: 'ours' as const } } }
+  const apply = (part: AppsSettingsPart, action: Parameters<typeof appSettingsPatch>[1]) => ({ ...part, ...appSettingsPatch(part, action) })
+
+  it('keep the choices made when an app had one, and write that one where an older Renshi reads it', () => {
+    const next = apply({ ...settings, apps: [older] }, { type: 'app.connector.access', installation: 'i1', server: 'default', access: { save_issue: 'off', unknown: 'allow' } })
+    const state = { tools, access: { save_issue: 'off' }, agents: { claude: 'ours' } }
+    expect(next.apps[0]).toMatchObject({ connectors: { default: state }, connector: state })
+  })
+
+  it('change one at a time, the others as they were', () => {
+    const several = { ...jira, connectors: { default: { tools }, sentry: { tools, access: { save_issue: 'off' as const } } } }
+    const off = apply({ ...settings, apps: [several] }, { type: 'app.connector.off', installation: 'i1', server: 'sentry', off: true })
+    expect(off.apps[0].connectors).toEqual({ default: { tools }, sentry: { tools, access: { save_issue: 'off' }, off: true } })
+    const on = apply(off, { type: 'app.connector.off', installation: 'i1', server: 'sentry', off: false })
+    expect(on.apps[0].connectors).toEqual(several.connectors)
+    const picked = apply(on, { type: 'app.connector.agent', installation: 'i1', server: 'sentry', provider: 'codex', use: 'ours' })
+    expect(picked.apps[0].connectors?.sentry.agents).toEqual({ codex: 'ours' })
+    expect(picked.apps[0].connectors?.default).toEqual({ tools })
+  })
+
+  it("are a preview's too, and refused under what is not a name", () => {
+    const id = 'artifact:s1:a1'
+    const next = apply(settings, { type: 'app.connector.off', installation: id, server: 'releases', off: true })
+    expect(next.appPreviews?.[id]).toEqual({ sessionId: 's1', artifactId: 'a1', connectors: { releases: { off: true } }, connector: undefined })
+    for (const server of ['', '__proto__', 'Linear', 'a/b', 'x'.repeat(21)]) expect(() => appSettingsPatch(settings, { type: 'app.connector.off', installation: 'i1', server, off: true })).toThrow(/Not a server's name/)
+    expect(() => appSettingsPatch(settings, { type: 'app.connector.seen', installation: 'nope', server: 'default' })).toThrow(/not installed/)
+  })
+})
+
+describe('app.views.pin', () => {
+  const view = (id: string, place: 'sessions' | 'sidebar', projects?: string[]) => ({ id, name: id, path: '/', place, ...(projects && { projects }) })
+  const testing = { ...jira, id: 'i2', app: 'vqa/testing', views: [view('all', 'sessions'), view('shop', 'sessions', ['/shop']), view('side', 'sidebar')] }
+  const facts = (repository?: boolean) => ({ manifest: () => ({ repository }) as never, project: (path: string) => ({ path, name: path, addedAt: 1, git: path !== '/notes' }) })
+  const pin = (projects: string[], repository?: boolean) => appSettingsPatch({ ...settings, apps: [testing] }, { type: 'app.views.pin', projects }, facts(repository))
+
+  it('keeps a view in "All projects" to those there before, so a new project starts without it', () => {
+    expect(pin(['/shop', '/notes']).apps?.[0].views).toEqual([view('all', 'sessions', ['/shop', '/notes', 'no-project']), view('shop', 'sessions', ['/shop']), view('side', 'sidebar')])
+  })
+
+  it('leaves out the projects the app cannot be in', () => {
+    expect(pin(['/shop', '/notes'], true).apps?.[0].views[0].projects).toEqual(['/shop'])
+  })
+
+  it('changes nothing for a first project, nor when no view is in "All projects"', () => {
+    expect(pin([])).toEqual({})
+    expect(pin(['no-project'])).toEqual({})
+    expect(appSettingsPatch({ ...settings, apps: [jira] }, { type: 'app.views.pin', projects: ['/shop'] }, facts())).toEqual({})
+  })
+})

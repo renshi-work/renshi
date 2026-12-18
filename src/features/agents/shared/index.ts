@@ -13,8 +13,11 @@ export {
   ACCOUNT_WORKSPACES,
   INSTALL_DOCS,
   BETA_AGENTS,
+  MODELS_FROM_CHATS,
   NODE_DOWNLOAD,
   agentList,
+  PLAIN_SKILL_NAMES,
+  plainSkillNames,
   skillCommandName,
   skillInvocation
 } from './agents'
@@ -31,11 +34,13 @@ export {
   fieldValue,
   launchOptions,
   missingFields,
+  resolvedDefaults,
   sessionDefaults,
+  startingEffort,
   type ConnectionDef,
   type ConnectionField
 } from './connections'
-export { CLAUDE_ALIAS_MODELS, FALLBACK_CATALOGS, HIDDEN_EFFORTS, MODEL_CATALOGS } from './models'
+export { CLAUDE_ALIAS_MODELS } from './models'
 export {
   NEW_MODEL_MS,
   agentPermission,
@@ -43,10 +48,13 @@ export {
   chatPermission,
   droppedOptions,
   effortLabel,
+  effortName,
+  fastOption,
   fitEffort,
   fitOptions,
   modelCapabilities,
   modelIsNew,
+  modelKnown,
   modelLabel,
   modelUnlisted,
   permissionLabel,
@@ -65,4 +73,4 @@ export {
   normalizeLoadout
 } from './defaults'
 export { agentSetUp, agentTabOrder, modelChoices, noAgentReady, outdatedTitle, providerName, providerUsable, startingModel } from './choices'
-export { ASK_TOOLS, CODEX_TOOL_NAMES, COPILOT_TOOL_NAMES, SUBAGENT_TOOLS, toolKind, type ToolKind } from './tool-kinds'
+export { ASK_TOOLS, CODEX_TOOL_NAMES, COPILOT_TOOL_NAMES, SUBAGENT_TOOLS, toolImagePlace, toolKind, type ToolKind } from './tool-kinds'

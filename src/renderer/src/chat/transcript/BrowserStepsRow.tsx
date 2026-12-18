@@ -9,7 +9,7 @@ import { useRevealItem } from '@/chat/transcript/use-reveal-item'
 import { quoteMark } from '@/chat/transcript/transcript-quote'
 
 /** Back-to-back browser calls as one "N browser steps" row: the current step beside it while it runs, the steps inside once done. */
-export function BrowserStepsRow({ tools, cwd }: { tools: ToolItem[]; cwd: string }) {
+export function BrowserStepsRow({ tools, cwd, sessionId }: { tools: ToolItem[]; cwd: string; sessionId: string }) {
   const { expandToolCalls } = useSettings()
   const [open, setOpen] = useState(expandToolCalls)
   useRevealItem((id) => tools.some((t) => t.id === id), () => setOpen(true))
@@ -22,7 +22,7 @@ export function BrowserStepsRow({ tools, cwd }: { tools: ToolItem[]; cwd: string
       <TraceIcon>
         <GlobeIcon />
       </TraceIcon>
-      <TraceTitle className="shrink-0 font-medium">{tools.length} browser steps</TraceTitle>
+      <TraceTitle variant="strong" className="shrink-0">{tools.length} browser steps</TraceTitle>
       {step && <TraceDescription className="min-w-0 shrink truncate">{step}</TraceDescription>}
     </TraceLine>
   )
@@ -34,7 +34,7 @@ export function BrowserStepsRow({ tools, cwd }: { tools: ToolItem[]; cwd: string
       <TraceCollapsibleContent>
         <Trace className="gap-1">
           {tools.map((t) => (
-            <ToolCallRow key={t.id} tool={t} cwd={cwd} />
+            <ToolCallRow key={t.id} tool={t} cwd={cwd} sessionId={sessionId} />
           ))}
         </Trace>
       </TraceCollapsibleContent>

@@ -81,11 +81,6 @@ You work in a folder Renshi made for this session, /home/ada/renshi/no-project/s
 # This computer
 The user's computer runs macOS. The terminal at the bottom of the session and the project's setup script use zsh. Ask before installing anything outside the project folder, and leave commands that need an administrator password to the user.
 
-# Automated tests
-The project has a Playwright test suite (config playwright.config.ts, relative to /home/ada/renshi/no-project/s1). The user sees its test cases in the Test Cases tab and every run, as a numbered test batch, in the Test Results tab.
-- When the user asks to run tests (some, those of a feature, all of them), use the "qa" server: list_test_cases with a query (words of the titles, file names, @tags) to find them, then run_tests with their ids, or all: true for the whole suite. The batch runs with the session's environment and variables, and the user follows it live in Test Results. If it is still running when the call returns, call wait_for_test_batch. Then report what passed and, for each failure, what failed and whether it looks like a bug in the app or a problem in the test; look at the screenshots and traces it lists before deciding.
-- For your own quick checks (a test you are writing or fixing, one run to see whether something works), you may run Playwright from the shell, e.g. `npx playwright test --config=playwright.config.ts <file>:<line>`: the session's variables are in your environment. The user does not see those runs, so they never replace run_tests when the user asked for a run, and do not run the whole suite that way. This is not the "other browser" the browser rules forbid.
-
 # Variables
 These environment variables are set in your shell (and in the user's terminals) for this session. Use them (base URLs, accounts, API keys) instead of hard-coding or guessing values:
 - `GLOBAL_TOKEN` (secret): Token for the shared test service

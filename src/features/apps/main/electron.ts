@@ -1,8 +1,9 @@
 import { join } from 'node:path'
-import { app, protocol, session, type BrowserWindow, type WebContents, type WebFrameMain } from 'electron'
+import { app, BrowserWindow, dialog, protocol, shell } from 'electron'
+import type { PageFilesHost } from './files/handed-files'
 import { HOST_BUNDLE, SCHEMA_BUNDLE } from './server/host-bundle'
 import { unpackedPath } from './server/process'
-import { APP_FRAME_SCHEME, defaultPermission, FRAME_DEV_URL_ENV, frameNavigationAllowed, framePermissionAllowed } from './frame-protocol'
+import { APP_FRAME_SCHEME, FRAME_DEV_URL_ENV } from './frame-protocol'
 
 /** Where the apps keep things on this computer, and Renshi's own facts: the only file of the feature that reads Electron. */
 
@@ -40,49 +41,35 @@ export const rendererDir = () => join(app.getAppPath(), 'out', 'renderer')
 /** The frame's own dev server in `pnpm dev` (frame-bundle.ts starts it with the renderer's), else undefined. */
 export const frameDevServer = () => (app.isPackaged ? undefined : process.env[FRAME_DEV_URL_ENV])
 
-/**
- * Serves `renshi-app://` on the window's session only (as `renshi-artifact`), and gives app frames only the permissions
- * frame-protocol.ts names; every other page of that session gets Electron's own answers, as with no handler.
- */
-export function handleAppFrames(serve: (request: Request) => Promise<Response>) {
-  protocol.handle(APP_FRAME_SCHEME, serve)
-  const ses = session.defaultSession
-  ses.setPermissionRequestHandler((_contents, permission, callback, details) =>
-    callback(framePermissionAllowed(permission, details.requestingUrl) ?? defaultPermission(permission))
-  )
-  ses.setPermissionCheckHandler(
-    (_contents, permission, origin, details) => framePermissionAllowed(permission, origin, details.requestingUrl) ?? defaultPermission(permission)
-  )
-}
+/** Serves `renshi-app://` on the window's session only (as `renshi-artifact`). */
+export const handleAppFrames = (serve: (request: Request) => Promise<Response>) => protocol.handle(APP_FRAME_SCHEME, serve)
 
-/** The window's frames: an app's page loads only where Renshi puts it and never leaves its origin (`frameNavigationAllowed`). */
-export function guardAppFrames(contents: WebContents) {
-  // A frame gone meanwhile throws on these.
-  const urlOf = (frame: WebFrameMain | null | undefined) => {
-    try {
-      return frame?.url
-    } catch {
-      return undefined
+// ---- SDK 1.4's files (files/handed-files.ts) ----
+
+/** The window the user just pressed in, else Renshi's: the dialogs sit on it. */
+const dialogWindow = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? null
+
+/** Renshi's Save and folder dialogs, starting in Downloads, and the computer's app for a file. */
+export const pageFiles: PageFilesHost = {
+  askSavePath: async (name) => {
+    const options = { defaultPath: join(app.getPath('downloads'), name) }
+    const win = dialogWindow()
+    const { canceled, filePath } = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    return canceled || !filePath ? null : filePath
+  },
+  askFolder: async (count) => {
+    const options = {
+      title: count === 1 ? 'Save the file' : `Save ${count} files`,
+      buttonLabel: 'Save here',
+      defaultPath: app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>
     }
+    const win = dialogWindow()
+    const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    return canceled || !filePaths[0] ? null : filePaths[0]
+  },
+  openPath: async (path) => {
+    const error = await shell.openPath(path)
+    if (error) throw new Error(`Could not open it: ${error}`)
   }
-  const isMain = (frame: WebFrameMain | undefined) => {
-    try {
-      return !!frame && frame.parent === null
-    } catch {
-      return false
-    }
-  }
-  const check = (details: { url: string; isMainFrame: boolean; frame: WebFrameMain | null; initiator?: WebFrameMain | null; preventDefault(): void }) => {
-    const initiator = details.initiator ?? undefined
-    const allowed = frameNavigationAllowed({
-      url: details.url,
-      isMainFrame: details.isMainFrame,
-      frameUrl: urlOf(details.frame),
-      initiatorUrl: urlOf(initiator),
-      byMainFrame: isMain(initiator)
-    })
-    if (!allowed) details.preventDefault()
-  }
-  contents.on('will-frame-navigate', check)
-  contents.on('will-redirect', check)
 }

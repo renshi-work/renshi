@@ -73,7 +73,8 @@ export function SecretInput({
         type="password"
         aria-label={label}
         autoFocus={editing}
-        className={cn('w-56 font-mono text-xs', className)}
+        variant="mono"
+        className={cn('w-56', className)}
         placeholder={placeholder}
         spellCheck={false}
         value={draft}

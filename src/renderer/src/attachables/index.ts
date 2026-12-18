@@ -7,7 +7,7 @@ import { downloadRendererKind } from '../../../features/downloads/renderer'
 import { testBatchRendererKind, testCasesRendererKind } from '../../../features/tests/renderer'
 import { uploadRefRendererKind, uploadRendererKind } from '../../../features/uploads/renderer'
 import { fileRefRendererKind } from '../../../features/project-files/renderer'
-import type { Attachable, AttachableKind } from '../../../shared/attachables'
+import { isKnownKind, type Attachable, type AttachableKind } from '../../../shared/attachables'
 import type { SessionData } from '../../../shared/core/sessions'
 import type { MentionGroup } from '@/chat/composer/use-mentions'
 import { appItemRendererKind } from '../../../features/apps/renderer'
@@ -15,6 +15,7 @@ import { annotationRendererKind, recordingRendererKind, screenshotRendererKind }
 import { artifactRefRendererKind } from '../../../features/agent-artifacts/renderer'
 import { quoteRendererKind } from '../../../features/quotes/renderer'
 import { PAPERCLIP_GROUPS, type CommentedSession, type OpenAction, type OpenContext, type PaperclipGroup, type RendererKind, type RevealTarget } from './kind'
+import { unknownRendererKind } from './unknown-kind'
 
 export { attachablePageUrl, attachableProblems, attachableTitle, attachableWithheld, isChatBound, isSingleUse, withholds } from '../../../shared/attachables'
 
@@ -34,14 +35,17 @@ export const KINDS = {
   quote: quoteRendererKind
 } satisfies { [K in AttachableKind]: RendererKind<Extract<Attachable, { kind: K }>> }
 
+/** A kind's entry; a session a newer Renshi saved may hold kinds this one has not (docs/adr/0002, Consequences). */
+const kindEntry = (kind: string): RendererKind<Attachable> => (isKnownKind(kind) ? KINDS[kind] : unknownRendererKind) as unknown as RendererKind<Attachable>
+
 /** The entry of `a`'s kind. */
-export const rendererKind = <A extends Attachable>(a: A): RendererKind<A> => KINDS[a.kind] as unknown as RendererKind<A>
+export const rendererKind = <A extends Attachable>(a: A): RendererKind<A> => kindEntry(a.kind) as unknown as RendererKind<A>
 
 /** "Recording" / "Comment" / "Screenshot" / "Test batch" / "Test cases" / "Download" / "Artifact"… */
-export const attachableKindLabel = (kind: AttachableKind): string => KINDS[kind].label
+export const attachableKindLabel = (kind: AttachableKind): string => kindEntry(kind).label
 
 /** The icon of a kind: a camera for recordings, a speech bubble for element comments, a flask for test batches… */
-export const attachableKindIcon = (kind: AttachableKind): LucideIcon => KINDS[kind].icon
+export const attachableKindIcon = (kind: AttachableKind): LucideIcon => kindEntry(kind).icon
 
 /** The workspace tab an attachment pill opens, as its hover card names it. */
 export const attachableTabLabel = (a: Attachable): string => rendererKind(a).tabLabel(a)

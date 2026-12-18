@@ -33,6 +33,11 @@ export function projectFileUrl(sessionId: string, path: string, version?: string
   return `renshi-artifact://project/${encodeURIComponent(sessionId)}/${file}${version ? `?v=${encodeURIComponent(version)}` : ''}`
 }
 
+/** URL of an image a tool returned (`ToolImage.file`), served by the main process on renshi-artifact://tool. */
+export function toolImageUrl(sessionId: string, file: string): string {
+  return `renshi-artifact://tool/${encodeURIComponent(sessionId)}/${encodeURIComponent(file)}`
+}
+
 /** The chip of an agent artifact going out with a message. */
 export const isArtifactRef = (a: Attachable): a is ArtifactRef => a.kind === 'artifact-ref'
 

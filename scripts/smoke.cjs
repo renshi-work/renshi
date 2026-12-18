@@ -2,7 +2,7 @@
 // the UI (a new session's page, then its first message, a private browser from the launcher, every workspace tab from the + menu, a
 // project file edited, saved and closed with unsaved edits, the
 // browser on a local page with its history, a screenshot and the interface reloaded under it, the terminal, every Settings page, the command palette, the
-// sidebar's views row, search, project chip, card actions and footer, the Notifications screen) and prints the calls' results, each UI step's
+// sidebar's views row, search, project chip, card actions and footer, the Notifications and Routines screens) and prints the calls' results, each UI step's
 // result (an error seen during a step fails it) and any main/renderer errors. Extra calls, by path under window.api (the
 // page's CSP forbids eval), with arguments as JSON: pnpm smoke '["updates.get", ["system.checks", false]]'. No network.
 // Screenshot after the walk: $TMPDIR/renshi-smoke.png
@@ -47,8 +47,8 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
       'links.defaultBrowser': () => window.api.links.defaultBrowser(),
       'notes.get': () => window.api.notes.get('no-such-session'),
       'attachables.image': () => window.api.attachables.image('no-such-session', 'no-such-artifact', 'step.png'),
-      // A throwaway project holding a Playwright config: added, then looked at again.
-      'tests.detect': () => window.api.projects.add(project).then((p) => window.api.tests.detect(p.path)),
+      // A throwaway project holding a Playwright config.
+      'projects.add': () => window.api.projects.add(project),
       // A blank session in that project (its folder, not git): its files listed and searched.
       'projectFiles.search': async () => {
         const [p] = await window.api.projects.list()
@@ -106,6 +106,7 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
       'captures.cancelPick': () => window.api.captures.cancelPick('no-such-browser'),
       'browsers.historyCount': () => window.api.browsers.historyCount('no-such-identity'),
       'notifications.state': () => window.api.notifications.state(),
+      'routines.state': () => window.api.routines.state(),
       // The Marketplace: the included apps (Linear, Jira), read from the app's resources.
       'apps.list': () => window.api.apps.list().then((apps) => apps.map((a) => a.id)),
       ...Object.fromEntries(
@@ -189,14 +190,49 @@ async function walk(app, win, errors, page) {
   // Nothing open in a new session: the launcher sits beside the chat. Its New browser opens a Private browser.
   const launcher = win.getByRole('toolbar', { name: 'Open in the workspace' })
   const address = win.locator('[aria-label="Address"]')
+  // New identity… with the mouse: its name field stays open (the menu fading out under it once took the focus back and
+  // closed it), a name opens a browser on the new identity; closed, the launcher is back.
+  await step('browser new identity', async () => {
+    await (await find(launcher.getByRole('button', { name: 'New browser', exact: true }), 'New browser in the launcher')).click()
+    await (await find(win.getByRole('menuitem', { name: 'New identity…' }), 'the New identity… item')).click()
+    const field = win.getByRole('combobox', { name: 'Identity name' }).or(win.getByRole('textbox', { name: 'Identity name' }))
+    await find(field, 'the identity name field')
+    await win.waitForTimeout(300)
+    if (!(await field.first().isVisible())) throw new Error('the identity name field closed by itself')
+    await win.keyboard.type('Smoke identity')
+    await win.keyboard.press('Enter')
+    await find(address, 'the address bar of the identity browser')
+    await (await find(win.locator('[aria-label="Close Smoke identity"]'), 'the close button of the identity browser')).click()
+    await gone(address, 'the identity browser')
+    await find(launcher, 'the launcher again')
+  })
   await step('browser open', async () => {
     await (await find(launcher.getByRole('button', { name: 'New browser', exact: true }), 'New browser in the launcher')).click()
     await (await find(win.getByRole('menuitem', { name: 'Private' }), 'the Private item')).click()
     await find(address, 'the address bar')
   })
+  // The same through the + menu's New browser submenu (the name field opens once the whole menu has closed); the
+  // identity browser closed, only the Private one is left.
+  await step('browser new identity from the +', async () => {
+    await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
+    await (await find(win.getByRole('menuitem', { name: /^New browser/ }), 'the New browser submenu')).hover()
+    await (await find(win.getByRole('menuitem', { name: 'New identity…' }), 'the New identity… item')).click()
+    const field = win.getByRole('combobox', { name: 'Identity name' }).or(win.getByRole('textbox', { name: 'Identity name' }))
+    await find(field, 'the identity name field')
+    await win.waitForTimeout(300)
+    if (!(await field.first().isVisible())) throw new Error('the identity name field closed by itself')
+    await win.keyboard.type('Smoke plus')
+    await win.keyboard.press('Enter')
+    const close = win.locator('[aria-label="Close Smoke plus"]')
+    await find(address, 'the address bar of the identity browser')
+    await (await find(close, 'the close button of the identity browser')).click()
+    await gone(close, 'the identity browser')
+    await find(win.getByRole('tab', { name: /^Private/ }), 'the Private browser pill')
+  })
   // Every workspace tab opened from the + after the pills, then checked as the selected pill; those the + leaves out in
-  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository.
-  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': '', 'Test Results': '', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
+  // this session (why given) checked absent: Uploads needs an agent to send one, the project is not a git repository, the
+  // test tabs only stand in for the Testing app when it cannot start.
+  const tabs = { Artifacts: '', Captures: 'no capture yet', Downloads: 'no download yet', Uploads: 'no sent upload', 'Test Cases': 'Testing has the tests', 'Test Results': 'Testing has the tests', Files: '', Changes: 'not a git repository', Notes: '', Context: '' }
   for (const [label, absent] of Object.entries(tabs)) {
     await step(`tab ${label}`, async () => {
       await (await find(win.getByRole('button', { name: 'Open in the workspace', exact: true }), 'the + of the workspace')).click()
@@ -379,8 +415,8 @@ async function walk(app, win, errors, page) {
       await rows.filter({ hasText: /^Marketplace/ }).click()
       await (await find(win.getByRole('button', { name: 'Linear', exact: true }), "Linear's card")).click()
       // About (its only tab while it is not installed, so no tab row): the facts beside the description.
-      await find(win.getByText('Made by'), "the About tab's facts")
-      await find(win.getByText('Comes with Renshi'), "the included app's version")
+      await find(win.getByText('Made by', { exact: true }), "the About tab's facts")
+      await find(win.getByText('Comes with Renshi', { exact: true }), "the included app's version")
     })
     await step('settings back', async () => {
       await win.locator('button[title="Back (Esc)"]').click()
@@ -465,6 +501,12 @@ async function walk(app, win, errors, page) {
     await (await find(sidebar.locator('button[aria-label^="Notifications"]'), 'the bell')).click()
     await find(win.getByRole('heading', { name: 'Notifications' }), 'the Notifications screen')
     await find(win.getByText('No notifications'), 'the empty list')
+  })
+
+  await step('routines', async () => {
+    await (await find(sidebar.locator('button[aria-label^="Routines"]'), 'the alarm clock')).click()
+    await find(win.getByRole('heading', { name: 'Routines', exact: true }), 'the Routines screen')
+    await find(win.getByText('No routine yet'), 'the first use')
   })
   return ui
 }

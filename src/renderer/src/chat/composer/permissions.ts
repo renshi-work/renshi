@@ -1,4 +1,5 @@
 import type { PermissionRequest } from '../../../../shared/core/transcript'
+import { isRoutineAsk } from '../../../../features/routines/shared'
 import { toolLabel } from '@/chat/transcript/tool-labels'
 
 /** A permission request as the prompt and the browser-mode bar show it. */
@@ -36,18 +37,37 @@ const SUMMARIES: Record<string, string> = {
 /** Renshi's tools that run the project's code: asked once after an agent changed files in the folder (main's `Chat.approveProjectCode`). */
 const PROJECT_CODE_TOOLS: ReadonlySet<string> = new Set(['mcp__qa__run_tests', 'mcp__qa__list_test_cases', 'mcp__settings__run_setup_script'])
 
+const projectCodeDetail = (tool: string, change: string, detail = ''): PermissionDetail => ({
+  tool,
+  summary: 'run the project’s code after its changes',
+  args: `Run the project’s code (tests or setup) after an agent’s changes\n${change}${detail}`,
+  argsLine: `${change} (the project’s code, after an agent’s changes)`
+})
+
 export function permissionDetail(request: PermissionRequest): PermissionDetail {
+  // A routine to create, change or delete: its card's rows, "When: Weekdays at 09:00".
+  if (isRoutineAsk(request.input)) {
+    const { title, confirm, rows } = request.input
+    const lines = rows.map(({ label, value, before }) => `${label}: ${before === undefined ? '' : `${before} → `}${value}`)
+    return {
+      tool: toolLabel(request.toolName),
+      summary: `${confirm.toLowerCase()} a routine`,
+      args: [title, ...lines].join('\n'),
+      argsLine: [title, ...lines].join(' ').replace(/\s+/g, ' ')
+    }
+  }
   const input = request.input && typeof request.input === 'object' ? (request.input as Record<string, unknown>) : null
   const command = typeof input?.command === 'string' ? input.command : Array.isArray(input?.command) ? input.command.join(' ') : null
   const base = request.toolName.replace(/^mcp__.+__/, '')
+  // A command run for the session, as main says it: on the session's environment it is asked after an agent's changes, on another always.
+  if (request.job) {
+    const { title, environment } = request.job
+    const tool = toolLabel(request.toolName)
+    if (environment) return { tool, summary: `run the project’s code on ${environment}`, args: `${title} on ${environment}`, argsLine: `${title} on ${environment}` }
+    return projectCodeDetail(tool, title)
+  }
   if (PROJECT_CODE_TOOLS.has(request.toolName) && typeof input?.change === 'string') {
-    const detail = typeof input.detail === 'string' ? `\n\n${input.detail}` : ''
-    return {
-      tool: toolLabel(request.toolName),
-      summary: 'run the project’s code after its changes',
-      args: `Run the project’s code (tests or setup) after an agent’s changes\n${input.change}${detail}`,
-      argsLine: `${input.change} (the project’s code, after an agent’s changes)`
-    }
+    return projectCodeDetail(toolLabel(request.toolName), input.change, typeof input.detail === 'string' ? `\n\n${input.detail}` : '')
   }
   // The browser tools ask in one plain line ("Open a browser as Admin", "Let chat 2 use Customer").
   if (request.toolName.startsWith('mcp__qa__') && typeof input?.change === 'string') {

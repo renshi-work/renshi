@@ -49,7 +49,7 @@ export function GitSettings() {
         <RadioGroup value={settings.branchPrefix} onValueChange={(v) => saveSettings({ type: 'preference', key: 'branchPrefix', value: v as BranchPrefix })} className="gap-3">
           <Field orientation="horizontal">
             <RadioGroupItem value="github" id="prefix-github" />
-            <FieldLabel htmlFor="prefix-github" className="font-normal">
+            <FieldLabel htmlFor="prefix-github" variant="option">
               GitHub username
               <span className="text-muted-foreground">
                 {login === undefined ? '' : login ? `(${login})` : '(sign in with "gh auth login"; no prefix until then)'}
@@ -58,7 +58,7 @@ export function GitSettings() {
           </Field>
           <Field orientation="horizontal">
             <RadioGroupItem value="custom" id="prefix-custom" />
-            <FieldLabel htmlFor="prefix-custom" className="font-normal">
+            <FieldLabel htmlFor="prefix-custom" variant="option">
               Custom
             </FieldLabel>
             {settings.branchPrefix === 'custom' && (
@@ -72,7 +72,7 @@ export function GitSettings() {
           </Field>
           <Field orientation="horizontal">
             <RadioGroupItem value="none" id="prefix-none" />
-            <FieldLabel htmlFor="prefix-none" className="font-normal">
+            <FieldLabel htmlFor="prefix-none" variant="option">
               None
             </FieldLabel>
           </Field>
@@ -158,7 +158,8 @@ function GitExecutable() {
     >
       <div className="flex gap-2">
         <Input
-          className="flex-1 font-mono text-xs"
+          variant="mono"
+          className="flex-1"
           spellCheck={false}
           placeholder={(!override && git?.path) || 'Not found on PATH'}
           value={draft}

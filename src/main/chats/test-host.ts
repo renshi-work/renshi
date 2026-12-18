@@ -5,10 +5,13 @@ import type { MessagePart } from '../../shared/core/transcript'
 import type { Runner, RunnerChange, RunnerHost } from '../../features/agents/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { ChatConnector } from '../../features/apps/main'
+import type { ResultStore } from '../../features/interactive-results/main'
+import type { ResultSource } from '../../features/interactive-results/shared'
 import type { FolderFacts } from '../sessions/briefing'
 import { Attachables } from '../sessions/attachables'
 import { FolderWrites } from './folder-writes'
 import type { ChatHost, StoredChat } from './host'
+import type { MessageOrigin } from '../../shared/core/telemetry'
 
 // A chat reads the agents' own files (its MCP servers): never the computer's in a test.
 for (const variable of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME']) process.env[variable] = '/nowhere'
@@ -41,6 +44,8 @@ export interface FakeRunnerOptions {
   endOnInterrupt?: boolean
   /** Runs when a message reaches the agent, before it has it (a test makes it throw). */
   onSend?: () => void
+  /** The pages its MCP servers ship (`Runner.pages`); none by default. */
+  pages?: ResultSource
 }
 
 export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): FakeRunner {
@@ -75,6 +80,7 @@ export function fakeRunner(host: RunnerHost, options: FakeRunnerOptions = {}): F
     },
     async stopSubagent() {},
     async checkMcpServers() {},
+    ...(options.pages && { pages: options.pages }),
     ...(options.live ? { update: async (change: RunnerChange) => (await options.takesChange?.(), runner.changes.push(change) > 0) } : {})
   }
   return runner
@@ -89,6 +95,8 @@ export interface FakeChatHostOptions {
   attachables?: Attachable[]
   /** The chat is on screen (default false). */
   onScreen?: boolean
+  /** What the session's routine makes of a request (`ChatAppHost.allowance`). No routine by default. */
+  allowance?: ChatHost['app']['allowance']
   /** The runners `createRunner` gives. */
   runner?: FakeRunnerOptions
   /** What the first message waits for (the setup script); resolves at once by default. */
@@ -111,6 +119,10 @@ export interface FakeChatHostOptions {
   sliceNotes?: () => string
   /** Its turns are traced: the tracer's calls are recorded (`tracer.begin`, `tracer.item`, `tracer.usage`, `tracer.end`). Not traced by default. */
   traced?: boolean
+  /** `ChatSessionHost.othersStarted`: another chat of the session had a message. */
+  othersStarted?: boolean
+  /** The session's saved pages and results (`ChatSessionHost.results`); a test that shows none gets a store that throws. */
+  results?: ResultStore
 }
 
 /** One call the host saw, in order: `[name, argument]` (`emit.item` for an event, `ledger.markSent`, `app.notify`…). */
@@ -197,6 +209,15 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
       touch: () => call('session.touch'),
       metaChanged: () => call('session.metaChanged'),
       saveChat: () => call('session.saveChat'),
+      // As ToolImages names them, without their data in the recorded call.
+      keepToolImages: (images) => {
+        call('session.keepToolImages', images.length)
+        return images.map((_, i) => ({ file: `image-${i}.png`, width: 4, height: 3 }))
+      },
+      results: () => {
+        if (!options.results) throw new Error('This test keeps no pages.')
+        return options.results
+      },
       adoptTitle: (words) => call('session.adoptTitle', words),
       get place() {
         return draft ? place : undefined
@@ -210,6 +231,7 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
         options.beforeSend?.(list.map((a) => a.id))
       },
       sliceNotes: () => options.sliceNotes?.() ?? '',
+      othersStarted: () => !!options.othersStarted,
       turnEnded: () => call('session.turnEnded'),
       activity: (what) => call('session.activity', what),
       briefingsChanged: (scope) => call('session.briefingsChanged', scope),
@@ -242,7 +264,10 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
             end: (outcome) => call('tracer.end', outcome)
           }
         }
-      }
+      },
+      wentOn: (text) => call('app.wentOn', { text }),
+      allowance: (toolName, input) => options.allowance?.(toolName, input),
+      allow: (toolName, input) => call('app.allow', { toolName, input })
     },
     agent: {
       createRunner: (provider, runnerHost) => {
@@ -281,3 +306,6 @@ export function fakeChatHost(options: FakeChatHostOptions = {}): FakeChatHost {
     }
   }
 }
+
+/** A person's message sent with the message box: what most tests send. */
+export const BOX: MessageOrigin = { by: 'user', via: 'message_box' }

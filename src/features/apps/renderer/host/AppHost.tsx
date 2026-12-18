@@ -34,8 +34,10 @@ export interface AppHostProps {
   onCount?: (count: number | undefined) => void
   /** Where the router starts the first time: the view's saved path. */
   path?: string
-  /** The view's id: its history outlives this host. */
+  /** The view's slot (`viewSlot`) or the page's id: its history outlives this host. */
   slot?: string
+  /** The project of the session it shows in: whose settings the app reads where they are kept per project. */
+  project?: string
   bar?: AppHostBar
   /** The page's path (pathname + search) each time it changes. */
   onPath?: (path: string) => void
@@ -50,6 +52,8 @@ export interface AppHostProps {
   onMissing?: (missing: boolean) => void
   /** Inside a Renshi scroller (an app's settings page in Settings): the page is as tall as its content. */
   inScroller?: boolean
+  /** The session whose workspace shows the page: its files are within the app's reach (a preview's own session is). */
+  sessionId?: string
 }
 
 /**
@@ -59,7 +63,7 @@ export interface AppHostProps {
  *
  * The app exports `routes` (React Router route objects; a default-exported component is a one-page app). Each place
  * runs one memory router (in the frame) under Renshi's row (AppBar, here), which drives it: Back / Forward / Reload and
- * the page's path. A view's host passes its `slot` (the view's id): the router's history lives in lib/app-views.ts, so
+ * the page's path. A view's host passes its `slot` (`viewSlot`): the router's history lives in lib/app-views.ts, so
  * the next host of that view starts where this one was. Without a slot (a preview) it lives as long as the host.
  */
 export function AppHost(props: AppHostProps) {

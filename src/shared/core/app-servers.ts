@@ -9,7 +9,7 @@ export interface McpUrls {
   browser: string
   report: string
   settings: string
-  /** The base of the installed apps' connectors: `<apps>/<installation id>/<name>` (see chatConnectors). */
+  /** The base of the installed apps' servers: `<apps>/<installation id>/<server>/<name>` (see chatConnectors). */
   apps: string
   /** The chat's token, for an agent that sends it in a header instead (`bearerUrl`). */
   token: string
@@ -31,7 +31,7 @@ export const bearerUrl = (url: string, token: string): string => (token ? url.re
  */
 export const APP_SERVER_TIMEOUT_S: Record<AppServer, number | undefined> = { playwright: undefined, qa: 900, settings: 900 }
 
-/** An app connector's tools set to Ask wait for the user in the app. */
+/** An app's tools set to Ask wait for the user in the app. */
 export const CONNECTOR_TIMEOUT_S = 900
 
 const URL_OF: Record<AppServer, Exclude<keyof McpUrls, 'apps' | 'token'>> = { playwright: 'browser', qa: 'report', settings: 'settings' }

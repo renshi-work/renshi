@@ -46,12 +46,14 @@ export function CommentsPanel({
     <aside className={cn('flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar', topLine && 'border-t')} aria-label="Comments">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">Comments</span>
-        <Toggle size="sm" pressed={resolvedOnly} onPressedChange={onResolvedOnly} aria-label="Show resolved comments" className="text-xs">
-          Resolved{resolved.length > 0 && <span className="tabular-nums">{resolved.length}</span>}
+        <Toggle size="sm" pressed={resolvedOnly} onPressedChange={onResolvedOnly} aria-label="Show resolved comments">
+          <span className="flex items-center gap-1 text-xs">
+            Resolved{resolved.length > 0 && <span className="tabular-nums">{resolved.length}</span>}
+          </span>
         </Toggle>
       </div>
       {shown.length === 0 ? (
-        <Empty className={cn('border-none', short && 'p-0')}>
+        <Empty className={cn(short && 'p-0')}>
           <EmptyHeader className={cn(short && 'flex-row')}>
             <EmptyMedia variant="icon" className={cn(short && 'mb-0')}>
               <MessageSquareTextIcon />

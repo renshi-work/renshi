@@ -102,7 +102,7 @@ function AddressInput({ value, onCommit }: { value: string; onCommit: (address: 
       <Input
         aria-label="Site address"
         aria-invalid={!!error}
-        className="font-mono text-xs"
+        variant="mono"
         placeholder="https://staging.example.com"
         spellCheck={false}
         value={draft}

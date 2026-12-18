@@ -16,6 +16,8 @@ All give the same pill in the composer:
   plain text (core: `use-file-attach`, `MessageEditor`).
 - drop from the OS: paths through the preload's `filePath` (`webUtils.getPathForFile`), bytes when there is none
   (`filesToItems`; Chromium's "image.png" gets an OS-style screenshot name).
+- an app's item that is a file (`AppItemData.file`, SDK 1.4): its bytes, through the apps' `attachItem`
+  (`src/features/apps/renderer/items/CLAUDE.md`), never a path.
 - the paperclip's "Upload from computer…" (`pick`) and "Screenshot the page" (`screenshot`, chats with a profile:
   the browser on screen, else the chat's current page; it never opens a browser).
 
@@ -36,7 +38,7 @@ All give the same pill in the composer:
   nothing (`too-large`); a file over `UPLOAD_MAX_BYTES` or unreadable keeps a record with `problem`. Images
   (`images.ts`): the extension is corrected to the bytes' real type, a picture larger than the agents take is scaled
   down (`image.resizedFrom`); `fitForAgent` scales one for a message in memory (Claude's provider calls it as
-  `imageForAgent`).
+  `imageForAgent`). `imageHeader` reads a type and size without decoding, for the images tools return (core).
 - `main/electron.ts`: the only file touching Electron (`electronImages`, `imageForAgent`, `clipboardFilePaths`, read
   per OS as described there).
 - `main/uploadsHandlers`: main's side of the contract, registered by `main/index.ts`; it gets the open session's (or

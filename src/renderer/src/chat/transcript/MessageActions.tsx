@@ -58,9 +58,8 @@ function ActionButton({ action }: { action: MessageAction }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="ghost"
+          variant="quiet"
           size="icon-xs"
-          className="text-muted-foreground hover:text-foreground"
           aria-label={action.label}
           onClick={() => {
             action.run()

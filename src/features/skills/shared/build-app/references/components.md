@@ -32,16 +32,16 @@ A page is a column: its `AppToolbar` (when it has controls), then its `ViewLayou
 - `Tabs value onValueChange` + `TabsList variant="default" | "line"` + `TabsTrigger value` + `TabsContent value`. A page's tabs in an `AppToolbar`: `variant="line"`, the value read from the query and set with `replace`, no `TabsContent` (the page renders from the param). The same for a `ToggleGroup` that changes the page (List / Board).
 
 ## Inputs
-- `Input` (a search: put a `SearchIcon` before it in a `relative` wrapper, or use it plain with `placeholder="Search"`).
+- `Input`. A search, or any field with an icon or a button in it: `InputGroup` + `InputGroupAddon` + `InputGroupInput` (layouts.md, recipe 1), never an icon placed over an `Input`.
 - `Checkbox checked onCheckedChange` with a `Label` (`<Label className="flex items-center gap-2"><Checkbox …/> In Progress</Label>`).
 - `Switch checked onCheckedChange size="sm" | "default"`.
-- `Select value onValueChange` + `SelectTrigger size="sm"` + `SelectValue placeholder` + `SelectContent` + `SelectItem value`.
+- `Select value onValueChange` + `SelectTrigger size="sm"` + `SelectValue placeholder` + `SelectContent` + `SelectGroup` + `SelectItem value`.
 - `Label`, `Kbd`.
 
 ## Showing data
 - `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableRow`, `TableHead`, `TableCell`, `TableCaption`. Number columns: `className="text-right tabular-nums"`. A cell that must truncate: `className="max-w-0"` with a `truncate` child.
 - `Item variant="default" | "outline" | "muted" size="default" | "sm" | "xs"`, `ItemGroup`, `ItemSeparator`, `ItemMedia variant="default" | "icon"`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`, `ItemHeader`, `ItemFooter`: rows of a list. `ItemTitle` and `ItemDescription` truncate long text.
-- `Card size="default" | "sm"`, `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter`: summary blocks and board cards.
+- `Card size="default" | "sm"`, `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter`: summary blocks and board cards. `CardTitle` keeps its own size: a large number is a `span` in `CardContent` (page-dashboard.md).
 - `Badge variant`: default | secondary | outline | ghost | success | warning | destructive | link. Statuses and labels: `outline` or `secondary`; done = `success`; at risk, high priority = `warning`; blocked, urgent, failed = `destructive`.
 - `StatusDot status="idle" | "running" | "waiting" | "error" | "off"`: a session's state (from `useLinkedSessions`).
 - `Progress value={0..100}`.

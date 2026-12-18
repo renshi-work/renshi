@@ -1,7 +1,8 @@
 import type { Editor } from '@tiptap/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { activeChat, sessionStatus } from '../../../shared/chats'
+import { chatProfile, hasAppTools } from '../../../shared/profiles'
 import type { BrowserId } from '../../../shared/core/ids'
 import { worktreeBranch, type SessionMeta } from '../../../shared/core/sessions'
 import type { Project } from '../../../shared/core/projects'
@@ -10,9 +11,11 @@ import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
-import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory } from '../../../features/apps/renderer'
+import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
 import { RENSHI_TOASTER } from '@/lib/toasts'
 import { AppSidebar } from '@/sidebar/AppSidebar'
+import { SidebarResizeHandle } from '@/sidebar/SidebarResizeHandle'
+import { useSidebarWidth } from '@/sidebar/use-sidebar-width'
 import { CommandPalette } from '@/palette/CommandPalette'
 import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
@@ -48,7 +51,7 @@ import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
 import { PREFS, readPref, writePref } from '@/lib/prefs'
-import { skillCommand } from '../../../features/skills/renderer'
+import { skillCommand, useSkillSettings } from '../../../features/skills/renderer'
 import { Toaster } from '@renshi/design/components/sonner'
 import { AppViewScreens } from '@/screens/AppViewScreen'
 import { AppScreen } from '@/screens/AppScreen'
@@ -61,6 +64,7 @@ import { cn } from '@/lib/utils'
 import { reportScreen } from '../../../features/dev-feedback/renderer'
 import { NewSession } from './NewSession'
 import { Notifications, openNotifications } from '../../../features/notifications/renderer'
+import { configureRoutines, newRoutineText, openRoutines, Routines } from '../../../features/routines/renderer'
 import { AppDialogs, useAppDialogs } from './AppDialogs'
 import { useAppScreen } from './use-app-screen'
 import { useBoot } from './use-boot'
@@ -84,6 +88,7 @@ export function App() {
     leaveSession,
     showHome,
     showNotifications,
+    showRoutines,
     showAppView,
     showApp,
     showSettings,
@@ -100,12 +105,16 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Where the keyboard was when the palette opened: its first commands act there.
   const [paletteFocus, setPaletteFocus] = useState<PaletteFocus>({ area: 'chat' })
+  // The app's page on screen as it opened (its place): the palette lists what it can do.
+  const [palettePage, setPalettePage] = useState<string | null>(null)
   const dialogs = useAppDialogs()
   const projects = useProjects()
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     readPref(PREFS.sidebarOpen, (raw) => raw !== 'false', true),
   )
+  const sidebarWidth = useSidebarWidth()
   const settings = useSettings()
+  const { appSkills } = useSkillSettings()
   // The project the sidebar's chip shows (null: All projects); one removed since counts as All, and so does No
   // project once no session is there.
   const [chosenProject, setChosenProject] = useState(() => readPref(PREFS.sidebarProject, (raw) => raw, null))
@@ -264,7 +273,16 @@ export function App() {
     setViewActions({
       start: starter.startFromApp,
       open: (id) => void open(id),
-      attach: (object, target) => void starter.attachObject(object, target),
+      chat: () => {
+        const chat = chatOnScreenId && openMeta ? activeChat(openMeta) : null
+        return chat && openMeta ? { id: chat.id, provider: chat.provider, project: openMeta.project, skills: hasAppTools(chatProfile(settings, chat)) } : null
+      },
+      // The chat may have left the screen since: its message box is then not the one to write in.
+      write: (chat, text) => {
+        if (chat === chatOnScreenId && openMeta) sessionChannel.post(openMeta.id, { kind: 'compose', text, before: true })
+      },
+      openChat: (chat) => report(starter.showChat(chat), 'Could not open the chat'),
+      attach: starter.attachObject
     })
   })
 
@@ -380,6 +398,18 @@ export function App() {
   /** Asks for the project when there are several, the one chosen in the sidebar's chip first. */
   const newSession = (text?: string) => void starter.newSession({ current: chipProject ?? undefined, text })
 
+  // The routines' screen and cards reach App through these (features/routines, its host).
+  useEffect(() =>
+    configureRoutines({
+      show: (id) => {
+        openRoutines(id)
+        showRoutines()
+      },
+      openSession: (id) => void open(id),
+      newSession
+    })
+  )
+
   // What the menu's and the palette's commands read and do (commands/dispatch.ts), rebuilt each render; menu commands
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
@@ -424,9 +454,17 @@ export function App() {
       openNotifications(id)
       showNotifications()
     },
+    showRoutines,
+    newRoutine: () => newSession(newRoutineText(settings, providers)),
     showApp: (installation) => showApp(installation),
+    runAppCommand,
+    showAppShortcuts,
     togglePalette: (page) => {
-      if (!paletteOpen) setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page))
+      if (!paletteOpen) {
+        const app = pageOnScreen()
+        setPalettePage(app?.place ?? null)
+        setPaletteFocus(readPaletteFocus(onSession ? openMeta : null, page, app))
+      }
       setPaletteOpen(!paletteOpen)
     },
     setSidebar: toggleSidebarTo,
@@ -539,7 +577,9 @@ export function App() {
     <SidebarProvider
       open={sidebarOpen && !browserFullScreen}
       onOpenChange={toggleSidebarTo}
-      className="h-full min-h-0"
+      style={{ '--sidebar-width': `${sidebarWidth.width}px` } as CSSProperties}
+      // While the edge is dragged (`SidebarResizeHandle`): no slide, no text selection, the resize cursor everywhere.
+      className="h-full min-h-0 data-resizing:select-none data-resizing:**:cursor-col-resize data-resizing:**:data-[slot=sidebar-container]:transition-none data-resizing:**:data-[slot=sidebar-gap]:transition-none"
     >
       {screen.kind === 'onboarding' ? null : screen.kind === 'settings' ? (
         <SettingsSidebar
@@ -564,6 +604,8 @@ export function App() {
             openNotifications()
             showNotifications()
           }}
+          routines={screen.kind === 'routines'}
+          onRoutines={showRoutines}
           appView={screen.kind === 'app-view' ? screen.view : undefined}
           onAppView={showAppView}
           project={chipProject}
@@ -584,6 +626,9 @@ export function App() {
           onAddProject={(kind) => void addProject(kind)}
           onProjectAction={runProjectAction}
         />
+      )}
+      {screen.kind !== 'onboarding' && (
+        <SidebarResizeHandle width={sidebarWidth.width} onSave={sidebarWidth.save} onReset={sidebarWidth.reset} />
       )}
       <SidebarInset
         className={cn(
@@ -644,6 +689,8 @@ export function App() {
           />
         ) : screen.kind === 'notifications' ? (
           <Notifications onSettings={() => showSettings('notifications')} />
+        ) : screen.kind === 'routines' ? (
+          <Routines onSettings={showSettings} />
         ) : screen.kind === 'app-view' ? null : screen.kind === 'settings' ? (
           <Settings
             page={screen.page}
@@ -657,6 +704,7 @@ export function App() {
           <SettingsLinkContext.Provider
             value={{
               project: openMeta.project,
+              appSkills,
               openSettings: (page, target) => showSettings(page, target, true),
             }}
           >
@@ -708,9 +756,11 @@ export function App() {
         projects={orderedProjects}
         active={onSession ? (openMeta ?? null) : null}
         focus={paletteFocus}
+        page={palettePage}
         artifacts={openArtifacts}
         onCommand={(command) => dispatch(command, 'palette', ports)}
       />
+      <AppShortcutsSheet />
       <FeedbackHost chatId={onSession ? (chat?.id ?? null) : null} />
       <AppDialogs
         dialogs={dialogs}

@@ -15,6 +15,9 @@ export type CommandOrigin = 'menu' | 'palette'
 /** The palette's own commands, which no menu item sends. */
 export type PaletteOnly =
   | { type: 'notifications' }
+  | { type: 'routines' }
+  /** The new session page with the skill that makes a routine in its box. */
+  | { type: 'new-routine' }
   /** An installed app, full screen at its home. */
   | { type: 'open-app'; installation: string }
   | { type: 'toggle-theme' }
@@ -32,6 +35,10 @@ export type PaletteOnly =
   | { type: 'open-artifact'; id: string }
   | { type: 'reload-page' }
   | { type: 'find-in-page' }
+  /** One of the commands an app's page declared (`useCommands`): its place (the window's command store's) runs it. */
+  | { type: 'app-command'; place: string; id: string; group?: string }
+  /** Renshi's sheet of the page's keys, as its `?` opens it. */
+  | { type: 'app-shortcuts'; place: string }
 
 /** What the palette runs: the menu's commands (with the optional fields only it fills) and its own. */
 export type PaletteCommand = AppCommand | PaletteOnly
@@ -80,7 +87,13 @@ export interface CommandPorts {
   showSettings(page?: string, target?: string): void
   /** The Notifications screen, on notification `id` if given. */
   showNotifications(id?: string): void
+  showRoutines(): void
+  newRoutine(): void
   showApp(installation: string): void
+  /** Runs command `id` of the app's page in `place` (features/apps' command store). */
+  runAppCommand(place: string, id: string, group?: string): void
+  /** The `?` sheet of the app's page in `place`. */
+  showAppShortcuts(place: string): void
   /** `page`: the keyboard was in a browser's page. */
   togglePalette(page?: true): void
   setSidebar(open: boolean): void
@@ -185,6 +198,10 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.showNotifications(command.id)
     case 'notifications':
       return p.showNotifications()
+    case 'routines':
+      return p.showRoutines()
+    case 'new-routine':
+      return p.newRoutine()
     case 'open-app':
       return p.showApp(command.installation)
     case 'add-project':
@@ -230,6 +247,10 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
       return p.post({ kind: 'reload-browser' })
     case 'find-in-page':
       return p.post({ kind: 'find-in-page' })
+    case 'app-command':
+      return p.runAppCommand(command.place, command.id, command.group)
+    case 'app-shortcuts':
+      return p.showAppShortcuts(command.place)
     case 'compose':
       return p.post({ kind: 'compose', text: command.text, ...(command.append && { append: true }) })
     case 'new-session-with':

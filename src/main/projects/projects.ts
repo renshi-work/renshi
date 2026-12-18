@@ -44,14 +44,15 @@ export const noProjectDir = () => process.env[`${CURRENT_NAMES.envPrefix}NO_PROJ
 
 async function describe(path: string): Promise<Project> {
   const git = await isRepoRoot(path)
-  return { path, name: basename(path), addedAt: Date.now(), git, github: git ? await githubSlug(path) : undefined, tests: detectTests(path) }
+  return { path, name: basename(path), addedAt: Date.now(), git, github: git ? await githubSlug(path) : undefined, tests: await detectTests(path) }
 }
 
-/** Looks for Playwright in a project again and saves the result. */
-export function detectProjectTests(path: string): Project {
+/** Looks for Playwright in a project's folder again and saves the result. */
+export async function detectProjectTests(path: string): Promise<Project> {
+  if (!getProject(path)) throw new Error('That project was removed.')
+  const tests = await detectTests(path)
   const project = getProject(path)
   if (!project) throw new Error('That project was removed.')
-  const tests = detectTests(path)
   if (JSON.stringify(tests) === JSON.stringify(project.tests)) return project
   const updated = { ...project, tests }
   save(load().map((p) => (p.path === path ? updated : p)))
@@ -59,14 +60,32 @@ export function detectProjectTests(path: string): Project {
 }
 
 /** Checks every project for Playwright, at launch: configs come and go with the code. */
-export function detectAllProjectTests() {
+export async function detectAllProjectTests() {
   for (const p of load()) {
     try {
-      detectProjectTests(p.path)
+      await detectProjectTests(p.path)
     } catch {
       /* removed meanwhile */
     }
   }
+}
+
+/** When a project that was no repository was last looked at, so a poll asks git again at most once a minute. */
+const lookedAt = new Map<string, number>()
+const LOOK_AGAIN_MS = 60_000
+
+/**
+ * A project that was no Git repository when it was added may have become one (`git init` in it): a session's git read
+ * found a branch there, so look again, and from then on it is one (what needs a repository shows in its sessions). Never
+ * the other way: a repository whose `.git` went for a moment stays one.
+ */
+export async function noticeRepository(path: string, now = Date.now()): Promise<void> {
+  const project = getProject(path)
+  if (!project || project.git || now - (lookedAt.get(path) ?? -Infinity) < LOOK_AGAIN_MS) return
+  lookedAt.set(path, now)
+  if (!(await isRepoRoot(path))) return
+  const github = await githubSlug(path)
+  save(load().map((p) => (p.path === path ? { ...p, git: true, ...(github && { github }) } : p)))
 }
 
 /** Adds a folder. A folder inside a git repository (or one of its worktrees) adds the repository's main checkout. */

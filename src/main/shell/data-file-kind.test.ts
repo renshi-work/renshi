@@ -9,4 +9,5 @@ it('says what an unreadable data file is, never a name that comes from the user'
   expect(dataFileKind(join(data, 'chats', '77aa.jsonl'))).toBe("a chat's conversation")
   expect(dataFileKind(join('/data', 'sessions', '1f0c.json'))).toBe('a session')
   expect(dataFileKind(join('/data', 'settings.json'))).toBe('settings')
+  expect(dataFileKind(join('/data', 'routines.json'))).toBe('routines')
 })

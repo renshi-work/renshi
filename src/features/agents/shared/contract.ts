@@ -4,7 +4,7 @@ import type { AgentCatalogs, CodexWorkspaces } from './types'
 
 /** What the renderer asks of main about the agents' models: `window.api.agents`. Statuses and sign-in are on `system`. */
 export interface AgentsCalls {
-  /** Every agent's models as known now (the live list, the saved one or the one shipped with Renshi); never waits for an agent. */
+  /** Every agent's models as known now: loading, read in this run, or failed with the agent's words; never waits for an agent. */
   catalogs(): Promise<AgentCatalogs>
   /**
    * Reads an agent's list again when it is stale (a picker opened on it), or whatever its age (`force`: "Try again").

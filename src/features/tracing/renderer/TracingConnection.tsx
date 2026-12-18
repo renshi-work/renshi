@@ -64,7 +64,7 @@ function AddressField({ url, defaultUrl, onSave }: { url: string; defaultUrl: st
       <FieldLabel htmlFor="tracing-address">Address</FieldLabel>
       <Input
         id="tracing-address"
-        className="font-mono text-xs"
+        variant="mono"
         spellCheck={false}
         placeholder={defaultUrl || 'https://…/v1/traces'}
         value={draft}
@@ -123,7 +123,7 @@ function ProjectInput({ id, value, placeholder, onCommit }: { id: string; value:
   return (
     <Input
       id={id}
-      className="font-mono text-xs"
+      variant="mono"
       spellCheck={false}
       placeholder={placeholder}
       value={draft}
@@ -190,7 +190,8 @@ function HeaderRows({
             <Input
               autoFocus
               aria-label="Header name"
-              className="w-40 font-mono text-xs"
+              variant="mono"
+              className="w-40"
               spellCheck={false}
               placeholder="Authorization"
               value={draft}

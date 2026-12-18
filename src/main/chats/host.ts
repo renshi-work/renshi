@@ -1,7 +1,7 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { Attachable } from '../../shared/attachables'
 import type { McpUrls } from '../../shared/core/app-servers'
-import type { ProviderId } from '../../shared/core/agents'
+import type { ProviderId, ToolImage } from '../../shared/core/agents'
 import type { AgentProfile } from '../../shared/core/profiles'
 import type { SessionMeta } from '../../shared/core/sessions'
 import type { MessagePart, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
@@ -9,6 +9,7 @@ import type { ChatsEvents } from '../../shared/contracts/chats'
 import type { Emitter } from '../../shared/ipc-contract'
 import type { Runner, RunnerConnectors, RunnerHost, TurnErrorCause } from '../../features/agents/main'
 import type { ChatApp, ChatConnector } from '../../features/apps/main'
+import type { ResultStore } from '../../features/interactive-results/main'
 import type { BrowserTarget, SessionBrowsers } from '../../features/browsers/main'
 import type { TurnTracer } from '../../features/tracing/main'
 import type { Attachables } from '../sessions/attachables'
@@ -55,6 +56,10 @@ export interface ChatSessionHost {
   metaChanged(): void
   /** Saves the chat's own file (debounced). */
   saveChat(data: StoredChat): void
+  /** Keeps the images a tool returned (base64) in the session's folder: what their row says of each. */
+  keepToolImages(images: string[]): ToolImage[]
+  /** The pages MCP servers shipped for the session's calls, and those calls' results (features/interactive-results). */
+  results(): ResultStore
   /** A session still called "New session" is named after its first message. */
   adoptTitle(words: string): void
   /**
@@ -64,6 +69,8 @@ export interface ChatSessionHost {
   readonly place?: (words: string, parts: MessagePart[]) => Promise<void>
   /** What the first message waits for: the branch named after the session, the setup script. */
   beforeFirstSend(): Promise<void>
+  /** Whether another chat of the session had a message (a closed one did): `message_sent`'s `starts_session`. */
+  othersStarted(): boolean
   /** A message is about to go out with these attachables: the session's slices fill and check them. */
   beforeSend(attachables: Attachable[]): void
   /** The session's slices' Catch-up notes for the message going out (each told once), "" for none. */
@@ -105,6 +112,15 @@ export interface ChatAppHost {
   activityChanged(): void
   /** The user's own traces (features/tracing): `begin` gives a turn to feed, or undefined when it is not traced. */
   readonly tracer: TurnTracer
+  /** A turn ended and a queued message goes out at once: the user is told nothing, a routine's run is over all the same. */
+  wentOn(text: string): void
+  /**
+   * What the session's routine makes of a request: allowed already (`given`), the user can allow it for every run
+   * (`possible`), only once (`never`). Undefined in any other session.
+   */
+  allowance(toolName: string, input: unknown): 'given' | 'possible' | 'never' | undefined
+  /** "Allow for this routine": later runs are not asked either. Nothing in any other session. */
+  allow(toolName: string, input: unknown): void
 }
 
 /** How a chat's agent runs and reaches the app's tools. */

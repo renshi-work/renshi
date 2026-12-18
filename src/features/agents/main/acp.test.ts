@@ -109,6 +109,7 @@ function host(chat: Partial<RunnerHost['chat']> = {}): Stub {
     },
     notice: (level, text) => void stub.notices.push({ level, text }),
     setProviderSessionId: (id) => void ((stub.chat as { providerSessionId?: string }).providerSessionId = id),
+    adoptModel: (model) => void ((stub.chat as { model?: string }).model = model),
     conversationAt: () => {},
     setContextUsage: vi.fn(),
     addUsage: vi.fn(),
@@ -183,6 +184,16 @@ describe('AcpRunner', () => {
     expect(stub.notices.some((n) => n.text.includes('does not take the "medium" reasoning effort'))).toBe(true)
   })
 
+  it('a chat on the CLI’s default keeps the model and effort the agent started on, and records the model', async () => {
+    const stub = host({ model: '', effort: '' })
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'echo one')
+    runner.dispose()
+    expect(stub.chat.model).toBe('m1')
+    expect(received().filter((r) => r.method === 'session/set_config_option')).toEqual([])
+    expect(texts(stub)[0]).toContain('model:m1|effort:high')
+  })
+
   it("cannot tell the agent's MCP servers while its process runs, and has none after", async () => {
     const stub = host()
     const runner = new AcpRunner(stub, AGENT, launcher(stub))
@@ -215,6 +226,19 @@ describe('AcpRunner', () => {
     expect(stub.items.get('call-1')).toMatchObject({ kind: 'tool', name: 'Shell', input: { command: 'ls' }, status: 'done', output: 'a.txt' })
     expect(stub.items.get('call-2')).toMatchObject({ name: 'record_check', status: 'error', output: 'nope' })
     expect(stub.setContextUsage).toHaveBeenCalledWith({ used: 10, window: 100 })
+  })
+
+  it('a call ends with the image of an earlier update, which its last one left out; the next call has none', async () => {
+    const stub = host()
+    const ended = vi.spyOn(stub, 'toolEnded')
+    const runner = new AcpRunner(stub, AGENT, launcher(stub))
+    await turn(runner, stub, 'picture')
+    runner.dispose()
+    expect(ended.mock.calls.map(([id, { output, images }]) => [id, output, images])).toEqual([
+      ['call-3', '1 screen', ['aW1n']],
+      ['call-4', undefined, undefined]
+    ])
+    expect(JSON.stringify([...stub.items.values()])).not.toContain('aW1n')
   })
 
   it('asks before a write outside the folder, remembers "Allow for this chat", and cancels with Stop', async () => {

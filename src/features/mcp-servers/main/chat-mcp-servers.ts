@@ -23,7 +23,7 @@ export interface ChatMcpHost {
   runner(): Pick<Runner, 'checkMcpServers' | 'signInMcpServer'> | null
   /** The connectors the agent's next start gives it. */
   connectors(): Connectors
-  /** The installed apps with a connector, as this agent has them. */
+  /** The installed apps' servers, as this agent has them. */
   apps(): ChatApp[]
   /** The servers in the agent's own file. */
   agentServers(): FileServer[]
@@ -54,7 +54,7 @@ const SIGN_IN_COMMAND: Partial<Record<ProviderId, string>> = { claude: 'claude',
 const UNSEEN = new Set<ProviderId>(['deepseek'])
 
 const sameConnectors = (a: Connectors, b: Connectors) => {
-  const key = (c: Connectors) => JSON.stringify([c.servers.map((s) => [s.installationId, s.name]), c.exclude.map((s) => s.name)])
+  const key = (c: Connectors) => JSON.stringify([c.servers.map((s) => [s.installationId, s.server, s.name]), c.exclude.map((s) => s.name)])
   return key(a) === key(b)
 }
 

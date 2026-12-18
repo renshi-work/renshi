@@ -1,99 +1,134 @@
 import { appVersion } from '../electron'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type ReadResourceResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { callableByPage, offeredToModel, toolUi } from '../../../interactive-results/shared'
 import type { PermissionMode } from '../../../../shared/core/agents'
+import type { ChatId } from '../../../../shared/core/ids'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { isNoProfile } from '../../../../shared/core/no-profile'
-import { type AppConnectorDef, type AppConnectorState, type AppInstallation, type ConnectorTool, isPreviewHolder, previewSource, toolAccess } from '../../shared'
+import {
+  type AppConnectorState,
+  type AppServerDef,
+  type ConnectorTool,
+  type ForPerson,
+  type ToolAsks,
+  type ServerNames,
+  connectorOf,
+  isPackageServer,
+  isPreviewHolder,
+  isRemoteServer,
+  previewSource,
+  runningServers,
+  serverKeys,
+  serverLabel,
+  serverService,
+  serverTitle,
+  toolAccess
+} from '../../shared'
 import { appsHost, getSettings } from '../host'
+import type { ChatSession } from './agent-connectors'
 import type { ChatApps } from './chat-apps'
 import { answerLinks } from './item-links'
-import { filledRequest } from '../server/fetch'
-import { appManifest, holder, holderManifest, holderName, holderScope, saveHolder } from '../keys/holders'
+import { appInProject, holder, holderManifest, holderName, saveHolder } from '../keys/holders'
+import { packageSource } from './package-source'
+import { ASKS_META, ownSource } from './own-source'
+import type { JobAsk } from '../../../../main/jobs/session-jobs'
+import { remoteSource, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
- * An installation's connector (or a preview's, before its first Install: every function here takes a holder id,
- * `AppHolder.id`): its app's vendor MCP server (manifest `mcp`), signed in with the holder's keys, which only main
- * ever holds. Renshi connects to it as a client, lists its tools (kept in
- * `AppInstallation.connector` for the Connector tab) and serves the agent a proxy of it (`connectorServer`,
- * through the ToolServer): tools set Off are not listed, tools set Ask wait for the user's approval.
+ * The servers of an app's manifest (`mcp`), for an installation or a preview before its first Install: every function
+ * here takes a holder id (`AppHolder.id`) and a server's name. Renshi opens the server's source (`ToolSource`), lists its
+ * tools (kept in `AppInstallation.connectors` for the Tools tab) and serves the agent a proxy of it (`connectorServer`,
+ * through the ToolServer): tools set Off are not listed, tools set Ask wait for the user's approval. Each server has its
+ * own source and state, so one that is down touches no other.
  */
 
-/** A live connection to the vendor's server, with its tools as it listed them (input schemas included). */
+/** A server at work, with its tools as it listed them (input schemas included). */
 interface Live {
-  client: Client
+  source: ToolSource
   tools: Tool[]
   at: number
 }
 
+/** By holder and server (`keyOf`). */
 const live = new Map<string, Live>()
 const connecting = new Map<string, Promise<Live>>()
+const keyOf = (holderId: string, server: string) => `${holderId} ${server}`
 /** A listing older than this is done again when an agent asks for the tools. */
 const FRESH_MS = 10 * 60_000
-const CONNECT_TIMEOUT_MS = 20_000
-/** A tool call may wait for a slow service, not forever. */
-const CALL_TIMEOUT_MS = 5 * 60_000
 
-/** The connector an installation's app declares, if any (a manifest that cannot be read has none). */
-export function connectorDef(found: Pick<AppInstallation, 'app'>): AppConnectorDef | undefined {
-  try {
-    const mcp = appManifest(found.app).mcp
-    return mcp && typeof mcp.url === 'string' ? mcp : undefined
-  } catch {
-    return undefined
+export { CONNECTOR_CAPABILITIES } from './tool-source'
+
+/** Whether the agent is offered a tool: not one its server reserves for its page (`_meta.ui.visibility` without `model`). */
+export const forAgent = (tool: Tool) => offeredToModel(toolUi(tool))
+
+/** Whether a page may call a tool: one its server lets pages call (`visibility` with `app`, or none). */
+export const forPage = (tool: Tool) => callableByPage(toolUi(tool))
+
+/** The servers of a holder's app that run, in the manifest's order (a manifest that cannot be read has none). */
+export const holderServers = (holderId: string) => runningServers(holderManifest(holderId))
+
+const holderServer = (holderId: string, server: string): AppServerDef | undefined => holderServers(holderId).find((s) => s.name === server)?.def
+
+/** A holder's server as people name it. */
+export function serverNames(holderId: string, server: string): ServerNames {
+  const label = serverLabel(holderManifest(holderId), server)
+  const app = holderName(holderId)
+  return label ? { label, app } : { label: app }
+}
+
+/** The needed keys a holder has not entered yet for one of its servers, by what people call them. */
+export function missingServerKeys(holderId: string, def: AppServerDef): string[] {
+  const has = holder(holderId)?.keys ?? []
+  return serverKeys(def, holderManifest(holderId)?.keys).flatMap((key) => (has.includes(key.name) ? [] : [key.label ?? key.name]))
+}
+
+/**
+ * Forgets a holder's live server, or all of them (a key changed, the installation went): the next use opens it again.
+ * Resolves once what ran for them has ended.
+ */
+export async function resetConnector(holderId: string, server?: string): Promise<void> {
+  const closing: (void | Promise<void>)[] = []
+  for (const key of new Set([...live.keys(), ...connecting.keys()])) {
+    if (server ? key !== keyOf(holderId, server) : !key.startsWith(keyOf(holderId, ''))) continue
+    const current = live.get(key)
+    live.delete(key)
+    connecting.delete(key)
+    closing.push(current?.source.close())
   }
+  await Promise.all(closing)
 }
 
-/** The connector a holder's app declares (an installation's app, or the preview's files being built). */
-export function holderConnectorDef(id: string): AppConnectorDef | undefined {
-  const mcp = holderManifest(id)?.mcp
-  return mcp && typeof mcp.url === 'string' ? mcp : undefined
+/** A session is over: the programs the apps' servers ran for it end. */
+export function endSessionServers(sessionId: string) {
+  for (const { source } of live.values()) source.endSession?.(sessionId)
 }
 
-/** Forgets the live connection (a key changed, the installation went): the next use connects again. */
-export function resetConnector(installationId: string) {
-  const current = live.get(installationId)
-  live.delete(installationId)
-  connecting.delete(installationId)
-  void current?.client.close().catch(() => {})
+/** The source of a server, by its kind. One that does not run yet (`runningServers`) is refused. */
+async function openSource(holderId: string, server: string, def: AppServerDef): Promise<ToolSource> {
+  if (isRemoteServer(def)) return remoteSource(holderId, def)
+  if (isPackageServer(def)) return packageSource(holderId, def)
+  return ownSource(holderId, server)
 }
 
-async function listAll(client: Client): Promise<Tool[]> {
-  const tools: Tool[] = []
-  let cursor: string | undefined
-  do {
-    const page = await client.listTools(cursor ? { cursor } : undefined)
-    tools.push(...page.tools)
-    cursor = page.nextCursor
-  } while (cursor)
-  return tools
-}
-
-async function connect(installationId: string): Promise<Live> {
-  if (!holder(installationId)) throw new Error('This app is not installed any more.')
-  const def = holderConnectorDef(installationId)
-  if (!def) throw new Error(`${holderName(installationId)} has no connector.`)
-  // The keys' own rule: `mcp.url` must be one of the hosts of every secret its headers use.
-  const { url, headers } = filledRequest(def.url, def.headers, holderScope(installationId))
-  const client = new Client({ name: 'Renshi', version: appVersion() })
-  // Said, not left to the SDK's default: a redirect to another origin would take the keyed headers along.
-  const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers }, redirectPolicy: 'same-origin' })
-  const timeout = AbortSignal.timeout(CONNECT_TIMEOUT_MS)
+async function connect(holderId: string, server: string): Promise<Live> {
+  if (!holder(holderId)) throw new Error('This app is not installed any more.')
+  const def = holderServer(holderId, server)
+  if (!def) throw new Error(`${holderName(holderId)} has no server "${server}".`)
+  const source = await openSource(holderId, server, def)
   try {
-    await client.connect(transport, { signal: timeout, timeout: CONNECT_TIMEOUT_MS })
-    const tools = await listAll(client)
-    return { client, tools, at: Date.now() }
+    return { source, tools: await source.list(), at: Date.now() }
   } catch (err) {
-    void client.close().catch(() => {})
+    void source.close()
     throw err
   }
 }
 
 /** Why a connection failed, as `AppConnectorState.error` keeps it. */
 function failure(err: unknown): string {
+  if (err instanceof SourceError) return err.message
   const status = err instanceof StreamableHTTPError ? err.code : undefined
   if (status === 401 || status === 403) return 'refused'
   // Nothing at the address (an Odoo before 19.4 has no /mcp): a state, not a failure.
@@ -103,11 +138,18 @@ function failure(err: unknown): string {
   return errorMessage(err)
 }
 
-/** The tools as the Connector tab keeps them; a tool that was not there before is marked new. */
-function record(installationId: string, result: { tools: Tool[] } | { error: string }) {
-  const found = holder(installationId)
-  if (!found) return
-  const before = found.connector ?? {}
+/** When an app's own tool asks (`ToolDef.asks`); none for a vendor's. */
+export function asksOf(tool: Tool): ToolAsks | undefined {
+  const asks = tool._meta?.[ASKS_META]
+  return asks === 'never' || asks === 'each' || asks === 'command' ? asks : undefined
+}
+
+/** The tools as the Tools tab keeps them; a tool that was not there before is marked new. */
+function record(holderId: string, server: string, result: { tools: Tool[] } | { error: string }) {
+  const found = holder(holderId)
+  // Nothing for a server the app does not have: its name is the caller's.
+  if (!found || !holderServer(holderId, server)) return
+  const before = connectorOf(found, server) ?? {}
   let next: AppConnectorState
   if ('error' in result) {
     if (before.error === result.error) return
@@ -123,6 +165,7 @@ function record(installationId: string, result: { tools: Tool[] } | { error: str
         ...(title && { title }),
         ...(t.description && { description: t.description }),
         ...(t.annotations?.readOnlyHint === true && { readOnly: true }),
+        ...(asksOf(t) && { asks: asksOf(t) }),
         ...(addedAt && { addedAt })
       }
     })
@@ -130,69 +173,84 @@ function record(installationId: string, result: { tools: Tool[] } | { error: str
     next = { ...before, tools, listedAt: now }
     delete next.error
   }
-  saveHolder(installationId, { connector: next })
+  saveHolder(holderId, { connectors: { ...found.connectors, [server]: next } })
 }
 
 /**
- * The connector's tools, listed again when the last listing is older than a few minutes (or `fresh`). The
- * result (or why it failed) is kept on the installation. Throws when the vendor's server cannot be reached.
+ * A server's tools, listed again when the last listing is older than a few minutes (or `fresh`). The result (or why it
+ * failed) is kept with the holder. Throws when the server cannot be reached.
  */
-export async function connectorLive(installationId: string, fresh = false): Promise<Live> {
-  const current = live.get(installationId)
-  if (current && !fresh && Date.now() - current.at < FRESH_MS) return current
-  let pending = connecting.get(installationId)
+export async function connectorLive(holderId: string, server: string, fresh = false): Promise<Live> {
+  const key = keyOf(holderId, server)
+  const current = live.get(key)
+  if (current && !fresh && (current.source.steady || Date.now() - current.at < FRESH_MS)) return current
+  let pending = connecting.get(key)
   if (!pending) {
-    pending = connect(installationId)
-    connecting.set(installationId, pending)
+    pending = connect(holderId, server)
+    connecting.set(key, pending)
   }
   let next: Live
   try {
     next = await pending
   } catch (err) {
-    if (connecting.get(installationId) === pending) {
-      connecting.delete(installationId)
-      record(installationId, { error: failure(err) })
+    if (connecting.get(key) === pending) {
+      connecting.delete(key)
+      record(holderId, server, { error: failure(err) })
     }
     throw err
   }
-  if (connecting.get(installationId) !== pending) {
+  if (connecting.get(key) !== pending) {
+    // Another waiter of the same connection already kept it.
+    if (live.get(key) === next) return next
     // Reset while it connected (a key changed, the installation went): signed in with what no longer holds. Closed,
     // not left open, and the caller gets a connection made now.
-    void next.client.close().catch(() => {})
-    if (!holder(installationId)) throw new Error('This app is not installed any more.')
-    return connectorLive(installationId)
+    void next.source.close()
+    if (!holder(holderId)) throw new Error('This app is not installed any more.')
+    return connectorLive(holderId, server)
   }
-  connecting.delete(installationId)
-  if (current && current !== next) void current.client.close().catch(() => {})
-  live.set(installationId, next)
-  record(installationId, { tools: next.tools })
+  connecting.delete(key)
+  if (current && current !== next) void current.source.close()
+  live.set(key, next)
+  record(holderId, server, { tools: next.tools })
   return next
 }
 
-/** Lists the tools again now (Try again, a key change, the install dialog); never throws. */
-export async function refreshConnector(installationId: string): Promise<void> {
-  if (!holder(installationId) || !holderConnectorDef(installationId)) return
-  resetConnector(installationId)
-  await connectorLive(installationId, true).catch(() => {})
+/**
+ * Lists the tools again now (Try again, a key change, the install dialog), of one server or of each that is on and has
+ * its keys; never throws.
+ */
+export async function refreshConnector(holderId: string, server?: string): Promise<void> {
+  const found = holder(holderId)
+  if (!found) return
+  void resetConnector(holderId, server)
+  const servers = holderServers(holderId).filter(
+    ({ name, def }) => (server ? name === server : !connectorOf(found, name)?.off) && !missingServerKeys(holderId, def).length
+  )
+  await Promise.all(servers.map(({ name }) => connectorLive(holderId, name, true).catch(() => {})))
 }
 
-/** At launch: every installation's connector listed again, so tools Linear added or a connector that went down show. */
+/** At launch: every installation's servers listed again, so tools Linear added or a server that went down show. */
 export async function refreshConnectors() {
-  for (const found of getSettings().apps) if (connectorDef(found)) await refreshConnector(found.id)
+  for (const found of getSettings().apps) await refreshConnector(found.id)
 }
 
 /** What the proxy needs from the chat whose agent calls it. */
 export interface ConnectorTarget {
+  sessionId: string
+  chatId: ChatId
   /** The chat's permission mode now (Full access asks nothing). */
   permissionMode(): PermissionMode
-  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a connector down. */
-  apps: Pick<ChatApps, 'approveTool' | 'connectorDown'>
+  /** Before a command an app's own tool runs for the session (`Chat.approveJob`). */
+  approveJob(toolName: string, ask: JobAsk, signal: AbortSignal): Promise<boolean>
+  /** The chat's dealings with the apps: asking before a tool set to Ask runs, the notice of a server down, what a call gave the person, its pages. */
+  apps: Pick<ChatApps, 'approveTool' | 'connectorDown' | 'answered'> & { pages: Pick<ChatApps['pages'], 'called'> }
 }
 
 const text = (message: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: message }], ...(isError && { isError }) })
 
-/** Why the connector is unavailable, in the chat's words. */
-export function downReason(error: string | undefined, service: string): string {
+/** Why a server's tools are unavailable, in the chat's words; `local`: a program on this computer. */
+export function downReason(error: string | undefined, service: string, local = false): string {
+  if (local) return `could not start. ${error}`
   if (error === 'refused') return `${service} does not accept the key`
   if (error === 'missing') return `${service} has no MCP server at this address`
   if (error === 'unreachable' || !error) return `could not reach ${service}`
@@ -201,7 +259,7 @@ export function downReason(error: string | undefined, service: string): string {
 
 /**
  * A call ended: the window hears whether it changed the installation's data (its pages on screen ask again) and which of
- * the app's items its answer names (a link to one opens in this installation). Nothing for a preview's connector, a call
+ * the app's items its answer names (a link to one opens in this installation). Nothing for a preview's server, a call
  * that failed, or one with neither. After the answer left (`setImmediate`), and never a reason for it to fail.
  */
 function noteCall(installationId: string, tool: Tool | undefined, answer: CallToolResult) {
@@ -219,64 +277,127 @@ function noteCall(installationId: string, tool: Tool | undefined, answer: CallTo
   })
 }
 
-/**
- * The connector as one chat's agent sees it, under `serverName` (`linear_globex`): the vendor's tools minus
- * those set Off; a call to a tool set Ask waits for the user (not in Full access). The vendor's answer goes back
- * as it came.
- */
-export function connectorServer(installationId: string, serverName: string, target: ConnectorTarget, signal: AbortSignal): Server {
-  const server = new Server({ name: serverName, version: appVersion() }, { capabilities: { tools: {} } })
-  /** "Linear": the service, for "could not reach Linear". */
-  const service = () => holderManifest(installationId)?.name ?? 'the service'
-  const named = () => holderName(installationId)
+/** A call through the connector: the agent's, or a page's of that server (`page`: the card says the page asked). */
+export interface ConnectorCall {
+  name: string
+  args: Record<string, unknown>
+  page?: boolean
+}
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
+/**
+/**
+ * Calls a tool of one of an app's servers under its rules, for the agent or for a page: a server turned off, a tool Off,
+ * or one not for that caller (the agent never calls one reserved for the page, a page only one it may) is refused; one
+ * set Ask waits for the user (not in Full access), the card naming a page that asked. The answer comes back as it came.
+ * Throws, in the caller's words, when it does not run or the server failed.
+ */
+export async function callConnectorTool(
+  holderId: string,
+  server: string,
+  serverName: string,
+  target: ConnectorTarget,
+  call: ConnectorCall,
+  signal: AbortSignal
+): Promise<CallToolResult> {
+  const service = serverService(holderManifest(holderId), server)
+  const title = serverTitle(serverNames(holderId, server))
+  const state = () => connectorOf(holder(holderId), server)
+  if (state()?.off) throw new Error(`The user turned the tools of ${title} off.`)
+  let current: Live
+  try {
+    current = await connectorLive(holderId, server)
+  } catch (err) {
+    const def = holderServer(holderId, server)
+    throw new Error(`The tools of ${title} are unavailable: ${downReason(failure(err), service, !!def && !isRemoteServer(def))}.`, { cause: err })
+  }
+  const { name, args, page } = call
+  const tool = current.tools.find((t) => t.name === name)
+  const allowed = tool && (page ? forPage(tool) : forAgent(tool))
+  const access = allowed ? toolAccess(state(), { name, readOnly: tool.annotations?.readOnlyHint === true, asks: asksOf(tool) }) : 'off'
+  if (!tool || access === 'off') throw new Error(`No tool "${name}" on this server.`)
+  const toolName = `mcp__${serverName}__${name}`
+  // A tool that runs the project's code asks for that code, as the commands do (`approveJob`), not for each call.
+  const command = asksOf(tool) === 'command'
+  if (access === 'ask' && !command && target.permissionMode() !== 'bypass') {
+    const ok = await target.apps.approveTool(toolName, args, signal, page ? serverName : undefined)
+    if (!ok) throw new Error('The user declined. Do not retry this call unless they ask you to.')
+  }
+  // Allowed in the Tools tab: its commands run unasked on the session's environment; another one always asks.
+  const approveJob = (ask: JobAsk, on: AbortSignal) => (command && access === 'allow' && !ask.environment ? Promise.resolve(true) : target.approveJob(toolName, ask, on))
+  // What the answer gives the person goes to the agent's row; a page's call has none.
+  const person = page ? undefined : (extras: ForPerson) => target.apps.answered(toolName, args, { holder: holderId, ...extras })
+  try {
+    const answer = toolResult(await current.source.call(name, args, { sessionId: target.sessionId, chatId: target.chatId, signal, approveJob, person }))
+    // A program that did not start for an earlier call did for this one.
+    if (state()?.error) record(holderId, server, { tools: current.tools })
+    noteCall(holderId, tool, answer)
+    return answer
+  } catch (err) {
+    const running = live.get(keyOf(holderId, server)) === current
+    if (err instanceof SourceError) {
+      if (err.down && running) record(holderId, server, { error: err.message })
+      // A dropped connection: the next call connects again.
+    } else if (running) void resetConnector(holderId, server)
+    throw new Error(`${service}: ${errorMessage(err)}`, { cause: err })
+  }
+}
+
+/** A resource of a server (a page's `ui://` address), read with the holder's keys for a session's chat; the app's own tools have none. */
+export async function readConnectorResource(holderId: string, server: string, uri: string, sessionId: string): Promise<ReadResourceResult> {
+  const { source } = await connectorLive(holderId, server)
+  if (!source.read) throw new Error(`${serverTitle(serverNames(holderId, server))} has no pages.`)
+  return source.read(uri, sessionId)
+}
+
+/**
+ * One of an app's servers as one chat's agent sees it, under `serverName` (`linear_globex`): its tools minus those set
+ * Off and those reserved for its pages, none while the server is turned off; a call goes through `callConnectorTool`
+ * and is noted for the chat (`ConnectorPages.called`), which matches it to its row for the page.
+ */
+export function connectorServer(holderId: string, server: string, serverName: string, target: ConnectorTarget, signal: AbortSignal): Server {
+  const proxy = new Server({ name: serverName, version: appVersion() }, { capabilities: { tools: {} } })
+  /** "Linear": the service, for "could not reach Linear". */
+  const service = () => serverService(holderManifest(holderId), server)
+  const down = (err: unknown) => {
+    const def = holderServer(holderId, server)
+    return downReason(failure(err), service(), !!def && !isRemoteServer(def))
+  }
+  const title = () => serverTitle(serverNames(holderId, server))
+  const state = () => connectorOf(holder(holderId), server)
+  const accessOf = (tool: Tool) => toolAccess(state(), { name: tool.name, readOnly: tool.annotations?.readOnlyHint === true, asks: asksOf(tool) })
+
+  proxy.setRequestHandler(ListToolsRequestSchema, async () => {
+    if (state()?.off) return { tools: [] }
     try {
-      const { tools } = await connectorLive(installationId)
-      const state = holder(installationId)?.connector
-      return {
-        tools: tools.filter((t) => toolAccess(state, { name: t.name, readOnly: t.annotations?.readOnlyHint === true }) !== 'off')
-      }
+      const { tools } = await connectorLive(holderId, server)
+      return { tools: tools.filter((t) => forAgent(t) && accessOf(t) !== 'off') }
     } catch (err) {
-      const why = failure(err)
-      if (why !== 'missing') target.apps.connectorDown(named(), downReason(why, service()))
+      if (failure(err) !== 'missing') target.apps.connectorDown(title(), down(err))
       return { tools: [] }
     }
   })
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params
-    let current: Live
+  proxy.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args, _meta } = request.params
+    const noted = target.apps.pages.called({ server: serverName, tool: name, args: args ?? {}, meta: _meta })
+    let answer: CallToolResult
     try {
-      current = await connectorLive(installationId)
+      answer = await callConnectorTool(holderId, server, serverName, target, { name, args: args ?? {} }, signal)
     } catch (err) {
-      return text(`The ${named()} connector is unavailable: ${downReason(failure(err), service())}.`, true)
+      answer = text(errorMessage(err), true)
     }
-    const tool = current.tools.find((t) => t.name === name)
-    const state = holder(installationId)?.connector
-    const access = tool ? toolAccess(state, { name, readOnly: tool.annotations?.readOnlyHint === true }) : 'off'
-    if (access === 'off') return text(`No tool "${name}" on this connector.`, true)
-    if (access === 'ask' && target.permissionMode() !== 'bypass') {
-      const ok = await target.apps.approveTool(`mcp__${serverName}__${name}`, args ?? {}, signal)
-      if (!ok) return text('The user declined. Do not retry this call unless they ask you to.', true)
-    }
-    try {
-      const answer = (await current.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS })) as CallToolResult
-      noteCall(installationId, tool, answer)
-      return answer
-    } catch (err) {
-      // A dropped connection: the next call connects again.
-      if (live.get(installationId) === current) resetConnector(installationId)
-      return text(`${service()}: ${errorMessage(err)}`, true)
-    }
+    noted(answer)
+    return answer
   })
 
-  return server
+  return proxy
 }
 
-/** Why a chat may not use a holder's connector: none without a profile, and a preview's only in the session it is built in. */
-export function connectorRefusal(profile: Pick<AgentProfile, 'id'>, holderId: string, sessionId: string): string | undefined {
-  if (isNoProfile(profile)) return "This chat runs without a profile and has no access to the apps' connectors."
-  if (isPreviewHolder(holderId) && previewSource(holderId)?.sessionId !== sessionId) return 'This connector belongs to another session.'
+/** Why a chat may not use a holder's servers: none without a profile, a preview's only in the session it is built in, and a sessions-only app's only in its projects. */
+export function connectorRefusal(profile: Pick<AgentProfile, 'id'>, holderId: string, session: ChatSession): string | undefined {
+  if (isNoProfile(profile)) return "This chat runs without a profile and has no access to the apps' tools."
+  if (isPreviewHolder(holderId) && previewSource(holderId)?.sessionId !== session.id) return 'These tools belong to another session.'
+  const found = holder(holderId)?.installation
+  if (found && !appInProject(found, session.project)) return `${found.name} is not in this project.`
   return undefined
 }

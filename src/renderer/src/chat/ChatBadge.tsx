@@ -13,7 +13,7 @@ export function ChatBadge({ slot, onPrimary, className }: { slot: number; onPrim
     <span
       aria-hidden
       className={cn(
-        'flex h-4 min-w-4 shrink-0 px-1 items-center justify-center rounded-sm text-xs leading-none font-semibold tabular-nums',
+        'flex h-4 min-w-4 shrink-0 items-center justify-center rounded-sm px-1 text-xs leading-none font-semibold tabular-nums',
         colored ? cn('text-chat-foreground', chatColor(slot), onPrimary && 'ring-1 ring-primary-foreground/40') : neutral,
         className
       )}

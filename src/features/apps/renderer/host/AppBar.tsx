@@ -130,7 +130,7 @@ export function AppBar({
             <button
               type="button"
               aria-label="Copy this page's address"
-              className="group/address mx-1 flex h-6 max-w-md min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors outline-none select-none app-no-drag hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="group/address mx-1 flex h-6 max-w-md min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-muted-foreground transition-colors outline-none select-none app-no-drag hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
               onClick={copy}
             >
               {copied ? (

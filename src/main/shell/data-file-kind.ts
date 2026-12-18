@@ -16,7 +16,8 @@ export function dataFileKind(file: string): string {
     'agent-secrets.json': "agents' keys",
     'app-secrets.json': "apps' keys",
     'tracing-secrets.json': "tracing tools' keys",
-    'notifications.json': 'notifications'
+    'notifications.json': 'notifications',
+    'routines.json': 'routines'
   }
   return known[name] ?? name
 }

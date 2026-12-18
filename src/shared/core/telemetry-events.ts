@@ -1,0 +1,143 @@
+/**
+ * Every usage event Renshi sends to PostHog, with its properties: the one list (rules: src/main/telemetry/CLAUDE.md).
+ * Main's `track` takes only these, so an unknown event, a missing property or a value outside its list fails
+ * `pnpm typecheck`. `track` adds `app_version`, `build` and the OS to each. Values are fixed words, counts, flags,
+ * agent and model ids, and random session and chat ids: never what the user wrote, a page, a URL, a path or a key.
+ * The values are written out here, not imported from the features (which import this file): a feature's type that
+ * grows a value fails typecheck at its `track` until the value is added here.
+ */
+import type { PermissionMode, ProviderId } from './agents'
+import type { BrowserKind } from './browsers'
+import type { FeedbackEntry } from './feedback'
+import type { SentVia, UiEvent } from './telemetry'
+
+/** On every event about a chat (`chatTelemetry`): the CLI it runs on, and the random ids of its session and itself. */
+export interface ChatIds {
+  cli: ProviderId
+  session_id: string
+  chat_id: string
+}
+
+/** Who caused it: a person, or Renshi for a routine's run (whoever started the run: `routine_run.by`). */
+export type CausedBy = 'user' | 'routine'
+
+/** Where an item went: the chat on screen, another one, or a new chat. */
+export type CaptureTarget = 'on_screen' | 'other' | 'new'
+
+/** How a CLI is reached (the agents feature's `ConnectionDef.kind`). */
+type ConnectionKind = 'cli' | 'api-key' | 'provider'
+
+/**
+ * A chat's profile as events name it (`profileTelemetry`): `profile_id`, the profile's id that `track` replaces with a
+ * hash under a key that never leaves the computer (the same profile, the same value; never which one), or `none`;
+ * `profile_created_by`: one Renshi ships (a starter, edited or not) or one the user made, unset for no profile.
+ */
+export interface ProfileProps {
+  profile_id: string
+  profile_created_by?: 'renshi' | 'user'
+}
+
+/** The events main sends where they happen. */
+interface MainEvents {
+  // ---- messages and chats
+  /** Counted by `Chat` once the message is in the transcript (a queued one when it goes out); never a retry. */
+  message_sent: ChatIds & {
+    by: CausedBy
+    /** What the person pressed; `none` for a routine, unset when a caller named nothing (smoke). */
+    sent_via?: SentVia | 'none'
+    starts_session: boolean
+    starts_chat: boolean
+    queued: boolean
+    /** "Stop and send" stopped the turn for it. */
+    sent_early: boolean
+    attachment_count: number
+  }
+  message_retried: ChatIds
+  /** A new chat tab (a session's first chat: `session_created`; a branch: `chat_branched`). */
+  chat_created: ChatIds & ProfileProps & { model?: string }
+  chat_branched: ChatIds & { edit: boolean; exact: boolean }
+  chat_profile_changed: ChatIds & ProfileProps
+  agent_turn_ended: ChatIds & ProfileProps & {
+    /** Whose message started it; `agent`: it began one by itself (background work ended). */
+    by: CausedBy | 'agent'
+    cli_version?: string
+    model?: string
+    effort?: string
+    permissions: PermissionMode
+    connection: string
+    connection_kind: ConnectionKind
+    outcome: 'done' | 'error' | 'interrupted'
+    /** A failed one's: what its error is about (the agents feature's `TurnErrorCause`), never its words. */
+    error_cause?: 'account' | 'limit' | 'service' | 'renshi' | 'unknown'
+    duration_s: number
+    tool_calls: number
+    input_tokens?: number
+    output_tokens?: number
+    cache_read_tokens?: number
+    cache_write_tokens?: number
+    cost_usd?: number
+  }
+  agent_stopped: ChatIds
+  /** A built-in skill's name, else `custom` / `app` / `other` (`skillTelemetry`). */
+  skill_used: ChatIds & { skill: string; by: CausedBy }
+  /** `tool`: `toolTelemetry`'s kind. */
+  permission_answered: ChatIds & { answer: 'allow' | 'allow_chat' | 'deny'; tool: string }
+  agent_connected: { cli: ProviderId; connection: string; connection_kind: ConnectionKind }
+  tool_page_read: ChatIds & { kept: boolean }
+  tool_page_call: ChatIds & { done: boolean }
+  tool_page_failed: ChatIds & { reason: 'too-large' | 'too-many' | 'timeout' | 'load' | 'crashed' | 'replaced' | 'flood' | 'empty' | 'expired' | 'offline' }
+
+  // ---- sessions and projects
+  /** Once it exists; `blank`: a quick start ("Edit with the agent"). Its first chat's CLI, model and profile. */
+  session_created: ChatIds & ProfileProps & { model?: string; by: CausedBy; blank?: true }
+  project_added: { source: 'folder' | 'github' }
+  app_opened: Record<string, never>
+
+  // ---- work in a session
+  browser_opened: { by: 'agent' | 'user'; kind: BrowserKind }
+  browser_full_screen: Record<string, never>
+  history_opened: { scope: 'project' | 'all' }
+  bookmark_added: { by: 'user' | 'agent' }
+  capture_added:
+    | { kind: 'comment'; target: CaptureTarget }
+    | { kind: 'screenshot'; scope: 'area' | 'visible' | 'full' | 'image'; marks: number; target: CaptureTarget }
+    | { kind: 'recording'; video: boolean; target: CaptureTarget }
+  artifact_created: { kind: 'document' | 'file' | 'folder' }
+  artifact_comment_added: { target: CaptureTarget }
+  artifact_entry_renamed: { folder: boolean }
+  file_comment_added: { target: CaptureTarget }
+  quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
+  files_attached: { count: number }
+  tests_run: { cases: number }
+  report_exported: Record<string, never>
+
+  // ---- routines
+  routine_created: { by: 'user' | 'agent'; kind: 'once' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'monthly'; tell: 'always' | 'finds' | 'stuck' }
+  routine_deleted: Record<string, never>
+  /** Once per run, when it ends or is missed; `session_id`: none for a missed one. */
+  routine_run: { by: 'schedule' | 'user' | 'agent'; outcome: 'done' | 'stopped' | 'failed' | 'missed'; late: boolean; quiet: boolean; session_id?: string }
+
+  // ---- the app, updates, feedback
+  update_installed: { from: string; to?: string }
+  /** `chat`: `none` or how many turns went with it. */
+  feedback_sent: { entry: FeedbackEntry; screenshots: number; recording: boolean; chat: string; logs: boolean; error: boolean; email: boolean; queued: boolean }
+  renshi_keys_brought_over: { outcome: 'done' | 'partial' | 'failed'; brought: number; left: number; allowed: boolean }
+  renshi_old_app_removed: { removed: boolean }
+}
+
+/** The events the interface sends (`UiEvent`, checked against `UI_EVENTS` in main). */
+type UiEvents = { [E in UiEvent as E['event']]: Omit<E, 'event'> }
+
+/** Every usage event and its properties. */
+export interface TelemetryEvents extends MainEvents, UiEvents {}
+
+export type TelemetryEvent = keyof TelemetryEvents
+
+/** An event's properties, left out when it has none. */
+export type TrackArgs<E extends TelemetryEvent> = Record<string, never> extends TelemetryEvents[E] ? [properties?: TelemetryEvents[E]] : [properties: TelemetryEvents[E]]
+
+/** An event about a chat without the ids its chat adds (`Chat`'s own hosts: the pages of tools' results). */
+export type ChatEventProperties<E extends TelemetryEvent> = Omit<TelemetryEvents[E], keyof ChatIds>
+
+/** Sends a usage event (main's `track`); what a feature's host takes to send its own. */
+export type Track = <E extends TelemetryEvent>(event: E, ...properties: TrackArgs<E>) => void

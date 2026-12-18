@@ -1,21 +1,24 @@
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type AppHolder, type AppManifest, type AppPreviewState, type AppSource, type AppInstallation, appHolder, holderById, isOptionalKey, isPreviewHolder, isSecretKey, frozenKeyHosts, manifestKeyHosts, previewSource } from '../../shared'
+import { appInProject as inProject, connectorsToSave, type AppHolder, type AppManifest, type AppPreviewState, type AppSource, type AppInstallation, appHolder, holderById, isOptionalKey, isPreviewHolder, isSecretKey, frozenKeyHosts, manifestKeyHosts, previewSource } from '../../shared'
 import { readManifest } from '../build/compile'
 import { DB_FILE } from '../data/data'
 import { userData } from '../electron'
-import { applySettingsAction, appsHost, getSettings } from '../host'
+import { applySettingsAction, appsHost, getSettings, knownProject } from '../host'
 import type { FetchScope } from '../server/fetch'
 import { appDir } from '../sharing/folders'
 
 /**
- * Whose keys and connector: an installation's, or a preview's own (`AppHolder`), and where an app's files and data
- * are. A leaf of the feature's main side: the keys, the connector and the runtime all read it.
+ * Whose keys and servers: an installation's, or a preview's own (`AppHolder`), and where an app's files and data
+ * are. A leaf of the feature's main side: the keys, the servers and the runtime all read it.
  */
+
+/** The folder of every holder's data. */
+export const appDataRoot = () => join(userData(), 'app-data')
 
 /** Each installation's data (its SQLite database, its server's files); an app's preview in a session has its own. */
 export function appDataDir(source: AppSource): string {
-  const root = join(userData(), 'app-data')
+  const root = appDataRoot()
   if (source.kind === 'installation') {
     if (!/^[\w-]+$/.test(source.installationId)) throw new Error('Not an installation id.')
     return join(root, source.installationId)
@@ -53,7 +56,7 @@ export function appFolder(source: AppSource): string {
   return appDir(found.app)
 }
 
-// ---- whose keys and connector: an installation's, or a preview's own -----------------------------
+// ---- whose keys and servers: an installation's, or a preview's own -------------------------------
 
 /**
  * Keys (manifest `keys`), by `<holder id>:<name>`: an installation's id, or a preview's (`artifact:<session>:<artifact>`)
@@ -66,7 +69,7 @@ export const keyStore = {
   prune: (keep: (id: string) => boolean) => appsHost().secrets.prune(keep)
 }
 
-/** What holds a source's keys and connector now: its installation, the one made from a preview, else the preview. */
+/** What holds a source's keys and servers' state now: its installation, the one made from a preview, else the preview. */
 export const sourceHolder = (source: AppSource): AppHolder | undefined => appHolder(getSettings(), source)
 export const holder = (id: string): AppHolder | undefined => holderById(getSettings(), id)
 
@@ -91,6 +94,9 @@ export function holderManifest(id: string): AppManifest | undefined {
   }
 }
 
+/** Whether an installation's tools and skills are in the chats of a project (its path, or No project's): see `shared/places.ts`. */
+export const appInProject = (found: AppInstallation, project: string): boolean => inProject(found, project, holderManifest(found.id), knownProject(project))
+
 /** A holder's name: the installation's ("Linear · Globex"), or the app's for a preview ("Sentry triage"). */
 export const holderName = (id: string): string => installation(id)?.name ?? holderManifest(id)?.name ?? 'The app'
 
@@ -105,18 +111,19 @@ export function keyInUse(id: string): boolean {
   return !!holderManifest(id.slice(0, at))?.keys?.some((k) => k.name === name)
 }
 
-/** Saves a holder's keys, checks and connector: an installation through `app.save`, a preview through `app.preview.save`. */
-export function saveHolder(id: string, patch: Pick<AppHolder, 'keys' | 'keyValues' | 'keyChecks' | 'keyHosts' | 'connector'>) {
+/** Saves a holder's keys, checks and servers' state: an installation through `app.save`, a preview through `app.preview.save`. */
+export function saveHolder(id: string, patch: Pick<AppHolder, 'keys' | 'keyValues' | 'keyChecks' | 'keyHosts' | 'connectors'>) {
+  const saved = { ...patch, ...(patch.connectors && connectorsToSave(patch.connectors)) }
   if (isPreviewHolder(id)) {
     const before = getSettings().appPreviews?.[id]
     const source = previewSource(id)!
-    const next: AppPreviewState = { ...before, sessionId: source.sessionId, artifactId: source.artifactId, ...patch }
+    const next: AppPreviewState = { ...before, sessionId: source.sessionId, artifactId: source.artifactId, ...saved }
     applySettingsAction({ type: 'app.preview.save', id, preview: next })
     return
   }
   const found = installation(id)
   if (!found) throw new Error('This app is not installed any more.')
-  applySettingsAction({ type: 'app.save', installation: { ...found, ...patch } })
+  applySettingsAction({ type: 'app.save', installation: { ...found, ...saved } })
 }
 
 /** A key a holder has: a plain one is in its settings, a secret one in the keychain. */
@@ -177,7 +184,7 @@ function scopeOf(found: () => AppHolder | undefined): FetchScope {
  */
 export const fetchScope = (source: AppSource): FetchScope => scopeOf(() => sourceHolder(source))
 
-/** A holder's own keys, for its connector's headers (a holder id names exactly whose). */
+/** A holder's own keys, for its servers' headers (a holder id names exactly whose). */
 export const holderScope = (holderId: string): FetchScope => scopeOf(() => holder(holderId))
 
 /** The keys a holder has, by name. */

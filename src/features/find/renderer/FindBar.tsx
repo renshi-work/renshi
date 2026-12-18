@@ -244,7 +244,7 @@ export function FindBar({
           </Button>
         )
       )}
-      <InputGroup className="h-7 bg-background">
+      <InputGroup variant="raised" className="h-7">
         <InputGroupInput
           ref={findRef}
           value={query}
@@ -254,7 +254,7 @@ export function FindBar({
           aria-describedby={message?.tone === 'error' ? 'find-message' : undefined}
           spellCheck={false}
           autoComplete="off"
-          className="text-xs md:text-xs"
+          textSize="xs"
           onChange={(e) => onQueryChange(e.target.value)}
         />
         {toggles && (
@@ -293,7 +293,7 @@ export function FindBar({
       {replace && unfolded && (
         <>
           <span aria-hidden />
-          <InputGroup className="h-7 bg-background">
+          <InputGroup variant="raised" className="h-7">
             <InputGroupInput
               ref={replaceRef}
               value={replace.value}
@@ -302,7 +302,7 @@ export function FindBar({
               disabled={replace.disabled}
               spellCheck={false}
               autoComplete="off"
-              className="text-xs md:text-xs"
+              textSize="xs"
               onChange={(e) => replace.onChange(e.target.value)}
             />
             <InputGroupAddon align="inline-end" className="pr-0.5">

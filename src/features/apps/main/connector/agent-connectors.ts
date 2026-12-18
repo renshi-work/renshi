@@ -5,15 +5,34 @@ import { join } from 'node:path'
 import { userData } from '../electron'
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { PROVIDER_IDS } from '../../../agents/shared'
-import { keysComplete, siteOf, type AgentConnectors, type AppConnectorDef, type ConnectorUse } from '../../shared'
+import {
+  connectorOf,
+  DEFAULT_SERVER,
+  INCLUDED_PUBLISHER,
+  installationSlug,
+  isOwnServer,
+  isPackageServer,
+  isRemoteServer,
+  serverService,
+  siteOf,
+  testingDown,
+  TESTING_APP,
+  TESTING_SERVER,
+  type AgentConnectors,
+  type AppConnectorState,
+  type AppHolder,
+  type AppServerDef,
+  type ConnectorUse,
+  type ServerNames
+} from '../../shared'
 import { isNoProfile } from '../../../../shared/core/no-profile'
 import type { ProviderId } from '../../../../shared/core/agents'
+import { APP_SERVER_NAME_MAX, appServerName } from '../../../../shared/core/app-server-name'
 import { codexTomlServers } from '../../../../shared/core/codex-config'
 import type { AgentProfile } from '../../../../shared/core/profiles'
-import type { AppInstallation } from '../../shared'
-import { agentEnv, getSettings } from '../host'
-import { connectorDef, holderConnectorDef } from './connector'
-import { holderManifest, holderScope, sourceHolder } from '../keys/holders'
+import { agentEnv, getSettings, knownProject } from '../host'
+import { holderServers, missingServerKeys, serverNames } from './connector'
+import { appInProject, holder, holderManifest, holderScope, sourceHolder } from '../keys/holders'
 
 /**
  * An agent's own connector to an app's service (a Linear server in its own configuration, or a claude.ai
@@ -186,9 +205,11 @@ export function holderSites(holderId: string): SiteValues {
 /**
  * The agent's own connector to the same service as `def`. A fixed url (Linear's): same host, or a name with the
  * service's word. A url on a site key (`{{ODOO_SITE}}/mcp`): filled with the holder's site, then the same host only
- * (a server named "odoo" may be another client's Odoo); none while the site is not entered.
+ * (a server named "odoo" may be another client's Odoo); none while the site is not entered. None for a server of another
+ * kind: what an app brings itself, no agent has.
  */
-export function ownServer(provider: ProviderId, def: AppConnectorDef, env: Env, site?: SiteValues): OwnServer | undefined {
+export function ownServer(provider: ProviderId, def: AppServerDef, env: Env, site?: SiteValues): OwnServer | undefined {
+  if (!isRemoteServer(def)) return undefined
   const onSite = /\{\{\w+\}\}/.test(def.url)
   let url = def.url
   if (onSite) {
@@ -210,121 +231,172 @@ export function ownServer(provider: ProviderId, def: AppConnectorDef, env: Env, 
   })
 }
 
-/** Per agent, its own connector to the service of a holder's connector (an installation's, or a preview's), if it has one working. */
+/** By server of a holder's app, per agent: its own connector to the same service, if it has one working. */
 export function agentConnectors(holderId: string): AgentConnectors {
-  const def = holderConnectorDef(holderId)
-  if (!def) return {}
   const site = holderSites(holderId)
   const env = agentEnv()
   const out: AgentConnectors = {}
-  for (const provider of PROVIDER_IDS) {
-    const own = ownServer(provider, def, env, site)
-    if (own) out[provider] = { name: own.name, from: own.from }
+  for (const { name, def } of holderServers(holderId)) {
+    const found: AgentConnectors[string] = {}
+    for (const provider of PROVIDER_IDS) {
+      const own = ownServer(provider, def, env, site)
+      if (own) found[provider] = { name: own.name, from: own.from }
+    }
+    if (Object.keys(found).length) out[name] = found
   }
   return out
 }
 
-/** Which connector an agent uses: this installation's when it has none of its own, else what the user picked (its own by default; a preview has no pick). */
-export function connectorUse(found: Pick<AppInstallation, 'connector'>, provider: ProviderId, own: OwnServer | undefined): ConnectorUse {
+/** Which server an agent uses for a service: the app's when it has none of its own, else what the user picked (its own by default). */
+export function connectorUse(state: Pick<AppConnectorState, 'agents'> | undefined, provider: ProviderId, own: OwnServer | undefined): ConnectorUse {
   if (!own) return 'ours'
-  return found.connector?.agents?.[provider] ?? 'own'
+  return state?.agents?.[provider] ?? 'own'
 }
 
-/** Renshi's own servers' names: a connector never takes one. */
+/** Renshi's own servers' names: an app's never takes one. */
 const RESERVED = new Set(['playwright', 'qa', 'settings'])
 
-/** The connector's name for the agent, from the installation's: `linear_globex` ("linear globex: save issue" in the chat). */
-export function connectorServerName(found: Pick<AppInstallation, 'name'>, taken: Set<string>): string {
-  const base =
-    found.name
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40) || 'app'
-  let name = base
-  for (let n = 2; RESERVED.has(name) || taken.has(name); n++) name = `${base}_${n}`
+/** Copilot cuts `server-tool` at 64 characters, Codex past it: a server's name and a tool's stay within this, together. */
+const NAMES_MAX = 55
+/** What always stays of the installation's part. */
+const SLUG_MIN = 8
+
+const ownPart = (server: string) => (server === DEFAULT_SERVER ? '' : `_${server}`)
+
+/** The longest name a tool of this server may have, whatever the installation is called. */
+export const toolNameMax = (server: string): number => NAMES_MAX - SLUG_MIN - ownPart(server).length
+
+/**
+ * A server's name for the agent: the installation's short name and the server's (`release_desk_releases`), or the
+ * first alone for `default` (`linear_globex`: "linear globex: save issue" in the chat). The installation's part is cut
+ * so that the longest of `tools` fits.
+ */
+export function connectorServerName(slug: string, server: string, tools: string[], taken: Set<string>): string {
+  const longest = Math.max(0, ...tools.map((tool) => tool.length).filter((length) => length <= toolNameMax(server)))
+  const max = Math.min(APP_SERVER_NAME_MAX, NAMES_MAX - longest)
+  let name = appServerName(slug, server, max)
+  for (let n = 2; RESERVED.has(name) || taken.has(name); n++) name = appServerName(slug, server, max, `_${n}`)
   return name
 }
 
-/** A connector a chat's agent gets: the installation, the name the agent knows it by, its address on the ToolServer. */
-export interface ChatConnector {
+/** What a holder's servers are named after: an installation's short name, a preview's app. */
+function holderSlug(found: AppHolder): string {
+  return installationSlug(found.installation ?? { name: holderManifest(found.id)?.name ?? '' })
+}
+
+/** The session a chat is in: its project is a path, or No project's. */
+export interface ChatSession {
+  id: string
+  project: string
+}
+
+/** One of an app's servers a chat's agent gets: whose, the name the agent knows it by, its address on the ToolServer. */
+export interface ChatConnector extends ServerNames {
   installationId: string
-  /** The installation's name: "Linear · Globex". */
-  label: string
+  /** Its name in the app's manifest. */
+  server: string
   name: string
   url: string
-  /** The session's app being built (its preview's connector, before its first Install). */
+  /** What the app says it is for. */
+  about?: string
+  /** The session's app being built (its preview's server, before its first Install). */
   building?: true
+  /** Tools written in the app, not a vendor's service. */
+  inApp?: true
+  /** Its tools stay loaded where an agent would look them up when needed (`AppOwnServerDef.always`). */
+  always?: true
 }
 
 /**
- * The connectors one agent gets in a chat (any profile but "No profile"), and its own servers to leave out
- * because the user picked this app's connector instead. `appsUrl`: the chat's base address for app connectors. `env`: what
+ * The apps' servers one agent gets in a chat (any profile but "No profile"), and its own servers to leave out
+ * because the user picked the app's instead. `appsUrl`: the chat's base address for the apps' servers. `env`: what
  * its agent runs with.
- * The session's apps being built count too, before their first Install: once check_app connected one (its preview
- * holds every key and listed tools), named after the app, under the default rule (an agent's own connector is kept).
+ * Each server on its own: not one turned off, nor one whose keys are missing, nor one with nothing at its address.
+ * The session's apps being built count too, before their first Install: a server once check_app listed its tools, named
+ * after the app, under the default rule (an agent's own connector is kept).
+ * An app that only lives in sessions gives its servers where it has a view (`appInProject`).
  */
-export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, sessionId: string, env: Env): { servers: ChatConnector[]; exclude: OwnServer[] } {
+export function chatConnectors(provider: ProviderId, profile: AgentProfile, appsUrl: string, session: ChatSession, env: Env): { servers: ChatConnector[]; exclude: OwnServer[] } {
   const servers: ChatConnector[] = []
   const exclude: OwnServer[] = []
   if (isNoProfile(profile)) return { servers, exclude }
   const settings = getSettings()
-  const installed = settings.apps.filter((found) => found.keys?.length)
-  const previews = Object.entries(settings.appPreviews ?? {}).filter(
-    ([, preview]) => preview.sessionId === sessionId && preview.connector?.tools && !preview.connector.error
+  const previews = Object.entries(settings.appPreviews ?? {}).flatMap(([id, preview]) =>
+    // Installed since: it runs as its installation, listed with them.
+    preview.sessionId === session.id && sourceHolder({ kind: 'artifact', sessionId: session.id, artifactId: preview.artifactId })?.id === id ? [id] : []
   )
+  const given = [...settings.apps.filter((found) => appInProject(found, session.project)).map((found) => found.id), ...previews].flatMap((id) => {
+    const found = holder(id)
+    const building = !found?.installation
+    return holderServers(id).flatMap(({ name, def }) => {
+      const state = connectorOf(found, name)
+      // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
+      if (!found || state?.off || state?.error === 'missing' || missingServerKeys(id, def).length) return []
+      // Testing that cannot start: the built-in test tools stand in for its server (never both in one chat).
+      if (found.installation?.app === TESTING_APP && name === TESTING_SERVER && testingDown(settings.apps, session.project, knownProject(session.project))) return []
+      return building && (!state?.tools || state.error) ? [] : [{ found, name, def, state, building }]
+    })
+  })
   // Asked at every message (the briefing's hash): the agent's own files are only read when an app could give one.
-  if (!installed.length && !previews.length) return { servers, exclude }
-  const ownNames = new Set(SERVERS[provider](env).map((s) => s.name.toLowerCase()))
-  const taken = new Set<string>(ownNames)
-  for (const found of installed) {
-    const def = connectorDef(found)
-    // No MCP server at its address (an Odoo before 19.4): nothing to give, nothing to report.
-    if (!def || found.connector?.error === 'missing') continue
+  if (!given.length) return { servers, exclude }
+  const taken = new Set(SERVERS[provider](env).map((s) => s.name.toLowerCase()))
+  for (const { found, name: server, def, state, building } of given) {
     const own = ownServer(provider, def, env, holderSites(found.id))
-    if (connectorUse(found, provider, own) !== 'ours') continue
-    const name = connectorServerName(found, taken)
+    if (connectorUse(state, provider, own) !== 'ours') continue
+    const name = connectorServerName(holderSlug(found), server, (state?.tools ?? []).map((tool) => tool.name), taken)
     taken.add(name)
-    servers.push({ installationId: found.id, label: found.name, name, url: `${appsUrl}/${found.id}/${name}` })
-    if (own && !exclude.some((s) => s.name === own.name)) exclude.push(own)
-  }
-  for (const [id, preview] of previews) {
-    // Installed since: it runs as its installation, listed above.
-    if (sourceHolder({ kind: 'artifact', sessionId, artifactId: preview.artifactId })?.id !== id) continue
-    const def = holderConnectorDef(id)
-    const manifest = holderManifest(id)
-    if (!def || !manifest || !keysComplete(manifest.keys ?? [], preview.keys)) continue
-    if (connectorUse(preview, provider, ownServer(provider, def, env, holderSites(id))) !== 'ours') continue
-    const name = connectorServerName({ name: manifest.name }, taken)
-    taken.add(name)
-    servers.push({ installationId: id, label: manifest.name, building: true, name, url: `${appsUrl}/${encodeURIComponent(id)}/${name}` })
+    servers.push({
+      installationId: found.id,
+      server,
+      ...serverNames(found.id, server),
+      name,
+      url: [appsUrl, ...[found.id, server, name].map(encodeURIComponent)].join('/'),
+      ...(def.about && { about: def.about }),
+      ...(building && { building: true as const }),
+      ...(isOwnServer(def) && { inApp: true as const, ...(def.always && { always: true as const }) })
+    })
+    if (own && !building && !exclude.some((s) => s.name === own.name)) exclude.push(own)
   }
   return { servers, exclude }
 }
 
-/** An installed app with a connector, for the list of a chat's MCP servers. */
-export interface ChatApp {
+/** One of an installed app's servers, for the list of a chat's MCP servers. */
+export interface ChatApp extends ServerNames {
   id: string
-  /** The installation's name: "Linear · Globex". */
-  label: string
+  /** The server's name in the app's manifest. */
+  server: string
   /** The service: "Linear". */
   service: string
+  /** A program on this computer (an npm package of the app), not a service elsewhere. */
+  local?: true
+  /** Its app comes with Renshi (publisher `INCLUDED_PUBLISHER`). */
+  included?: true
   /** Why its tools could not be listed (`AppConnectorState.error`). */
   error?: string
   /** The agent's own connector to the same service, when it has one. */
   own?: { name: string }
 }
 
-/** The installed apps whose connector a chat's agent can have, whether it gets it or keeps its own. None with "No profile". */
-export function chatApps(provider: ProviderId, profile: AgentProfile, env: Env): ChatApp[] {
+/** The installed apps' servers a chat's agent can have, whether it gets each or keeps its own. None with "No profile", nor one turned off. */
+export function chatApps(provider: ProviderId, profile: AgentProfile, project: string, env: Env): ChatApp[] {
   if (isNoProfile(profile)) return []
-  return getSettings().apps.flatMap((found) => {
-    const def = found.keys?.length ? connectorDef(found) : undefined
-    if (!def) return []
-    const own = ownServer(provider, def, env, holderSites(found.id))
-    const error = found.connector?.error
-    return [{ id: found.id, label: found.name, service: holderManifest(found.id)?.name ?? found.name, ...(error && { error }), ...(own && { own: { name: own.name } }) }]
+  return getSettings().apps.filter((found) => appInProject(found, project)).flatMap((installed) => {
+    const found = holder(installed.id)
+    const manifest = holderManifest(installed.id)
+    return holderServers(installed.id).flatMap(({ name, def }) => {
+      const state = connectorOf(found, name)
+      if (state?.off || missingServerKeys(installed.id, def).length) return []
+      const own = ownServer(provider, def, env, holderSites(installed.id))
+      return [{
+        id: installed.id,
+        server: name,
+        ...serverNames(installed.id, name),
+        service: serverService(manifest, name),
+        ...(isPackageServer(def) && { local: true as const }),
+        ...(installed.app.split('/')[0] === INCLUDED_PUBLISHER && { included: true as const }),
+        ...(state?.error && { error: state.error }),
+        ...(own && { own: { name: own.name } })
+      }]
+    })
   })
 }
