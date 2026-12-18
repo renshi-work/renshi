@@ -5,6 +5,8 @@ import type { ChatData, ChatMeta, ChatOptionsPatch, SessionMeta } from '../../sh
 import type { ContextChange, SessionContext } from '../../shared/core/context'
 import type { ChatId } from '../../shared/core/ids'
 import type { MessagePart, PermissionRequest, QueuedMessage, TranscriptItem } from '../../shared/core/transcript'
+import { chatTelemetry, type MessageOrigin } from '../../shared/core/telemetry'
+import type { CausedBy, TrackArgs } from '../../shared/core/telemetry-events'
 import { autoChatName, chatStarted } from '../../shared/chats'
 import { VARIABLE_NAME, resolveVariable, scopeChoiceLabel, scopeEnvironmentId, type VariableAt } from '../../shared/variables'
 import { AGENT_NAMES, COMMAND_PREFIX, MODELS_FROM_CHATS, activeConnection, agentSwitch, chatModel, chatPermission, fitOptions, launchOptions, modelKnown, plainSkillNames, resolvedDefaults, toolImagePlace, toolKind } from '../../features/agents/shared'
@@ -239,12 +241,21 @@ export class Chat implements RunnerHost {
     connectors: () => this.apps.pages,
     store: () => this.host.session.results(),
     mark: (callId, page) => this.markPage(callId, page),
-    track: (event, properties) => track(event, { agent: this.meta.provider, ...properties })
+    // The chat's ids complete the event (TypeScript cannot follow an Omit put back together).
+    track: (event, properties) => track(event, ...([{ ...this.telemetryIds(), ...properties }] as unknown as TrackArgs<typeof event>))
   })
 
-  /** The turn in progress, for its usage event: when it started, where its transcript items start, its tokens. */
-  private turn?: { start: number; from: number; usage?: TurnUsage }
+  /**
+   * The turn in progress, for its usage event: when it started, where its transcript items start, its tokens, and who
+   * started it (`agent`: the agent began one by itself, as after background work ended; a retry is the user's).
+   */
+  private turn?: { start: number; from: number; usage?: TurnUsage; by: CausedBy | 'agent' }
 
+
+  /** What every usage event about this chat carries: its CLI and the random ids of its session and itself. */
+  telemetryIds() {
+    return chatTelemetry(this.meta)
+  }
 
   /** The conversation started: its profile is fixed from then on (see freezeChatProfile). */
   get started(): boolean {
@@ -354,11 +365,11 @@ export class Chat implements RunnerHost {
    * Keeps a message written while the agent works. Its attachments leave the draft with it: those placed in the text
    * stay in place, the others (attached from a tab meanwhile) are put at its end.
    */
-  private enqueue(parts: MessagePart[]) {
+  private enqueue(parts: MessagePart[], origin: MessageOrigin) {
     const kept = parts.filter(queuedPart)
     const inline = new Set(kept.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
     const others = this.attached.filter((id) => !inline.has(id) && this.host.ledger.find(id))
-    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now() }
+    const message: QueuedMessage = { id: randomUUID(), parts: [...kept, ...others.map((artifactId) => ({ artifactId }))], createdAt: Date.now(), origin }
     if (!message.parts.some((p) => ('text' in p ? p.text.trim() : true))) throw new Error('Write a message or attach something first.')
     this.attached.splice(0)
     this.queue.push(message)
@@ -367,15 +378,15 @@ export class Chat implements RunnerHost {
     this.host.ledger.changed()
   }
 
-  /** Sends the first queued message (or `id`) when the agent is free. */
-  private sendQueued(id?: string) {
+  /** Sends the first queued message (or `id`) when the agent is free. `early`: "Stop and send" stopped the turn for it. */
+  private sendQueued(id?: string, early = false) {
     if (this.meta.status === 'running') return
     const index = id ? this.queue.findIndex((m) => m.id === id) : 0
     const message = this.queue[index]
     if (!message) return
     this.queue.splice(index, 1)
     this.emitQueue()
-    void this.deliver(message.parts, { queued: message }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
+    void this.deliver(message.parts, { queued: message, early }).catch((err: unknown) => this.turnEnded(errorMessage(err)))
   }
 
   resumeQueue() {
@@ -465,7 +476,7 @@ export class Chat implements RunnerHost {
   turnStarted() {
     if (this.meta.status === 'running') return
     this.stopRequested = false
-    this.turn = { start: Date.now(), from: this.items.length }
+    this.turn = { start: Date.now(), from: this.items.length, by: 'agent' }
     this.setStatus('running')
   }
 
@@ -904,6 +915,24 @@ export class Chat implements RunnerHost {
     if (totals) this.meta.usageTotals = totals
   }
 
+  /**
+   * `message_sent`, once a message is in the transcript: who sent it and with what (`origin`), whether it starts the
+   * session (no chat of it had a message) or this chat, whether it waited in the queue and "Stop and send" sent it,
+   * how many items went with it. Never its words.
+   */
+  private trackSent(origin: MessageOrigin, sent: { startsChat: boolean; queued: boolean; early: boolean; attachments: number }) {
+    track('message_sent', {
+      ...this.telemetryIds(),
+      by: origin.by,
+      sent_via: origin.via,
+      starts_session: sent.startsChat && !this.host.session.othersStarted(),
+      starts_chat: sent.startsChat,
+      queued: sent.queued,
+      sent_early: sent.early,
+      attachment_count: sent.attachments
+    })
+  }
+
   /** The usage event of a turn that ended: how long, how many tool calls, how it ended, its tokens. Never content. */
   /** `cause`: what a failed turn's error is about, a fixed word (`TurnErrorCause`), never its text. */
   private trackTurn(outcome: 'done' | 'error' | 'interrupted', cause?: TurnErrorCause | 'unknown') {
@@ -914,12 +943,13 @@ export class Chat implements RunnerHost {
     const { def } = activeConnection(getSettings().connections, meta.provider)
     const usage = turn.usage
     track('agent_turn_ended', {
-      agent: meta.provider,
-      agent_version: this.host.agent.version(meta.provider),
+      ...this.telemetryIds(),
+      by: turn.by,
+      cli_version: this.host.agent.version(meta.provider),
       model: meta.model,
       effort: launchOptions(getSettings(), agentCatalogs(), meta).effort,
       permissions: meta.permissionMode,
-      profile: profileTelemetry(this.profile),
+      ...profileTelemetry(this.profile),
       connection: def.id,
       connection_kind: def.kind,
       outcome,
@@ -1071,7 +1101,7 @@ export class Chat implements RunnerHost {
     const said = error ? `Stopped with an error: ${error}` : summarize(this.meta.counts)
     if (next) {
       this.host.app.wentOn(said)
-      return this.sendQueued()
+      return this.sendQueued(undefined, sendNow)
     }
     this.host.app.notify('finish', said)
   }
@@ -1189,12 +1219,12 @@ export class Chat implements RunnerHost {
    * Each artifact is numbered: "[Attachment 2: login.png]" in the text, "# Attachment 2 · …" on
    * its section after it.
    */
-  async send(parts: MessagePart[]) {
+  async send(parts: MessagePart[], origin: MessageOrigin) {
     const { place } = this.host.session
-    if (place) return this.sendFirst(place, parts)
+    if (place) return this.sendFirst(place, parts, origin)
     // While the agent works the message waits its turn (the queue is Renshi's own, the same for every agent).
-    if (this.meta.status === 'running') return this.enqueue(parts)
-    return this.deliver(parts)
+    if (this.meta.status === 'running') return this.enqueue(parts, origin)
+    return this.deliver(parts, { origin })
   }
 
   /**
@@ -1202,7 +1232,7 @@ export class Chat implements RunnerHost {
    * out like any other. When the session cannot be made the chat is empty again, the attachments are back on its next
    * message and the error is the caller's; from there on the message is in the chat, and an error a notice of its turn.
    */
-  private async sendFirst(place: NonNullable<ChatHost['session']['place']>, written: MessagePart[]) {
+  private async sendFirst(place: NonNullable<ChatHost['session']['place']>, written: MessagePart[], origin: MessageOrigin) {
     if (this.meta.status === 'running') throw new Error('This message is already being sent.')
     const inline = new Set(written.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))
     const parts: MessagePart[] = [...written, ...this.attached.filter((id) => !inline.has(id)).map((artifactId) => ({ artifactId }))]
@@ -1225,7 +1255,7 @@ export class Chat implements RunnerHost {
       this.host.emit.state({ sessionId: this.session.id, chatId: this.id, state: this.state() })
       throw err
     }
-    return this.deliver(parts, { own: true, itemId })
+    return this.deliver(parts, { own: true, itemId, origin })
   }
 
   /**
@@ -1246,9 +1276,21 @@ export class Chat implements RunnerHost {
    * throws before the user's item is written gives the message back: a queued one goes first in the queue again (the
    * error pauses it), a direct one gets its attachments back and rejects, so the composer keeps the draft. `own`: only the attachments in `parts` go,
    * the draft's stay. `itemId`: the message is in the transcript already (`sendFirst`), so no error gives it back.
-   * `resumed`: no message, the variables the user entered (`continueWithVariables`).
+   * `resumed`: no message, the variables the user entered (`continueWithVariables`). `origin` (a queued one's own):
+   * who sent it and with what, counted as `message_sent` once it is in the transcript; none for a retry. `early`: a
+   * queued one "Stop and send" stopped the turn for.
    */
-  private async deliver(parts: MessagePart[], { queued, own = !!queued, itemId, resumed }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[] } = {}) {
+  private async deliver(
+    parts: MessagePart[],
+    {
+      queued,
+      own = !!queued,
+      itemId,
+      resumed,
+      origin = queued?.origin,
+      early = false
+    }: { queued?: QueuedMessage; own?: boolean; itemId?: string; resumed?: VariableAt[]; origin?: MessageOrigin; early?: boolean } = {}
+  ) {
     // A Stop while its session was being made counts.
     if (!itemId) this.stopRequested = false
     const inline = [...new Set(parts.flatMap((p) => ('artifactId' in p ? [p.artifactId] : [])))]
@@ -1264,7 +1306,10 @@ export class Chat implements RunnerHost {
     /** The turn's opening item is in the transcript (the user's message, or the resumed notice). */
     let opened = !!itemId
     let reachedAgent = false
-    this.turn = { start: Date.now(), from: this.items.length }
+    // Before its own item is written (a draft's first message is in the transcript already: `itemId`).
+    const startsChat = !this.items.slice(this.meta.branch?.items ?? 0).some((i) => i.kind === 'user' && i.id !== itemId)
+    const by = origin?.by ?? 'user'
+    this.turn = { start: Date.now(), from: this.items.length, by }
     this.setStatus('running')
     try {
       const artifacts = known
@@ -1282,6 +1327,7 @@ export class Chat implements RunnerHost {
             }
       )
       opened = true
+      if (origin && !resumed) this.trackSent(origin, { startsChat, queued: !!queued, early, attachments: artifacts.length })
       this.host.session.activity('sent')
       this.host.ledger.markSent(known)
       if (ids.length) this.host.ledger.changed()
@@ -1298,7 +1344,7 @@ export class Chat implements RunnerHost {
       this.touch()
       const skills = sessionSkills(this.session)
       const skill = skillTelemetry(text, COMMAND_PREFIX[this.meta.provider], skills)
-      if (skill) track('skill_used', { skill, agent: this.meta.provider })
+      if (skill) track('skill_used', { ...this.telemetryIds(), skill, by })
       await this.host.session.beforeFirstSend()
       // What was just picked is on the agent before the message is.
       await this.applying
@@ -1398,7 +1444,7 @@ export class Chat implements RunnerHost {
 
   async interrupt() {
     if (this.meta.status !== 'running') return
-    track('agent_stopped', { agent: this.meta.provider })
+    track('agent_stopped', this.telemetryIds())
     this.stopRequested = true
     this.denyAllPermissions()
     // Not sent yet (setup script): the turn ends in `deliver` once it sees the flag.

@@ -754,12 +754,13 @@ function ChatView({
     try {
       if (session.draft) {
         // It says itself what went wrong, and gives the message back wherever the user is by then.
-        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts)) recordMessageSent()
+        if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts, 'message_box'))
+          recordMessageSent()
         return
       }
       // Sending ends a recording in progress in a browser this chat's agent drives, before the agent touches the page.
       for (const browserId of recordingIn) await stopRecording(browserId)
-      await chatsClient.send(chat.id, parts)
+      await chatsClient.send(chat.id, parts, 'message_box')
       recordMessageSent()
     } catch (err) {
       setError(errorMessage(err))

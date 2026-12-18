@@ -1,6 +1,7 @@
 import type { Settings } from './app-settings'
 import { NO_PROFILE_ID, hasAppTools, isNoProfile } from './core/no-profile'
 import type { AgentProfile } from './core/profiles'
+import type { ProfileProps } from './core/telemetry-events'
 import type { ChatMeta, SessionMeta } from './core/sessions'
 import { agentList } from '../features/agents/shared'
 
@@ -197,9 +198,14 @@ export function sessionHasReport(settings: ProfileSettings, session: Pick<Sessio
   return session.chats.some((c) => !c.closedAt && hasAppTools(chatProfile(settings, c)))
 }
 
-/** What telemetry may say about an agent: no agent, a starter agent's id, never a user agent's name or text. */
-export const profileTelemetry = (profile: AgentProfile) =>
-  isNoProfile(profile) || STARTER_PROFILES.some((p) => p.id === profile.id) ? profile.id : 'custom'
+/**
+ * What telemetry may say about a profile: its id (main's `track` sends only a hash of it) and whether Renshi or the
+ * user made it; `none` for no profile. Never its name or instructions.
+ */
+export const profileTelemetry = (profile: AgentProfile): ProfileProps =>
+  isNoProfile(profile)
+    ? { profile_id: NO_PROFILE_ID }
+    : { profile_id: profile.id, profile_created_by: STARTER_PROFILES.some((p) => p.id === profile.id) ? 'renshi' : 'user' }
 
 /** A string field of a hand-edited file, trimmed; anything else counts as missing. */
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value.trim() || undefined : undefined)

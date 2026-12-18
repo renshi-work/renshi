@@ -1,6 +1,7 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import type { ToolId } from '../../../shared/core/agents'
 import type { AgentCatalogs, AgentSettings, CodexWorkspaces, ProviderStatus } from '../shared'
+import type { Track } from '../../../shared/core/telemetry-events'
 
 /**
  * What the agents feature needs from the app, app-wide: given once at startup by core (`configureAgents` in
@@ -28,7 +29,7 @@ export interface AgentsHost {
   /** Opens a web page in the user's browser (a sign-in). */
   openExternal(url: string): Promise<void>
   /** A usage event (`agent_connected`). */
-  track(event: string, properties: Record<string, string | number | boolean | undefined>): void
+  track: Track
   /** The agents were looked at again without the window asking (one could not start): it shows these. */
   statusesChanged(providers: ProviderStatus[]): void
   /** What a Claude Code process reported about its own MCP servers, without Renshi's (`ours`): the apps' connectors keep it. */

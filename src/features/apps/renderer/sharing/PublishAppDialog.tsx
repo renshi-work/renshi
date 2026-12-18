@@ -121,7 +121,7 @@ function PublishForm({
     })
   const include = () =>
     run(async () => {
-      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId))
+      await chatsClient.send(chatId, await appsClient.includePublished(sessionId, artifactId), 'share_dialog')
       onClose()
     })
   const canPublish = !!text.trim() && !busy

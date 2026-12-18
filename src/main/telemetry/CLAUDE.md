@@ -39,11 +39,26 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
 
 ## Events
 
-- Main tracks them where they happen (`index.ts`, `chat.ts`, `sessions/session.ts`, the features): grep `track(` for
-  the list. `agent_turn_ended` carries agent and its version, model, effort, permissions, profile, connection, outcome, a failed
+- Every event carries `app_version`, `build` (`release` when packaged, `dev` in `pnpm dev`; Sentry's `environment` too)
+  and the OS. One about a chat carries `chatTelemetry`: `cli` (the `ProviderId`; older versions: `agent`) and the random
+  `session_id` and `chat_id` (`routine_run`: `session_id`). On `message_sent`, `agent_turn_ended`, `session_created` and
+  `skill_used`, `by` (`CausedBy`) says who caused it: `user`, `routine` (a routine's run, whoever started it:
+  `routine_run.by`), or on a turn `agent` (it began one by itself). Elsewhere `by` is who acted (`user` / `agent`), or
+  for `routine_run` what started the run (`schedule` / `user` / `agent`).
+- The list, every event with its properties: `TelemetryEvents` (`src/shared/core/telemetry-events.ts`). `track` and
+  every host's (`Track`) take only these, so an unknown event, a missing property or a value outside its list fails
+  `pnpm typecheck` (`telemetry-events.test.ts`). A new event or property goes there first. Main tracks them where they
+  happen (`index.ts`, `chat.ts`, `sessions/`, the `chats` and `sessions` handlers in `ipc/`, the features). `agent_turn_ended` carries `by` (whose message started it), `cli_version`, model, effort, permissions, profile, connection, outcome, a failed
   one's `error_cause` (a `TurnErrorCause` or `unknown`, never the error's words), duration, tool calls, tokens and cost (each runner's `TurnUsage`: the agents feature).
+- `message_sent` is counted by `Chat` once the message is in the transcript (a queued one when it goes out; never a
+  retry, `message_retried`): `by`, `sent_via` (`SENT_VIA`, what the person pressed, named by the renderer and checked by
+  `userSent`; `none` for a routine), `starts_session`, `starts_chat` (a branch's copied turns are not its own), `queued`,
+  `sent_early` ("Stop and send"), `attachment_count`. Each send passes a `MessageOrigin`. Older versions: none of these.
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
-  `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…), `profileTelemetry`.
+  `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…).
+- A chat's profile (`profileTelemetry`): `profile_created_by` (`renshi`: a starter, edited or not; `user`) and
+  `profile_id`, which `track` sends as `hiddenId` (`hidden-id.ts`): a hash under `userData/telemetry-key`, random and
+  never sent, so one profile has one value per install and nobody can tell which it is; `none` for no profile.
 - The interface sends only `UiEvent`s through `trackUi` (`system.track`); main drops anything `UI_EVENTS`
-  (`src/shared/telemetry.ts`) does not allow. A new event from the interface needs its `UiEvent` member and its allowed
-  values there.
+  (`src/shared/telemetry.ts`) does not allow, at run time. A new event from the interface needs its `UiEvent` member
+  and its allowed values there; `TelemetryEvents` takes it from `UiEvent`.

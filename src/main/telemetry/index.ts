@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as Sentry from '@sentry/electron/main'
@@ -7,15 +7,17 @@ import { PostHog } from 'posthog-node'
 import { getSettings, onSettingsChange } from '../settings'
 import { AppLog, logText, type RedactRoots } from './app-log'
 import { keptBreadcrumb, scrubCrash, scrubEvent, scrubSpan } from './scrub'
+import { hiddenId } from './hidden-id'
 // The feedback Sentry receives: what the user wrote and chose to send, reviewed on screen (features/feedback).
 import type { FeedbackSend, FeedbackSpan } from '../../features/feedback/shared'
+import type { Track } from '../../shared/core/telemetry-events'
 
 /**
  * Crash reports (Sentry) and usage events (PostHog), always on in a packaged build made with their
  * keys (VITE_SENTRY_DSN / VITE_POSTHOG_KEY: the release workflow, or `.env` locally, see `.env.example`);
  * MAIN_VITE_TELEMETRY=1 turns them on in `pnpm dev` too, to check a setup. The user is identified by a random id per install
  * (`userId`) and the name they gave (`Settings.userName`).
- * Events carry the app version and the OS plus the few properties passed to `track`: never
+ * Events carry the app version, the build (`release` or `dev`) and the OS plus the few properties passed to `track`: never
  * prompts, page contents, URLs, paths or credentials.
  */
 
@@ -26,6 +28,9 @@ const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.
 /** Release builds, or `pnpm dev` with MAIN_VITE_TELEMETRY=1. */
 export const telemetryActive = () => app.isPackaged || import.meta.env.MAIN_VITE_TELEMETRY === '1'
 
+/** The kind of build an event or crash report comes from, so reports can keep to releases. */
+const buildKind = () => (app.isPackaged ? 'release' : 'dev')
+
 /** Whether crash reports go to Sentry. */
 export const sentryOn = () => !!SENTRY_DSN && telemetryActive()
 /** Whether usage events go to PostHog. */
@@ -33,26 +38,34 @@ export const posthogOn = () => !!POSTHOG_KEY && telemetryActive()
 
 let posthog: PostHog | null = null
 let installId: string | null = null
+let hidingKey: string | null = null
 
-/** A random id per install, kept in userData: the user's id in Sentry and PostHog. */
-export function userId(): string {
-  if (installId) return installId
-  const file = join(app.getPath('userData'), 'install-id')
+/** A random value kept in userData under `name`, made at the first call (a new one next launch if it cannot be written). */
+function keptRandom(name: string, make: () => string): string {
+  const file = join(app.getPath('userData'), name)
+  let value = ''
   try {
-    installId = readFileSync(file, 'utf8').trim()
+    value = readFileSync(file, 'utf8').trim()
   } catch {
     /* first launch */
   }
-  if (!installId) {
-    installId = randomUUID()
-    try {
-      writeFileSync(file, installId)
-    } catch {
-      /* a new id next launch */
-    }
+  if (value) return value
+  value = make()
+  try {
+    writeFileSync(file, value)
+  } catch {
+    /* a new one next launch */
   }
-  return installId
+  return value
 }
+
+/** A random id per install, kept in userData: the user's id in Sentry and PostHog. */
+export function userId(): string {
+  return (installId ??= keptRandom('install-id', randomUUID))
+}
+
+/** The key `hiddenId` hashes under: random, kept in userData, never sent. */
+const hideKey = () => (hidingKey ??= keptRandom('telemetry-key', () => randomBytes(32).toString('hex')))
 
 /** The name the user gave, if any. */
 export const userName = (): string | undefined => getSettings().userName?.trim() || undefined
@@ -79,6 +92,7 @@ export function initTelemetry() {
     Sentry.init({
       dsn: SENTRY_DSN,
       release: `renshi@${app.getVersion()}`,
+      environment: buildKind(),
       // No IP address inferred, no URL query or local variable values (they can hold prompts, paths and keys).
       dataCollection: { userInfo: false, urlQueryParams: false, stackFrameVariables: false },
       integrations: (defaults) => defaults.filter((i) => !i.name.startsWith('LocalVariables')),
@@ -104,14 +118,22 @@ export function initTelemetry() {
   )
 }
 
-/** One usage event. Properties are counts, ids of our own (agents, models) and flags only. */
-export function track(event: string, properties: Record<string, string | number | boolean | undefined> = {}) {
-  posthogClient()?.capture({
+/**
+ * One usage event of `TelemetryEvents` (`src/shared/core/telemetry-events.ts`), with the app's version, build and OS.
+ * A `profile_id` goes as `hiddenId`'s hash: the same profile, the same value, never which one.
+ */
+export const track: Track = (event, ...[properties]) => {
+  const client = posthogClient()
+  if (!client) return
+  const hidden = properties && 'profile_id' in properties ? { profile_id: hiddenId(hideKey(), properties.profile_id) } : undefined
+  client.capture({
     distinctId: userId(),
     event,
     properties: {
       ...properties,
+      ...hidden,
       app_version: app.getVersion(),
+      build: buildKind(),
       $os: process.platform,
       os_version: process.getSystemVersion(),
       arch: process.arch

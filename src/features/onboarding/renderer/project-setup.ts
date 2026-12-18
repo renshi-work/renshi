@@ -47,6 +47,7 @@ export function setupSessionRequest(project: Project, model: ModelValue, setting
     effort: model.effort,
     fast: model.fast,
     profile: setupProfile(settings),
-    prompt: skill ? `${skillInvocation(model.provider, 'set-up-project', SKILLS_PLUGIN)} ${ask}` : ask
+    prompt: skill ? `${skillInvocation(model.provider, 'set-up-project', SKILLS_PLUGIN)} ${ask}` : ask,
+    sentVia: 'setup_project_button'
   }
 }

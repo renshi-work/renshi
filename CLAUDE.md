@@ -133,9 +133,9 @@ with its own `CLAUDE.md`.
 - Focus rings are keyboard-only: `lib/input-modality.ts` sets `<html data-pointer>` after a pointer press (cleared by
   any non-modifier key) and `theme.css` redefines the `focus-visible` variant to skip it, except on text fields. Keep
   using `focus-visible:` for rings; don't add `focus:` rings or per-component `onCloseAutoFocus` workarounds.
-- Telemetry (`src/main/telemetry/CLAUDE.md`) is always on in packaged builds. Events carry counts, agent/model ids and
-  flags only: never prompts, page content, URLs, paths or credentials. The interface sends only `UiEvent`s that
-  `UI_EVENTS` (`src/shared/telemetry.ts`) allows.
+- Telemetry (`src/main/telemetry/CLAUDE.md`) is always on in packaged builds. Events carry counts, agent/model/session/chat
+  ids and flags only: never prompts, page content, URLs, paths or credentials. The interface sends only `UiEvent`s
+  that `UI_EVENTS` allows.
 
 ## Design tokens (enforced by ESLint)
 
