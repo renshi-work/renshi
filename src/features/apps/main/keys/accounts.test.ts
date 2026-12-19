@@ -30,7 +30,9 @@ const state = vi.hoisted(() => ({
   checked: [] as Record<string, string | undefined>[],
   refreshed: [] as string[],
   /** What the app's check answers instead, when set. */
-  answer: undefined as Record<string, unknown> | undefined
+  answer: undefined as Record<string, unknown> | undefined,
+  /** The app's check throws (what an app does offline). */
+  throws: false
 }))
 
 vi.mock('../electron', () => ({ userData: () => userData }))
@@ -64,6 +66,7 @@ vi.mock('../server/server', () => ({
       checkKeys: () => {
         const seen = Object.fromEntries(MAIL_KEYS.map((k) => [k.name, scope.key?.(k.name)]))
         state.checked.push(seen)
+        if (state.throws) throw new Error('offline')
         if (state.answer) return state.answer
         return seen.MAIL_PASSWORD === 'wrong' ? { ok: false, key: 'MAIL_PASSWORD', line: 'The server refused the password.' } : { ok: true, user: seen.MAIL_ADDRESS }
       }
@@ -100,6 +103,7 @@ beforeEach(() => {
   state.checked.length = 0
   state.refreshed.length = 0
   state.answer = undefined
+  state.throws = false
   state.settings = { apps: [v1Installation()], appPreviews: {} }
 })
 
@@ -232,8 +236,15 @@ describe('accounts of an installation', () => {
       state.settings = { ...state.settings, apps: [{ ...mail(), keyChecks }] }
     }
 
-    it('keeps a mailbox connected when its server cannot be reached (Renshi started offline)', async () => {
-      state.answer = away
+    it('saves a refusal blaming a plain key after a check that passed (a site with no service there any more)', async () => {
+      state.answer = { ok: false, key: 'IMAP_SERVER', line: 'No IMAP here any more.' }
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: 'No IMAP here any more.' })
+    })
+
+    it('keeps the last state when the check could not run (offline: it threw)', async () => {
+      state.answer = undefined
+      state.throws = true
       await checkInstallationKeys(ID)
       expect(mail().keyChecks?.MAIL_PASSWORD).toEqual({ ok: true, user: 'sam@one.example' })
       expect(first().state).toBe('connected')

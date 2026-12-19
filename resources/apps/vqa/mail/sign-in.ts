@@ -90,7 +90,7 @@ export async function checkKeys() {
     smtp.end('QUIT\r\n')
   } catch (err) {
     const code = codeOf(err)
-    if (code === 'MAIL_PASSWORD') return { ok: false, key: 'SMTP_SERVER', line: 'Reading works. This server refused the same password for sending.' }
+    if (code === 'MAIL_PASSWORD') return { ok: false, key: 'MAIL_PASSWORD', line: 'Reading works. This server refused the same password for sending.' }
     return { ok: false, key: 'SMTP_SERVER', line: err instanceof Error ? err.message : String(err) }
   }
   return { ok: true, ...(user && { user }) }

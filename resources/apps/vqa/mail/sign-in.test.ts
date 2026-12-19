@@ -4,11 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@renshi/server', () => ({
   mailServers: async (address: string) =>
     address.endsWith('@gmail.com') ? { provider: 'google', imap: 'imap.gmail.com:993', smtp: 'smtp.gmail.com:465', source: 'provider' } : { source: 'none' },
-  mailConnection: async () => undefined
+  mailConnection: async () => {
+    if (smtp.refuses) throw Object.assign(new Error('smtp.gmail.com refused the sign-in: 535 5.7.8 Username and Password not accepted'), { code: 'MAIL_PASSWORD' })
+    return { end: () => undefined }
+  }
 }))
-vi.mock('./imap', () => ({ SMTP: 'smtp', openImap: async () => undefined }))
+vi.mock('./imap', () => ({ SMTP: 'smtp', openImap: async () => ({ client: { logout: async () => undefined }, user: 'sam@gmail.com' }) }))
+const smtp = vi.hoisted(() => ({ refuses: false }))
 
-const { describeKeys } = await import('./sign-in')
+const { checkKeys, describeKeys } = await import('./sign-in')
 
 describe('describeKeys', () => {
   it('asks Gmail for an app password', async () => {
@@ -37,5 +41,14 @@ describe('describeKeys', () => {
     const typed = await describeKeys({ MAIL_ADDRESS: 'sam@example.com', IMAP_SERVER: 'mail.example.com:993', SMTP_SERVER: 'mail.example.com:465' })
     expect(typed).toMatchObject({ show: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD'] })
     expect(typed).not.toHaveProperty('line')
+  })
+})
+
+describe('checkKeys', () => {
+  it('blames the password when the outgoing server refuses it (535), not the server', async () => {
+    smtp.refuses = true
+    expect(await checkKeys()).toEqual({ ok: false, key: 'MAIL_PASSWORD', line: 'Reading works. This server refused the same password for sending.' })
+    smtp.refuses = false
+    expect(await checkKeys()).toEqual({ ok: true, user: 'sam@gmail.com' })
   })
 })
