@@ -38,5 +38,6 @@ TipTap loaded lazily into `rich-text-body.tsx`) and its toolbar (`RichTextToolba
 
 `select.tsx`: `@renshi/ui`'s `Select` keeps its open state and drops the close Radix makes on the window's `resize`
 (`select-open.ts`): Renshi resizes the frame when it lifts it for the open list, which closed it at once (DUC-1600).
-While open, an item-aligned list (placed once over its trigger) closes when the trigger moves; a popper list follows it.
-Never swallow `resize` itself: `page-box.ts` and `overlays.ts` need it.
+An item-aligned list, placed once by Radix, keeps the offset from its trigger it had at opening (`listShift`, a
+`translate` on Radix's wrapper): the pane moving, the window resizing, a tall frame's viewport origin changing on the
+lift. A popper list follows its trigger by itself. Never swallow `resize` itself: `page-box.ts` and `overlays.ts` need it.
