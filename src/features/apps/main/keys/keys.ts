@@ -390,12 +390,24 @@ async function checkHolderKeys(installationId: string, holderId: string, dir: st
   const values = keysOver(defs, holder(holderId), {})
   const names = defs.filter(isSecretKey).map((def) => def.name).filter((name) => values[name])
   const checks = await runKeyChecks(dir, defs, values, names, { kind: 'installation', installationId })
-  // One that could not run says nothing new.
-  const news = Object.fromEntries(Object.entries(checks).filter(([, check]) => check))
   const current = holder(holderId)
   if (!current) return
+  const news = backgroundNews(current.keyChecks, checks, defs)
   const keyChecks = withChecks(current.keyChecks, news)
   if (JSON.stringify(keyChecks) !== JSON.stringify(current.keyChecks ?? {})) saveHolder(holderId, { keyChecks })
+}
+
+/**
+ * What a background re-check says anew. One that could not run says nothing new, nor a refusal blaming a plain key (a
+ * server, an address) after a check that passed: those keys have not changed since, so it is the network or the server
+ * away (Renshi started offline), not the user's keys. A refusal of a secret, or naming no key, is said.
+ */
+function backgroundNews(current: AppKeyChecks | undefined, checks: Record<string, AppKeyCheck | null | undefined>, defs: AppKeyDef[]): AppKeyChecks {
+  const away = (name: string, check: AppKeyCheck) => {
+    const blamed = check.key && defs.find((def) => def.name === check.key)
+    return !check.ok && !!blamed && !isSecretKey(blamed) && current?.[name]?.ok === true
+  }
+  return Object.fromEntries(Object.entries(checks).filter((entry): entry is [string, AppKeyCheck] => !!entry[1] && !away(entry[0], entry[1])))
 }
 
 /** At launch. */

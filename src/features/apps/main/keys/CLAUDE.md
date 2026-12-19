@@ -32,9 +32,10 @@
   preview's to the installation (`forgetPreview`).
 - Checks: server.ts may export `checkKey(name, value)` (`value` is `{{NAME}}`, never the secret) or, when the fields only mean something together, `checkKeys()`:
   `{ ok, account?, user? }`; a refusal may name the field at fault (`refusedKeys`) and say its own `line` (kept in
-  `keyChecks`, shown instead of Renshi's sentence: `refusedLines`), a throw (offline) keeps the last state. Run on server.ts alone (`buildServer`) loaded in a throwaway child (`withFreshServer`) with a data folder of its own
-  removed after (`withScratchData`), in the install dialog before installing, on Change and 5 s after launch
-  (`checkInstalledKeys`), kept as `keyChecks`. Without a check only the value's last characters show.
+  `keyChecks`, shown instead of Renshi's sentence: `refusedLines`), a throw (offline) keeps the last state. Run on server.ts alone (`buildServer`) loaded in a throwaway child (`withFreshServer`) with its own data folder
+  removed after (`withScratchData`), in the install dialog before Install, on Change and 5 s after launch
+  (`checkInstalledKeys`), kept as `keyChecks`; a re-check never turns a passed check into a refusal of a plain key (a
+  server away: `backgroundNews`). Without a check only the value's last characters show.
 - `describeKeys(values)` (`describeAppKeys`, contract `apps.describeKeys`): the forms (`use-app-keys`) call it, debounced,
   once a site key holds an address (before that it answers the site keys alone, without asking the app), with the plain
   values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
