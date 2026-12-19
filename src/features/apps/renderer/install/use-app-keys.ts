@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { changesSite, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
 import { appsClient } from '../client'
+import { blockingProblem, shownKeyNames } from './keys-shown'
 
 /** The fields of an app's keys as they are typed (install, change, update, the card check_app waits on). */
 export interface AppKeysForm {
   defs: AppKeyDef[]
-  /** The fields to show, in the manifest's order: all, or those `only` and the app's `describeKeys` keep. */
+  /** The fields to show, in the manifest's order: those `only` names, else those the app's `describeKeys` keeps (all without one). */
   shown: AppKeyDef[]
   /** What a key's field shows. */
   text: (def: AppKeyDef) => string
@@ -28,7 +29,8 @@ export interface AppKeysForm {
 export interface AppKeysOptions {
   /** Whose `describeKeys` decides the fields (the site keys alone until one holds an address): an installed app's id, or the files being built. */
   of?: string | AppSource
-  /** Only these keys are shown and typed (Change key's secret alone); the others keep their saved values. */
+  /** Only these keys are shown and typed (Change key's secret alone); the others keep their saved values. `describeKeys` is
+   * still asked with them, for the shown keys' labels, links, steps and line. */
   only?: string[]
 }
 
@@ -59,7 +61,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   // Asked from the start: before an address, it shows the site keys alone (the rest depends on it). An app without site
   // keys (an email and a password) is asked once a plain value is typed; before, its first plain key and its secrets show.
   const hasSites = defs.some((def) => def.format === 'site')
-  const describable = !!options.of && !only && !none
+  const describable = !!options.of && !none
   const addressed = hasSites ? defs.some((def) => def.format === 'site' && !!asked[def.name] && !!siteOf(asked[def.name])) : Object.keys(asked).length > 0
   const askKey = !describable ? '' : hasSites ? JSON.stringify(addressed ? asked : {}) : addressed ? JSON.stringify(asked) : ''
   // Whose describeKeys: as text, so an AppSource made afresh at each render asks nothing again.
@@ -94,10 +96,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const firstPlain = defs.find((def) => !isSecretKey(def))
   const before = hasSites ? defs.filter((def) => def.format === 'site') : defs.filter((def) => isSecretKey(def) || def === firstPlain)
   const show = describable && (!askKey || !description) ? before.map((def) => def.name) : described?.show
-  // A key its check refused shows, even one the description hid (a mail server found from the address, refused).
-  const shownNames = new Set(
-    defs.map((def) => def.name).filter((name) => (!only || only.includes(name)) && (!show || show.includes(name) || refused.names.includes(name)))
-  )
+  const shownNames = shownKeyNames(defs, { only, show, refused: refused.names })
   const shown = defs.filter((def) => shownNames.has(def.name))
   // Filled only where the user has not typed, and not over a saved value for the same site.
   const filled = (def: AppKeyDef) =>
@@ -116,7 +115,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const kept = (def: AppKeyDef) => !only && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
   const ready =
     !pending &&
-    !described?.problem &&
+    !blockingProblem(described, only) &&
     shown.every((def) => (typed[def.name] ? !!keyValue(def, typed[def.name]) : isOptionalKey(def) || kept(def)))
   return {
     defs,

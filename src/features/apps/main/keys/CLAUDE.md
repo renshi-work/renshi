@@ -40,7 +40,7 @@
   values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
   fields shown (others not required nor saved), fills untyped ones, gives choices, hints, numbered `steps`, a line, a
   `problem` that blocks Install. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
-  plain key is saved ("Change ‹address›" shows the rest).
+  plain key is saved ("Change ‹address›" shows the rest), still describing it with the saved values: its label, link, steps, line.
 - An app without a site key is asked once a plain value is typed (the form shows its first plain key and the secrets
   until then). SDK 1.4: `labels`, `links` (https) per key; a hidden key `fill` gives is saved.
 - check_app asks for each missing key through the composer's `AskCard` (`PermissionRequest.appKey`,

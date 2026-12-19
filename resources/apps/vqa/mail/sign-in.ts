@@ -23,8 +23,10 @@ export async function describeKeys(values: Record<string, string>) {
   const address = (values.MAIL_ADDRESS ?? '').trim()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { show: ['MAIL_ADDRESS', 'MAIL_PASSWORD'] }
   const domain = domainOf(address)
-  const typed = !!values.IMAP_SERVER?.trim() || !!values.SMTP_SERVER?.trim()
   const found = await mailServers(address)
+  // Servers count as typed only when they are not the ones found: a saved mailbox (Sign in again) gives them back as found.
+  const differs = (value: string | undefined, server: string | undefined) => !!value?.trim() && value.trim().toLowerCase() !== server?.toLowerCase()
+  const typed = differs(values.IMAP_SERVER, found.imap) || differs(values.SMTP_SERVER, found.smtp)
   if (found.provider === 'microsoft') {
     return {
       show: ['MAIL_ADDRESS'],
@@ -37,7 +39,7 @@ export async function describeKeys(values: Record<string, string>) {
       show: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD'],
       hints: { IMAP_SERVER: 'IMAP', SMTP_SERVER: 'SMTP' },
       fill: { ...(found.imap && { IMAP_SERVER: found.imap }), ...(found.smtp && { SMTP_SERVER: found.smtp }) },
-      ...(!found.imap && !found.smtp && { line: `No mail server answers for ${domain}.` })
+      ...(!found.imap && !found.smtp && !typed && { line: `No mail server answers for ${domain}.` })
     }
   }
   const fill = { IMAP_SERVER: found.imap, SMTP_SERVER: found.smtp }
