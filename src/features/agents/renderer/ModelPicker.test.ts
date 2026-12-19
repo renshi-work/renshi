@@ -39,6 +39,13 @@ describe('ModelPicker', () => {
     expect(text(render(false, ''))).toBe('No model')
   })
 
+  it('on a read list with no model set, says the agent runs its default', () => {
+    catalogs.now = { ...LOADING_CATALOGS, claude: { state: 'live', models: [], complete: false, remembered: [] } }
+    expect(text(render(false, ''))).toBe('Default')
+    expect(render(false, '')).not.toContain('aria-label')
+    expect(render(false, '')).not.toContain('role="status"')
+  })
+
   it('keeps a picked model’s name while its list is read or failed, with a warning when it failed', () => {
     catalogs.now = { ...LOADING_CATALOGS, claude: { ...LOADING_CATALOGS.claude, remembered: [{ id: MODEL, label: 'Opus 9', efforts: [], fast: false, auto: true }] } }
     expect(text(render())).toBe('Opus 9')

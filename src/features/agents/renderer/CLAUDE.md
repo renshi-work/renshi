@@ -17,7 +17,7 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
   over its description (`CutText`: cut on one line, whole after 1 s), its loadout models first, then the model's
   levels (`effortOptions`, with descriptions: `w-64`) and Fast (`fastOption`), neither on a model without them, and
   "Edit defaults". While read: one loading line; failed: `CatalogState.tsx`'s error, "Try again" and "Configure
-  ‹agent›" (`onConfigure`). The button keeps a picked model's name; none yet: "Loading models…" or "No model". Opening
+  ‹agent›" (`onConfigure`). The button keeps a picked model's name; none yet: "Loading models…", "No model" or, on a read list, "Default". Opening
   it calls `refreshCatalog`; its heading names the Codex workspace when there are several (`chosenWorkspace`).
 - Picking fits the rest (`pick-options.ts`: `pickModel`, `pickAgent`, the rules of `shared/capabilities.ts` main uses
   too). What the model or agent cannot keep is told by one toast (`tellDropped`), once main has the change; never in the

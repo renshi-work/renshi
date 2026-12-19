@@ -50,8 +50,8 @@ const listState = (catalog: AgentCatalog, listed: boolean): AgentCatalog['state'
 /**
  * Model, effort and Fast in one popover: "Opus 5.5 Medium ⌄", in the words of the agent's CLI: each model's name and
  * what it says of it, its effort levels and Fast as it names them, only what that model has. Only lists the models
- * the agent answered in this run (`AgentPicker` picks the agent), the loadout's ones of this agent first; while it is
- * read, a loading line; when it could not say, its words with "Try again" and "Configure ‹agent›" (`onConfigure`). A
+ * the agent answered in this run (DeepSeek's: its last list until a chat tells; `AgentPicker` picks the agent), the
+ * loadout's ones of this agent first; while it is read, a loading line; when it could not say, its words with "Try again" and "Configure ‹agent›" (`onConfigure`). A
  * picked model comes with options fitted to it, and `dropped` says what it could not keep: the caller tells it
  * (`tellDropped`) once it is applied.
  */
@@ -119,7 +119,9 @@ export function ModelPicker({
   const failed = state === 'failed'
   // Options only for a model whose list was read.
   const options = state === 'live' && !!value.model && (!!level || hasFast)
-  const label = !value.model ? (failed ? 'No model' : 'Loading models…') : modelLabel(catalogs, provider, value.model)
+  const loading = state === 'loading'
+  // No model set on a read list: the agent runs its own default (DeepSeek, which no list may say yet).
+  const label = !value.model ? (failed ? 'No model' : loading ? 'Loading models…' : 'Default') : modelLabel(catalogs, provider, value.model)
 
   return (
     <Popover
@@ -137,10 +139,10 @@ export function ModelPicker({
           size="xs"
           className={cn(narrow && 'min-w-0 shrink')}
           disabled={disabled}
-          aria-label={!value.model ? `Model: ${failed ? 'could not be read' : 'loading'}` : undefined}
+          aria-label={!value.model && state !== 'live' ? `Model: ${failed ? 'could not be read' : 'loading'}` : undefined}
         >
           {failed && <TriangleAlertIcon data-icon="inline-start" className="text-destructive" />}
-          {!value.model && !failed && <Spinner data-icon="inline-start" className="size-3" />}
+          {!value.model && loading && <Spinner data-icon="inline-start" className="size-3" />}
           <span className={cn(narrow && 'min-w-0 truncate')}>{label}</span>
           {value.model && level && <span className={option}>{level}</span>}
           {value.model && fast && hasFast && <span className={option}>{speed.name}</span>}
