@@ -390,7 +390,8 @@ describe('noteAgentModels', () => {
   it('offers the connection’s last list from an earlier launch, never saying a model is gone, until a chat tells', () => {
     noteAgentModels('deepseek', options, (v) => v, noteConnection('deepseek'))
     launch()
-    expect(deepseek()).toMatchObject({ state: 'live', complete: false, models: [{ id: 'a' }, { id: 'b' }], defaultModel: 'a', remembered: [] })
+    expect(deepseek()).toMatchObject({ state: 'live', complete: false, models: [{ id: 'a' }, { id: 'b' }], remembered: [] })
+    expect(deepseek().defaultModel).toBeUndefined()
     expect(deepseek().readAt).toBeTypeOf('number')
     const fewer = [{ ...options[0], currentValue: 'b', options: [{ value: 'b', name: 'B' }, { value: 'c', name: 'C' }] }] as SessionConfigOption[]
     noteAgentModels('deepseek', fewer, (v) => v, noteConnection('deepseek'))

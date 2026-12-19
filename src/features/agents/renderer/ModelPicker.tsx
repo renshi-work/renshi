@@ -30,6 +30,7 @@ import {
   modelChoices,
   modelLabel,
   modelUnlisted,
+  MODELS_FROM_CHATS,
   providerName,
   providerUsable,
   resolvedDefaults,
@@ -119,9 +120,9 @@ export function ModelPicker({
   const failed = state === 'failed'
   // Options only for a model whose list was read.
   const options = state === 'live' && !!value.model && (!!level || hasFast)
-  const loading = state === 'loading'
-  // No model set on a read list: the agent runs its own default (DeepSeek, which no list may say yet).
-  const label = !value.model ? (failed ? 'No model' : loading ? 'Loading models…' : 'Default') : modelLabel(catalogs, provider, value.model)
+  // No model set: DeepSeek runs its own default (`adoptModel`); the others wait for one from their list.
+  const ownDefault = MODELS_FROM_CHATS[provider] && state === 'live'
+  const label = !value.model ? (failed ? 'No model' : ownDefault ? 'Default' : 'Loading models…') : modelLabel(catalogs, provider, value.model)
 
   return (
     <Popover
@@ -139,10 +140,10 @@ export function ModelPicker({
           size="xs"
           className={cn(narrow && 'min-w-0 shrink')}
           disabled={disabled}
-          aria-label={!value.model && state !== 'live' ? `Model: ${failed ? 'could not be read' : 'loading'}` : undefined}
+          aria-label={!value.model && !ownDefault ? `Model: ${failed ? 'could not be read' : 'loading'}` : undefined}
         >
           {failed && <TriangleAlertIcon data-icon="inline-start" className="text-destructive" />}
-          {!value.model && loading && <Spinner data-icon="inline-start" className="size-3" />}
+          {!value.model && !failed && !ownDefault && <Spinner data-icon="inline-start" className="size-3" />}
           <span className={cn(narrow && 'min-w-0 truncate')}>{label}</span>
           {value.model && level && <span className={option}>{level}</span>}
           {value.model && fast && hasFast && <span className={option}>{speed.name}</span>}

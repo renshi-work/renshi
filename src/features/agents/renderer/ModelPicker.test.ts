@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentCatalogs } from '../shared'
+import type { ProviderId } from '../../../shared/core/agents'
+import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS, type AgentCatalog, type AgentCatalogs } from '../shared'
 import { LOADING_CATALOGS, TEST_CATALOGS } from '../shared/testing/catalogs'
 
 const { catalogs } = vi.hoisted(() => ({ catalogs: { now: undefined as unknown as AgentCatalogs } }))
@@ -14,7 +15,7 @@ const { ModelPicker } = await import('./ModelPicker')
 const { CatalogError, CatalogLoading } = await import('./CatalogState')
 
 const MODEL = 'a-model-id-far-too-long-for-a-narrow-composer'
-const render = (narrow?: boolean, model = MODEL, more: { effort?: string; fast?: boolean } = {}) =>
+const render = (narrow?: boolean, model = MODEL, more: { effort?: string; fast?: boolean; provider?: ProviderId } = {}) =>
   renderToStaticMarkup(
     createElement(ModelPicker, { value: { provider: 'claude', model, effort: 'medium', fast: false, ...more }, permission: 'ask', onChange: () => {}, narrow })
   )
@@ -39,11 +40,17 @@ describe('ModelPicker', () => {
     expect(text(render(false, ''))).toBe('No model')
   })
 
-  it('on a read list with no model set, says the agent runs its default', () => {
-    catalogs.now = { ...LOADING_CATALOGS, claude: { state: 'live', models: [], complete: false, remembered: [] } }
-    expect(text(render(false, ''))).toBe('Default')
-    expect(render(false, '')).not.toContain('aria-label')
-    expect(render(false, '')).not.toContain('role="status"')
+  it('with no model set, says DeepSeek runs its default once its list is read, even empty', () => {
+    const empty: AgentCatalog = { state: 'live', models: [], complete: false, remembered: [] }
+    catalogs.now = { ...LOADING_CATALOGS, deepseek: empty }
+    const html = render(false, '', { provider: 'deepseek' })
+    expect(text(html)).toBe('Default')
+    expect(html).not.toContain('aria-label')
+    expect(html).not.toContain('animate-spin')
+    // Claude Code needs a model to send: still loading until one is set.
+    catalogs.now = { ...LOADING_CATALOGS, claude: empty }
+    expect(text(render(false, ''))).toBe('Loading models…')
+    expect(render(false, '')).toContain('aria-label="Model: loading"')
   })
 
   it('keeps a picked model’s name while its list is read or failed, with a warning when it failed', () => {

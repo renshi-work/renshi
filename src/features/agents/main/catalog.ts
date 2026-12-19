@@ -143,7 +143,7 @@ function catalogOf(provider: ProviderId): AgentCatalog {
       complete: false,
       readAt: list.readAt,
       remembered: [],
-      ...(list.defaultModel && { defaultModel: list.defaultModel }),
+      // Not the last chat's model as the default: a new chat stays on dsh's own until one tells.
       ...(list.policy && { policy: list.policy })
     }
   }
