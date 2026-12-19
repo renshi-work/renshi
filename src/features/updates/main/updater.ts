@@ -36,9 +36,10 @@ export type UpdateAvailability = 'yes' | 'password' | NonNullable<UpdateState['u
  * the .deb (`installedFromDeb`) with the user's password. Any other Linux install never offers an update it cannot
  * apply.
  *
- * macOS: temporarily `package` (DUC-1604). The mac build is ad-hoc signed (no Developer ID in release.yml), and
- * Squirrel.Mac refuses to install an update it cannot match to a signature, so "Update" spun forever. The real fix is
- * signing and notarizing the mac build; once it is, drop the `mac` branch and the mac build updates itself again.
+ * macOS: temporarily `package` (DUC-1604). release.yml signs the mac build only when the Developer ID secrets
+ * (`CSC_LINK`, `APPLE_*`) are set, and they are not yet, so the build is ad-hoc signed and Squirrel.Mac refuses to
+ * install an update it cannot match to a signature: "Update" spun forever. The real fix is setting those secrets; once
+ * the mac build is signed and notarized, drop the `mac` branch and it updates itself again.
  */
 export function updateAvailability(app: { packaged: boolean; mac: boolean; linux: boolean; appImage: boolean; deb: boolean }): UpdateAvailability {
   if (!app.packaged) return 'dev'

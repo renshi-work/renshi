@@ -4,8 +4,9 @@ The app's own updates, from the GitHub releases named in electron-builder.yml (`
 and every 4 h, a new version downloads in the background, then a toast offers it. Update = quit, install, relaunch; an
 update left waiting (the toast dismissed) installs on the next quit anyway. Packaged builds only; on Linux the AppImage
 and the .deb (another install reports `unavailable: 'package'`). On macOS, for now, none either (`package`): the
-build is ad-hoc signed and Squirrel.Mac will not install it, so Update spun forever; signing the mac build is the fix. A .deb needs the user's password, so it never
-installs on quit: Update asks for it (pkexec), installs while the app runs, then relaunches.
+Developer ID secrets release.yml signs with are not set, so the build is ad-hoc signed and Squirrel.Mac will not
+install it (Update spun forever); setting them is the fix. A .deb needs the user's password, so it never installs on
+quit: Update asks for it (pkexec), installs while the app runs, then relaunches.
 
 ## Seams
 
