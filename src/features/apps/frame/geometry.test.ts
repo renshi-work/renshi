@@ -28,6 +28,8 @@ describe('G1 geometry', () => {
 
   it('lifted: the iframe covers the window, the page box stays on P, clipped to what Renshi shows of it', () => {
     expect(liftedStyle(win, 0, 'none')).toMatchObject({ position: 'fixed', left: '0px', top: '0px', width: '1480px', height: '920px', zIndex: '49' })
+    // Inside a box that contains fixed ones (a chat result's @container card at 463, 305): pulled back to the window's corner.
+    expect(liftedStyle(win, 1, 'none', { x: 463.5, y: 305 })).toMatchObject({ position: 'fixed', left: '-463.5px', top: '-305px', width: '1480px', height: '921px' })
     expect(liftedGeometry(place, place, win, 0, false)).toEqual({ page: [44, 400, 0, 256], size: [1480, 920], clip: null })
     // Scrolled 100 px up under a scroller starting at y 44: its top 100 px are hidden.
     const scrolled = { x: 256, y: -56, width: 824, height: 1200 }

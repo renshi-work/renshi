@@ -114,6 +114,9 @@ export class FramePlace implements DragPlace {
     } else if (lift && shown) {
       geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
       Object.assign(this.frame.style, liftedStyle(win, this.parity, clip))
+      // An ancestor may contain fixed boxes (a chat result's `@container` card): measured where it went, pulled back.
+      const at = this.frame.getBoundingClientRect()
+      if (Math.abs(at.x) > 0.5 || Math.abs(at.y) > 0.5) Object.assign(this.frame.style, liftedStyle(win, this.parity, clip, at))
     } else {
       const edges = edgesOf(place, win)
       const tall = this.tall ? (this.height ?? 0) : undefined
