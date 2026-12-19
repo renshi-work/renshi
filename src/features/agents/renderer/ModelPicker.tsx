@@ -176,38 +176,41 @@ export function ModelPicker({
                   })}
                 </CommandGroup>
               )}
-              <CommandGroup
-                heading={
-                  <span className="flex items-center gap-2">
-                    <span className="min-w-0 truncate">{heading}</span>
-                    {listed && <CatalogSpinner provider={provider} catalog={catalog} />}
-                  </span>
-                }
-              >
-                {choices.map((c) => {
-                  const selected = c.id === current
-                  const description = catalogModel(catalogs, provider, c.id)?.description
-                  return (
-                    <CommandItem
-                      key={c.id}
-                      value={c.id}
-                      keywords={[c.label, ...(description ? [description] : [])]}
-                      data-checked={selected}
-                      onSelect={() => pick(c.id)}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <CutText text={c.label} className="text-sm" />
-                          {selected && level && <span className="max-w-24 shrink-0 truncate text-muted-foreground">{level}</span>}
-                          {c.isNew && <Badge variant="secondary">New</Badge>}
-                          {c.unlisted && <Unlisted />}
+              {/* A list with nothing yet (DeepSeek before its first chat): no heading over nothing. */}
+              {choices.length > 0 && (
+                <CommandGroup
+                  heading={
+                    <span className="flex items-center gap-2">
+                      <span className="min-w-0 truncate">{heading}</span>
+                      {listed && <CatalogSpinner provider={provider} catalog={catalog} />}
+                    </span>
+                  }
+                >
+                  {choices.map((c) => {
+                    const selected = c.id === current
+                    const description = catalogModel(catalogs, provider, c.id)?.description
+                    return (
+                      <CommandItem
+                        key={c.id}
+                        value={c.id}
+                        keywords={[c.label, ...(description ? [description] : [])]}
+                        data-checked={selected}
+                        onSelect={() => pick(c.id)}
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <CutText text={c.label} className="text-sm" />
+                            {selected && level && <span className="max-w-24 shrink-0 truncate text-muted-foreground">{level}</span>}
+                            {c.isNew && <Badge variant="secondary">New</Badge>}
+                            {c.unlisted && <Unlisted />}
+                          </span>
+                          {description && <CutText text={description} className="text-xs text-muted-foreground" />}
                         </span>
-                        {description && <CutText text={description} className="text-xs text-muted-foreground" />}
-                      </span>
-                    </CommandItem>
-                  )
-                })}
-              </CommandGroup>
+                      </CommandItem>
+                    )
+                  })}
+                </CommandGroup>
+              )}
             </CommandList>
           </Command>
         ) : (
