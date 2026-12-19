@@ -2,7 +2,8 @@ import { db } from '@renshi/server'
 import type { MessageStructureObject } from 'imapflow'
 import PostalMime from 'postal-mime'
 import { withFolder } from './imap'
-import { messageRecord } from './store'
+import { messageRecord, type MessageRecord } from './store'
+import { findMoved } from './sync'
 import { htmlText } from './text'
 import type { AccountId, AttachmentInfo, MessageBody } from './types'
 
@@ -21,9 +22,7 @@ const PLAIN_CHARS = 20_000
 export async function bodyOf(id: number): Promise<MessageBody> {
   const kept = db.query<{ body: string }>('SELECT body FROM bodies WHERE message_id = ?', [id])[0]
   if (kept) return JSON.parse(kept.body) as MessageBody
-  const message = messageRecord(id)
-  if (!message) throw new Error('This message is no longer here.')
-  const body = message.size <= WHOLE_BYTES ? await wholeBody(message.account, message.folder, message.uid) : await partBody(message.account, message.folder, message.uid)
+  const body = await fromServer(id, (m) => (m.size <= WHOLE_BYTES ? wholeBody(m.account, m.folder, m.uid) : partBody(m.account, m.folder, m.uid)))
   const plain = (body.text?.trim() ? body.text : body.html ? htmlText(body.html) : '').slice(0, PLAIN_CHARS)
   db.run('INSERT INTO bodies (message_id, body, plain, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(message_id) DO UPDATE SET body = excluded.body, plain = excluded.plain', [
     id,
@@ -39,11 +38,34 @@ export function plainOf(id: number): string | undefined {
   return db.query<{ plain: string }>('SELECT plain FROM bodies WHERE message_id = ?', [id])[0]?.plain
 }
 
+/** Not where its row says on the server: deleted, or moved by another client. */
+class NotThere extends Error {}
+
+/**
+ * Reads a message on its server where its row says, else where another client moved it (`findMoved`, its row moved
+ * there), else throws that it is no longer on the server.
+ */
+async function fromServer<T>(id: number, read: (message: MessageRecord) => Promise<T>): Promise<T> {
+  const message = messageRecord(id)
+  if (!message) throw new Error('This message is no longer here.')
+  try {
+    return await read(message)
+  } catch (err) {
+    if (!(err instanceof NotThere)) throw err
+    const moved = await findMoved(message).catch(() => undefined)
+    if (!moved) throw new Error(err.message)
+    return read(moved)
+  }
+}
+
+/** A message's whole source, from wherever it is on its mailbox's server now. */
+export const messageSourceOf = (id: number): Promise<Buffer> => fromServer(id, (m) => sourceOf(m.account, m.folder, m.uid))
+
 /** The whole message's source, as its mailbox's server has it. */
-export async function sourceOf(account: AccountId, folder: string, uid: number): Promise<Buffer> {
+async function sourceOf(account: AccountId, folder: string, uid: number): Promise<Buffer> {
   return withFolder(account, folder, async (flow) => {
     const msg = await flow.fetchOne(String(uid), { uid: true, source: true }, { uid: true })
-    if (!msg || !msg.source) throw new Error('This message is no longer on the server.')
+    if (!msg || !msg.source) throw new NotThere('This message is no longer on the server.')
     return msg.source
   })
 }
@@ -80,7 +102,7 @@ export async function readSource(source: Buffer | Uint8Array | string): Promise<
 async function partBody(account: AccountId, folder: string, uid: number): Promise<MessageBody> {
   return withFolder(account, folder, async (flow) => {
     const msg = await flow.fetchOne(String(uid), { uid: true, bodyStructure: true }, { uid: true })
-    if (!msg || !msg.bodyStructure) throw new Error('This message is no longer on the server.')
+    if (!msg || !msg.bodyStructure) throw new NotThere('This message is no longer on the server.')
     const leaves: MessageStructureObject[] = []
     const walk = (n: MessageStructureObject) => (n.childNodes?.length ? n.childNodes.forEach(walk) : leaves.push(n))
     walk(msg.bodyStructure)
@@ -110,23 +132,24 @@ async function partBody(account: AccountId, folder: string, uid: number): Promis
 
 /** One attachment's bytes, as base64 (they cross to the page as JSON). */
 export async function attachmentOf(id: number, ref: string): Promise<{ name: string; type: string; data: string }> {
-  const message = messageRecord(id)
-  if (!message) throw new Error('This message is no longer here.')
+  if (!messageRecord(id)) throw new Error('This message is no longer here.')
   const body = await bodyOf(id)
   const info = body.attachments.find((a) => a.ref === ref)
   if (!info) throw new Error('This attachment is no longer here.')
   if (ref.startsWith('w')) {
-    const email = await PostalMime.parse(await sourceOf(message.account, message.folder, message.uid), { attachmentEncoding: 'base64' })
+    const email = await PostalMime.parse(await messageSourceOf(id), { attachmentEncoding: 'base64' })
     const found = email.attachments[Number(ref.slice(1))]
     if (!found) throw new Error('This attachment is no longer here.')
     const data = typeof found.content === 'string' ? found.content : Buffer.from(found.content as Uint8Array).toString('base64')
     return { name: info.name, type: info.type, data }
   }
-  return withFolder(message.account, message.folder, async (flow) => {
-    const { content } = await flow.download(String(message.uid), ref.slice(1), { uid: true })
-    if (!content) throw new Error('This attachment is no longer on the server.')
-    const chunks: Buffer[] = []
-    for await (const chunk of content) chunks.push(chunk as Buffer)
-    return { name: info.name, type: info.type, data: Buffer.concat(chunks).toString('base64') }
-  })
+  return fromServer(id, (message) =>
+    withFolder(message.account, message.folder, async (flow) => {
+      const { content } = await flow.download(String(message.uid), ref.slice(1), { uid: true })
+      if (!content) throw new NotThere('This attachment is no longer on the server.')
+      const chunks: Buffer[] = []
+      for await (const chunk of content) chunks.push(chunk as Buffer)
+      return { name: info.name, type: info.type, data: Buffer.concat(chunks).toString('base64') }
+    })
+  )
 }
