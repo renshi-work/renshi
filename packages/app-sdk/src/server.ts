@@ -51,9 +51,10 @@ export interface MailConnection extends Duplex {
  * Why `mailConnection` failed, as the error's `code`: the server refused the password (its words in the message),
  * could not be reached or did not speak, showed a certificate that does not check, Renshi refused the connection (a
  * secret toward a server not in its hosts, one of Renshi's ports, this computer's network from a preview), or a key is
- * not entered yet.
+ * not entered yet. SDK 1.7: `MAIL_UNREACHABLE`, the server could not be reached at all (no such name, the connection refused
+ * or cut, no answer in time): the network or the server away, not what the user typed. Before 1.7 it was `MAIL_SERVER`.
  */
-export type MailErrorCode = 'MAIL_PASSWORD' | 'MAIL_SERVER' | 'MAIL_CERTIFICATE' | 'MAIL_REFUSED' | 'MAIL_NO_KEY'
+export type MailErrorCode = 'MAIL_PASSWORD' | 'MAIL_SERVER' | 'MAIL_UNREACHABLE' | 'MAIL_CERTIFICATE' | 'MAIL_REFUSED' | 'MAIL_NO_KEY'
 
 /** Where a mailbox's servers are, found from its address (`mailServers`, SDK 1.4). */
 export interface MailServers {

@@ -152,9 +152,23 @@ describe('openMail, IMAP', () => {
     await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
     const port = (silent.address() as net.AddressInfo).port
     const err = await refusal(openMail(imap, scope(port), { timeout: 300 }))
-    expect(err.code).toBe('MAIL_SERVER')
+    expect(err.code).toBe('MAIL_UNREACHABLE')
     expect(err.message).toContain('did not answer')
     silent.close()
+  })
+
+  it('says a server that cannot be reached at all: no such name, or the connection refused (SDK 1.7)', async () => {
+    const values = scope(0)
+    const nowhere = await refusal(openMail(imap, { ...values, key: (n) => (n === 'IMAP_SERVER' ? 'imap.nowhere.invalid:993' : values.key!(n)) }))
+    expect(nowhere.code).toBe('MAIL_UNREACHABLE')
+    expect(nowhere.message).toBe('No server named imap.nowhere.invalid.')
+    const closed = net.createServer()
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
+    const port = (closed.address() as net.AddressInfo).port
+    await new Promise<void>((resolve) => closed.close(() => resolve()))
+    const refused = await refusal(openMail(imap, scope(port), { tlsPort: port }))
+    expect(refused.code).toBe('MAIL_UNREACHABLE')
+    expect(refused.message).toContain('refused the connection')
   })
 
   it('drives ImapFlow on the stream it hands over', async () => {

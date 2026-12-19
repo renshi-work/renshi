@@ -71,9 +71,9 @@ leads out of the session's files. A link put inside it by what runs in the sessi
   never goes to A's server; none = the first; an unknown one fails `MAIL_NO_KEY`. A child may keep
   `mailConnectionsFor(accounts)` open (8, or two per account and four more). `accounts()` comes in `ServerLists`
   (`accountInfos`, never a secret).
-- Its error's `code` says what failed: `MAIL_PASSWORD` (the server's words, a key echoed put back as `{{NAME}}`),
-  `MAIL_SERVER`, `MAIL_CERTIFICATE`, `MAIL_REFUSED` (Renshi), `MAIL_NO_KEY`. A sign-in has 30 s. A refused one reads
-  "‹server› refused the sign-in: ‹its words›".
+- Its error's `code`: `MAIL_PASSWORD` (the server's words, a key echoed as `{{NAME}}`), `MAIL_SERVER`,
+  `MAIL_UNREACHABLE` (1.7: not reached, or no answer in 30 s), `MAIL_CERTIFICATE`, `MAIL_REFUSED`, `MAIL_NO_KEY`.
+  A refusal reads "‹server› refused the sign-in: ‹its words›".
 - The bytes cross the IPC channel (`remote.ts` `mail-*` messages; `process.ts` keeps at most 8 per child, closed
   with it). The child's stream (`MailStream`, `host-entry.ts`) is shaped as the socket ImapFlow (`transport`) and
   Nodemailer (`getSocket`) drive.

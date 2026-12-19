@@ -379,6 +379,12 @@ export interface AppKeyCheck {
   key?: string
   /** Refused: what to say under the field instead of "‹service› did not accept this key." ("This Odoo plan has no API."). */
   line?: string
+  /**
+   * SDK 1.7, refused: the service could not be reached (a mail server's `MAIL_UNREACHABLE`), not refused. A check Renshi
+   * runs again by itself (at launch, for notifications) then keeps what it last said of keys that worked; a dialog still
+   * refuses.
+   */
+  away?: boolean
 }
 
 /**

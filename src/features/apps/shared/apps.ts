@@ -340,6 +340,8 @@ export interface AppKeyCheck {
   key?: string
   /** Refused: what to say under the field instead of "‹service› did not accept this key." */
   line?: string
+  /** Refused because the service could not be reached (SDK 1.7): a background re-check keeps a check that passed. */
+  away?: boolean
   account?: string
   user?: string
 }

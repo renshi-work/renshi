@@ -140,7 +140,7 @@ async function addressOf(target: Target, scope: FetchScope | undefined): Promise
     try {
       address = (await dns.promises.lookup(host)).address
     } catch {
-      throw new MailError('MAIL_SERVER', `No server named ${host}.`)
+      throw new MailError('MAIL_UNREACHABLE', `No server named ${host}.`)
     }
   }
   if (renshiPorts().includes(port) && isLocalAddress(address)) throw new MailError('MAIL_REFUSED', `Renshi does not let an app reach Renshi's own port ${port}.`)
@@ -159,8 +159,10 @@ function failure(err: unknown, target: Target): MailError {
   const code = (err as NodeJS.ErrnoException).code ?? ''
   const where = `${target.server.host}:${target.server.port}`
   if (CERTIFICATE.test(code)) return new MailError('MAIL_CERTIFICATE', `${target.server.host} showed a certificate that does not check (${code}).`)
-  if (code === 'ECONNREFUSED') return new MailError('MAIL_SERVER', `${where} refused the connection.`)
-  if (code === 'ETIMEDOUT' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH') return new MailError('MAIL_SERVER', `${where} cannot be reached.`)
+  // The server could not be reached at all (SDK 1.7): the network, not what the user typed.
+  if (code === 'ECONNREFUSED') return new MailError('MAIL_UNREACHABLE', `${where} refused the connection.`)
+  if (code === 'ETIMEDOUT' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH' || code === 'ENOTFOUND' || code === 'EAI_AGAIN') return new MailError('MAIL_UNREACHABLE', `${where} cannot be reached.`)
+  if (code === 'ECONNRESET') return new MailError('MAIL_UNREACHABLE', `${where}: ${(err as Error).message ?? String(err)}`)
   return new MailError('MAIL_SERVER', `${where}: ${(err as Error).message ?? String(err)}`)
 }
 
@@ -456,7 +458,7 @@ export async function openMail(
   const signIn = target.protocol === 'imap' ? imapSignIn : smtpSignIn
   let timer: NodeJS.Timeout | undefined
   const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new MailError('MAIL_SERVER', `${mailServerLabel(target.server, target.protocol)} did not answer within ${Math.round(timeout / 1000)} s.`)), timeout)
+    timer = setTimeout(() => reject(new MailError('MAIL_UNREACHABLE', `${mailServerLabel(target.server, target.protocol)} did not answer within ${Math.round(timeout / 1000)} s.`)), timeout)
   })
   const sockets: Duplex[] = []
   const signing = signIn(target, address, local, redact, (socket) => sockets.push(socket))

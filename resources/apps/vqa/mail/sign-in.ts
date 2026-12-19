@@ -83,7 +83,7 @@ export async function checkKeys() {
       }
       return { ok: false, key: 'MAIL_PASSWORD', line: `${server ?? 'The incoming server'} did not accept this email and password.` }
     }
-    return { ok: false, key: 'IMAP_SERVER', line: err instanceof Error ? err.message : String(err) }
+    return { ok: false, key: 'IMAP_SERVER', line: err instanceof Error ? err.message : String(err), ...(code === 'MAIL_UNREACHABLE' && { away: true }) }
   }
   try {
     const smtp = await mailConnection(SMTP)
@@ -91,7 +91,7 @@ export async function checkKeys() {
   } catch (err) {
     const code = codeOf(err)
     if (code === 'MAIL_PASSWORD') return { ok: false, key: 'MAIL_PASSWORD', line: 'Reading works. This server refused the same password for sending.' }
-    return { ok: false, key: 'SMTP_SERVER', line: err instanceof Error ? err.message : String(err) }
+    return { ok: false, key: 'SMTP_SERVER', line: err instanceof Error ? err.message : String(err), ...(code === 'MAIL_UNREACHABLE' && { away: true }) }
   }
   return { ok: true, ...(user && { user }) }
 }

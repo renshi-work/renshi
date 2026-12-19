@@ -242,6 +242,29 @@ describe('accounts of an installation', () => {
       expect(first()).toMatchObject({ state: 'refused', line: 'No IMAP here any more.' })
     })
 
+    it('keeps a mailbox connected when its server cannot be reached (away: Renshi started offline)', async () => {
+      state.answer = { ...away, away: true }
+      await checkInstallationKeys(ID)
+      expect(mail().keyChecks?.MAIL_PASSWORD).toEqual({ ok: true, user: 'sam@one.example' })
+      expect(first().state).toBe('connected')
+    })
+
+    it('says a server away when the mailbox never connected, or was refused already', async () => {
+      checks(undefined)
+      state.answer = { ...away, away: true }
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+      checks({ MAIL_PASSWORD: { ok: false, key: 'MAIL_PASSWORD', line: 'The server refused the password.' } })
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+    })
+
+    it('still refuses a server away in Add mailbox (a dialog is strict)', async () => {
+      state.answer = { ...away, away: true }
+      const added = await addAccount(ID, typed('mara@two.example', 'two.example', 'pw-two'))
+      expect(added).toMatchObject({ ok: false, refused: ['IMAP_SERVER'] })
+    })
+
     it('keeps the last state when the check could not run (offline: it threw)', async () => {
       state.answer = undefined
       state.throws = true
