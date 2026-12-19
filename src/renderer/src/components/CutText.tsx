@@ -16,7 +16,7 @@ const CLAMP: Record<CutTextLines, string> = {
 }
 
 /** Whether the text is cut: wider than its box on one line, taller on more. */
-function isCut(element: HTMLElement, lines: CutTextLines): boolean {
+export function isCut(element: HTMLElement, lines: CutTextLines): boolean {
   return lines === 1 ? element.scrollWidth > element.clientWidth : element.scrollHeight > element.clientHeight
 }
 
