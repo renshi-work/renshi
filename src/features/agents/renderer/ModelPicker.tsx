@@ -166,8 +166,8 @@ export function ModelPicker({
                         data-checked={m.model === value.model && options === optionsLabel(catalogs, value)}
                         onSelect={() => pick(m.model, m)}
                       >
-                        <span className="truncate">{label}</span>
-                        <span className="max-w-32 shrink-0 truncate text-muted-foreground">{options}</span>
+                        <CutText text={label} lines={2} />
+                        <CutText text={options} lines={2} className="max-w-32 shrink-0 text-muted-foreground" />
                         {listed && modelUnlisted(catalogs, provider, m.model) && <Unlisted />}
                       </CommandItem>
                     )
@@ -195,12 +195,12 @@ export function ModelPicker({
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 items-center gap-2">
-                          <CutText text={c.label} className="text-sm" />
+                          <CutText text={c.label} lines={2} className="text-sm" />
                           {selected && level && <span className="max-w-24 shrink-0 truncate text-muted-foreground">{level}</span>}
                           {c.isNew && <Badge variant="secondary">New</Badge>}
                           {c.unlisted && <Unlisted />}
                         </span>
-                        {description && <CutText text={description} className="text-xs text-muted-foreground" />}
+                        {description && <CutText text={description} lines={3} className="text-xs text-muted-foreground" />}
                       </span>
                     </CommandItem>
                   )
@@ -250,8 +250,8 @@ export function ModelPicker({
                       {levels.map((l) => (
                         <DropdownMenuRadioItem key={l.id} value={l.id}>
                           <span className="flex min-w-0 flex-col gap-0.5">
-                            <CutText text={l.name ?? l.id} />
-                            {l.description && <CutText text={l.description} className="text-xs text-muted-foreground" />}
+                            <CutText text={l.name ?? l.id} lines={2} />
+                            {l.description && <CutText text={l.description} lines={3} className="text-xs text-muted-foreground" />}
                           </span>
                         </DropdownMenuRadioItem>
                       ))}
