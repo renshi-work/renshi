@@ -30,12 +30,18 @@ function setup(patch: Partial<UpdaterHost> = {}) {
 }
 
 describe('updateAvailability', () => {
+  const app = { packaged: true, mac: false, linux: false, appImage: false, deb: false }
   it('updates packaged builds, on Linux the AppImage, and the .deb with a password', () => {
-    expect(updateAvailability({ packaged: false, linux: false, appImage: false, deb: false })).toBe('dev')
-    expect(updateAvailability({ packaged: true, linux: false, appImage: false, deb: false })).toBe('yes')
-    expect(updateAvailability({ packaged: true, linux: true, appImage: true, deb: false })).toBe('yes')
-    expect(updateAvailability({ packaged: true, linux: true, appImage: false, deb: true })).toBe('password')
-    expect(updateAvailability({ packaged: true, linux: true, appImage: false, deb: false })).toBe('package')
+    expect(updateAvailability({ ...app, packaged: false })).toBe('dev')
+    expect(updateAvailability(app)).toBe('yes')
+    expect(updateAvailability({ ...app, linux: true, appImage: true })).toBe('yes')
+    expect(updateAvailability({ ...app, linux: true, deb: true })).toBe('password')
+    expect(updateAvailability({ ...app, linux: true })).toBe('package')
+  })
+
+  it('never updates a macOS build itself while it is not signed', () => {
+    expect(updateAvailability({ ...app, mac: true })).toBe('package')
+    expect(updateAvailability({ ...app, mac: true, packaged: false })).toBe('dev')
   })
 })
 

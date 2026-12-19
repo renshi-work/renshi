@@ -28,16 +28,21 @@ export interface UpdateSource {
   quitAndInstall(): void
 }
 
-/** Whether this install can replace itself: yes, `password` once the user typed theirs, or why not (a development build, a Linux package of another kind). */
+/** Whether this install can replace itself: yes, `password` once the user typed theirs, or why not (a development build, a macOS build for now, a Linux package of another kind). */
 export type UpdateAvailability = 'yes' | 'password' | NonNullable<UpdateState['unavailable']>
 
 /**
- * macOS (zip) and Windows (NSIS) always can. On Linux the AppImage can, recognized by the `APPIMAGE` variable its
- * runtime sets, and the .deb (`installedFromDeb`) with the user's password. Any other Linux install never offers an
- * update it cannot apply.
+ * Windows (NSIS) always can. On Linux the AppImage can, recognized by the `APPIMAGE` variable its runtime sets, and
+ * the .deb (`installedFromDeb`) with the user's password. Any other Linux install never offers an update it cannot
+ * apply.
+ *
+ * macOS: temporarily `package` (DUC-1604). The mac build is ad-hoc signed (no Developer ID in release.yml), and
+ * Squirrel.Mac refuses to install an update it cannot match to a signature, so "Update" spun forever. The real fix is
+ * signing and notarizing the mac build; once it is, drop the `mac` branch and the mac build updates itself again.
  */
-export function updateAvailability(app: { packaged: boolean; linux: boolean; appImage: boolean; deb: boolean }): UpdateAvailability {
+export function updateAvailability(app: { packaged: boolean; mac: boolean; linux: boolean; appImage: boolean; deb: boolean }): UpdateAvailability {
   if (!app.packaged) return 'dev'
+  if (app.mac) return 'package'
   if (!app.linux || app.appImage) return 'yes'
   return app.deb ? 'password' : 'package'
 }

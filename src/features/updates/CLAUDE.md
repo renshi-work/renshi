@@ -3,7 +3,8 @@
 The app's own updates, from the GitHub releases named in electron-builder.yml (`publish`): checked 10 s after launch
 and every 4 h, a new version downloads in the background, then a toast offers it. Update = quit, install, relaunch; an
 update left waiting (the toast dismissed) installs on the next quit anyway. Packaged builds only; on Linux the AppImage
-and the .deb (another install reports `unavailable: 'package'`). A .deb needs the user's password, so it never
+and the .deb (another install reports `unavailable: 'package'`). On macOS, for now, none either (`package`): the
+build is ad-hoc signed and Squirrel.Mac will not install it, so Update spun forever; signing the mac build is the fix. A .deb needs the user's password, so it never
 installs on quit: Update asks for it (pkexec), installs while the app runs, then relaunches.
 
 ## Seams
@@ -12,7 +13,7 @@ installs on quit: Update asks for it (pkexec), installs while the app runs, then
   while it downloads and once ready) and the IPC contract `updatesContract` (`window.api.updates`, listed in
   `CONTRACTS`): calls `get`, `check`, `install` (all `invoke`), event `changed: { update }` on every change of state.
 - `main/createUpdater(host)`: the state machine. `UpdaterHost` gives the running version, `availability`
-  (`updateAvailability({ packaged, linux, appImage, deb })`: `yes`, `password`, `dev` or `package`), the release feed (`source()`, only
+  (`updateAvailability({ packaged, mac, linux, appImage, deb })`: `yes`, `password`, `dev` or `package`), the release feed (`source()`, only
   asked when it can update), `changed` (main/index.ts emits the contract's `changed`), `track` and `flush` (telemetry
   sent before quitting to install) and the timers. The feed is an `UpdateSource` (`start(events)`, `check`,
   `quitAndInstall`, and `installFirst` for a .deb): `electronUpdateSource` is electron-updater's `autoUpdater`
