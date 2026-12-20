@@ -110,6 +110,7 @@ export class FramePlace implements DragPlace {
     if (this.width) {
       const sized = sizedFrame(place, win, this.width, this.parity)
       geometry = sized.geometry
+      this.backInPlace()
       Object.assign(this.frame.style, sized.style)
     } else if (lift && shown) {
       geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
