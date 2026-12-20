@@ -65,16 +65,12 @@ export function attachedGeometry(e: Edges, win: Size, parity: 0 | 1, tall?: numb
     : { page: [0, e.right, null, e.left], size: [win.width, tall], clip: null }
 }
 
-/**
- * The iframe lifted over the window for the page's overlays, hit-testable only inside `clip` (none: everywhere).
- * `origin`: where `position: fixed` at 0, 0 put it in the window. Not the window's corner when an ancestor contains fixed
- * boxes (a container query's `container-type`, a transform: a chat result's card): pulled back by that much.
- */
-export function liftedStyle(win: Size, parity: 0 | 1, clip: string, origin: { x: number; y: number } = { x: 0, y: 0 }): Record<string, string> {
+/** The iframe lifted over the window for the page's overlays, hit-testable only inside `clip` (none: everywhere). */
+export function liftedStyle(win: Size, parity: 0 | 1, clip: string): Record<string, string> {
   return {
     position: 'fixed',
-    left: `${-origin.x || 0}px`,
-    top: `${-origin.y || 0}px`,
+    left: '0px',
+    top: '0px',
     width: `${win.width}px`,
     height: `${win.height + parity}px`,
     zIndex: LIFTED_Z,
