@@ -5,7 +5,7 @@ import nodemailer from 'nodemailer'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FetchScope } from './fetch'
 import { setOwnPorts } from './fetch'
-import { MailError, openMail, type MailLink } from './mail'
+import { failure, MailError, openMail, type MailLink } from './mail'
 import { scriptedMailServer, type ScriptedServer, type ScriptOptions } from './mail-test-server'
 
 const PASSWORD = 's3cret "p\\a ünï'
@@ -169,6 +169,41 @@ describe('openMail, IMAP', () => {
     const refused = await refusal(openMail(imap, scope(port), { tlsPort: port }))
     expect(refused.code).toBe('MAIL_UNREACHABLE')
     expect(refused.message).toContain('refused the connection')
+  })
+
+  it('says the network failures as MAIL_UNREACHABLE, anything else as MAIL_SERVER', () => {
+    const target = { server: { host: 'imap.example.com', port: 993 } } as Parameters<typeof failure>[1]
+    const errno = (code: string) => failure(Object.assign(new Error(code), { code }), target).code
+    for (const code of ['ENETDOWN', 'ECONNABORTED', 'EADDRNOTAVAIL', 'ENETUNREACH', 'EHOSTUNREACH', 'ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET']) {
+      expect(errno(code)).toBe('MAIL_UNREACHABLE')
+    }
+    expect(errno('EPROTO')).toBe('MAIL_SERVER')
+    expect(errno('CERT_HAS_EXPIRED')).toBe('MAIL_CERTIFICATE')
+  })
+
+  it('says a server that closes before its greeting cannot be reached, and one that closes during the sign-in refused', async () => {
+    const listen = async (onSocket: (socket: net.Socket) => void) => {
+      const server = net.createServer(onSocket)
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      return { server, port: (server.address() as net.AddressInfo).port }
+    }
+    // Accepts, then closes at once.
+    const hangUp = await listen((socket) => socket.end())
+    const early = await refusal(openMail(imap, scope(hangUp.port)))
+    expect(early.code).toBe('MAIL_UNREACHABLE')
+    expect(early.message).toContain('closed the connection')
+    const earlySmtp = await refusal(openMail(smtp, scope(hangUp.port)))
+    expect(earlySmtp.code).toBe('MAIL_UNREACHABLE')
+    // Greets, then closes when asked to sign in: a refusal.
+    const refuses = await listen((socket) => {
+      socket.write('* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] ready\r\n')
+      socket.once('data', () => socket.end())
+    })
+    const late = await refusal(openMail(imap, scope(refuses.port)))
+    expect(late.code).toBe('MAIL_SERVER')
+    expect(late.message).toContain('closed the connection')
+    hangUp.server.close()
+    refuses.server.close()
   })
 
   it('drives ImapFlow on the stream it hands over', async () => {
