@@ -566,6 +566,8 @@ app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
   packaged: app.isPackaged,
+  // Temporary: no self-update on macOS until the mac build is signed (see updateAvailability).
+  mac: isMac,
   linux: isLinux,
   appImage: Boolean(process.env.APPIMAGE),
   deb: isLinux && installedFromDeb(process.resourcesPath)
