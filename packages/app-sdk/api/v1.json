@@ -1,5 +1,5 @@
 {
-  "sdk": "1.6.0",
+  "sdk": "1.7.0",
   "aliases": {
     "@renshi/inbox": "@renshi/app"
   },

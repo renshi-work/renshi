@@ -259,6 +259,7 @@ async function keyCheck(run: unknown, ...args: string[]): Promise<AppKeyCheck | 
       ok: result.ok === true,
       ...(result.ok !== true && typeof result.key === 'string' && { key: result.key }),
       ...(result.ok !== true && typeof result.line === 'string' && result.line.trim() && { line: result.line.trim().slice(0, 200) }),
+      ...(result.ok !== true && result.away === true && { away: true }),
       ...(result.ok === true && typeof result.account === 'string' && result.account && { account: result.account }),
       ...(result.ok === true && typeof result.user === 'string' && result.user && { user: result.user })
     }
@@ -390,10 +391,11 @@ async function checkHolderKeys(installationId: string, holderId: string, dir: st
   const values = keysOver(defs, holder(holderId), {})
   const names = defs.filter(isSecretKey).map((def) => def.name).filter((name) => values[name])
   const checks = await runKeyChecks(dir, defs, values, names, { kind: 'installation', installationId })
-  // One that could not run says nothing new.
-  const news = Object.fromEntries(Object.entries(checks).filter(([, check]) => check))
   const current = holder(holderId)
   if (!current) return
+  // One that could not run says nothing new, nor one that could not reach the service after a check that passed: Renshi
+  // started offline, the keys still work (SDK 1.7 `away`). A dialog's check saves it all the same.
+  const news = Object.fromEntries(Object.entries(checks).filter(([name, check]) => check && !(check.away && current.keyChecks?.[name]?.ok)))
   const keyChecks = withChecks(current.keyChecks, news)
   if (JSON.stringify(keyChecks) !== JSON.stringify(current.keyChecks ?? {})) saveHolder(holderId, { keyChecks })
 }

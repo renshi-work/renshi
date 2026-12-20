@@ -32,15 +32,15 @@
   preview's to the installation (`forgetPreview`).
 - Checks: server.ts may export `checkKey(name, value)` (`value` is `{{NAME}}`, never the secret) or, when the fields only mean something together, `checkKeys()`:
   `{ ok, account?, user? }`; a refusal may name the field at fault (`refusedKeys`) and say its own `line` (kept in
-  `keyChecks`, shown instead of Renshi's sentence: `refusedLines`), a throw (offline) keeps the last state. Run on server.ts alone (`buildServer`) loaded in a throwaway child (`withFreshServer`) with a data folder of its own
-  removed after (`withScratchData`), in the install dialog before installing, on Change and 5 s after launch
-  (`checkInstalledKeys`), kept as `keyChecks`. Without a check only the value's last characters show.
+  `keyChecks`, shown instead of Renshi's sentence: `refusedLines`), a throw (offline) keeps the last state. Run on server.ts alone (`buildServer`) loaded in a throwaway child (`withFreshServer`) with its own data folder
+  removed after (`withScratchData`), in the install dialog before Install, on Change and 5 s after launch
+  (`checkInstalledKeys`), kept as `keyChecks`; there a refusal marked `away` (SDK 1.7) keeps a check that passed. Without a check only the value's last characters show.
 - `describeKeys(values)` (`describeAppKeys`, contract `apps.describeKeys`): the forms (`use-app-keys`) call it, debounced,
   once a site key holds an address (before that it answers the site keys alone, without asking the app), with the plain
   values only, as a check runs, its fetch limited to the typed sites' origins (`FetchScope.origins`). The answer (`KeysDescription`, kept to the manifest by `keysDescription`) decides the
   fields shown (others not required nor saved), fills untyped ones, gives choices, hints, numbered `steps`, a line, a
   `problem` that blocks Install. Null = the app has none; `{}` = it failed. Change key asks the secret alone while every required
-  plain key is saved ("Change ‹address›" shows the rest).
+  plain key is saved ("Change ‹address›" shows the rest), still describing it with the saved values: its label, link, steps, line.
 - An app without a site key is asked once a plain value is typed (the form shows its first plain key and the secrets
   until then). SDK 1.4: `labels`, `links` (https) per key; a hidden key `fill` gives is saved.
 - check_app asks for each missing key through the composer's `AskCard` (`PermissionRequest.appKey`,

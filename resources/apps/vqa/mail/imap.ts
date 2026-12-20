@@ -146,7 +146,7 @@ export function problemOf(err: unknown): Problem {
   const code = (err as { code?: string })?.code
   const message = err instanceof Error ? err.message : String(err)
   if (code === 'MAIL_PASSWORD') return { kind: 'password', text: message }
-  if (code === 'MAIL_SERVER' || /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNRESET|did not answer|closed/i.test(message)) {
+  if (code === 'MAIL_SERVER' || code === 'MAIL_UNREACHABLE' || /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNRESET|did not answer|closed/i.test(message)) {
     return { kind: 'offline', text: message }
   }
   return { kind: 'server', text: message }

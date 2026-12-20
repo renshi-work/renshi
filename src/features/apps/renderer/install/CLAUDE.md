@@ -14,7 +14,8 @@ The keys' model is `main/keys/CLAUDE.md`.
   field, else creates the installation with the checks.
 - `useAppKeys` (also Change key and the composer's card) asks the app's `describeKeys` from the start (the address alone until one is typed, at once) and as the site is typed (an app
   without a site key: its first plain key): fields shown, filled, labels, Get one links, a select, hints, numbered steps,
-  a line, a problem (`main/keys/CLAUDE.md`). A refused key shows even when hidden. A key the preview already holds shows as its line with "Use another".
+  a line, a problem (`main/keys/CLAUDE.md`). A refused key shows even when hidden. Change key's `only` keeps its fields to the
+  secret, described all the same (Mail's Sign in again on Gmail: App password, Get one, the steps); `keys-shown.ts`. A key the preview already holds shows as its line with "Use another".
 - Install shows no source, publisher or license (they are on the app's page), only "Not reviewed by Renshi" when it
   applies (`NotReviewed`); Make my own copy keeps them (`AppFactsBlock`).
 - With servers the dialog says "Connecting…", then a toast with Review (`announceInstalled`); an "Update app" that
