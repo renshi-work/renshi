@@ -12,13 +12,14 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 - Every row of the copy (`schema.ts`) is one mailbox's (`account`; `1`, the first, holds v1's rows; folders' key is
   `(account, path)`). A place without `account` (`/inbox`) covers every mailbox; v1's `/folder/<path>` the first that
   has it (`store.ts` `placeAccounts`, `placeFolders`). Trash and Spam are hidden by role.
-- `imap.ts`: `mailAccounts()` (Renshi's `accounts()`, empty when none; a host without it: the first alone), one ImapFlow per mailbox on a stream Renshi
-  signed in (`imap(account)`), a folder's lock per use (`withFolder(account, path, …)`).
+- `imap.ts`: `mailAccounts()` (Renshi's `accounts()`), one ImapFlow per mailbox on a stream Renshi signed in
+  (`imap(account)`), a folder's lock per use (`withFolder(account, path, …)`, never nested).
 - `mailboxes.ts`: each mailbox synced on its own (`syncPlace`), a problem each (naming its `account`), `accountsView`
   (state, default, colour, problem, first sync's `progress`), `forgetMailbox` (server.ts `onAccountRemoved`: its copy,
   drafts, links, set items, prefs, signatures' pictures).
 - `sync.ts`: the folders, then a folder: its newest 200 first, then new UIDs, flags (CONDSTORE when offered), what left
-  the server. A conversation (`threadOf(m, account)`): Gmail's thread id, else its parent's in that mailbox, else the
+  the server: a row whose message another client moved follows it by Message-ID (`relocate`; at a sync into the
+  archive, when opened (`body.ts`) any folder but Trash and Spam), else is forgotten. A conversation (`threadOf(m, account)`): Gmail's thread id, else its parent's in that mailbox, else the
   root of its References; mailbox `1` keeps v1's ids, another's carry its id.
 - `lists.ts`: the pages' reads, from the local copy only (offline too); each row names its mailbox. `body.ts`: a body
   when opened, kept: up to 4 MB fetched whole (PostalMime), larger part by part.
@@ -81,7 +82,6 @@ Writing: `compose/CLAUDE.md`. The agent's tools and its pages in a chat: `agent/
 ## Tests
 
 `server.test.ts` runs the server's modules on two fake mailboxes (`fixtures/`: an IMAP in memory, `@renshi/server` with
-the migrated database): several mailboxes, a query in steps, the agent's tools, email-safe HTML and its text,
-signatures (cleaned, migrated, saved, sent), a v1 database migrated. `src/features/apps/main/server/mail-app.test.ts`
+the migrated database). `src/features/apps/main/server/mail-app.test.ts`
 runs server.ts in a confined host against a real Dovecot when `RENSHI_DOVECOT` names its ports (skipped otherwise);
 `mail-pages.test.ts`, `mail-compose.test.ts` and `mail-agent-pages.test.ts` the pages' pure parts.

@@ -1,7 +1,7 @@
 import { db, notifications, sessions } from '@renshi/server'
 import { actOnMessage, actOnThreads, act as runAction, undo as runUndo } from './actions'
 import { agentAction as readAgentAction, agentSet as readAgentSet, forgetExpired } from './agent-sets'
-import { attachmentOf, bodyOf, plainOf, sourceOf } from './body'
+import { attachmentOf, bodyOf, messageSourceOf, plainOf } from './body'
 import { accountIds, firstAccount, myAddress } from './imap'
 import { conversationView, foldersView, listPage, pageOf, placeName, type ListOptions } from './lists'
 import { accountServers, accountsView as readAccountsView, forgetMailbox, placeProblem, setDefaultAccount as chooseDefault, setMailboxColor as chooseColor, syncPlace } from './mailboxes'
@@ -88,7 +88,7 @@ export const attachment = (id: number, ref: string) => attachmentOf(id, ref)
 export async function messageSource(id: number): Promise<{ name: string; type: string; data: string }> {
   const message = messageRecord(id)
   if (!message) throw new Error('This message is no longer here.')
-  const source = await sourceOf(message.account, message.folder, message.uid)
+  const source = await messageSourceOf(id)
   const name = (message.subject.trim() || 'message').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 120) || 'message'
   return { name: `${name}.eml`, type: 'message/rfc822', data: Buffer.from(source).toString('base64') }
 }
