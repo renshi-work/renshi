@@ -12,7 +12,8 @@ import { onProviderStatuses, providerStatuses } from './status'
  * The agents' model lists, as the installed CLIs give them in this run: read when an agent is first seen ready, again
  * when its version, executable, connection or account changes, and when a picker opens on an old one. Until then an
  * agent's list is `loading`; a read that fails empties it and says why. The saved lists only name the models in use
- * (`remembered`) and tell which models are new.
+ * (`remembered`) and tell which models are new, except for an agent never asked (DeepSeek): its connection's saved list,
+ * not `complete`, until one of its chats tells (none saved: an empty `live` list).
  */
 
 /** An installed agent, as its status found it. */
@@ -133,6 +134,19 @@ function catalogOf(provider: ProviderId): AgentCatalog {
   if (probe && !probe.asks()) return { state: 'live', models: [], complete: false, remembered: [] }
   const list = listOf(provider)
   const isLive = !!list && live.has(list)
+  // Never asked (DeepSeek): the last list of this connection until a chat tells, else none; neither says a model is gone.
+  if (probe === null && !isLive) {
+    if (!list) return { state: 'live', models: [], complete: false, remembered: [] }
+    return {
+      state: 'live',
+      models: list.models,
+      complete: false,
+      readAt: list.readAt,
+      remembered: [],
+      // Not the last chat's model as the default: a new chat stays on dsh's own until one tells.
+      ...(list.policy && { policy: list.policy })
+    }
+  }
   const failed = failedOn !== undefined && failedOn === targetOf(provider)?.id
   const remembered = list && (!isLive || failed) ? list.models : []
   if (reading && (!isLive || failed)) return { state: 'loading', models: [], complete: false, remembered }
