@@ -110,18 +110,41 @@ export class FramePlace implements DragPlace {
     if (this.width) {
       const sized = sizedFrame(place, win, this.width, this.parity)
       geometry = sized.geometry
+      this.backInPlace()
       Object.assign(this.frame.style, sized.style)
     } else if (lift && shown) {
       geometry = liftedGeometry(place, shown, win, this.parity, this.tall)
       Object.assign(this.frame.style, liftedStyle(win, this.parity, clip))
+      this.escapeContainment()
     } else {
       const edges = edgesOf(place, win)
       const tall = this.tall ? (this.height ?? 0) : undefined
       geometry = attachedGeometry(edges, win, this.parity, tall)
+      this.backInPlace()
       Object.assign(this.frame.style, attachedStyle(edges, this.parity, tall))
     }
     this.host?.post({ type: 'geometry', geometry })
     return geometry
+  }
+
+  /**
+   * Lifted, the frame must land on the window's corner, over everything of Renshi's but its overlays. An ancestor that
+   * contains fixed boxes and clips its paint (a chat transcript's items, `content-visibility: auto`, and its viewport,
+   * `contain: content`) keeps it inside: the frame then goes to `<body>` while lifted, moved without reloading
+   * (`moveBefore`, as spares are), and back on its place after (`backInPlace`).
+   */
+  private escapeContainment() {
+    if (this.frame.parentElement === document.body) return
+    const at = this.frame.getBoundingClientRect()
+    if (Math.abs(at.x) < 0.5 && Math.abs(at.y) < 0.5) return
+    const body = document.body as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
+    body.moveBefore?.(this.frame, null)
+  }
+
+  private backInPlace() {
+    if (this.frame.parentElement === this.place || !this.place.isConnected) return
+    const place = this.place as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
+    place.moveBefore?.(this.frame, null)
   }
 
   /** P moved or resized: lifted, follow at once; else once it settles (the page follows P natively meanwhile). */
@@ -200,6 +223,7 @@ export class FramePlace implements DragPlace {
   }
 
   hide() {
+    this.backInPlace()
     this.shown = false
   }
 

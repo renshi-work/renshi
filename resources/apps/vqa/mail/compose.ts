@@ -2,7 +2,7 @@ import { db, mailConnection, notifications } from '@renshi/server'
 import { createTransport } from 'nodemailer'
 import PostalMime from 'postal-mime'
 import { randomUUID } from 'node:crypto'
-import { attachmentOf, bodyOf, readSource, sourceOf } from './body'
+import { attachmentOf, bodyOf, messageSourceOf, readSource } from './body'
 import { SMTP, accountIds, firstAccount, imap, isGmail, mailAccounts, myAddress, toward, withFolder } from './imap'
 import { folderOf, messageRecord, people, person, pref, setPref, type MessageRecord } from './store'
 import { defaultSignatureBlock } from './signature-store'
@@ -376,9 +376,11 @@ export async function draftFromMessage(messageId: number): Promise<Draft> {
     [messageId]
   )[0]
   if (kept) return draftOf(kept.id)!
-  const message = messageRecord(messageId)
-  if (!message) throw new Error('This draft is no longer here.')
-  const source = await sourceOf(message.account, message.folder, message.uid)
+  const found = messageRecord(messageId)
+  if (!found) throw new Error('This draft is no longer here.')
+  const source = await messageSourceOf(messageId)
+  // Its row may have followed it to another folder: the draft names where it is now.
+  const message = messageRecord(messageId) ?? found
   const body = await readSource(source)
   // Its own text, its pictures still `cid:` (`readSource` shows them as `data:`), and its files.
   const email = body.unreadable ? undefined : await PostalMime.parse(source, { attachmentEncoding: 'base64' })

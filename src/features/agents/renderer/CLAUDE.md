@@ -14,7 +14,7 @@ Exports `AgentMark`, `AgentPicker`, `ModelPicker`, `PermissionsMenu`, `pickAgent
   Agents) while one is not set up. Switching resets model, effort and Fast to that agent's defaults
   (`agentSwitch`, shared with core's `Chat.configure`) and keeps the permission mode the user chose.
 - `ModelPicker` lists only that agent's models as read in this run (`useCatalogs`), in its CLI's words: each a name
-  over its description (`CutText`: cut on one line, whole after 1 s), its loadout models first, then the model's
+  over its description (`CutText`: names on up to 2 lines, descriptions 3, then cut, whole after 1 s), its loadout models first, then the model's
   levels (`effortOptions`, with descriptions: `w-64`) and Fast (`fastOption`), neither on a model without them, and
   "Edit defaults". While read: one loading line; failed: `CatalogState.tsx`'s error, "Try again" and "Configure
   ‹agent›" (`onConfigure`). The button keeps a picked model's name; none yet: "Loading models…" or "No model" (DeepSeek's, once read: "Default"). Opening

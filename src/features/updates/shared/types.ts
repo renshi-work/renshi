@@ -6,9 +6,9 @@
 export interface UpdateState {
   /** The running version. */
   current: string
-  /** `unavailable` outside a packaged build or in a Linux install other than the AppImage and the .deb. `ready`: downloaded, installs on restart (or on the next quit, but for a .deb). */
+  /** `unavailable` outside a packaged build, on macOS for now (unsigned build), or in a Linux install other than the AppImage and the .deb. `ready`: downloaded, installs on restart (or on the next quit, but for a .deb). */
   status: 'unavailable' | 'idle' | 'checking' | 'downloading' | 'ready' | 'latest' | 'error'
-  /** Why updates are `unavailable`: a development build, or a Linux install nothing here can replace. */
+  /** Why updates are `unavailable`: a development build, or an install nothing here can replace (macOS for now, a Linux install of another kind). */
   unavailable?: 'dev' | 'package'
   /** The new version, while it downloads and once it is ready. */
   version?: string

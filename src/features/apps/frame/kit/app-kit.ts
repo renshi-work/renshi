@@ -271,8 +271,8 @@ export { Progress } from '@renshi/design/components/progress'
 export { RadioGroup, RadioGroupItem } from '@renshi/design/components/radio-group'
 export { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@renshi/design/components/resizable'
 export { ScrollArea, ScrollBar } from '@renshi/design/components/scroll-area'
+export { Select } from './select'
 export {
-  Select,
   SelectContent,
   SelectGroup,
   SelectItem,

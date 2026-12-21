@@ -77,7 +77,7 @@ async function modelsAnswer(models) {
 }
 const LONG = {
   name: 'An exceptionally long model name a gateway might give its deployment',
-  description: 'A description long enough to be cut on one line in the picker, so its whole text shows in a tooltip after a second.'
+  description: 'A description long enough to wrap in the picker and be cut past its third line there, so its whole text shows in a tooltip after a second: deployments name themselves at length.'
 }
 
 if (args[0] === '--version') {
