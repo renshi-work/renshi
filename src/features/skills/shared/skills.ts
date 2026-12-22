@@ -1,6 +1,7 @@
 import { BUILTIN_SKILLS } from './builtin-skills'
 import type { ProjectSettings } from '../../../shared/core/projects'
 import { appServerName } from '../../../shared/core/app-server-name'
+import { inScope } from '../../../shared/core/project-scope'
 import type { AppSkill, SkillParameter, SkillSettings, StoredSkills } from './types'
 
 /** Name of the Claude plugin the app's skills are loaded as: `/renshi:<skill>`. */
@@ -52,8 +53,9 @@ export function skillParameters(skill: Pick<AppSkill, 'body' | 'parameters'>): S
   return skillPlaceholders(skill.body).map((name) => skill.parameters?.find((p) => p.name === name) ?? { name })
 }
 
-export function skillAppliesTo(skill: AppSkill, project: string): boolean {
-  return !skill.projects?.length || skill.projects.includes(project)
+/** Whether a skill is in a project (or No project): its `skillProjects` entry, none = every project. On or off aside (`skillEnabled`). */
+export function skillAppliesTo(settings: Pick<StoredSkills, 'skillProjects'>, skill: Pick<AppSkill, 'id'>, project: string): boolean {
+  return inScope(settings.skillProjects?.[skill.id], project)
 }
 
 type Skills = Pick<SkillSettings, 'skills' | 'appSkills'>
@@ -100,8 +102,8 @@ export function skillClashReason(settings: Skills, skill: AppSkill): string | un
 export const skillEnabled = (settings: Pick<SkillSettings, 'disabledSkills'>, skill: AppSkill) => !settings.disabledSkills?.includes(skill.id)
 
 /** The skills a project's sessions get: switched on, and for every project or this one. */
-export function projectSkills(settings: Skills & Pick<SkillSettings, 'disabledSkills'>, project: string): AppSkill[] {
-  return allSkills(settings).filter((s) => SKILL_NAME.test(s.name) && skillEnabled(settings, s) && skillAppliesTo(s, project))
+export function projectSkills(settings: Skills & Pick<SkillSettings, 'disabledSkills' | 'skillProjects'>, project: string): AppSkill[] {
+  return allSkills(settings).filter((s) => SKILL_NAME.test(s.name) && skillEnabled(settings, s) && skillAppliesTo(settings, s, project))
 }
 
 /** Why a user's skill cannot have this name, in words; undefined when it can. It may be a built-in's or an app's: the skill then replaces it. */
@@ -115,7 +117,7 @@ export function skillNameProblem(skills: AppSkill[], id: string, name: string): 
 }
 
 /** Whether a project's sessions get one of Renshi's own skills (or the user's copy of it). */
-export const hasOwnSkill = (settings: Pick<StoredSkills, 'skills' | 'disabledSkills'>, project: string, name: string): boolean =>
+export const hasOwnSkill = (settings: Pick<StoredSkills, 'skills' | 'disabledSkills' | 'skillProjects'>, project: string, name: string): boolean =>
   projectSkills({ ...settings, appSkills: [] }, project).some((s) => s.name === name)
 
 /** `{{mcp.<server>}}` as the agents know that server of the app the skill is called after (its copies' too); kept in a skill of no app. */

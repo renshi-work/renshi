@@ -16,7 +16,7 @@ export interface ComposeChat {
 export interface ComposeSkillPorts {
   chat(): ComposeChat | null
   sourceSkills(source: AppSource): Promise<SourceSkills>
-  settings(): Pick<SkillSettings, 'skills' | 'disabledSkills'>
+  settings(): Pick<SkillSettings, 'skills' | 'disabledSkills' | 'skillProjects'>
   /** In that chat's message box, before what is typed there. */
   write(chat: ChatId, text: string): void
 }
@@ -35,7 +35,7 @@ export async function composeSkill(ports: ComposeSkillPorts, source: AppSource, 
   const settings = ports.settings()
   // The user's copy, when they made one, is what the agent gets under that name.
   const given = replacingSkill(settings, skill) ?? skill
-  if (!chat.skills || skill.left || !skillEnabled(settings, given) || !skillAppliesTo(given, chat.project)) return 'off'
+  if (!chat.skills || skill.left || !skillEnabled(settings, given) || !skillAppliesTo(settings, given, chat.project)) return 'off'
   ports.write(chat.id, `${skillInvocation(chat.provider, skill.name, SKILLS_PLUGIN)} ${text?.trim() ? `${text.trim()} ` : ''}`)
   return 'written'
 }

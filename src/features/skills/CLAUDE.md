@@ -5,7 +5,7 @@ every chat with a profile as the agent's own skills, with per-project values for
 
 ## Behaviour
 
-- A skill: `Settings.skills` (`AppSkill`: name, description, body, `projects` (empty = all), `parameters`). `{{param}}`
+- A skill: `Settings.skills` (`AppSkill`: name, description, body, `parameters`). `{{param}}`
   placeholders are filled per project from `ProjectSettings.skillValues[skillId]`, else the parameter's default, else
   kept and flagged in the SKILL.md ("Not set for this project: …"). Dotted names (`{{env.X}}`) are not parameters.
 - Built-in skills: `BUILTIN_SKILLS` (`shared/builtin-skills.ts`, each with the description that says what it does):
@@ -21,10 +21,14 @@ every chat with a profile as the agent's own skills, with per-project values for
   rules of the repository's shadcn skill (`.agents/skills/shadcn/rules`) as `references/shadcn/rules/` through
   `import.meta.glob`. It belongs with the apps and may move there with them.
 - Its references each answer one question: `ux.md` what a page does, `design.md` how it looks, `layouts.md` and the
-  `page-*.md` templates where to start, `review.md` how to check. Renshi's own screens follow the same files through the
-  `renshi-ui` skill (`.agents/skills/renshi-ui`): change a rule there, once. The templates' code ran in the built app; try
-  them again (`check_app`) when you change them. How they were tested: `docs/architecture/app-ui-skills-plan.md`.
+  `page-*.md` templates where to start, `review.md` how to check. Renshi's screens follow them through the `renshi-ui`
+  skill (`.agents/skills/renshi-ui`). Try the templates again (`check_app`) when you change them
+  (`docs/architecture/app-ui-skills-plan.md`).
 - Any skill can be switched off (`Settings.disabledSkills`, ids). "No profile" gets none of them.
+- Every skill's projects: `Settings.skillProjects[id]` (`ProjectScope`, `src/shared/core/project-scope.ts`), none =
+  All; `skillAppliesTo` reads it (No project only under All). Off wins; an app's skill also needs its app there.
+  `skill.scope` / `skill.project` (live under All: the others stay); `skill.save`'s `projects` for a new skill or the
+  agent's "this" / "all". `load.ts` moves older `AppSkill.projects` there.
 
 ## The skills an app brings
 
@@ -64,9 +68,9 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
 ## Seams
 
 - `shared/`: the types, `SkillSettings` (the part of Settings the skills read, and `appSkills`),
-  `SkillAction` (the `skill.save|delete|enable|values` members of core's `SettingsAction`), the helpers (`skills.ts`)
+  `SkillAction` (the `skill.save|delete|enable|scope|project|values` members of core's `SettingsAction`), the helpers (`skills.ts`)
   and `BUILTIN_SKILLS`. No contract: screens send the actions with `applySettings` (core `settings.apply`).
-- `main/settings.ts`: the actions' rules (deleting a skill takes its project values and "off" mark with it),
+- `main/settings.ts`: the actions' rules (deleting a skill takes its project values, projects and "off" mark with it),
   dispatched by core's `applySettingsAction` (`src/main/settings/actions.ts`).
 - `main/tools.ts`: `registerSkillTools(server, host)` and `SKILL_TOOLS`, which core's `access.ts` spreads into
   `SETTINGS_TOOLS` in place, so the `settings` server's tool list keeps its order. `SkillToolsHost`: the session's

@@ -2,6 +2,7 @@
  * The skills feature's types, moved out of src/shared/types.ts (restructure plan, decision 21).
  */
 import type { ProjectSettings } from '../../../shared/core/projects'
+import type { ProjectScope } from '../../../shared/core/project-scope'
 
 /** A `{{name}}` placeholder in a skill's body, filled per project (see ProjectSettings.skillValues). */
 export interface SkillParameter {
@@ -28,8 +29,6 @@ export interface AppSkill {
   description: string
   /** Markdown instructions. `{{param}}` placeholders are replaced with the project's values. */
   body: string
-  /** Project folders it applies to. Empty or missing: every project. */
-  projects?: string[]
   /** Descriptions and defaults of the body's placeholders, by name. Placeholders without an entry still work. */
   parameters?: SkillParameter[]
   /** Shipped with the app (read-only; a user skill with the same name replaces it). */
@@ -50,12 +49,14 @@ export interface SkillApp {
   icon?: string
 }
 
-/** The part of Settings the skills read and change (`Settings.skills`, `disabledSkills`, each project's `skillValues`). */
+/** The part of Settings the skills read and change (`Settings.skills`, `disabledSkills`, `skillProjects`, each project's `skillValues`). */
 export interface StoredSkills {
   /** The user's skills (the built-in ones are BUILTIN_SKILLS, never stored). */
   skills: AppSkill[]
   /** Skills switched off, by id (built-in ones, and apps' as `app:<installation id>:<skill>`). */
   disabledSkills: string[]
+  /** The projects of each skill (built-in and apps' included), by id; no entry: every project. */
+  skillProjects?: Record<string, ProjectScope>
   projects: Record<string, ProjectSettings>
 }
 
@@ -67,7 +68,12 @@ export interface SkillSettings extends StoredSkills {
 
 /** The skills' settings actions (part of `SettingsAction`, applied by `applySettingsAction`; rules in main/settings.ts). */
 export type SkillAction =
-  | { type: 'skill.save'; skill: AppSkill }
+  /** `projects` only for a skill being created: an existing one's change with `skill.scope` / `skill.project`. */
+  | { type: 'skill.save'; skill: AppSkill; projects?: ProjectScope }
+  /** All projects on or off (the last selection comes back). */
+  | { type: 'skill.scope'; id: string; all: boolean }
+  /** One project's switch, on a skill's page or a project's. */
+  | { type: 'skill.project'; id: string; project: string; on: boolean }
   | { type: 'skill.delete'; id: string }
   | { type: 'skill.enable'; id: string; enabled: boolean }
   | { type: 'skill.values'; id: string; project: string; values: Record<string, string> }

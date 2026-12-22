@@ -32,7 +32,8 @@ describe('composeSkill', () => {
     const off: Partial<ComposeSkillPorts>[] = [
       { settings: () => ({ skills: [], disabledSkills: ['app:i1:set-up'] }) },
       { settings: () => ({ skills: [copy], disabledSkills: ['own'] }) },
-      { settings: () => ({ skills: [{ ...copy, projects: ['/other'] }], disabledSkills: [] }) },
+      { settings: () => ({ skills: [copy], disabledSkills: [], skillProjects: { own: { all: false, projects: ['/other'] } } }) },
+      { settings: () => ({ skills: [], disabledSkills: [], skillProjects: { 'app:i1:set-up': { all: false, projects: [] } } }) },
       { sourceSkills: async () => ({ skills: [skill({ left: 'Left out' })], problems: [] }) },
       { chat: () => ({ id: 'c1' as ChatId, provider: 'codex', project: '/p', skills: false }) }
     ]

@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   env: [],
   skills: [],
   disabledSkills: [],
+  skillProjects: {},
   profiles: structuredClone(STARTER_PROFILES).map(withLegacyTools),
   starterProfiles: STARTER_PROFILES.map((p) => p.id),
   defaultProfile: QA_PROFILE_ID,

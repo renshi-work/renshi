@@ -41,7 +41,7 @@ export function SkillScreen({
   const original = own ? (replaces ?? replacedSkill(settings, own)) : draft?.from
 
   if (draft || own) {
-    return <SkillEditor key={id} id={id!} skill={own} from={draft?.from} replaces={original} back={back} onBack={onBack} />
+    return <SkillEditor key={id} id={id!} skill={own} from={draft?.from} scope={draft?.from && settings.skillProjects?.[draft.from.id]} replaces={original} back={back} onBack={onBack} />
   }
   if (!skill) return null
   // As its agents read it: an app's servers by the names they know.
