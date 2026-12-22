@@ -79,11 +79,11 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
   plugin's folder when they changed (removing `skills/` first). `main/briefing.ts`: `contextSkills` (the Context
   tab's and the briefing's list) and `skillsBriefing` (the Codex-only section), placed by core's `sessions/briefing.ts`.
 - `renderer/`: Settings → Skills through the settings registry (one list, `skill-list.ts`: search, source and on / off filters;
-  a skill is a page, `SkillScreen`, which the apps' Skills tabs show too; the editor has an explicit Save), `ProjectSkills`
+  a skill is a page, `SkillScreen`, also in the apps' Skills tabs: tabs Skill (the editor has an explicit Save) and
+  Projects (`SkillProjects`, applied at once; an app's skill only where its app is, `useAppProjects`)), `ProjectSkills`
   (the project page's parameter values; core `ProjectSettingsPage` renders it, its search row `project-skills` is the
   project page's), and the "Draft test cases" helpers for the palette and the Artifacts tab.
-- Tests (Node): placeholders and rendering, the override and switch-off rules, `skillInvocation` per agent, the
-  actions' rules, the plugin's files and the briefing helpers.
+- Tests (Node): placeholders, the override, switch-off and project rules, `skillInvocation`, the actions, the plugin, the briefing.
 
 ## Still outside this folder
 

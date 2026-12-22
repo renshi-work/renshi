@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { ChevronDownIcon, Trash2Icon } from 'lucide-react'
-import { inScope, withAll, withProject, type ProjectScope } from '../../../shared/core/project-scope'
+import { Trash2Icon } from 'lucide-react'
+import type { ProjectScope } from '../../../shared/core/project-scope'
 import { skillEnabled, skillNameProblem, skillParameters, skillSlug, type AppSkill, type SkillParameter } from '../shared'
 import { Button } from '@renshi/design/components/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
 import { Textarea } from '@renshi/design/components/textarea'
@@ -11,11 +10,10 @@ import { DeleteSkillDialog } from './DeleteSkillDialog'
 import { SkillFiles } from './SkillFiles'
 import { SkillSwitch } from './SkillRows'
 import { SkillPageLayout } from './SkillPageLayout'
+import { SkillProjects } from './SkillProjects'
 import { SkillTag } from './SkillTag'
 import { applySettings, useSettings } from '@/hooks/use-settings'
-import { useProjects } from '@/hooks/use-projects'
 import { errorMessage } from '@/lib/errors'
-import { projectName } from '@/lib/sessions'
 
 /**
  * One of the user's skills, or a new one: the same page as a skill to read, with fields, saved as a whole. A copy of a
@@ -77,6 +75,7 @@ export function SkillEditor({
       onBack={onBack}
       title={skill || from ? (skill ?? draft).name || 'Untitled skill' : 'New skill'}
       tag={replaces && <SkillTag skill={draft} replaces={replaces} />}
+      projects={<SkillProjects skill={{ id, name: draft.name.trim() }} draft={skill ? undefined : { scope, onChange: setScope }} />}
       actions={
         <>
           {skill && (
@@ -162,63 +161,10 @@ export function SkillEditor({
             </div>
           </Field>
         )}
-        <SkillProjects
-          scope={skill ? settings.skillProjects[id] : scope}
-          onAll={(all, current) => (skill ? applySettings({ type: 'skill.scope', id, all }) : setScope(withAll(scope, all, current)))}
-          onToggle={(project, on, current) => (skill ? applySettings({ type: 'skill.project', id, project, on }) : setScope(withProject(scope, project, on, current)))}
-        />
       </FieldGroup>
       <SkillFiles files={draft.files} />
       <DeleteSkillDialog skill={deleting ? (skill ?? null) : null} replaces={replaces} onDelete={remove} onClose={() => setDeleting(false)} />
     </SkillPageLayout>
-  )
-}
-
-/** The projects whose sessions get the skill: every one, or those ticked. */
-function SkillProjects({
-  scope,
-  onAll,
-  onToggle
-}: {
-  scope: ProjectScope | undefined
-  onAll: (all: boolean, current: string[]) => unknown
-  onToggle: (project: string, on: boolean, current: string[]) => unknown
-}) {
-  const open = useProjects().map((p) => p.path)
-  const all = !scope || scope.all
-  const chosen = all ? [] : scope.projects
-  // Projects the skill names that are no longer open stay listed so they can be unticked.
-  const paths = [...open, ...chosen.filter((path) => !open.includes(path))]
-  return (
-    <Field>
-      <FieldTitle>In the sessions of</FieldTitle>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="max-w-64 justify-between" aria-label="In the sessions of">
-            <span className="truncate font-normal">{all ? 'All projects' : chosen.length ? chosen.map(projectName).join(', ') : 'No projects'}</span>
-            <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuCheckboxItem checked={all} onCheckedChange={(checked) => void onAll(checked, open)}>
-            All projects
-          </DropdownMenuCheckboxItem>
-          {paths.length > 0 && <DropdownMenuSeparator />}
-          {paths.map((path) => (
-            <DropdownMenuCheckboxItem
-              key={path}
-              checked={inScope(scope, path)}
-              title={path}
-              // Stays open while ticking.
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(checked) => void onToggle(path, checked, open)}
-            >
-              <span className="truncate">{projectName(path)}</span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </Field>
   )
 }
 

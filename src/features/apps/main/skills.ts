@@ -166,6 +166,14 @@ function givers(sessionId?: string, project?: string): Giver[] {
   return [...installed.map((found) => building(found) ?? installedGiver(found)), ...previews.filter((p) => !p.installation)]
 }
 
+/** The projects each installation's tools and skills are in, by its id, among the projects there are (an app's skill's Projects tab). */
+export function appProjects(): Record<string, string[]> {
+  const projects = appsHost()
+    .projects()
+    .map((p) => p.path)
+  return Object.fromEntries(getSettings().apps.map((found) => [found.id, projects.filter((project) => appInProject(found, project))]))
+}
+
 const withIcon = (giver: Giver) => {
   try {
     const dir = giver.dir()

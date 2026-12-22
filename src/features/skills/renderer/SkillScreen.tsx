@@ -6,6 +6,7 @@ import { replacedSkill, replacingSkill, skillEnabled, withServerNames, type AppS
 import { SkillEditor } from './SkillEditor'
 import { SkillFiles } from './SkillFiles'
 import { SkillPageLayout } from './SkillPageLayout'
+import { SkillProjects } from './SkillProjects'
 import { SkillSwitch } from './SkillRows'
 import { SkillTag } from './SkillTag'
 import { useSkillSettings } from './use-skill-settings'
@@ -52,6 +53,7 @@ export function SkillScreen({
       onBack={onBack}
       title={skill.name}
       tag={<SkillTag skill={skill} />}
+      projects={<SkillProjects skill={skill} />}
       actions={
         <>
           {duplicate && (
