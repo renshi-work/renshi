@@ -28,7 +28,7 @@ vi.mock('../../settings/store', () => ({
   settingsFile: () => '/tmp/renshi-test/settings.json',
   ensureSettingsFile: () => {}
 }))
-vi.mock('../../projects/projects', () => ({ getProject: (path: string) => projects.get(path), listProjects: () => [...projects.values()] }))
+vi.mock('../../projects/projects', () => ({ getProject: (path: string) => projects.get(path) }))
 // get_settings reads which agent keys are saved (never their values).
 vi.mock('../../../features/agents/main/host', () => ({
   agentsHost: () => ({ settings: () => store.settings, secrets: { get: () => null, set: () => {}, ids: () => [], unreadable: () => [] } }),
@@ -41,6 +41,7 @@ vi.mock('../../../features/notifications/main', async () => await import('../../
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
+;(await import('../../settings')).setProjectList(() => [...projects.keys()])
 configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [], folderArtifacts: () => [], skills: () => ({ skills: [] }) } as unknown as AppsHost)
 
 const PROJECT = '/work/shop'

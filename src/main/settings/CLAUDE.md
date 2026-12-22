@@ -17,6 +17,8 @@ everything goes through `index.ts`.
   whose refusal is a toast. `useSettings()` only reads. There is no whole-settings write: `settings:apply` refuses
   any `type` without a handler, and the window cannot send `MAIN_ONLY_APP_ACTIONS` (an app's `keyValues`, `keyHosts`).
 - The agent's tools apply the same actions (`src/main/tools/CLAUDE.md`).
+- Rules that need the projects there are (a skill's or tracing's first "Selected projects") get them from
+  `setProjectList`, given by `src/main/index.ts`: the project list reads the settings, so these files never import it.
 
 Types in `shared/app-settings.ts` (`Settings`), defaults in `shared/settings.ts`; main applies them (agent env,
 model/effort, executable overrides, project instructions in `sessions/briefing.ts`, notifications, sound, keep-awake,

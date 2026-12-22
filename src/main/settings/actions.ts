@@ -8,7 +8,6 @@ import { declareProjectVariable, deleteProjectVariable, editVariable, importProj
 import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } from './general'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillProject, skillScope, skillValues } from '../../features/skills/main'
-import { listProjects } from '../projects/projects'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
 import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
@@ -34,8 +33,15 @@ import {
 } from '../../features/browsers/main'
 import { getSettings, writeSettings } from './store'
 
-/** The projects there are, in the project list's order: what a first "Selected projects" or a switch off under All keeps. */
-const projectPaths = () => listProjects().map((p) => p.path)
+/**
+ * The projects there are, in the project list's order: what a first "Selected projects" or a switch off under All keeps.
+ * Given by the composition root (`setProjectList`): the project list reads the settings, so they never import it.
+ */
+let projectPaths: () => string[] = () => []
+
+export function setProjectList(list: () => string[]) {
+  projectPaths = list
+}
 
 type Handlers = { [T in SettingsAction['type']]: (settings: Settings, action: Extract<SettingsAction, { type: T }>) => Partial<Settings> }
 
