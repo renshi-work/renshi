@@ -8,7 +8,7 @@ every chat with a profile as the agent's own skills, with per-project values for
 - A skill: `Settings.skills` (`AppSkill`: name, description, body, `parameters`). `{{param}}`
   placeholders are filled per project from `ProjectSettings.skillValues[skillId]`, else the parameter's default, else
   kept and flagged in the SKILL.md ("Not set for this project: …"). Dotted names (`{{env.X}}`) are not parameters.
-- Built-in skills: `BUILTIN_SKILLS` (`shared/builtin-skills.ts`, each with the description that says what it does):
+- Built-in skills: `BUILTIN_SKILLS` (`shared/builtin-skills.ts`, each saying what it does):
   `draft-test-cases`, `set-up-project` (the onboarding's setup session runs it), `write-skill`, `create-routine` (+ on
   the Routines screen writes it in New session's box; its tools are features/routines') and `build-app`. Never
   stored in settings: `allSkills` / `projectSkills(settings, project)` add them unless a user skill has the same name
@@ -78,11 +78,11 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
 - `main/plugin.ts`: `skillsPlugin(settings, project)` = the plugin's files; core's `context.ts` writes them into the
   plugin's folder when they changed (removing `skills/` first). `main/briefing.ts`: `contextSkills` (the Context
   tab's and the briefing's list) and `skillsBriefing` (the Codex-only section), placed by core's `sessions/briefing.ts`.
-- `renderer/`: Settings → Skills through the settings registry (one list, `skill-list.ts`: search, source and on / off filters;
-  a skill is a page, `SkillScreen`, also in the apps' Skills tabs: tabs Skill (the editor has an explicit Save) and
-  Projects (`SkillProjects`, applied at once; an app's skill only where its app is, `useAppProjects`)), `ProjectSkills`
-  (the project page's parameter values; core `ProjectSettingsPage` renders it, its search row `project-skills` is the
-  project page's), and the "Draft test cases" helpers for the palette and the Artifacts tab.
+- `renderer/`: Settings → Skills through the settings registry (one list, `skill-list.ts`: search, source and on / off
+  filters); a skill is a page, `SkillScreen` (also in an app's Skills tab), with tabs Skill (the editor saves with Save)
+  and Projects (`SkillProjects`, applied at once; an app's only where its app is, `useAppProjects`). `ProjectSkills`:
+  the Skills tab of core's `ProjectSettingsPage` (search row `project-skills`): every skill with a switch for the
+  project, its values, the tab's count (`useMissingSkillValues`). And the "Draft test cases" helpers.
 - Tests (Node): placeholders, the override, switch-off and project rules, `skillInvocation`, the actions, the plugin, the briefing.
 
 ## Still outside this folder
