@@ -62,7 +62,7 @@ every chat with a profile as the agent's own skills, with per-project values for
 
 On the `settings` server: `list_skills`, `read_skill` (body with placeholders unfilled), `create_skill`, `edit_skill`
 (targeted `edits` or a body; on a built-in or an app's it saves the user's copy under the same name, which replaces it),
-`set_skill_enabled`, `set_skill_values` (this project). No delete: the user deletes in Settings. The `skillFields`
+`set_skill_enabled` (`projects: "this"`: this project only, `skill.project`), `set_skill_values` (this project). No delete: the user deletes in Settings. The `skillFields`
 schema is keyed by `AppSkill` fields, so a new field fails the build until the agent can set it.
 
 ## Seams

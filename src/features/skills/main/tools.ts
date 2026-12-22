@@ -276,10 +276,17 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
 
   tool(
     'set_skill_enabled',
-    "Switch a skill on or off for every project (built-in and apps' ones too). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
-    { name: z.string(), enabled: z.boolean() },
-    async ({ name, enabled }) => {
+    "Switch a skill on or off (built-in and apps' ones too): for every project (default), or for this session's project only (projects \"this\"; off there keeps it in the other projects it is in). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
+    { name: z.string(), enabled: z.boolean(), projects: projectsField.optional().describe('Default "all": the skill\'s own switch, for every project') },
+    async ({ name, enabled, projects = 'all' }) => {
       const skill = find(name)
+      if (projects === 'this') {
+        refuseNoProject()
+        const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'} in this project`
+        await write({ tool: 'set_skill_enabled', scope: 'project', change, action: { type: 'skill.project', id: skill.id, project, on: enabled } })
+        const off = enabled && !skillEnabled(getSettings(), skill) ? ' It is still switched off for every project: set_skill_enabled with projects "all" switches it on.' : ''
+        return text(`${change}: ${settingsLink({ kind: 'skill', id: skill.id })}. Agents see it from their next message.${off}`)
+      }
       const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'}`
       await write({ tool: 'set_skill_enabled', scope: 'app', change, action: { type: 'skill.enable', id: skill.id, enabled } })
       return text(`${change}: ${settingsLink({ kind: 'skill', id: skill.id })}. Agents see it from their next message.`)
