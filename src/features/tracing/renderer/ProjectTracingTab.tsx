@@ -9,7 +9,7 @@ import { useTracingState } from './use-tracing-state'
 
 /**
  * A project's Tracing tab: is this project traced, and where to. Its switch is the project's line on Settings →
- * Tracing (`ProjectSettings.traced`); under All projects it is on and locked, the line says why.
+ * Tracing (`ProjectSettings.traced`), live under All projects too: off there keeps every other project traced.
  */
 export function ProjectTracingTab({ cwd, onOpenTracing }: { cwd: string; onOpenTracing: () => void }) {
   const { tracing, projects } = useSettings()
@@ -23,14 +23,11 @@ export function ProjectTracingTab({ cwd, onOpenTracing }: { cwd: string; onOpenT
       <SettingRow
         id="project-tracing"
         label="Trace this project"
-        description={
-          all ? 'All projects are traced. To decide for this one, choose Selected projects in the tracing settings.' : 'Each turn, model call and tool call of this project’s chats, in every environment.'
-        }
+        description="Each turn, model call and tool call of this project’s chats, in every environment."
       >
         <Switch
           aria-label="Trace this project"
           checked={all || projects[cwd]?.traced === true}
-          disabled={all}
           onCheckedChange={(traced) => saveSettings({ type: 'tracing.project', project: cwd, traced })}
         />
       </SettingRow>

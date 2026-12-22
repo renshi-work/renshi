@@ -68,7 +68,8 @@ fails typecheck. Features import the entry types, never `workspace/tabs` or `set
 
 `components/` holds what more than one area uses or what encodes a product concept; an area's own live in its folder.
 One component per file, named export, PascalCase file name. `CodeLines` shows code,
-`CodeEditor` edits it (`components/code-editor/CLAUDE.md`). `ActivityIcon` is a chat's or session's state
+`CodeEditor` edits it (`components/code-editor/CLAUDE.md`). `ProjectScopeControl`: which projects a skill, tracing
+or an identity is in. `ActivityIcon` is a chat's or session's state
 (a spinner, or a mark per state: approval, question, error, queue paused, done; `chatActivity` / `sessionActivity` in
 `shared/chats.ts`, the card's `cardStatus` in `lib/session-card.ts`). New chats and sessions start on `startingModel`
 (agents feature). `ErrorBoundary` wraps the app, each workspace tab and an artifact's body: what throws while
@@ -93,7 +94,8 @@ SVGs (MIT, `assets/file-types/`), each its own file (`?no-inline`), fetched when
 ## The embedded browser
 
 A browser is a native view drawn above the renderer. `useOverlayOpen` detects Radix overlays (portals in `<body>`,
-plus anything holding `useOverlayHold`); `BrowserPanel` shows a snapshot instead while one is open. Anything drawn over the page area is hidden by the view, so toolbar tooltips open upward.
+plus anything holding `useOverlayHold`); `BrowserPanel` shows a snapshot instead while one is open. The view hides
+what is drawn over the page area: toolbar tooltips open upward.
 
 ## Motion and launch
 

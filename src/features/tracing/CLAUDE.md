@@ -10,7 +10,9 @@ off no turn is traced and nothing leaves.
 - `Settings.tracing` (`TracingSettings`, `shared/types.ts`): `enabled`, `tool`, `tools` (each tool's address,
   project and Other's header names, kept when another tool is picked), `includeContents`, `scope` (`all` |
   `selected`); `ProjectSettings.traced` is a project's switch under Selected projects (the page's list and the
-  project's Tracing tab write the same). Normalized on load (`normalizeTracing`), changed only by the `tracing.*`
+  project's Tracing tab write the same, both on core's `ProjectScopeControl` rule, `src/shared/core/project-scope.ts`:
+  a project's switch off under All goes to Selected with every other project on; Selected the first time, with none
+  on, turns every project on). Normalized on load (`normalizeTracing`), changed only by the `tracing.*`
   actions (`main/settings.ts`): an address must be http or https, any host.
 - `isTraced(settings, project, configured)` (`shared/traced.ts`) decides a turn when it starts, and the "Traced" mark
   under the message box (`TracedMark`): No project counts only under All projects. A change applies from the next turn.
