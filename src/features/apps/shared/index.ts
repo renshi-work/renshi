@@ -2,6 +2,7 @@
 export type * from './types'
 export * from './apps'
 export * from './accounts'
+export * from './item-highlight'
 export * from './keys'
 export * from './names'
 export * from './mail'

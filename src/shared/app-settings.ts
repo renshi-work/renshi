@@ -3,7 +3,7 @@
  * A composition file: features never import it.
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
-import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
+import type { AppAction, AppInstallation, AppPreviewState, AppRepository, ItemHighlightColor, ItemHighlightMode, ItemHighlightStyle } from '../features/apps/shared'
 import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityExtension, IdentityPageSettings, LinksOpenIn, SiteView } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
@@ -51,6 +51,12 @@ export interface Settings {
   feedbackEmail?: string
   // Appearance
   theme: Theme
+  /** In app pages, what can be handed to the agent (`draggable(item)`) is highlighted: never, under the pointer, or always. */
+  itemHighlight: ItemHighlightMode
+  itemHighlightColor: ItemHighlightColor
+  itemHighlightStyle: ItemHighlightStyle
+  /** The colour picked for `itemHighlightColor: 'custom'` (`#rrggbb`), kept when a preset is chosen; null until picked. */
+  itemHighlightCustomColor: string | null
   // New sessions
   defaultProvider: ProviderId
   defaultPermissionMode: PermissionMode
