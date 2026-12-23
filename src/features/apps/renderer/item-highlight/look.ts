@@ -24,6 +24,9 @@ export const CUSTOM_LIGHTNESS = { light: [0.42, 0.58], dark: [0.68, 0.85] } as c
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value)
 
+/** The colour as saved, orange for one Renshi does not know. */
+export const highlightColor = (s: ItemHighlightSettings): ItemHighlightColor => (isOneOf(ITEM_HIGHLIGHT_COLORS, s.itemHighlightColor) ? s.itemHighlightColor : 'orange')
+
 /** The saved custom colour, or null when there is none or it is not `#rrggbb`. */
 export const customHex = (s: ItemHighlightSettings): string | null =>
   typeof s.itemHighlightCustomColor === 'string' && HEX_COLOR.test(s.itemHighlightCustomColor.toLowerCase()) ? s.itemHighlightCustomColor.toLowerCase() : null
@@ -41,7 +44,7 @@ export function itemHighlightLook(s: ItemHighlightSettings, dark: boolean): Fram
   if (s.itemHighlight === 'off') return undefined
   const mode = s.itemHighlight === 'always' ? 'always' : 'hover'
   const style: ItemHighlightStyle = isOneOf(ITEM_HIGHLIGHT_STYLES, s.itemHighlightStyle) ? s.itemHighlightStyle : ITEM_HIGHLIGHT_STYLES[0]
-  const color: ItemHighlightColor = isOneOf(ITEM_HIGHLIGHT_COLORS, s.itemHighlightColor) ? s.itemHighlightColor : 'orange'
+  const color = highlightColor(s)
   if (color === 'custom') {
     const hex = customHex(s)
     const fitted = hex && fittedCustom(hex, dark)

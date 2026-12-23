@@ -28,22 +28,11 @@ import { useAccountInfos } from '../install/use-accounts'
 import { MissingCover } from './MissingCover'
 import { usePreviewLook } from './preview-look'
 import { itemHighlightLook } from '../item-highlight/look'
+import { useRenshiTheme } from './renshi-theme'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
 const NO_VIEWS: AppView[] = []
-
-/** Renshi's theme (the `dark` class on its root), followed. */
-function useRenshiTheme(): 'dark' | 'light' {
-  return useSyncExternalStore(
-    (listener) => {
-      const observer = new MutationObserver(listener)
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-      return () => observer.disconnect()
-    },
-    () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
-  )
-}
 
 /** The text metrics the page's place inherits in Renshi (a pane's or Settings' `text-sm`): the page box takes them too. */
 function inheritedText(place: HTMLElement): FrameText {
