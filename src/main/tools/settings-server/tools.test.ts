@@ -129,6 +129,16 @@ describe('a skill in this project', () => {
     expect(scope()).toEqual({ all: false, projects: [OTHER, PROJECT] })
   })
 
+  it('asks even in a Full access chat when the skill leaves All projects, not once it has', async () => {
+    projects.set(OTHER, { name: 'Blog', path: OTHER, git: true })
+    const h = await harness({ permissionMode: 'bypass' })
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: false, projects: 'this' })
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: expect.stringContaining('leaves All projects') })
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: true, projects: 'this' })
+    expect(h.approve).toHaveBeenCalledOnce()
+  })
+
   it('is the skill’s own switch by default', async () => {
     const h = await harness()
     await h.call('set_skill_enabled', { name: 'write-skill', enabled: false })

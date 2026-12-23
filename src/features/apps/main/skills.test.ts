@@ -9,7 +9,7 @@ const root = mkdtempSync(join(tmpdir(), 'renshi-app-skills-'))
 process.env.RENSHI_APPS_DIR = join(root, 'apps')
 vi.mock('./electron', () => ({ userData: () => root, includedAppsDir: () => join(root, 'included') }))
 
-const state = { settings: {} as AppsSettingsPart, own: [] as AppSkill[], artifacts: {} as Record<string, string[]> }
+const state = { settings: {} as AppsSettingsPart, own: [] as AppSkill[], artifacts: {} as Record<string, string[]>, projects: [] as { path: string; name: string; git: boolean }[] }
 const { configureApps } = await import('./host')
 const { appSettingsPatch } = await import('./settings')
 configureApps({
@@ -20,9 +20,9 @@ configureApps({
   artifactFolder: (sessionId: string, id: string) => join(root, 'sessions', sessionId, id),
   ownPorts: () => [],
   sessions: () => [],
-  projects: () => []
+  projects: () => state.projects
 } as unknown as Parameters<typeof configureApps>[0])
-const { appSkills, hasPreviewSkills, installNameProblem, noteAppSkills, readAppSkills, skillLines, sourceSkills } = await import('./skills')
+const { appProjects, appSkills, hasPreviewSkills, installNameProblem, noteAppSkills, readAppSkills, skillLines, sourceSkills } = await import('./skills')
 
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
@@ -46,6 +46,25 @@ beforeEach(() => {
   state.settings = { apps: [], appRepositories: [], viewOrder: [], notifications: { apps: {}, views: [] } } as unknown as AppsSettingsPart
   state.own = []
   state.artifacts = {}
+  state.projects = []
+})
+
+describe('appProjects', () => {
+  it('gives an app every project there is, and one living in sessions only those with its views', () => {
+    state.projects = ['/a', '/b', '/c'].map((path) => ({ path, name: path.slice(1), git: true }))
+    app(appFolder('everywhere'), 'Everywhere', [])
+    const sessionsOnly = app(appFolder('tabs'), 'Tabs', [])
+    write(join(sessionsOnly, 'package.json'), JSON.stringify({ name: 'Tabs', renshi: { name: 'Tabs', places: ['sessions'] } }))
+    state.settings = {
+      ...state.settings,
+      apps: [
+        installed('i1', 'Everywhere', 'everywhere'),
+        installed('i2', 'Tabs', 'tabs', { views: [{ id: 'v1', name: 'Tab', place: 'sessions', path: '/', projects: ['/a', '/c', '/gone'] }] }),
+        installed('i3', 'Tabs 2', 'tabs')
+      ]
+    }
+    expect(appProjects()).toEqual({ i1: ['/a', '/b', '/c'], i2: ['/a', '/c'], i3: [] })
+  })
 })
 
 describe('readAppSkills', () => {

@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
-import { isNoProject } from '../../../shared/core/no-project'
+import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
 import type { ProjectScope } from '../../../shared/core/project-scope'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
 import {
@@ -31,6 +31,8 @@ export interface SkillChange {
   tool: SkillToolName
   /** `project`: this session's project only (no question in a full-access chat). `app`: every project, always asked. */
   scope: 'app' | 'project'
+  /** Asked even in a full-access chat: a project change that reaches further (a skill leaving All projects). */
+  alwaysAsk?: true
   /** One plain line: what changes, shown in the approval. */
   change: string
   /** The full value when `change` shortens it (a skill's text). */
@@ -276,14 +278,16 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
 
   tool(
     'set_skill_enabled',
-    "Switch a skill on or off (built-in and apps' ones too): for every project (default), or for this session's project only (projects \"this\"; off there keeps it in the other projects it is in). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
+    "Switch a skill on or off (built-in and apps' ones too): for every project (default), or for this session's project only (projects \"this\"; off there keeps it in the other projects it is in, and when it was on All projects, sessions with no project and projects added later no longer get it). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
     { name: z.string(), enabled: z.boolean(), projects: projectsField.optional().describe('Default "all": the skill\'s own switch, for every project') },
     async ({ name, enabled, projects = 'all' }) => {
       const skill = find(name)
       if (projects === 'this') {
         refuseNoProject()
-        const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'} in this project`
-        await write({ tool: 'set_skill_enabled', scope: 'project', change, action: { type: 'skill.project', id: skill.id, project, on: enabled } })
+        // Off under All projects goes to Selected projects: No project and projects added later lose it too, so it is always asked.
+        const leavesAll = !enabled && skillAppliesTo(getSettings(), skill, NO_PROJECT)
+        const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'} in this project${leavesAll ? ' (it leaves All projects: sessions with no project and projects added later no longer get it)' : ''}`
+        await write({ tool: 'set_skill_enabled', scope: 'project', ...(leavesAll && { alwaysAsk: true as const }), change, action: { type: 'skill.project', id: skill.id, project, on: enabled } })
         const off = enabled && !skillEnabled(getSettings(), skill) ? ' It is still switched off for every project: set_skill_enabled with projects "all" switches it on.' : ''
         return text(`${change}: ${settingsLink({ kind: 'skill', id: skill.id })}. Agents see it from their next message.${off}`)
       }

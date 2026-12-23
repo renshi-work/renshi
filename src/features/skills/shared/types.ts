@@ -68,7 +68,7 @@ export interface SkillSettings extends StoredSkills {
 
 /** The skills' settings actions (part of `SettingsAction`, applied by `applySettingsAction`; rules in main/settings.ts). */
 export type SkillAction =
-  /** `projects` only for a skill being created: an existing one's change with `skill.scope` / `skill.project`. */
+  /** `projects`: a new skill's (a copy takes the original's), or the agent's `this` / `all` on an existing one (All keeps the last selection). */
   | { type: 'skill.save'; skill: AppSkill; projects?: ProjectScope }
   /** All projects on or off (the last selection comes back). */
   | { type: 'skill.scope'; id: string; all: boolean }
