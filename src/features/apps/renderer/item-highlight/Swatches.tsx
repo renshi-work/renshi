@@ -22,7 +22,7 @@ export function Swatches({
   custom?: (item: ReactNode) => ReactNode
 }) {
   return (
-    <RadioGroup aria-label="Color" value={value} onValueChange={(v) => onChange(v as ItemHighlightColor)} className="flex items-center gap-2">
+    <RadioGroup aria-label="Color" value={value} onValueChange={(v) => onChange(v as ItemHighlightColor)} className="flex w-auto items-center gap-2">
       {Object.entries(HIGHLIGHT_PRESETS).map(([id, preset]) => (
         <RadioGroupItem key={id} value={id} variant="swatch" aria-label={preset.name} title={preset.name} style={{ '--swatch': preset.fill } as CSSProperties} />
       ))}

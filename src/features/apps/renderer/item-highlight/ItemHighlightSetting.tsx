@@ -107,7 +107,7 @@ export function ItemHighlightBlock({ settings: saved, dark, onChange }: { settin
       </SettingRow>
       {look && (
         <div className="flex flex-col gap-4 pb-5">
-          <Field orientation="horizontal">
+          <Field orientation="horizontal" className="justify-between">
             <FieldLabel>Color</FieldLabel>
             <Swatches
               value={highlightColor(settings)}
@@ -134,7 +134,7 @@ export function ItemHighlightBlock({ settings: saved, dark, onChange }: { settin
               )}
             />
           </Field>
-          <Field orientation="horizontal">
+          <Field orientation="horizontal" className="justify-between">
             <FieldLabel>Style</FieldLabel>
             <Select value={look.style} onValueChange={(v) => onChange({ key: 'itemHighlightStyle', value: v as ItemHighlightStyle })}>
               <SelectTrigger className="w-40" aria-label="Style">
