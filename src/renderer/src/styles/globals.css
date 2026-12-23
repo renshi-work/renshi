@@ -194,3 +194,14 @@
     animation-duration: 1ms;
   }
 }
+
+/* ColorPicker (components/ColorPicker.tsx): the saturation / value area over its hue (`--picker-hue`), and the hues.
+   Colour maths, not the theme: these are the sRGB extremes any picker draws. */
+@utility color-picker-area {
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  background-color: var(--picker-hue);
+}
+
+@utility color-picker-hue {
+  background-image: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
