@@ -24,6 +24,7 @@ export function relayDrags(win: Window, port: FramePort) {
   const end = () => {
     if (!out) return
     out = null
+    doc.documentElement.removeAttribute('data-renshi-dragging')
     port.tell('dragEnd', {})
   }
 
@@ -33,6 +34,8 @@ export function relayDrags(win: Window, port: FramePort) {
     dragged = null
     if (!e.isTrusted || e.defaultPrevented || !e.dataTransfer) return
     out = { answer: 'none', over: false }
+    // No item highlight while the drag lasts (globals.css).
+    doc.documentElement.setAttribute('data-renshi-dragging', '')
     port.tell('dragStart', { ...(item && { item }), data: dragDataOf(e.dataTransfer), allowed: e.dataTransfer.effectAllowed as EffectAllowed })
   })
   win.addEventListener('dragover', (e) => {

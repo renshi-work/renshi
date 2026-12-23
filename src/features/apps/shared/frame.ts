@@ -9,6 +9,7 @@ import { EDITOR_KEYS, type EditorKey } from '../../../shared/core/editor-keys'
 import type { SettingsWithVariables } from './settings-for-apps'
 import type { AppSettingValue } from './setting-values'
 import type { AppView, SessionAppItem } from './types'
+import type { ItemHighlightStyle } from './item-highlight'
 
 /**
  * What an app's page, running in its own frame (`renshi-app://<holder>.apps.renshi/`, docs/adr/0007), may ask of Renshi: one
@@ -510,6 +511,16 @@ export interface FrameState {
   accounts?: AppAccountInfo[]
   /** SDK 1.6: the agent of the chat the page shows in is at work (`useChatWorking`). */
   chatWorking?: boolean
+  /** How the page marks what it can hand to the agent (`draggable(item)`): absent when Off and in check_app's picture. */
+  highlight?: FrameHighlight
+}
+
+/** The item highlight as the page draws it: the colours are CSS values (a token's `var(…)` or an `oklch(…)`). */
+export interface FrameHighlight {
+  mode: 'hover' | 'always'
+  style: ItemHighlightStyle
+  fill: string
+  line: string
 }
 
 /** The inherited text metrics a page's place has in Renshi, as computed there (colors follow the theme by themselves). */

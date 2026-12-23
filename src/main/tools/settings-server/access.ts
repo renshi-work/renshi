@@ -80,6 +80,10 @@ export const SETTINGS_ACCESS = {
   userName: { userOnly: 'The user’s name identifies them in Renshi’s crash reports and usage data.' },
   // Appearance
   theme: 'change_setting',
+  itemHighlight: 'change_setting',
+  itemHighlightColor: 'change_setting',
+  itemHighlightStyle: 'change_setting',
+  itemHighlightCustomColor: 'change_setting',
   // Default models
   defaultProvider: tools('set_default_models'),
   defaultPermissionMode: { userOnly: 'How much agents may do without asking: an agent never widens its own permissions.' },

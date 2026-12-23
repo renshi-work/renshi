@@ -601,7 +601,7 @@ export async function settledReport(source: AppSource, since: number, timeoutMs:
  * the window before the preview itself is shown, so the page lays out once.
  */
 export async function withPreviewLook<T>(source: AppSource, look: PreviewLook, during: () => Promise<T>): Promise<T> {
-  if (!look.width && !look.theme) return during()
+  if (!look.width && !look.theme && !look.plain) return during()
   const key = appKey(source)
   appsHost().previewLook({ key, look })
   try {

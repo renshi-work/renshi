@@ -106,7 +106,7 @@ export function registerAppTools(server: McpServer, ctx: AppToolsContext) {
       }
       // Keys and connector first, so the render below runs with them.
       const setup = await appSetupLines(ctx, source, signal)
-      const look = { width, theme }
+      const look = { width, theme, plain: true as const }
       const render = () => withPreviewLook(source, look, async () => {
         const since = Date.now()
         artifacts.show(artifact.id, page)

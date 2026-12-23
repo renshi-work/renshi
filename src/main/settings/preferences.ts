@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import type { NotificationSound, Settings } from '../../shared/app-settings'
+import { ITEM_HIGHLIGHT_COLORS, ITEM_HIGHLIGHT_MODES, ITEM_HIGHLIGHT_STYLES } from '../../features/apps/shared'
 
 /**
  * The simple settings: one value each, no rules beyond the value's
@@ -28,6 +29,12 @@ const folder = z
   .refine((v) => !v.trim() || isAbsolute(v.trim()), 'Give an absolute folder path, or an empty string for the default')
   .transform((v) => v.trim())
 const onOff = (v: boolean) => (v ? 'on' : 'off')
+
+const oneOf = (values: readonly string[]) => values.map((v) => `"${v}"`).join(' | ')
+const hexColor = z
+  .string()
+  .regex(/^#?[0-9a-fA-F]{6}$/, 'Give six hex digits, as #0d9488')
+  .transform((v) => `#${v.replace('#', '').toLowerCase()}`)
 
 const pref = <T>(p: Preference<T>) => p as Preference
 
@@ -57,6 +64,28 @@ export const PREFERENCES = {
   keepAwake: pref({ label: 'Keep the computer awake while agents run', page: 'general', row: 'keep-awake', schema: z.boolean(), values: 'true | false', show: onOff }),
   expandToolCalls: pref({ label: 'Expand tool calls', page: 'general', row: 'expand-tools', schema: z.boolean(), values: 'true | false', show: onOff }),
   theme: pref({ label: 'Theme', page: 'appearance', row: 'theme', schema: z.enum(['dark', 'light', 'system']), values: '"dark" | "light" | "system"' }),
+  itemHighlight: pref({
+    label: 'Highlight interactive items',
+    page: 'appearance',
+    row: 'item-highlight',
+    schema: z.enum(ITEM_HIGHLIGHT_MODES),
+    values: '"off" | "hover" (under the pointer) | "always" (what an app page can hand to the agent)'
+  }),
+  itemHighlightColor: pref({
+    label: 'Highlight color',
+    page: 'appearance',
+    row: 'item-highlight',
+    schema: z.enum(ITEM_HIGHLIGHT_COLORS),
+    values: `${oneOf(ITEM_HIGHLIGHT_COLORS)} ("custom" draws itemHighlightCustomColor)`
+  }),
+  itemHighlightStyle: pref({ label: 'Highlight style', page: 'appearance', row: 'item-highlight', schema: z.enum(ITEM_HIGHLIGHT_STYLES), values: oneOf(ITEM_HIGHLIGHT_STYLES) }),
+  itemHighlightCustomColor: pref({
+    label: 'Highlight custom color',
+    page: 'appearance',
+    row: 'item-highlight',
+    schema: hexColor,
+    values: 'a hex color, as "#0d9488", drawn when itemHighlightColor is "custom" (its lightness is fitted to the theme)'
+  }),
   branchPrefix: pref({
     label: 'Branch name prefix',
     page: 'git',

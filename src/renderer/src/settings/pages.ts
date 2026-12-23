@@ -1,4 +1,4 @@
-import { appsSettingsGroup } from '../../../features/apps/renderer'
+import { appsSettingsGroup, itemHighlightSettingRow } from '../../../features/apps/renderer'
 import { agentsSettingRows, agentsSettingsPage, modelsSettingRows, modelsSettingsPage } from '../../../features/agents/renderer'
 import { browserSettingRows, browserSettingsPage } from '../../../features/browsers/renderer'
 import { notificationsSettingRows, notificationsSettingsPage } from '../../../features/notifications/renderer'
@@ -51,7 +51,7 @@ export const SETTINGS_PAGE_GROUPS: SettingsPageGroupEntry[] = [appsSettingsGroup
 export const settingsPageGroup = (id: SettingsPageId): SettingsPageGroupEntry | undefined => SETTINGS_PAGE_GROUPS.find((g) => g.owns(id))
 
 /** The rows features add to core pages, each page rendering its own after the rows it has (`SettingsPageProps.rows`). */
-export const FEATURE_SETTING_ROWS: SettingRowEntry[] = [updatesSettingRow]
+export const FEATURE_SETTING_ROWS: SettingRowEntry[] = [updatesSettingRow, itemHighlightSettingRow]
 
 /** The rows features add to a page. */
 export const featureRows = (page: SettingsPageId): SettingRowEntry[] => FEATURE_SETTING_ROWS.filter((r) => r.page === page)

@@ -2,6 +2,7 @@ import type { Theme } from '../../../shared/app-settings'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@renshi/design/components/select'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
+import type { SettingsPageProps } from '@/settings/page-entry'
 import { saveSettings, useSettings } from '@/hooks/use-settings'
 
 const THEMES: Array<{ id: Theme; label: string }> = [
@@ -10,7 +11,8 @@ const THEMES: Array<{ id: Theme; label: string }> = [
   { id: 'system', label: 'System' }
 ]
 
-export function AppearanceSettings() {
+/** Settings → Appearance: Theme, then the rows features add to it (the apps' item highlight). */
+export function AppearanceSettings({ rows }: SettingsPageProps) {
   const settings = useSettings()
   return (
     <SettingsPage title="Appearance">
@@ -34,6 +36,7 @@ export function AppearanceSettings() {
           </SelectContent>
         </Select>
       </SettingRow>
+      {rows}
     </SettingsPage>
   )
 }

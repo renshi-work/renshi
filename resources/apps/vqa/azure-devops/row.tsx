@@ -79,6 +79,7 @@ export function ItemRow({
   return (
     <ItemContextMenu item={item} ranked={place.ranked}>
       <Item
+        {...toChat}
         size="xs"
         variant={focused ? 'muted' : 'default'}
         data-item={item.id}

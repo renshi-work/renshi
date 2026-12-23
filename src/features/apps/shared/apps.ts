@@ -556,6 +556,8 @@ export interface AppNoKey {
 export interface PreviewLook {
   width?: number
   theme?: 'light' | 'dark'
+  /** The picture shows the page as it is, with no item highlight: check_app always sets it. */
+  plain?: true
 }
 
 /** What a rendered app reported last: for the agent's `check_app`. */

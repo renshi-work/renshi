@@ -3,6 +3,7 @@
 // Registrations: the app-item Attachable kind, Settings → Apps, the views' workspace tabs, the Notifications screen's parts.
 export { appItemRendererKind } from './items/kind'
 export { appsSettingsGroup } from './settings'
+export { itemHighlightSettingRow } from './item-highlight/settings-row'
 export { appViewTabs } from './views/tab'
 export { appPageTabs } from './pages/tab'
 export { notificationsApps } from './notifications'

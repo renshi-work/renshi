@@ -54,6 +54,7 @@ describe('Settings page registry', () => {
       'notifications#notify-apps',
       'notifications#notification-sound',
       'appearance#theme',
+      'appearance#item-highlight',
       'shortcuts#shortcuts',
       'models#loadout',
       'models#default-permissions',
@@ -89,7 +90,8 @@ describe('Settings page registry', () => {
   it("hands a page the rows features add to it, searchable after the page's own", () => {
     const { featureRows, FEATURE_SETTING_ROWS, SETTING_ROWS } = registry
     expect(featureRows('general').map((r) => r.id)).toEqual(['updates'])
-    expect(featureRows('appearance')).toEqual([])
+    expect(featureRows('appearance').map((r) => r.id)).toEqual(['item-highlight'])
+    expect(featureRows('git')).toEqual([])
     for (const row of FEATURE_SETTING_ROWS) {
       const entry = SETTING_ROWS.find((r) => r.id === row.id)
       expect(entry && 'Row' in entry).toBe(false)

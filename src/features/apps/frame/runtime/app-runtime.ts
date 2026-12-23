@@ -613,9 +613,13 @@ function moduleOf(runtime: AppRuntime) {
     openSession: (id: string) => link.openSession(id),
     /** The call of one of the app's own skills, in the message box of the chat on screen: the user sends it. */
     composeSkill: (name: string, options: { text?: string } = {}) => link.composeSkill(name, options.text),
-    /** Props that make an element draggable onto a chat's message box: `<div {...draggable(issue)}>`. */
+    /**
+     * Props that make an element draggable onto a chat's message box: `<div {...draggable(issue)}>`. The marker is what
+     * the item highlight (Settings → Appearance) draws on.
+     */
     draggable: (item: AppItemData) => ({
       draggable: true,
+      'data-renshi-item': '' as const,
       onDragStart: (e: DragEvent) => link.dragStart(itemOf(item), e.dataTransfer),
       onDragEnd: () => link.dragEnd()
     }),

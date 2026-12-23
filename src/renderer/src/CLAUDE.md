@@ -62,7 +62,7 @@ fails typecheck. Features import the entry types, never `workspace/tabs` or `set
   sidebar group of pages known only while Renshi runs (Settings → Apps) is a `SettingsPageGroupEntry` in
   `SETTINGS_PAGE_GROUPS`; its `searchRows(settings)` puts those pages in search.
 - A row a feature adds to a core page is a `SettingRowEntry` in `FEATURE_SETTING_ROWS`: the page renders them after its
-  own (only pages of `FeatureRowsPage` do: General so far), and search lists them after the page's own rows.
+  own (only pages of `FeatureRowsPage` do: General and Appearance), and search lists them after the page's own rows.
 
 ## Components
 

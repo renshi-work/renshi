@@ -10,7 +10,9 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   an item with only a `url`, that page in the browser.
 - `problems` (SDK 1.5: a batch's failed tests) gives its pill the red dot, as a core kind's problems do.
 - `draggable(item)` sets only the drag type `APP_OBJECT_DRAG_TYPE`: a text/plain would be typed into the message box
-  by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end.
+  by its editor. Dropped, the pill lands at the drop point; Attach to chat puts it at the message's end. It also gives
+  `data-renshi-item`, which the item highlight (Settings → Appearance, `../item-highlight/`) draws on: spread it whole,
+  or first and then the element's own drag handlers (the boards' column moves).
 - Attach to chat (`frame/runtime/AttachToChat.tsx`, on `FrameState.chats`: the chats in progress, the one on screen
   first, each with its dot and project): `AttachToChatButton` (SDK 1.3) and `AttachToChatMenuItem` (a DropdownMenu's)
   make the same choice. No chat in progress: their press starts a session with the item ("Start a session with this

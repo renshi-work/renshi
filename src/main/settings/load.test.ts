@@ -14,6 +14,11 @@ describe('settingsFromFile', () => {
     expect(settingsFromFile({})).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('gives a file saved before the item highlight its defaults: on hover, orange, fill and outline', () => {
+    const s = settingsFromFile({ theme: 'light' })
+    expect([s.itemHighlight, s.itemHighlightColor, s.itemHighlightStyle, s.itemHighlightCustomColor]).toEqual(['hover', 'orange', 'fill-outline', null])
+  })
+
   it('starts a new install on no model: each agent’s CLI default, once read', () => {
     const fresh = settingsFromFile({})
     expect(fresh.loadout).toEqual([])
