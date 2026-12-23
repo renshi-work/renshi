@@ -23,7 +23,7 @@ const sliderThumbVariants = cva(
       variant: {
         default: "size-3 border border-ring bg-white",
         // Filled with `--slider-thumb`, set by the page (the hue under it).
-        hue: "size-3.5 border-2 border-white bg-(--slider-thumb) shadow-sm",
+        hue: "size-3.5 border-2 border-background bg-(--slider-thumb) shadow-sm",
       },
     },
     defaultVariants: { variant: "default" },

@@ -196,7 +196,8 @@
 }
 
 /* ColorPicker (components/ColorPicker.tsx): the saturation / value area over its hue (`--picker-hue`), and the hues.
-   Colour maths, not the theme: these are the sRGB extremes any picker draws. */
+   Literal on purpose, the one place Renshi's CSS names colours outside the tokens: these gradients are the colours being
+   picked (black to white, every hue), the same in both themes. The picker's own chrome (thumbs, borders) uses tokens. */
 @utility color-picker-area {
   background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
   background-color: var(--picker-hue);

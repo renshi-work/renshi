@@ -15,6 +15,9 @@ import { act, FailedDot, NARROW, Said, SidesBar, Sign, Tick, useAttach, useWidth
 import { Rows, type RowsHandle } from './rows'
 import { chipValue, FILTER_LABELS, filterName, filterValues, foldAll, foldedAtFirst, kept, NO_FILTERS, rowsOf, tickState, treeOf, type FilterName, type Filters, type Row } from './tree'
 
+/** The item `draggable()` is given for its props alone: the row's own is built at the drag. */
+const STAND_IN: AppItemData = { title: '', text: '' }
+
 const ROW = 28
 const FILTERS: FilterName[] = ['result', 'folder', 'tag']
 
@@ -376,9 +379,10 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
   }
 
   const itemOf = (row: Row<TestCase>): AppItemData => (ticked.size && row.node.ids.every((id) => ticked.has(id)) ? testsItem(tickedTests(), marks) : testsItem(row.node.ids.map((id) => byId.get(id)!), marks))
-  // The whole of draggable()'s props (its item highlight's marker too), with handlers that read the ticks at the drag.
+  // draggable()'s props (the item highlight's marker too) from a stand-in, then handlers that build the row's item at
+  // the drag only: it reads the ticks then, and costs a line per test under a folder.
   const drag = (row: Row<TestCase>) => ({
-    ...draggable(itemOf(row)),
+    ...draggable(STAND_IN),
     onDragStart: (e: DragEvent) => draggable(itemOf(row)).onDragStart(e),
     onDragEnd: () => draggable(itemOf(row)).onDragEnd()
   })
@@ -481,8 +485,9 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
         ) : (
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{cases.listing && !tests.length ? 'Finding the tests…' : filtered ? `${shown.length} of ${tests.length} tests` : `${tests.length} ${tests.length === 1 ? 'test' : 'tests'}`}</span>
         )}
+        {/* A button that also drags: not highlighted, its name says what it does. */}
         {ticked.size > 0 && (
-          <Button variant="outline" size="sm" {...draggable(testsItem(tickedTests(), marks))} onClick={() => attach(testsItem(tickedTests(), marks))}>
+          <Button variant="outline" size="sm" {...draggable(testsItem(tickedTests(), marks))} data-renshi-item={undefined} onClick={() => attach(testsItem(tickedTests(), marks))}>
             <PaperclipIcon />
             Attach
           </Button>

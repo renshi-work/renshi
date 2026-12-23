@@ -79,6 +79,8 @@ export function ItemHighlightSetting() {
 export function ItemHighlightBlock({ settings: saved, dark, onChange }: { settings: ItemHighlightSettings; dark: boolean; onChange: (change: ItemHighlightChange) => void }) {
   const { draft, change, commit, done } = useCustomDraft((value) => onChange({ key: 'itemHighlightCustomColor', value }))
   const [picking, setPicking] = useState(false)
+  const customSwatch = useRef<HTMLButtonElement>(null)
+  const closedOutside = useRef(false)
   const settings = draft ? { ...saved, itemHighlightCustomColor: draft } : saved
   const look = itemHighlightLook(settings, dark)
   const hex = customHex(settings)
@@ -113,7 +115,8 @@ export function ItemHighlightBlock({ settings: saved, dark, onChange }: { settin
               value={highlightColor(settings)}
               customHex={hex}
               onChange={(value) => onChange({ key: 'itemHighlightColor', value })}
-              onCustomClick={() => {
+              customRef={customSwatch}
+              onCustomPress={() => {
                 // The first time, the picker starts on the colour chosen until now.
                 if (!hex) commit(presetHex(highlightColor(settings)))
                 setPicking(true)
@@ -127,7 +130,17 @@ export function ItemHighlightBlock({ settings: saved, dark, onChange }: { settin
                   }}
                 >
                   <PopoverAnchor asChild>{item}</PopoverAnchor>
-                  <PopoverContent align="end" className="w-auto">
+                  <PopoverContent
+                    align="end"
+                    className="w-auto"
+                    onInteractOutside={() => (closedOutside.current = true)}
+                    onCloseAutoFocus={(e) => {
+                      // No trigger to go back to (the swatch is an anchor): back to Custom, unless the user pressed elsewhere.
+                      e.preventDefault()
+                      if (!closedOutside.current) customSwatch.current?.focus()
+                      closedOutside.current = false
+                    }}
+                  >
                     {hex && <ColorPicker value={hex} onChange={change} onCommit={commit} />}
                   </PopoverContent>
                 </Popover>

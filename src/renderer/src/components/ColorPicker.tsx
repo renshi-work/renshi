@@ -74,8 +74,7 @@ export function ColorPicker({ value, onChange, onCommit }: { value: string; onCh
         }}
         onKeyDown={areaKey}
       >
-        {/* eslint-disable-next-line better-tailwindcss/no-restricted-classes -- a picker's thumb is white on any colour, in both themes */}
-        <span className="pointer-events-none absolute top-(--picker-y) left-(--picker-x) size-3.5 -translate-1/2 rounded-full border-2 border-white bg-(--picker-color) shadow-sm" />
+        <span className="pointer-events-none absolute top-(--picker-y) left-(--picker-x) size-3.5 -translate-1/2 rounded-full border-2 border-background bg-(--picker-color) shadow-sm" />
       </div>
       <div className="rounded-full color-picker-hue">
         <Slider

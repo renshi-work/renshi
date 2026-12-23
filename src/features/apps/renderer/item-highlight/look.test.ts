@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseOklch } from '@/lib/color'
-import { itemHighlightLook, type ItemHighlightSettings } from './look'
+import { itemHighlightLook, pageHighlight, type ItemHighlightSettings } from './look'
 
 const base: ItemHighlightSettings = { itemHighlight: 'hover', itemHighlightColor: 'orange', itemHighlightStyle: 'fill-outline', itemHighlightCustomColor: null }
 const look = (patch: Partial<ItemHighlightSettings>, dark = false) => itemHighlightLook({ ...base, ...patch }, dark)
@@ -51,5 +51,14 @@ describe('itemHighlightLook', () => {
 
   it('reads an unknown mode as On hover and an unknown style as Fill and outline', () => {
     expect(look({ itemHighlight: 'blink', itemHighlightStyle: 'glow' })).toMatchObject({ mode: 'hover', style: 'fill-outline' })
+  })
+})
+
+describe('pageHighlight', () => {
+  it('draws nothing in check_app’s picture, even in Always', () => {
+    const always = { ...base, itemHighlight: 'always' }
+    expect(pageHighlight(always, { plain: true }, false)).toBeUndefined()
+    expect(pageHighlight(always, { plain: true, theme: 'dark', width: 400 }, true)).toBeUndefined()
+    expect(pageHighlight(always, undefined, false)).toMatchObject({ mode: 'always' })
   })
 })

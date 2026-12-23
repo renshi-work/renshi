@@ -1,5 +1,6 @@
 import { formatOklch, hexToOklch } from '@/lib/color'
 import { HEX_COLOR, ITEM_HIGHLIGHT_COLORS, ITEM_HIGHLIGHT_STYLES, type ItemHighlightColor, type ItemHighlightStyle } from '../../shared'
+import type { PreviewLook } from '../../shared'
 import type { FrameHighlight } from '../../shared/frame'
 
 /** The four settings as saved: read loosely, a hand-edited file must not break the pages. */
@@ -53,3 +54,7 @@ export function itemHighlightLook(s: ItemHighlightSettings, dark: boolean): Fram
   const preset = HIGHLIGHT_PRESETS[color === 'custom' ? 'orange' : color]
   return { mode, style, fill: preset.fill, line: preset.line }
 }
+
+/** The highlight a page in a place gets: none while check_app takes its picture (any `look`, `plain` included). */
+export const pageHighlight = (s: ItemHighlightSettings, look: PreviewLook | undefined, dark: boolean): FrameHighlight | undefined =>
+  look ? undefined : itemHighlightLook(s, dark)
