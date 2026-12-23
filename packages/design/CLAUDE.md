@@ -45,6 +45,7 @@ Ours, on top of shadcn's:
 - `padding` on `Card`, `PopoverContent` and `TableCell`; `divider` on `TableHead` and `TableCell`; `TableRow` `static` /
   `section`; `Item` `row` / `row-link`.
 - `Toggle`: variants `find`, `solid`; sizes `xs`, `icon-xs`, `icon-sm`.
+- `RadioGroupItem` `swatch` (a round of `--swatch`); `Slider` `hue` (see-through track, thumb of `--slider-thumb`).
 - `Empty` `outline`, `EmptyMedia` `icon-lg`, `EmptyTitle` and `EmptyDescription` `size`; `CommandEmpty` `size="sm"`,
   `Command` `outline`; `Badge` `size="count"`.
 - `TraceTitle` `strong` / `mono`, `TraceDescription` `mono`; `BubbleContent` `sent`; `CodeBlock` `surface="card"`.
