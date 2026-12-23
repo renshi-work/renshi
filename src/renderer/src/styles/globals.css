@@ -143,3 +143,54 @@
 @utility titlebar-spacer {
   width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
+
+/* The item highlight (Settings → Appearance): what an app page can hand to the agent, `[data-renshi-item]` from
+   `draggable(item)`. The frame's root (frame/runtime/page.tsx) or the Settings miniature carries the mode, the style
+   and the colours (`--renshi-mark`, `--renshi-mark-line`); a drag in progress (`data-renshi-dragging`) shows none.
+   Outside any layer, so the apps' utilities do not win. The fill is a background-image: it paints over the item's own
+   background, under its content, and moves nothing; the line an inset outline, which keeps the item's corners and its
+   own box-shadow. It comes in with an animation of `--renshi-mark-k`, never a transition, which would replace the
+   item's own. `data-renshi-item-hover` is the miniature's "hovered" row. */
+@property --renshi-mark-k {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@keyframes renshi-mark-in {
+  from {
+    --renshi-mark-k: 0;
+  }
+}
+
+:where([data-renshi-highlight]:not([data-renshi-highlight-style="outline"]):not([data-renshi-dragging])) [data-renshi-item]:is(:hover, [data-renshi-item-hover]) {
+  /* From the rest's fill (none, or Always' 7%) to 12%. */
+  --renshi-mark-fill: color-mix(in oklch, var(--renshi-mark) calc(var(--renshi-mark-rest, 0%) + (12% - var(--renshi-mark-rest, 0%)) * var(--renshi-mark-k)), transparent);
+  background-image: linear-gradient(var(--renshi-mark-fill), var(--renshi-mark-fill));
+  animation: renshi-mark-in 100ms ease-out;
+}
+
+:where([data-renshi-highlight="always"]) [data-renshi-item] {
+  --renshi-mark-rest: 7%;
+}
+
+:where([data-renshi-highlight]:not([data-renshi-highlight-style="fill"]):not([data-renshi-dragging])) [data-renshi-item]:is(:hover, [data-renshi-item-hover]) {
+  outline: 1px solid var(--renshi-mark-line);
+  outline-offset: -1px;
+}
+
+/* Always, at rest: a lighter fill and no line, or for Outline the line at 45%. */
+:where([data-renshi-highlight="always"]:not([data-renshi-highlight-style="outline"]):not([data-renshi-dragging])) [data-renshi-item]:not(:hover, [data-renshi-item-hover]) {
+  background-image: linear-gradient(color-mix(in oklch, var(--renshi-mark) 7%, transparent), color-mix(in oklch, var(--renshi-mark) 7%, transparent));
+}
+
+:where([data-renshi-highlight="always"][data-renshi-highlight-style="outline"]:not([data-renshi-dragging])) [data-renshi-item]:not(:hover, [data-renshi-item-hover]) {
+  outline: 1px solid color-mix(in oklch, var(--renshi-mark-line) 45%, transparent);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-renshi-item] {
+    animation-duration: 1ms;
+  }
+}

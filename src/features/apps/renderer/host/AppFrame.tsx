@@ -27,6 +27,7 @@ import { useFrameSession } from './frame-session'
 import { useAccountInfos } from '../install/use-accounts'
 import { MissingCover } from './MissingCover'
 import { usePreviewLook } from './preview-look'
+import { itemHighlightLook } from '../item-highlight/look'
 import { placeStep } from './side-buttons'
 import { adopt, pageFrame, takeSpare, type PageFrame } from './spare-frames'
 
@@ -166,7 +167,9 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
     // SDK 1.6: the installation's accounts (`useAccounts`), never a secret.
     accounts,
     // SDK 1.6, a page in a chat (`useChatWorking`).
-    ...(result && { chatWorking: result.working })
+    ...(result && { chatWorking: result.working }),
+    // The item highlight (Settings → Appearance), never in check_app's picture.
+    highlight: look ? undefined : itemHighlightLook(settings, theme === 'dark')
   }
   const pushed = useRef<Record<string, string>>({})
 

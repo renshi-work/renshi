@@ -3,7 +3,7 @@ import { createMemoryRouter, createPath, isRouteErrorResponse, Outlet, RouterPro
 import { AlertCircleIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@renshi/design/components/alert'
 import { TooltipProvider } from '@renshi/design/components/tooltip'
-import type { FrameBuild, FrameStart } from '../../shared/frame'
+import type { FrameBuild, FrameHighlight, FrameStart } from '../../shared/frame'
 import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import type { PageCommands } from '../commands'
@@ -73,6 +73,7 @@ export function FramePage({ port, start, box, commands }: { port: FramePort; sta
   })
   useEffect(() => port.on('build', (next) => setBuild(next)), [port])
   useTheme(state.theme)
+  useItemHighlight(state.highlight)
   const missing = useMemo(() => new MissingItem((now) => port.tell('missing', { missing: now }), () => link.current().hidden), [port, link])
   // Heard hidden too (out of the <Activity>): shown again, the page asks for what the agent changed meanwhile.
   useEffect(() => port.on('refresh', () => runtime.refresh()), [port, runtime])
@@ -183,6 +184,20 @@ function useTheme(theme: 'dark' | 'light') {
     root.classList.toggle('dark', theme === 'dark')
     root.style.colorScheme = theme
   }, [theme])
+}
+
+/** The item highlight on the root, for the rule in Renshi's stylesheet (globals.css) to draw on `[data-renshi-item]`. */
+function useItemHighlight(highlight: FrameHighlight | undefined) {
+  const { mode, style, fill, line } = highlight ?? {}
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const set = (name: string, value: string | undefined) => (value ? root.setAttribute(name, value) : root.removeAttribute(name))
+    const setVar = (name: string, value: string | undefined) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name))
+    set('data-renshi-highlight', mode)
+    set('data-renshi-highlight-style', mode && style)
+    setVar('--renshi-mark', mode && fill)
+    setVar('--renshi-mark-line', mode && line)
+  }, [mode, style, fill, line])
 }
 
 /** The root route: the app's page, reported to Renshi (its row, its history) each time it changes. */
