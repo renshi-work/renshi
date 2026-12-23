@@ -376,8 +376,9 @@ function TheList({ cases, batches }: { cases: Cases; batches: BatchRow[] }) {
   }
 
   const itemOf = (row: Row<TestCase>): AppItemData => (ticked.size && row.node.ids.every((id) => ticked.has(id)) ? testsItem(tickedTests(), marks) : testsItem(row.node.ids.map((id) => byId.get(id)!), marks))
+  // The whole of draggable()'s props (its item highlight's marker too), with handlers that read the ticks at the drag.
   const drag = (row: Row<TestCase>) => ({
-    draggable: true,
+    ...draggable(itemOf(row)),
     onDragStart: (e: DragEvent) => draggable(itemOf(row)).onDragStart(e),
     onDragEnd: () => draggable(itemOf(row)).onDragEnd()
   })
