@@ -42,7 +42,7 @@ export function ProjectScopeControl({
   return (
     <>
       {grouped && (
-        <ToggleGroup type="single" variant="outline" size="sm" value={all ? 'all' : 'selected'} onValueChange={(v) => v && onAll(v === 'all')}>
+        <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={all ? 'all' : 'selected'} onValueChange={(v) => v && onAll(v === 'all')}>
           <ToggleGroupItem value="all">
             <LayersIcon data-icon="inline-start" />
             All projects

@@ -20,6 +20,8 @@ describe('ProjectScopeControl', () => {
     expect(html).toContain('All projects')
     expect(html).toContain('Selected projects')
     expect(html).not.toContain('role="switch"')
+    // One joined button group, not two buttons apart.
+    expect(html).toMatch(/data-slot="toggle-group"[^>]*data-spacing="0"|data-spacing="0"[^>]*data-slot="toggle-group"/)
   })
 
   it('under Selected shows a switch per project, named after the thing, removed ones last', () => {
