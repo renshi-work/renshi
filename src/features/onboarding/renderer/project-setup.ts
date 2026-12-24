@@ -5,6 +5,7 @@ import type { AgentProfile } from '../../../shared/core/profiles'
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
 import type { CreateSessionOptions } from '../../../shared/core/sessions'
 import type { AppSkill } from '../../skills/shared'
+import type { ProjectScope } from '../../../shared/core/project-scope'
 import type { ModelValue } from '../../agents/shared'
 
 /** What the setup session reads of the settings. */
@@ -13,6 +14,7 @@ export interface SetupSettings {
   defaultProfile: string
   skills: AppSkill[]
   disabledSkills: string[]
+  skillProjects?: Record<string, ProjectScope>
   projects: Record<string, ProjectSettings>
 }
 

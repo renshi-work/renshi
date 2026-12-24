@@ -1,14 +1,19 @@
 import type { ReactNode } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renshi/design/components/tabs'
 
-/** A skill's page: the way back, its name with its tag, what can be done with it, then its content. */
+/**
+ * A skill's page: the way back, its name with its tag, what can be done with it, then its content; with `projects`, two
+ * tabs, Skill (the content) and Projects.
+ */
 export function SkillPageLayout({
   back,
   onBack,
   title,
   tag,
   actions,
+  projects,
   children
 }: {
   back: string
@@ -16,6 +21,7 @@ export function SkillPageLayout({
   title: string
   tag?: ReactNode
   actions: ReactNode
+  projects?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -29,7 +35,22 @@ export function SkillPageLayout({
         {tag}
         <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>
       </div>
-      {children}
+      {projects ? (
+        <Tabs defaultValue="skill" className="gap-5">
+          <TabsList variant="line">
+            <TabsTrigger value="skill">Skill</TabsTrigger>
+            <TabsTrigger value="projects">Projects</TabsTrigger>
+          </TabsList>
+          <TabsContent value="skill" className="flex flex-col gap-5">
+            {children}
+          </TabsContent>
+          <TabsContent value="projects" className="flex flex-col gap-3">
+            {projects}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        children
+      )}
     </div>
   )
 }

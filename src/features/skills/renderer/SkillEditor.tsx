@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ChevronDownIcon, Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from 'lucide-react'
+import type { ProjectScope } from '../../../shared/core/project-scope'
 import { skillEnabled, skillNameProblem, skillParameters, skillSlug, type AppSkill, type SkillParameter } from '../shared'
 import { Button } from '@renshi/design/components/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
 import { Textarea } from '@renshi/design/components/textarea'
@@ -10,11 +10,10 @@ import { DeleteSkillDialog } from './DeleteSkillDialog'
 import { SkillFiles } from './SkillFiles'
 import { SkillSwitch } from './SkillRows'
 import { SkillPageLayout } from './SkillPageLayout'
+import { SkillProjects } from './SkillProjects'
 import { SkillTag } from './SkillTag'
 import { applySettings, useSettings } from '@/hooks/use-settings'
-import { useProjects } from '@/hooks/use-projects'
 import { errorMessage } from '@/lib/errors'
-import { projectName } from '@/lib/sessions'
 
 /**
  * One of the user's skills, or a new one: the same page as a skill to read, with fields, saved as a whole. A copy of a
@@ -24,6 +23,7 @@ export function SkillEditor({
   id,
   skill,
   from,
+  scope: startScope,
   replaces,
   back,
   onBack
@@ -33,6 +33,8 @@ export function SkillEditor({
   skill?: AppSkill
   /** A new skill starts as a copy of this one (Duplicate to customize). */
   from?: AppSkill
+  /** A new skill's projects, until Create (a copy starts with its original's). */
+  scope?: ProjectScope
   /** The built-in or app skill it takes the place of. */
   replaces?: AppSkill
   back: string
@@ -40,6 +42,7 @@ export function SkillEditor({
 }) {
   const settings = useSettings()
   const [draft, setDraft] = useState<AppSkill>(() => skill ?? { name: '', description: '', body: '', ...from, id, builtin: undefined, app: undefined })
+  const [scope, setScope] = useState<ProjectScope | undefined>(startScope)
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const edit = (patch: Partial<AppSkill>) => setDraft((d) => ({ ...d, ...patch }))
@@ -55,7 +58,7 @@ export function SkillEditor({
   const save = async () => {
     setError('')
     try {
-      await applySettings({ type: 'skill.save', skill: normalize(draft) })
+      await applySettings({ type: 'skill.save', skill: normalize(draft), ...(!skill && scope && { projects: scope }) })
     } catch (err) {
       setError(errorMessage(err))
     }
@@ -72,6 +75,7 @@ export function SkillEditor({
       onBack={onBack}
       title={skill || from ? (skill ?? draft).name || 'Untitled skill' : 'New skill'}
       tag={replaces && <SkillTag skill={draft} replaces={replaces} />}
+      projects={<SkillProjects skill={{ id, name: draft.name.trim() }} draft={skill ? undefined : { scope, onChange: setScope }} />}
       actions={
         <>
           {skill && (
@@ -157,49 +161,10 @@ export function SkillEditor({
             </div>
           </Field>
         )}
-        <SkillProjects projects={draft.projects ?? []} onChange={(projects) => edit({ projects })} />
       </FieldGroup>
       <SkillFiles files={draft.files} />
       <DeleteSkillDialog skill={deleting ? (skill ?? null) : null} replaces={replaces} onDelete={remove} onClose={() => setDeleting(false)} />
     </SkillPageLayout>
-  )
-}
-
-/** The projects whose sessions get the skill: every one (none chosen), or those ticked. */
-function SkillProjects({ projects: chosen, onChange }: { projects: string[]; onChange: (projects: string[]) => void }) {
-  const open = useProjects().map((p) => p.path)
-  // Projects the skill names that are no longer open stay listed so they can be unticked.
-  const paths = [...open, ...chosen.filter((path) => !open.includes(path))]
-  return (
-    <Field>
-      <FieldTitle>In the sessions of</FieldTitle>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="max-w-64 justify-between" aria-label="In the sessions of">
-            <span className="truncate font-normal">{chosen.length ? chosen.map(projectName).join(', ') : 'All projects'}</span>
-            <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuCheckboxItem checked={!chosen.length} onCheckedChange={() => onChange([])}>
-            All projects
-          </DropdownMenuCheckboxItem>
-          {paths.length > 0 && <DropdownMenuSeparator />}
-          {paths.map((path) => (
-            <DropdownMenuCheckboxItem
-              key={path}
-              checked={chosen.includes(path)}
-              title={path}
-              // Stays open while ticking.
-              onSelect={(e) => e.preventDefault()}
-              onCheckedChange={(checked) => onChange(checked ? [...chosen, path] : chosen.filter((p) => p !== path))}
-            >
-              <span className="truncate">{projectName(path)}</span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </Field>
   )
 }
 
@@ -245,7 +210,6 @@ function normalize(skill: AppSkill): AppSkill {
     name: skill.name.trim(),
     description: skill.description.trim(),
     body: skill.body,
-    projects: skill.projects?.length ? skill.projects : undefined,
     parameters: parameters.length ? parameters : undefined,
     files: skill.files
   }

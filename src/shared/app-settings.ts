@@ -9,6 +9,7 @@ import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
 import type { EnvVar, ProjectEnvironment, ProjectSettings, ProjectTextField, VariableScope } from './core/projects'
+import type { ProjectScope } from './core/project-scope'
 import type { NotificationSettings, NotificationSettingsAction, NotificationSound } from '../features/notifications/shared'
 import type { TracingSettings, TracingSettingsAction } from '../features/tracing/shared'
 
@@ -77,6 +78,8 @@ export interface Settings {
   skills: AppSkill[]
   /** Ids of the skills (built-in or the user's) switched off. */
   disabledSkills: string[]
+  /** The projects of each skill (built-in, apps' and the user's), by id; no entry: every project. */
+  skillProjects: Record<string, ProjectScope>
   /** The user's agent profiles (a new install starts with STARTER_PROFILES). */
   profiles: AgentProfile[]
   /**

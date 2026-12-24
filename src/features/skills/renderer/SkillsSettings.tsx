@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { PlusIcon, SearchIcon, SearchXIcon, SparklesIcon, XIcon } from 'lucide-react'
+import { PlusIcon, SparklesIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
-import { SkillFilter } from './SkillFilter'
 import { SkillRow, SkillRows } from './SkillRows'
 import { SkillScreen } from './SkillScreen'
+import { NoSkillMatches, SkillSearch } from './SkillSearch'
 import { NO_SKILL_FILTERS, filterSkills, listedSkills, onlyYours, skillFilterOptions, type SkillFilters } from './skill-list'
 import { useSkillSettings } from './use-skill-settings'
 
@@ -43,22 +42,7 @@ export function SkillsSettings({ target }: { target?: { id: string; nonce: numbe
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">Skills</h1>
         {newSkill}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <InputGroup className="h-7 w-48">
-          <InputGroupAddon>
-            <SearchIcon className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput aria-label="Search skills" placeholder="Search skills" spellCheck={false} value={filters.query} onChange={(e) => setFilters({ ...filters, query: e.target.value })} />
-          {filters.query && (
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" aria-label="Clear the search" onClick={() => setFilters({ ...filters, query: '' })}>
-                <XIcon />
-              </InputGroupButton>
-            </InputGroupAddon>
-          )}
-        </InputGroup>
-        <SkillFilter filters={filters} options={skillFilterOptions(all, filters, settings)} onChange={setFilters} />
-      </div>
+      <SkillSearch filters={filters} options={skillFilterOptions(all, filters, settings)} onChange={setFilters} />
       <div id="setting-skills" className="scroll-mt-6 rounded-xl transition-colors duration-700">
         {shown.length > 0 ? (
           <SkillRows>
@@ -78,19 +62,7 @@ export function SkillsSettings({ target }: { target?: { id: string; nonce: numbe
             <EmptyContent>{newSkill}</EmptyContent>
           </Empty>
         ) : (
-          <Empty className="py-20">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <SearchXIcon />
-              </EmptyMedia>
-              <EmptyTitle>No skill matches</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" size="sm" onClick={() => setFilters(NO_SKILL_FILTERS)}>
-                Clear search and filters
-              </Button>
-            </EmptyContent>
-          </Empty>
+          <NoSkillMatches onClear={setFilters} />
         )}
       </div>
     </div>

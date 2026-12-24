@@ -3,7 +3,8 @@ import { basename } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { settingsLink } from '../../../shared/core/settings-links'
-import { isNoProject } from '../../../shared/core/no-project'
+import { isNoProject, NO_PROJECT } from '../../../shared/core/no-project'
+import type { ProjectScope } from '../../../shared/core/project-scope'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
 import {
   OWN_SKILL_NAME,
@@ -30,6 +31,8 @@ export interface SkillChange {
   tool: SkillToolName
   /** `project`: this session's project only (no question in a full-access chat). `app`: every project, always asked. */
   scope: 'app' | 'project'
+  /** Asked even in a full-access chat: a project change that reaches further (a skill leaving All projects). */
+  alwaysAsk?: true
   /** One plain line: what changes, shown in the approval. */
   change: string
   /** The full value when `change` shortens it (a skill's text). */
@@ -67,9 +70,11 @@ const skillFields = {
     .min(1)
     .describe('When to use it: the agent decides from this alone whether to load the skill. Name the situations and words that should trigger it.'),
   body: z.string().describe('Markdown instructions. {{name}} placeholders take a value per project (set_skill_values).'),
-  projects: z.enum(['this', 'all']).describe('"this" = only this session\'s project, "all" = every project'),
   parameters: z.array(parameter).describe("The placeholders' descriptions and defaults")
 } satisfies Record<Exclude<keyof AppSkill, 'id' | 'builtin' | 'app' | 'files'>, z.ZodType>
+
+/** The projects a skill is in (`Settings.skillProjects`), as create_skill, edit_skill and set_skill_enabled take them. */
+const projectsField = z.enum(['this', 'all']).describe('"this" = only this session\'s project, "all" = every project')
 
 /**
  * The skill library (Settings → Skills) for the agent: reading every skill as the user sees it
@@ -92,20 +97,29 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     if (!skill) throw new Error(`No skill named "${name}". Skills: ${allSkills(settings).map((s) => s.name).join(', ') || 'none'}.`)
     return skill
   }
-  const scopeLabel = (skill: Pick<AppSkill, 'projects'>) =>
-    !skill.projects?.length ? 'all projects' : skill.projects.length === 1 && skill.projects[0] === project ? 'this project' : skill.projects.map((p) => basename(p)).join(', ')
+  /** The projects of a skill in words; `scope`: its entry of `skillProjects`, none for every project. */
+  const scopeLabel = (scope: ProjectScope | undefined) =>
+    !scope || scope.all
+      ? 'all projects'
+      : !scope.projects.length
+        ? 'no project'
+        : scope.projects.length === 1 && scope.projects[0] === project
+          ? 'this project'
+          : scope.projects.map((p) => basename(p)).join(', ')
+  const scopeOf = (skill: AppSkill, settings: Settings = getSettings()) => settings.skillProjects?.[skill.id]
   /** A No-project session has no project of its own to give a skill or values to. */
   const noProject = isNoProject(project)
   const refuseNoProject = () => {
     if (noProject) throw new Error('This session belongs to no project: a skill here is for all projects, and has no values of its own.')
   }
-  const projectsFor = (choice: 'this' | 'all' | undefined, current: AppSkill | undefined): string[] | undefined => {
-    if (choice === 'all') return undefined
+  /** "this": this project alone; "all": every project (the last selection kept); none: as it is. */
+  const projectsFor = (choice: 'this' | 'all' | undefined): ProjectScope | undefined => {
+    if (choice === 'all') return { all: true, projects: [] }
     if (choice === 'this') {
       refuseNoProject()
-      return [project]
+      return { all: false, projects: [project] }
     }
-    return current?.projects
+    return undefined
   }
   /** The placeholders this project has no value (nor default) for. */
   const missingValues = (skill: AppSkill, settings: Settings = getSettings()) => {
@@ -114,10 +128,10 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
       .filter((p) => !values[p.name]?.trim() && !p.default?.trim())
       .map((p) => p.name)
   }
-  const after = (skill: AppSkill) => {
+  const after = (skill: AppSkill, scope: ProjectScope | undefined) => {
     const missing = missingValues(skill)
     const note = missing.length ? ` This project has no value for ${missing.map((m) => `{{${m}}}`).join(', ')}: ask the user, then set_skill_values.` : ''
-    return `${settingsLink({ kind: 'skill', id: skill.id })}. It reaches the agents of ${scopeLabel(skill)} from their next message (Claude: /${SKILLS_PLUGIN}:${skill.name}).${note}`
+    return `${settingsLink({ kind: 'skill', id: skill.id })}. It reaches the agents of ${scopeLabel(scope)} from their next message (Claude: /${SKILLS_PLUGIN}:${skill.name}).${note}`
   }
 
   tool(
@@ -131,8 +145,8 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
         const replaced = replacedSkill(settings, skill)
         const kind = skill.builtin || skill.app ? originOf(skill) : replaced ? `yours, replacing ${replaced.app ? `${originOf(replaced)} own` : 'the built-in one'}` : 'yours'
         const on = skillEnabled(settings, skill) ? 'on' : 'OFF'
-        const here = skillAppliesTo(skill, project) ? '' : ' (not in this project)'
-        lines.push(`- **${skill.name}** (${kind}, ${on}, ${scopeLabel(skill)}${here}): ${skill.description}`, `  Settings: ${settingsLink({ kind: 'skill', id: skill.id })}`)
+        const here = skillAppliesTo(settings, skill, project) ? '' : ' (not in this project)'
+        lines.push(`- **${skill.name}** (${kind}, ${on}, ${scopeLabel(scopeOf(skill, settings))}${here}): ${skill.description}`, `  Settings: ${settingsLink({ kind: 'skill', id: skill.id })}`)
         const values = settings.projects[project]?.skillValues?.[skill.id] ?? {}
         const parameters = skillParameters(skill)
         if (parameters.length) {
@@ -157,7 +171,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
       return text(
         [
           `# ${skill.name}`,
-          `- ${skill.builtin || skill.app ? `${skill.app ? `The app ${skill.app.name}'s` : 'Built-in'} (read-only: edit_skill makes the user's copy, which replaces it)` : 'The user\'s skill'}; ${skillEnabled(settings, skill) ? 'on' : 'switched off'}; ${scopeLabel(skill)}`,
+          `- ${skill.builtin || skill.app ? `${skill.app ? `The app ${skill.app.name}'s` : 'Built-in'} (read-only: edit_skill makes the user's copy, which replaces it)` : 'The user\'s skill'}; ${skillEnabled(settings, skill) ? 'on' : 'switched off'}; ${scopeLabel(scopeOf(skill, settings))}`,
           `- Description: ${skill.description}`,
           ...skillParameters(skill).map(
             (p) => `- Parameter {{${p.name}}}${p.description ? `: ${p.description}` : ''}${p.default ? ` (default "${p.default}")` : ''}; this project: ${values[p.name]?.trim() ? `"${values[p.name]}"` : 'no value'}`
@@ -176,20 +190,22 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
   tool(
     'create_skill',
     "Create a Renshi skill (follow the write-skill skill for how to write a good one). To change an existing skill, or customize a built-in or an app's one, use edit_skill instead. The user approves it first, and it reaches the agents from their next message.",
-    { ...skillFields, name: skillFields.name.regex(OWN_SKILL_NAME, 'a new skill has no app before its name'), projects: skillFields.projects.optional().describe('Default "this"'), parameters: skillFields.parameters.optional() },
+    { ...skillFields, name: skillFields.name.regex(OWN_SKILL_NAME, 'a new skill has no app before its name'), projects: projectsField.optional().describe('Default "this"'), parameters: skillFields.parameters.optional() },
     async ({ name, description, body, projects = noProject ? 'all' : 'this', parameters }) => {
       const settings = getSettings()
       if (allSkills(settings).some((s) => s.name === name)) throw new Error(`There is already a skill named "${name}": change it with edit_skill (a built-in or an app's one gets your copy).`)
-      const skill: AppSkill = { id: randomUUID(), name, description, body, projects: projectsFor(projects, undefined), parameters }
+      const skill: AppSkill = { id: randomUUID(), name, description, body, parameters }
+      // No entry is every project.
+      const scope = projects === 'all' ? undefined : projectsFor(projects)
       checkParameters(skill)
       await write({
         tool: 'create_skill',
         scope: 'app',
-        change: `Create the skill ${name} for ${scopeLabel(skill)}`,
+        change: `Create the skill ${name} for ${scopeLabel(scope)}`,
         detail: `${description}\n\n${body}`,
-        action: { type: 'skill.save', skill }
+        action: { type: 'skill.save', skill, ...(scope && { projects: scope }) }
       })
-      return text(`Created the skill ${name}: ${after(skill)}`)
+      return text(`Created the skill ${name}: ${after(skill, scope)}`)
     }
   )
 
@@ -205,7 +221,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
       body: skillFields.body.optional().describe('The whole new instructions, instead of edits'),
       description: skillFields.description.optional(),
       newName: skillFields.name.optional(),
-      projects: skillFields.projects.optional().describe('Omit to keep the projects it has'),
+      projects: projectsField.optional().describe('Omit to keep the projects it has'),
       parameters: skillFields.parameters.optional().describe('Replaces the parameter list')
     },
     async ({ name, edits, body, description, newName, projects, parameters }) => {
@@ -224,17 +240,21 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
         name: newName ?? current.name,
         description: description ?? current.description,
         body: nextBody,
-        projects: projectsFor(projects, current),
         parameters: parameters ?? current.parameters,
         files: current.files
       }
       if (copy && skill.name !== current.name) throw new Error('A copy of a built-in or an app’s skill keeps its name (that is how it replaces it); rename it in Settings if you want both.')
+      // A copy takes the original's projects; "all" keeps the last selection.
+      const before = scopeOf(current, settings)
+      const chosen = projectsFor(projects)
+      const scope = chosen ?? (copy ? before : undefined)
+      const shown = chosen?.all ? undefined : (chosen ?? before)
       checkParameters(skill)
       const what = [
         newName && newName !== current.name && `rename it to ${newName}`,
         description !== undefined && description !== current.description && 'new description',
         (edits?.length || body !== undefined) && (edits?.length ? `${edits.length} change${edits.length === 1 ? '' : 's'} to the instructions` : 'new instructions'),
-        projects !== undefined && `for ${scopeLabel(skill)}`,
+        projects !== undefined && `for ${scopeLabel(shown)}`,
         parameters !== undefined && 'parameters'
       ].filter(Boolean)
       if (!what.length) throw new Error('Nothing to change.')
@@ -250,18 +270,27 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
         scope: 'app',
         change: copy ? `Customize ${current.app ? originOf(current) : 'the built-in'} skill ${current.name} (your copy replaces it): ${what.join(', ')}` : `Edit the skill ${current.name}: ${what.join(', ')}`,
         detail: detail || undefined,
-        action: { type: 'skill.save', skill }
+        action: { type: 'skill.save', skill, ...(scope && { projects: scope }) }
       })
-      return text(`${copy ? 'Saved your copy of' : 'Changed'} the skill ${skill.name}: ${after(skill)}`)
+      return text(`${copy ? 'Saved your copy of' : 'Changed'} the skill ${skill.name}: ${after(skill, shown)}`)
     }
   )
 
   tool(
     'set_skill_enabled',
-    "Switch a skill on or off for every project (built-in and apps' ones too). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
-    { name: z.string(), enabled: z.boolean() },
-    async ({ name, enabled }) => {
+    "Switch a skill on or off (built-in and apps' ones too): for every project (default), or for this session's project only (projects \"this\"; off there keeps it in the other projects it is in, and when it was on All projects, sessions with no project and projects added later no longer get it). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
+    { name: z.string(), enabled: z.boolean(), projects: projectsField.optional().describe('Default "all": the skill\'s own switch, for every project') },
+    async ({ name, enabled, projects = 'all' }) => {
       const skill = find(name)
+      if (projects === 'this') {
+        refuseNoProject()
+        // Off under All projects goes to Selected projects: No project and projects added later lose it too, so it is always asked.
+        const leavesAll = !enabled && skillAppliesTo(getSettings(), skill, NO_PROJECT)
+        const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'} in this project${leavesAll ? ' (it leaves All projects: sessions with no project and projects added later no longer get it)' : ''}`
+        await write({ tool: 'set_skill_enabled', scope: 'project', ...(leavesAll && { alwaysAsk: true as const }), change, action: { type: 'skill.project', id: skill.id, project, on: enabled } })
+        const off = enabled && !skillEnabled(getSettings(), skill) ? ' It is still switched off for every project: set_skill_enabled with projects "all" switches it on.' : ''
+        return text(`${change}: ${settingsLink({ kind: 'skill', id: skill.id })}. Agents see it from their next message.${off}`)
+      }
       const change = `Switch the skill ${skill.name} ${enabled ? 'on' : 'off'}`
       await write({ tool: 'set_skill_enabled', scope: 'app', change, action: { type: 'skill.enable', id: skill.id, enabled } })
       return text(`${change}: ${settingsLink({ kind: 'skill', id: skill.id })}. Agents see it from their next message.`)

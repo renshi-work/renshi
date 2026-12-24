@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_SKILLS, type AppSkill, type SkillSettings } from '../shared'
-import { NO_SKILL_FILTERS, filterSkills, listedSkills, onlyYours, skillFilterOptions } from './skill-list'
+import { NO_SKILL_FILTERS, filterSkills, listedSkills, missingSkillValues, onlyYours, projectListedSkills, skillFilterOptions } from './skill-list'
 
 const brought = (id: string, app: string, name: string): AppSkill => ({ id: `app:${id}:${name.split(':')[1]}`, name, description: `Use it for ${name}.`, body: 'b', app: { id, name: app } })
 const copy: AppSkill = { id: 'copy', name: 'testing:set-up', description: 'Mine', body: 'b' }
@@ -37,5 +37,26 @@ describe('Settings → Skills', () => {
     expect(onlyYours({ ...NO_SKILL_FILTERS, sources: ['yours'] })).toBe(true)
     expect(onlyYours({ ...NO_SKILL_FILTERS, sources: ['yours'], query: 'x' })).toBe(false)
     expect(onlyYours(NO_SKILL_FILTERS)).toBe(false)
+  })
+})
+
+describe("a project's Skills tab", () => {
+  const withValues: AppSkill = { id: 'vals', name: 'deploy', description: 'Deploy', body: '{{url}} {{user}} {{port}}', parameters: [{ name: 'port', default: '80' }] }
+  const s: SkillSettings = { ...settings, skills: [...settings.skills, withValues], skillProjects: { own: { all: false, projects: ['/q'] }, vals: { all: false, projects: ['/p'] } } }
+
+  it("lists every skill in Settings → Skills' order, an app's only where its app is, on meaning in this project", () => {
+    const here = projectListedSkills(s, '/p', { t: ['/q'], r: ['/p'] })
+    expect(names(here)).toEqual(names(listedSkills(s)).filter((n) => !n.startsWith('testing:write')))
+    const own = here.find((l) => l.skill.id === 'own')!
+    expect(own).toMatchObject({ on: false, enabled: true })
+    const off = here.find((l) => l.skill.name === 'release-desk:write-notes')!
+    expect(off).toMatchObject({ on: false, enabled: false })
+    expect(names(projectListedSkills(s, '/p', undefined))).toContain('testing:write-tests')
+  })
+
+  it('counts the values not set of the skills on here', () => {
+    const project = { skillValues: { vals: { user: 'ada' } } }
+    expect(missingSkillValues(projectListedSkills(s, '/p', undefined), project)).toBe(1)
+    expect(missingSkillValues(projectListedSkills(s, '/q', undefined), project)).toBe(0)
   })
 })

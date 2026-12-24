@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { plainSkillNames, skillInvocation } from '../../agents/shared'
 import { BUILTIN_SKILLS, isBuiltinSkill } from './builtin-skills'
-import { SKILL_NAME, SKILLS_PLUGIN, allSkills, replacedSkill, skillClash, skillClashReason, projectSkills, renderSkill, replacingSkill, skillMarkdown, skillParameters, skillPlaceholders, skillSlug } from './skills'
+import { SKILL_NAME, SKILLS_PLUGIN, allSkills, replacedSkill, skillAppliesTo, skillClash, skillClashReason, projectSkills, renderSkill, replacingSkill, skillMarkdown, skillParameters, skillPlaceholders, skillSlug } from './skills'
 import type { AppSkill, SkillSettings } from './types'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'Sign in as {{user}}.', ...over })
@@ -51,11 +51,16 @@ describe('the library', () => {
   })
 
   it("a project's skills: switched on, for every project or this one, with a valid name", () => {
-    const here = skill({ id: 'here', name: 'here', projects: ['/p'] })
-    const there = skill({ id: 'there', name: 'there', projects: ['/q'] })
+    const here = skill({ id: 'here', name: 'here' })
+    const there = skill({ id: 'there', name: 'there' })
     const bad = skill({ id: 'bad', name: 'Not Valid' })
     const off = skill({ id: 'off', name: 'off' })
-    const s = settings({ skills: [here, there, bad, off], disabledSkills: ['off', 'builtin:build-app'] })
+    const scoped = { all: false, projects: ['/p'] }
+    const s = settings({
+      skills: [here, there, bad, off],
+      disabledSkills: ['off', 'builtin:build-app'],
+      skillProjects: { here: scoped, there: { all: false, projects: ['/q'] }, off: scoped }
+    })
     const names = projectSkills(s, '/p').map((x) => x.name)
     expect(names).toContain('here')
     expect(names).not.toContain('there')
@@ -63,6 +68,20 @@ describe('the library', () => {
     expect(names).not.toContain('off')
     expect(names).not.toContain('build-app')
     expect(names).toContain('draft-test-cases')
+  })
+
+  it("a skill's projects: no entry is every project, Selected only those, No project only under All, off wins", () => {
+    const own = skill({ id: 'own', name: 'own' })
+    const app = skill({ id: 'app:i1:set-up', name: 'testing:set-up', app: { id: 'i1', name: 'Testing' } })
+    const s = settings({ skills: [own], appSkills: [app], skillProjects: { 'builtin:write-skill': { all: false, projects: ['/q'] }, 'app:i1:set-up': { all: true, projects: ['/q'] } } })
+    const names = (project: string, over: Partial<SkillSettings> = {}) => projectSkills({ ...s, ...over }, project).map((x) => x.name)
+    expect(names('/p')).toEqual(expect.arrayContaining(['own', 'testing:set-up']))
+    expect(names('/p')).not.toContain('write-skill')
+    expect(names('/q')).toContain('write-skill')
+    expect(names('no-project')).not.toContain('write-skill')
+    expect(names('no-project')).toContain('own')
+    expect(names('/q', { disabledSkills: ['builtin:write-skill'] })).not.toContain('write-skill')
+    expect(skillAppliesTo(s, builtin('write-skill'), '/q')).toBe(true)
   })
 
   it('built-in skills are known by id and carry their files (build-app with the shadcn references)', () => {

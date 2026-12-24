@@ -1,4 +1,5 @@
-import { allSkills, replacedSkill, skillEnabled, type AppSkill, type SkillSettings } from '../shared'
+import type { ProjectSettings } from '../../../shared/core/projects'
+import { allSkills, replacedSkill, skillAppliesTo, skillEnabled, skillParameters, type AppSkill, type SkillSettings } from '../shared'
 
 /** A skill in a list: the user's copy of a built-in or app skill stands where that one was. */
 export interface ListedSkill {
@@ -44,7 +45,7 @@ export function listedSkills(settings: SkillSettings): ListedSkill[] {
 }
 
 /** The skills the search and the filters keep; `except`, a filter left out of it. */
-export function filterSkills(list: ListedSkill[], filters: SkillFilters, except?: SkillFilterKey): ListedSkill[] {
+export function filterSkills<L extends ListedSkill>(list: L[], filters: SkillFilters, except?: SkillFilterKey): L[] {
   const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean)
   return list.filter((listed) => {
     const { name, description, app } = listed.skill
@@ -69,3 +70,28 @@ export function skillFilterOptions(list: ListedSkill[], filters: SkillFilters, s
 
 /** Nothing but the user's own asked for, and there is none: the page says what a skill is for. */
 export const onlyYours = (filters: SkillFilters) => !filters.query.trim() && !filters.states.length && filters.sources.join() === YOURS
+
+/** A skill on a project's Skills tab: `on` is "in this project", `enabled` its own switch (off: off everywhere). */
+export interface ProjectListedSkill extends ListedSkill {
+  enabled: boolean
+}
+
+/**
+ * A project's Skills tab: every skill of Settings → Skills, in its order, an app's only when its app is in the project
+ * (`appProjects`, by installation id: unknown until read, then every one). The On / Off filter reads "in this project".
+ */
+export function projectListedSkills(settings: SkillSettings, project: string, appProjects: Record<string, string[]> | undefined): ProjectListedSkill[] {
+  return listedSkills(settings)
+    .filter(({ skill }) => !skill.app || !appProjects?.[skill.app.id] || appProjects[skill.app.id].includes(project))
+    .map((listed) => ({ ...listed, enabled: listed.on, on: listed.on && skillAppliesTo(settings, listed.skill, project) }))
+}
+
+/** A skill's placeholders a project gives no value for, and that have no default. */
+export const unsetParameters = (skill: AppSkill, project: ProjectSettings | undefined): string[] =>
+  skillParameters(skill)
+    .filter((p) => !project?.skillValues?.[skill.id]?.[p.name]?.trim() && !p.default?.trim())
+    .map((p) => p.name)
+
+/** The values not set of the skills a project's sessions get: the count on its Skills tab. */
+export const missingSkillValues = (list: ProjectListedSkill[], project: ProjectSettings | undefined): number =>
+  list.filter((l) => l.on).reduce((count, { skill }) => count + unsetParameters(skill, project).length, 0)

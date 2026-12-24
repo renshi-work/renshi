@@ -57,7 +57,7 @@ import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
 import { SessionManager } from './sessions/manager'
-import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
+import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, setProjectList, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
 import { createTray } from './shell/tray'
@@ -477,6 +477,9 @@ const sessions = () => {
   if (!manager) throw new Error('The window is closed.')
   return manager
 }
+
+// The projects a skill's or tracing's "Selected projects" starts from.
+setProjectList(() => listProjects().map((p) => p.path))
 
 // The apps (features/apps): their settings, keychain, the sessions' artifacts and the window through this.
 configureApps({
