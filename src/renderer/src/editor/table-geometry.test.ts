@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipToFrame, dropSlot, endInSight, segmentAt } from './table-geometry'
+import { clipToFrame, dropSlot, endInSight, nearBox, segmentAt } from './table-geometry'
 
 const rows = [
   { start: 0, size: 30 },
@@ -36,5 +36,21 @@ describe('table geometry', () => {
   it('shows the add-column bar only when the table ends in sight', () => {
     expect(endInSight({ start: 0, size: 100 }, { start: 0, size: 100 })).toBe(true)
     expect(endInSight({ start: -50, size: 300 }, { start: 0, size: 100 })).toBe(false)
+  })
+
+  it('counts the pointer as on the table up to the margin around it, where its bars are', () => {
+    const table = { left: 100, top: 50, right: 400, bottom: 200 }
+    expect(nearBox(table, 250, 120, 28)).toBe(true)
+    // The add-column bar (right + 4 to + 20) and the add-row bar (bottom + 4 to + 20).
+    expect(nearBox(table, 404, 120, 28)).toBe(true)
+    expect(nearBox(table, 420, 120, 28)).toBe(true)
+    expect(nearBox(table, 250, 220, 28)).toBe(true)
+    // The grips half outside its left and top edges.
+    expect(nearBox(table, 93, 120, 28)).toBe(true)
+    expect(nearBox(table, 250, 43, 28)).toBe(true)
+    expect(nearBox(table, 428, 120, 28)).toBe(false)
+    expect(nearBox(table, 250, 228, 28)).toBe(false)
+    expect(nearBox(table, 72, 120, 28)).toBe(false)
+    expect(nearBox(table, 250, 22, 28)).toBe(false)
   })
 })
