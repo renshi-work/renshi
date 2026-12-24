@@ -4,7 +4,7 @@ import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { ItemMarks, ItemTree, HideListButton, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -167,7 +167,7 @@ export function UploadsPanel({
                   if (hit) open(hit.id, hit.path ?? '')
                 }}
               />
-              {!stacked && <ListLayoutMenu list="items" />}
+              {!stacked && <HideListButton list="items" />}
             </div>
             <ItemTree
               label="Uploads"

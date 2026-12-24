@@ -8,7 +8,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/compo
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
 import { ignore } from '@/lib/report'
-import { baseName, FoundName, ListLayoutMenu, TreeMenu, type NameEditing } from '@/workspace/list-tab'
+import { baseName, FoundName, HideListButton, TreeMenu, type NameEditing } from '@/workspace/list-tab'
 import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
@@ -37,7 +37,7 @@ export function FileList({
   onSelect,
   ...menu
 }: {
-  /** The list fills a narrow tab: it has no other place, so no layout menu. */
+  /** The list fills a narrow tab: it has no other place, so no hide button. */
   stacked: boolean
   states: FileStates
   /** The session's folder as listed (the tab's `useFolders`). */
@@ -164,7 +164,7 @@ export function FileList({
           </TooltipTrigger>
           <TooltipContent side="bottom">Collapse all folders</TooltipContent>
         </Tooltip>
-        {!stacked && <ListLayoutMenu list="files" />}
+        {!stacked && <HideListButton list="files" />}
       </div>
       {error ? (
         <p className="p-4 text-xs text-destructive">{error}</p>
