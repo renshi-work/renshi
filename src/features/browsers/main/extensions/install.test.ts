@@ -11,6 +11,23 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 const link = (id: string) => `https://chromewebstore.google.com/detail/the-vault/${id}`
 
 describe('adding from a store link', () => {
+  it('right after launch: the last launch\'s leftover download is swept, never the one being added', async () => {
+    const leftover = (folder: string) => join(folder, '.staging', 'from-the-last-launch')
+    const h = harness({
+      before: (folder) => {
+        mkdirSync(leftover(folder), { recursive: true })
+        writeFileSync(join(leftover(folder), 'manifest.json'), manifestOf('0.9.0'))
+      }
+    })
+    h.store.publish(vault, '1.2.0')
+    const prepared = await h.installer.prepare('work', { kind: 'store', link: link(vault.id) })
+    await h.installer.install(prepared!.token)
+    expect(h.record(vault.id)).toMatchObject({ version: '1.2.0' })
+    expect(existsSync(leftover(h.folder))).toBe(false)
+    const staging = join(h.folder, '.staging')
+    expect(existsSync(staging) ? readdirSync(staging) : []).toEqual([])
+  })
+
   it('downloads, checks and asks; then adds it pinned, its key in the manifest, loaded', async () => {
     const h = harness()
     h.store.publish(vault, '1.2.0')
