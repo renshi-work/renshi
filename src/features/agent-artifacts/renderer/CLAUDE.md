@@ -19,7 +19,7 @@ comments: `src/features/files/CLAUDE.md`.
   (`entryNameError`; off while `writing`, saving or gone), and its open files, unsaved
   edits and `openPaths` follow (`renameArtifactFiles`, `OpenFiles.rename`, `renamedPath`). Paths use the OS's
   separators (`pathInFolder`).
-- With none picked the newest shows, and stays while others are written: none takes its place under the user. A row's
+- With none picked the newest shows, and stays while others are written: none takes its place under the user. What is open in each folder and the artifact shown are kept per session (`keptOpen`) while another tab or session shows; the search is not. A row's
   right-click menu in the tree has ⋯'s entries for that row (`rowMenu`).
 - Two seconds on screen count as having seen the artifact's latest state (`seen`).
 

@@ -16,7 +16,7 @@ import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
 import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
-import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
+import { commentsOf, isUnread, isUnresolved, perSession, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { agentArtifactsClient as client } from './client'
@@ -29,6 +29,8 @@ type AppListing = Parameters<typeof ShareAppDialog>[0]['app']
 
 
 const listEntries = (sessionId: string, id: string) => client.entries(sessionId, id)
+/** What each session's tab had open (in each folder, and the artifact shown), found again when the tab shows again. */
+const keptOpen = perSession<{ openPaths: Record<string, string>; held: AgentArtifact | null }>(() => ({ openPaths: {}, held: null }))
 /** A link to a file in a document: `from` is the document's folder in the session's; `own` shows a path that is an artifact, and says so. */
 export interface FileLink {
   href: string
@@ -108,7 +110,7 @@ export function ArtifactsPanel({
   const files = artifactFiles(sessionId)
   // The one on screen stays while it holds text that is only here, also when the agent just took it away: main puts it
   // back in the list (`gone`) with the next copy of that text.
-  const [held, setHeld] = useState<AgentArtifact | null>(null)
+  const [held, setHeld] = useState<AgentArtifact | null>(() => keptOpen.get(sessionId).held)
   const missing = !!held && !artifacts.some((a) => a.id === held.id) && unsavedIn(files, held.id) !== undefined
   const sorted = useMemo(() => sortAgentArtifacts(missing && held ? [...artifacts, { ...held, gone: true }] : artifacts, comments), [artifacts, comments, missing, held])
   const items = useMemo((): TreeItem[] => sorted.map((a) => ({ id: a.id, title: a.gone ? `${a.title} (deleted)` : a.title, folder: a.type === 'folder', icon: (className: string) => <FileTypeIcon file={a.path} className={className} /> })), [sorted])
@@ -130,8 +132,9 @@ export function ArtifactsPanel({
     }
     return counts
   }, [comments])
-  // What is open in each folder artifact ("" = the folder itself), kept across layouts and artifacts.
-  const [openPaths, setOpenPaths] = useState<Record<string, string>>({})
+  // What is open in each folder artifact ("" = the folder itself), kept across layouts, artifacts and while another tab shows.
+  const [openPaths, setOpenPaths] = useState<Record<string, string>>(() => keptOpen.get(sessionId).openPaths)
+  useEffect(() => keptOpen.set(sessionId, { openPaths, held }), [sessionId, openPaths, held])
   const [handledRequest, setHandledRequest] = useState(openRequest)
   if (openRequest !== handledRequest) {
     setHandledRequest(openRequest)

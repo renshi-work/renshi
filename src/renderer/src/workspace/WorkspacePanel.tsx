@@ -82,6 +82,9 @@ import {
 } from '@/workspace/full-screen'
 import { projectEnvironments } from '../../../shared/core/environments'
 
+/** What each session's tabs have selected, kept until Renshi quits: the session view is mounted again when it shows again. */
+const keptSelections = new Map<string, Partial<Record<WorkspaceTab, TabSelection>>>()
+
 /**
  * The right side of a session, which its chats share (the branch and pull request are under each chat's message box):
  * what the session's pills show (`workspace/pills.ts`): a browser (the page takes the whole panel: the one exception
@@ -173,8 +176,9 @@ function OpenWorkspacePanel({
   // apps' pages open in this one).
   const extraTabs = useDynamicWorkspaceTabs(meta.id, meta.project)
   const shownExtra = (target?.kind === 'app' && extraTabs.find((t) => t.value === target.value)) || null
-  // What each tab has selected (and opened inside a folder item), kept while another tab shows.
-  const [selections, setSelections] = useState<Partial<Record<WorkspaceTab, TabSelection>>>({})
+  // What each tab has selected (and opened inside a folder item), kept while another tab or session shows.
+  const [selections, setSelections] = useState<Partial<Record<WorkspaceTab, TabSelection>>>(() => keptSelections.get(meta.id) ?? {})
+  useEffect(() => void keptSelections.set(meta.id, selections), [meta.id, selections])
   const onSelectIn = useMemo(
     () =>
       Object.fromEntries(
