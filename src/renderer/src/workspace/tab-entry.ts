@@ -61,7 +61,7 @@ export interface WorkspaceTabContext {
   attached: string[]
   /** The ids already sent with a message, in any chat. */
   sent: Set<string>
-  /** The workspace is under 500 px (`STACKED_BELOW`): a list fills the tab, so no layout menu. */
+  /** The workspace is under 500 px (`STACKED_BELOW`): a list fills the tab, so no hide button. */
   narrow: boolean
   /** Shows a tab. */
   showTab: (tab: WorkspaceTab) => void

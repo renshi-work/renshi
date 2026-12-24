@@ -12,7 +12,7 @@ interface ListLayoutState {
 
 /**
  * Where the lists of Artifacts, Uploads and Files sit (saved, shared by every session), and which of them the shortcut
- * acts on. Kept in memory too, so the menu still works when storage is unavailable.
+ * acts on. Kept in memory too, so hiding still works when storage is unavailable.
  */
 const store = createStore<ListLayoutState>({ items: { layout: 'tree', hidden: false }, filesHidden: false, target: null }, (store) =>
   store.set((s) => ({
