@@ -84,8 +84,9 @@ Findings with file and line are in this investigation's notes; the parts:
   the workspace is.
 - `WorkspacePanel` in draft mode: `launchItems` gets a `disabled` reason per item (a `draft` input of `pills.ts`:
   only `app`, `site-view`, `browser` and `tab:files` without a separate copy open), `launch` refuses the others; the
-  launcher, the + menu and the rail draw a disabled row with its tooltip (`WorkspaceLauncher` also skips disabled rows'
-  launch but keeps them in the roving focus); views of the old project's pills closed
+  launcher, the + menu and the rail draw a disabled row with no tooltip or text of its own, the reason once in a footer
+  line (`launchFooter`; the rail's to screen readers only; `WorkspaceLauncher` also skips disabled rows' launch but
+  keeps them in the roving focus); views of the old project's pills closed
   on a move instead of showing `RemovedView`; `"session": true` views disabled (open question 1).
 - Attach to chat: the draft's chat is the chat on screen (`App.tsx`), listed by `useAttachableChats`, found by
   `attachObject` in `start.ts` (today it silently does nothing when called with no chat on the draft page).
