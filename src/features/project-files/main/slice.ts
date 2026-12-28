@@ -47,7 +47,7 @@ export interface ProjectFilesHost {
   /** Where the copies of unsaved edits go: in the app's own data, removed with the session. */
   readonly unsavedDir: string
   /** The session's first message is not sent (a draft, docs/adr/0009): its folder is only looked at, never written. */
-  draft?(): boolean
+  draft(): boolean
   /** The user saved a file of the folder: the session is no longer one where nothing happened. */
   edited(): void
   /** Saves the session's file (without telling the renderer: `commentsChanged` does). */
@@ -186,12 +186,12 @@ export class SessionProjectFiles {
 
   /** Refused while the session is a draft: its folder is the project's, written only once the first message is sent. */
   private writable() {
-    if (this.host.draft?.()) throw new Error('Files are read-only until the first message.')
+    if (this.host.draft()) throw new Error('Files are read-only until the first message.')
   }
 
   keepUnsaved(rel: string, edits: Omit<UnsavedEdits, 'path'> | null) {
     // The session is gone, its copies with it: nothing is put back. A draft has none to keep: nothing is edited there.
-    if (!this.disposed && !this.host.draft?.()) this.unsaved.keep(rel, edits)
+    if (!this.disposed && !this.host.draft()) this.unsaved.keep(rel, edits)
   }
 
   /** The files open in the window: `fileChanged` is told for these until the next call, or the session goes. */

@@ -57,11 +57,19 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
   const [shownFolder, setShownFolder] = useState<{ folder: string } | null>(null)
   const folders = useFolders(meta.id, states.changes, selected, shownFolder)
   const actions = useEntryActions({ sessionId: meta.id, listed: folders.listed, selected, onSelect, open: folders.openAll })
-  const editing = readOnly ? null : actions.editing
+  /** What changes the folder: nothing on a draft (`readOnly`). */
+  const edit = readOnly
+    ? undefined
+    : {
+        editing: actions.editing,
+        draft: actions.draft,
+        create: actions.create,
+        rename: (path: string, folder: boolean) => void actions.rename(path, folder),
+        remove: (path: string, folder: boolean) => void actions.remove(path, folder)
+      }
+  const editing = edit?.editing ?? null
   /** The tree is not on screen: hidden, or under the page in a narrow tab (`stacked`). */
   const covered = (stacked: boolean) => (stacked ? !!selected : listHidden)
-  const rename = (path: string, folder: boolean) => void actions.rename(path, folder)
-  const remove = (path: string, folder: boolean) => void actions.remove(path, folder)
   /** A folder of the path: it opens in the tree, which shows. */
   const showFolder = (folder: string) => {
     changeList('files', 'show')
@@ -116,12 +124,12 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           shownFolder={shownFolder}
           // From ⋯ while the tree is not on screen, the name is typed in the header.
           editing={editing && !(editing.fromMenu && covered(stacked)) ? editing : null}
-          draft={readOnly ? null : actions.draft}
+          draft={edit?.draft ?? null}
           focus={actions.focus}
           onSelect={onSelect}
-          onRename={readOnly ? undefined : rename}
-          onDelete={readOnly ? undefined : remove}
-          onCreate={readOnly ? undefined : actions.create}
+          onRename={edit?.rename}
+          onDelete={edit?.remove}
+          onCreate={edit?.create}
           sessionId={meta.id}
           chatId={ctx.chat.id}
           cwd={meta.cwd}
@@ -147,8 +155,8 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           onShowDiff={showDiff}
           editing={editing?.fromMenu && editing.path === id && (onBack ? true : listHidden) ? editing.field : null}
           focusText={actions.fresh === id}
-          onRename={readOnly ? undefined : () => void actions.rename(id, false, true)}
-          onDelete={readOnly ? undefined : () => remove(id, false)}
+          onRename={edit && (() => void actions.rename(id, false, true))}
+          onDelete={edit && (() => edit.remove(id, false))}
           readOnly={readOnly ? 'Read-only until the first message' : undefined}
           onClose={() => {
             const workspace = workspaceOf()

@@ -81,7 +81,10 @@ export interface FilePageProps {
   error?: string
   /** Under the page: facts about the file. */
   footer?: ReactNode
-  /** Why the tab lets nothing change here, said after the name ("Read-only until the first message"): no edit, no media added, no save. */
+  /**
+   * Set, the tab lets nothing change here (no edit, no media added, no save), and this is why, said after the name
+   * ("Read-only until the first message"): one prop is both the switch and the reason.
+   */
   readOnly?: string
 }
 
@@ -147,7 +150,7 @@ function prettyJson(text: string): string {
   }
 }
 
-function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, readOnly: lockedBy, file }: FilePageProps & { file: OpenFile }) {
+function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = 'file', documentMedia, mediaVersion = '', addMedia, onOpenFile, comments, onAddToChat, elsewhere, onClose, filesKey = '', version, error: tabError, footer, readOnly, file }: FilePageProps & { file: OpenFile }) {
   const name = nameOf(path)
   const view = fileView(path, mimeType)
   const { saving } = files
@@ -172,7 +175,7 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
     void action.catch((err) => setFailed(errorMessage(err)))
   }
   const save = useCallback(() => void files.save(id), [files, id])
-  useEffect(() => (saving === 'manual' && !lockedBy ? registerSaveHost(save) : undefined), [saving, lockedBy, save])
+  useEffect(() => (saving === 'manual' && !readOnly ? registerSaveHost(save) : undefined), [saving, readOnly, save])
 
   // ---- the editor ----------------------------------------------------------------------------
 
@@ -338,12 +341,12 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
   const findSlot = (bar: ReactNode) => <div className="pointer-events-none absolute inset-0 z-20">{bar}</div>
   const pretty = saving === 'never' && fileExtension(name) === 'json'
   const shownText = useMemo(() => (version ? version.text : pretty ? prettyJson(file.text) : file.text), [version, pretty, file.text])
-  const readOnly = !!version || !!lockedBy || !isEditable(file, saving)
+  const locked = !!version || !!readOnly || !isEditable(file, saving)
   const viewProps = {
     name,
     text: shownText,
     revision: version ? `version ${version.id}` : `${file.revision}`,
-    readOnly,
+    readOnly: locked,
     textNow: version ? () => version.text : textNow,
     keep: version ? undefined : keep,
     showsChange,
@@ -362,7 +365,7 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
       {disk.kind === 'missing' ? `This ${noun} is no longer there` : `Not a text file · ${formatSize(disk.size)}`}
     </NotText>
   ) : other === 'markdown' && !source ? (
-    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={readOnly ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenFile={onOpenFile} />
+    <DocumentView {...viewProps} key={version ? 'version' : 'file'} imageSrc={documentMedia} mediaVersion={`${mediaVersion} ${!!file.writing}`} addMedia={locked ? undefined : addMedia} mediaSlot={mediaSlot} linkAuthor="agent" onOpenFile={onOpenFile} />
   ) : other === 'csv' && !source ? (
     <TableView name={name} text={shownText} findSlot={findSlot} />
   ) : (
@@ -376,7 +379,7 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
   const [first = [], ...rest] = header?.menu ?? []
   const own = [
     { icon: CopyIcon, label: 'Copy contents', onSelect: copyContents },
-    ...(saving === 'manual' && file.dirty && !file.theirs && !file.deleted && !readOnly ? [{ icon: Undo2Icon, label: 'Discard changes', onSelect: discard }] : [])
+    ...(saving === 'manual' && file.dirty && !file.theirs && !file.deleted && !locked ? [{ icon: Undo2Icon, label: 'Discard changes', onSelect: discard }] : [])
   ]
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -385,7 +388,7 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
           {...header}
           menu={text ? [[...own, ...first], ...rest] : header.menu}
           onMenuClosed={onMenuClosed}
-          status={lockedBy ? <ReadOnlyBadge why={lockedBy} /> : saving === 'manual' && text && <SaveChip file={file} onSave={() => (save(), goOn())} />}
+          status={readOnly ? <ReadOnlyBadge why={readOnly} /> : saving === 'manual' && text && <SaveChip file={file} onSave={() => (save(), goOn())} />}
           source={other && !compared ? { shown: source, onToggle: toggleSource } : undefined}
           comments={takesComments ? { open: comments.list.filter((c) => c.status !== 'resolved').length, shown: panel.shown, onToggle: panel.toggle } : undefined}
         />
