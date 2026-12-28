@@ -20,8 +20,8 @@ Agreed with the product owner:
 4. A tool is written once: the app's pages and the agent call the same function.
 5. Nothing runs by itself: "Set up tests" puts a skill in the message box, the user sends it.
 
-6. Testing is **one view**, in which the user switches between test cases and test results. No sidebar view: it needs a
-   repository.
+6. Testing is **one view**, in which the user switches between test cases and test results. No sidebar view: it belongs to a
+   project's sessions. It is in every project, a Git repository or not: in an empty folder, set-up starts the repository.
 7. Where an app shows is **its views**: the app says which places it allows, the Install dialog places the first view.
 8. An app's skills are named after the installation (`testing:set-up`) and have their own tab on its page, not at install.
    Built-in and app skills are read-only pages with Duplicate to customize.
@@ -205,7 +205,8 @@ shows in the next.
 - A sessions view can name several projects: `AppView.projects`, the saved `project` read as a list of one; unset = all.
 - The tools and skills of an app that only allows sessions are there where it has a view; removing it stops its jobs there, and
   a call from a chat started before is refused with that reason. Other apps' tools stay in every chat, as today.
-- Where Testing is already installed, its view is in all projects that are repositories.
+- Where Testing is already installed, its view is in all projects. Testing does not ask for `repository` (DUC-1620: hidden
+  in a project made from an empty folder, its set-up, which starts the repository, could not be reached).
 
 With this, no app decides when its tab shows, so the earlier idea of `viewsFor(session)` is dropped.
 
