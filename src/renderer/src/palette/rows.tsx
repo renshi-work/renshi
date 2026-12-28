@@ -47,7 +47,7 @@ import { SETTINGS_PAGES, allSettingRows, pageLabel, rowPage } from '@/settings/p
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
 import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
-import { launchFooter, launchItems, type LaunchDisabled, type LaunchItem } from '@/workspace/pills'
+import { draftWorkspace, launchFooter, launchItems, type LaunchDisabled, type LaunchItem } from '@/workspace/pills'
 import { AddSiteViewIcon, listedSiteViews } from '../../../features/browsers/renderer'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
@@ -152,7 +152,7 @@ export function openRows({ unoffered, views, settings, active, newPage }: Pick<R
   if (!session) return []
   const runScript = settings.projects[session.project]?.runScript?.trim()
   const siteViews = listedSiteViews(settings, session.project)
-  const items = launchItems({ unoffered, appViews: views, siteViews, withRun: !!runScript, ...(session.draft && { draft: { separateCopy: session.draft.separate } }) })
+  const items = launchItems({ unoffered, appViews: views, siteViews, withRun: !!runScript, ...(session.draft && { draft: draftWorkspace(session.draft) }) })
   const row = (item: LaunchItem<DynamicWorkspaceTab>): PaletteRow => {
     const icon = <LaunchItemIcon item={item} />
     switch (item.kind) {
@@ -274,20 +274,9 @@ function shortcutRows(state: PaletteState, labels: Partial<Record<keyof typeof S
   })
 }
 
-/** The commands with no key of their own on the session on screen. */
-function sessionRows({ active, openInApps, settings, draft, browserShown, pageView }: RowSources, browserTools: boolean): PaletteRow[] {
-  if (!active) return []
-  const preferred = preferredOpenInApp(openInApps, settings.openInApp)
-  const { unread } = sessionStatus(active)
+/** The browser's commands with no key of their own, on the session on screen or the new session page. */
+function browserRows({ browserShown, pageView }: RowSources, browserTools: boolean): PaletteRow[] {
   return [
-    commandRow({ id: 'cmd:copyLastAnswer', area: 'chat', label: 'Copy last answer', keywords: ['clipboard', 'reply', 'response', 'markdown'], icon: <CopyIcon />, command: { type: 'copy-last-answer' } }),
-    commandRow({ id: 'cmd:branchLastAnswer', area: 'chat', label: 'New chat from last answer', keywords: ['branch', 'fork', 'tab', 'conversation'], icon: <GitBranchIcon />, command: { type: 'branch-last-answer' } }),
-    ...(draft
-      ? [commandRow({ id: 'cmd:draftTestCases', area: 'chat', label: 'Draft test cases…', keywords: ['skill', 'artifact', 'given when then'], icon: <SparklesIcon />, command: { type: 'compose', text: draft } })]
-      : []),
-    ...closedChats(active).map((c) =>
-      commandRow({ id: `reopen:${c.id}`, area: 'chat', label: `Reopen ${c.name}`, keywords: ['closed chat', 'tab', 'restore'], icon: <HistoryIcon />, command: { type: 'reopen-chat', chatId: c.id } })
-    ),
     ...(browserTools || browserShown
       ? [
           commandRow({ id: 'cmd:reloadPage', area: 'browser', label: 'Reload page', keywords: ['browser', 'refresh'], icon: <RotateCwIcon />, command: { type: 'reload-page' } }),
@@ -313,7 +302,26 @@ function sessionRows({ active, openInApps, settings, draft, browserShown, pageVi
             command: { type: 'add-site-view' }
           })
         ]
+      : [])
+  ]
+}
+
+/** The commands with no key of their own on the session on screen. */
+function sessionRows(src: RowSources, browserTools: boolean): PaletteRow[] {
+  const { active, openInApps, settings, draft } = src
+  if (!active) return []
+  const preferred = preferredOpenInApp(openInApps, settings.openInApp)
+  const { unread } = sessionStatus(active)
+  return [
+    commandRow({ id: 'cmd:copyLastAnswer', area: 'chat', label: 'Copy last answer', keywords: ['clipboard', 'reply', 'response', 'markdown'], icon: <CopyIcon />, command: { type: 'copy-last-answer' } }),
+    commandRow({ id: 'cmd:branchLastAnswer', area: 'chat', label: 'New chat from last answer', keywords: ['branch', 'fork', 'tab', 'conversation'], icon: <GitBranchIcon />, command: { type: 'branch-last-answer' } }),
+    ...(draft
+      ? [commandRow({ id: 'cmd:draftTestCases', area: 'chat', label: 'Draft test cases…', keywords: ['skill', 'artifact', 'given when then'], icon: <SparklesIcon />, command: { type: 'compose', text: draft } })]
       : []),
+    ...closedChats(active).map((c) =>
+      commandRow({ id: `reopen:${c.id}`, area: 'chat', label: `Reopen ${c.name}`, keywords: ['closed chat', 'tab', 'restore'], icon: <HistoryIcon />, command: { type: 'reopen-chat', chatId: c.id } })
+    ),
+    ...browserRows(src, browserTools),
     ...openInApps
       .filter((app) => app.id !== preferred?.id)
       .map((app) =>
@@ -473,11 +481,14 @@ export function paletteRows(src: RowSources): PaletteRow[] {
   const { active, settings } = src
   const chat = active && activeChat(active)
   const open = active ? openChats(active).length : 0
-  const browserTools = !!chat && hasAppTools(chatProfile(settings, chat))
+  // The new session page's chat too: its browsers act as a session's.
+  const browsing = active ?? src.newPage
+  const browserTools = !!browsing && hasAppTools(chatProfile(settings, activeChat(browsing)))
   const preferred = preferredOpenInApp(src.openInApps, settings.openInApp)
   const commands = shortcutRows(
     {
       session: !!active,
+      draft: !!src.newPage,
       running: chat?.status === 'running',
       chats: open > 1,
       closable: !!chat && chatClosable(chat, open),
@@ -502,7 +513,7 @@ export function paletteRows(src: RowSources): PaletteRow[] {
     // Held back by the + menu until they hold something, yet found by name.
     ...(active ? WORKSPACE_TABS.filter((tab) => src.unoffered.includes(tab) && !src.absent.includes(tab)).map(tabRow) : []),
     ...commands,
-    ...sessionRows(src, browserTools),
+    ...(active ? sessionRows(src, browserTools) : src.newPage ? browserRows(src, browserTools) : []),
     ...appRows(src),
     ...sessionListRows(src),
     ...chatRows(active),

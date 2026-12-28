@@ -58,6 +58,7 @@ import {
   TERMINAL_PILL,
   browserPill,
   draftPillDisabled,
+  type DraftWorkspace,
   launchItems,
   launcherShows,
   launcherShowsNames,
@@ -180,7 +181,7 @@ function OpenWorkspacePanel({
   // The new session page: what waits for the first message opens no pill, whatever asks (`draftPillDisabled`).
   const isDraft = !!meta.draft
   const separateCopy = !!meta.draft?.separate
-  const draft = useMemo(() => (isDraft ? { separateCopy } : undefined), [isDraft, separateCopy])
+  const draft = useMemo((): DraftWorkspace | undefined => (isDraft ? { separateCopy } : undefined), [isDraft, separateCopy])
   const open = useCallback(
     (key: PillKey) => {
       if (draft && draftPillDisabled(key, draft, (k) => !!extraTabs.find((t) => t.value === k)?.needsSession)) return

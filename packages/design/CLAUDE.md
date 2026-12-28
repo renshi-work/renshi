@@ -46,7 +46,7 @@ Ours, on top of shadcn's:
   `section`; `Item` `row` / `row-link`.
 - `Toggle`: variants `find`, `solid`; sizes `xs`, `icon-xs`, `icon-sm`.
 - `Empty` `outline`, `EmptyMedia` `icon-lg`, `EmptyTitle` and `EmptyDescription` `size`; `CommandEmpty` `size="sm"`,
-  `Command` `outline`; `Badge` `size="count"`.
+  `Command` `outline`, `CommandItem` `unavailable` (greyed, still reached by the arrows); `Badge` `size="count"`.
 - `TraceTitle` `strong` / `mono`, `TraceDescription` `mono`; `BubbleContent` `sent`; `CodeBlock` `surface="card"`.
 
 ## Theme

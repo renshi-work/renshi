@@ -21,8 +21,10 @@ groups; from the first letter, one ranked list without groups. Everything it lis
   given the keyboard first: a cross-origin frame's `focus()` works only while it has it.
 - A command's name starts with what it does ("Open changes"), as in the menus and Settings → Keyboard shortcuts.
 - A row that cannot run here (`unavailable`: an app's view outside a repository) is found by typing only, greyed, saying
-  why in place of its keys.
+  why in place of its keys. Greyed rows are `CommandItem`'s `unavailable`, not cmdk's `disabled`: the arrows reach them,
+  Enter does nothing, and their words (or the group's foot, by `aria-describedby`) say they are unavailable.
 - The new session page (App's `draft`, never `active`, so no session's rows): the context line is project › "New
-  session"; it opens on Open (every row of its + menu, `launchItems` with the draft) then Start. What comes with the
-  first message is `disabled`: greyed, never picked, no words or keys of its own; the group (and a typed list holding
-  one) ends with `launchFooter`'s muted line (`groupFooter`). A greyed pick is not shown in Recent.
+  session"; it opens on Open (every row of its + menu, `launchItems` with the draft) then Start. Its browsers take the
+  browser commands as a session's. What comes with the first message is `disabled`: greyed, never picked, no words or
+  keys of its own; the group (and a typed list holding one) ends with `launchFooter`'s muted line (`groupFooter`). A
+  greyed pick is not shown in Recent.

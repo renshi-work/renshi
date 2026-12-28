@@ -18,7 +18,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 
 ## The browser's full screen
 
-- `full-screen.ts` (pure parts tested): one launch-only flag `{ sessionId, browserId, chatId }`. Entering and
+- `full-screen.ts`: one launch-only flag `{ sessionId, browserId, chatId }`. Entering and
   leaving write no pref and dispatch nothing to the pills: App hides the sidebar, `SessionView` the bar and the chat
   (mounted; the chat's panel leaves the row's flow, the split untouched), so leaving restores the layout as it was.
 - `keepsFullScreen` ends it when another pill, another chat or no browser shows; leaving the session unmounts it. ⌘B
@@ -57,7 +57,7 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   browser's submenu, the tabs, the views, Terminal, Run with their keys). No tooltips on the bar.
 - The row scrolls, All tabs and the + outside it. While it overflows, its sides with more fade over 24 px (`scroll-px`
   keeps a pill brought into view clear) and All tabs (`AllTabsMenu`) lists every open pill. `rowOverflow`
-  (`row-overflow.ts`, tested) decides both, counting All tabs' width.
+  (`row-overflow.ts`) decides both, counting All tabs' width.
 - `WorkspaceLauncher`: a card at the chat pane's right, a list titled "Workspace" until the conversation starts (`sessionStarted`, not `sessionMovable`) and a rail of icons after
   (named in tooltips), the chevron switching; ↑/↓, ↵. The transcript keeps clear of it
   (`launcherGap`): 48 px for the rail in a pane under 864 px, 192 px for the list under 1152 px.
@@ -76,14 +76,14 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
 
 ## The new session page
 
-A draft (`SessionMeta.draft`, ADR 0009) mounts the same `WorkspacePanel`, so Send remounts nothing.
-`launchItems`' `draft` lists every row, the empty Captures, Downloads and Uploads too, but opens only New browser, the
+A draft (`SessionMeta.draft`, ADR 0009) mounts the same `WorkspacePanel`: Send remounts nothing.
+`launchItems`' `draft` lists every row, empty Captures, Downloads and Uploads too, but opens only New browser, the
 views (not one that `needsSession`) and Files without a separate copy. The rest are greyed (`aria-disabled`, in the
-keyboard order), why said once at the foot of the list and the + menu (`launchFooter`; the rail's to screen readers
-only); `draftPillDisabled` refuses their pills however asked.
+keyboard order), why said once at the foot of the list and + menu (`launchFooter`; the rail's to screen readers
+only); `draftDisabled` refuses them as pills and requests too (`draftPillDisabled`, `draftTakes`).
 
 ## The Context tab
 
 `ContextPanel` shows what the chat's agent knows now (`chatsClient.context`, `docs/adr/0010-agents-are-told-what-changed.md`):
-`pending` on top ("1 change goes with your next message", `context-text.ts`, tested), then the briefing, variables, skills
+`pending` on top ("1 change goes with your next message", `context-text.ts`), then the briefing, variables, skills
 and files. It reads again on the chat's `context` event and on settings changes, keeping what it shows until the answer.

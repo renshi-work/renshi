@@ -214,6 +214,39 @@ export function launcherGap(
  */
 export type LaunchDisabled = 'first-message' | 'separate-copy'
 
+/** The new session page (docs/adr/0009) as what opens on it reads it: `separateCopy` when it will work in a separate copy. */
+export interface DraftWorkspace {
+  separateCopy: boolean
+}
+
+/** A draft's `DraftWorkspace`, from its meta's `draft`. */
+export const draftWorkspace = (draft: { separate: boolean }): DraftWorkspace => ({ separateCopy: draft.separate })
+
+/**
+ * What asks to open on a draft: a browser (New browser, a site view, one of its browsers, a browser command), an app's
+ * view (`needsSession`: one that waits for its session), a fixed tab, or the Terminal (Run too).
+ */
+export type DraftOpening = { kind: 'browser' } | { kind: 'view'; needsSession?: boolean } | { kind: 'tab'; tab: WorkspaceTab } | { kind: 'terminal' }
+
+/**
+ * What opens on the new session page, the one rule the launcher's and the + menu's rows (`launchItems`), its pills
+ * (`draftPillDisabled`) and App's requests (`draftTakes`) read: its browsers, the views but an app's that waits for its
+ * session, and Files while no separate copy is chosen. Undefined: it opens; else why not.
+ */
+export function draftDisabled(opening: DraftOpening, draft: DraftWorkspace): LaunchDisabled | undefined {
+  switch (opening.kind) {
+    case 'browser':
+      return undefined
+    case 'view':
+      return opening.needsSession ? 'first-message' : undefined
+    case 'tab':
+      if (opening.tab !== 'files') return 'first-message'
+      return draft.separateCopy ? 'separate-copy' : undefined
+    case 'terminal':
+      return 'first-message'
+  }
+}
+
 /** A row of the launcher and of the + menu; `disabled`: drawn greyed, never launched (only on a draft). */
 export type LaunchItem<V> = (
   | { kind: 'new-browser' }
@@ -247,8 +280,8 @@ export function launchItems<V extends { value: string; unlisted?: boolean; unava
   /** The project's site views to list (browsers' `listedSiteViews`), in order. */
   siteViews?: readonly SiteView[]
   withRun?: boolean
-  /** The new session page's draft (docs/adr/0009): `separateCopy` when it will work in a separate copy. */
-  draft?: { separateCopy: boolean }
+  /** The new session page's (docs/adr/0009). */
+  draft?: DraftWorkspace
 }): LaunchItem<V>[] {
   const tabs = WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) }))
   const views = [
@@ -273,39 +306,37 @@ export function launchItems<V extends { value: string; unlisted?: boolean; unava
   })
 }
 
-/** Why a row cannot open on a draft, or undefined when it can. */
-function disabledInDraft<V extends { needsSession?: boolean }>(item: LaunchItem<V>, draft: { separateCopy: boolean }): LaunchDisabled | undefined {
+/** Why a row cannot open on a draft, or undefined when it can (`draftDisabled`). */
+function disabledInDraft<V extends { needsSession?: boolean }>(item: LaunchItem<V>, draft: DraftWorkspace): LaunchDisabled | undefined {
   switch (item.kind) {
     case 'new-browser':
     case 'site-view':
-      return undefined
+      return draftDisabled({ kind: 'browser' }, draft)
     case 'app':
-      return item.view.needsSession ? 'first-message' : undefined
+      return draftDisabled({ kind: 'view', needsSession: item.view.needsSession }, draft)
     case 'tab':
-      return draftPillDisabled(item.key, draft, () => false)
+      return draftDisabled({ kind: 'tab', tab: item.tab }, draft)
     case 'terminal':
     case 'run':
-      return 'first-message'
+      return draftDisabled({ kind: 'terminal' }, draft)
   }
 }
 
 /**
- * Why a pill cannot open on a draft, or undefined when it can: what `launchItems` greys, for whatever opens a pill there
- * (a shortcut, a request, a capture's link). Its browsers and the views open (`needsSession`: an app's that waits for
- * its session), Files while no separate copy is chosen.
+ * Why a pill cannot open on a draft, or undefined when it can (`draftDisabled`), for whatever opens a pill there (a
+ * shortcut, a request, a capture's link). `needsSession`: an app's view that waits for its session.
  */
-export function draftPillDisabled(key: PillKey, draft: { separateCopy: boolean }, needsSession: (key: PillKey) => boolean): LaunchDisabled | undefined {
+export function draftPillDisabled(key: PillKey, draft: DraftWorkspace, needsSession: (key: PillKey) => boolean): LaunchDisabled | undefined {
   const target = pillTarget(key)
   switch (target.kind) {
     case 'browser':
-      return undefined
+      return draftDisabled({ kind: 'browser' }, draft)
     case 'app':
-      return needsSession(key) ? 'first-message' : undefined
+      return draftDisabled({ kind: 'view', needsSession: needsSession(key) }, draft)
     case 'tab':
-      if (target.tab !== 'files') return 'first-message'
-      return draft.separateCopy ? 'separate-copy' : undefined
+      return draftDisabled({ kind: 'tab', tab: target.tab }, draft)
     case 'terminal':
-      return 'first-message'
+      return draftDisabled({ kind: 'terminal' }, draft)
   }
 }
 

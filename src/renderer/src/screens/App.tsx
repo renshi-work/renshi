@@ -9,6 +9,7 @@ import type { Project } from '../../../shared/core/projects'
 import { isNoProject } from '../../../shared/core/no-project'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import { draftWorkspace } from '@/workspace/pills'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, appEditorKey, AccountDialogs, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
@@ -418,7 +419,8 @@ export function App() {
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
     activeId: drafting ? null : activeId,
-    onSessionScreen: onSession,
+    // The new session page's too: its browsers take the menu's capture tools (`draftTakes`).
+    onSessionScreen: screen.kind === 'session',
     chat: chat && { id: chat.id, status: chat.status },
     gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
     sidebarOpen,
@@ -495,7 +497,7 @@ export function App() {
     saveFile: saveOpenFile,
     // The new session page takes what opens there (`draftTakes`); the rest comes with its first message.
     post: (request) => {
-      if (activeId && (!drafting || (openMeta?.draft && draftTakes(request, openMeta.draft)))) sessionChannel.post(activeId, request)
+      if (activeId && (!drafting || (openMeta?.draft && draftTakes(request, draftWorkspace(openMeta.draft))))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,

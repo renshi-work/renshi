@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { AppLogo, usePlaceCommands, type AppPlace } from '../../../features/apps/renderer'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
@@ -141,19 +141,21 @@ function PaletteBody({
   // What was on screen as it opened.
   const [find] = useState(() => !!findHost())
   const [save] = useState(canSaveFile)
+  // The session's browser on screen, or the new session page's: their commands are the same.
+  const [browsing] = useState(() => active ?? draft)
   const [browserShown] = useState(() => {
-    const pills = active && readPills(active.id)
+    const pills = browsing && readPills(browsing.id)
     return !!pills?.shown && !pills.hidden && pillTarget(pills.shown).kind === 'browser'
   })
   // The browser on screen is on an identity's web page the project has no view of: "Add page as a view".
   const [pageView] = useState(() => {
-    const target = browserShown && active && readPills(active.id).shown
+    const target = browserShown && browsing && readPills(browsing.id).shown
     const shown = target ? pillTarget(target) : null
-    if (!active || shown?.kind !== 'browser') return false
-    const browser = active.browsers?.find((b) => b.id === shown.id)
+    if (!browsing || shown?.kind !== 'browser') return false
+    const browser = browsing.browsers?.find((b) => b.id === shown.id)
     const url = readOpenSession()?.browsers?.[shown.id]?.url ?? ''
     const identity = browser?.kind === 'identity' ? browser.identity : undefined
-    return siteViewOffer({ identity, url, views: settings.projects[active.project]?.siteViews }).kind === 'add'
+    return siteViewOffer({ identity, url, views: settings.projects[browsing.project]?.siteViews }).kind === 'add'
   })
   const sources = useMemo(() => {
     const chat = active && activeChat(active)
@@ -199,6 +201,7 @@ function PaletteBody({
     pointer.current = at
   }
 
+  const footerId = useId()
   const run = (row: PaletteRow, group: RowGroup) => {
     // A message is not a command to repeat.
     if (group.id !== 'text') recordPick(row.id)
@@ -224,20 +227,35 @@ function PaletteBody({
         onPointerMoveCapture={onPointerMove}
         className="h-(--cmdk-list-height) max-h-144 min-h-0 transition-[height] duration-120 ease-out motion-reduce:transition-none"
       >
-        {groups.map((group) => (
-          <CommandGroup key={group.id} heading={group.heading || undefined}>
-            {group.rows.map((row) => (
-              <CommandItem key={row.id} value={`${group.id} ${row.id}`} disabled={!!row.unavailable || !!row.disabled} onSelect={() => run(row, group)}>
-                <PaletteRowContent row={row} detail={group.mixed || row.named} />
-              </CommandItem>
-            ))}
-            {group.footer?.map((line) => (
-              <p key={line} className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
-                {line}
-              </p>
-            ))}
-          </CommandGroup>
-        ))}
+        {groups.map((group) => {
+          const footer = group.footer?.map((line, i) => ({ line, id: `${footerId}-${group.id}-${i}` }))
+          return (
+            <CommandGroup key={group.id} heading={group.heading || undefined}>
+              {group.rows.map((row) => {
+                // Greyed, not cmdk's `disabled`, as the launcher and the + menu: the arrows still reach it, Enter does
+                // nothing. cmdk sets `aria-disabled` itself (true would take it out of the arrows' reach): its words
+                // say it is unavailable, its group's foot why.
+                const greyed = !!row.unavailable || !!row.disabled
+                return (
+                  <CommandItem
+                    key={row.id}
+                    value={`${group.id} ${row.id}`}
+                    unavailable={greyed}
+                    aria-describedby={row.disabled ? footer?.map((f) => f.id).join(' ') : undefined}
+                    onSelect={greyed ? undefined : () => run(row, group)}
+                  >
+                    <PaletteRowContent row={row} detail={group.mixed || row.named} />
+                  </CommandItem>
+                )
+              })}
+              {footer?.map(({ line, id }) => (
+                <p key={line} id={id} className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                  {line}
+                </p>
+              ))}
+            </CommandGroup>
+          )
+        })}
       </CommandList>
     </Command>
   )
@@ -259,6 +277,7 @@ function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean 
         </span>
       )}
       {row.unavailable && <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">{row.unavailable}</span>}
+      {row.disabled && <span className="sr-only">, unavailable</span>}
       {row.keys && !row.unavailable && !row.disabled && (
         <CommandShortcut className="shrink-0 pl-2">
           <span aria-hidden>{shortcutLabel(row.keys)}</span>

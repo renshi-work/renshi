@@ -1,4 +1,5 @@
-import type { ChatPaneRequest, SessionRequest, WorkspaceRequest } from '@/lib/workspace'
+import { isBrowserCommand, isBrowserRequest, type ChatPaneRequest, type SessionRequest, type WorkspaceRequest } from '@/lib/workspace'
+import { draftDisabled, type DraftOpening, type DraftWorkspace } from '@/workspace/pills'
 
 /** The part of a session's screen a request is for: the workspace (WorkspacePanel) or the chat pane (SessionView). */
 export type RequestTarget = 'workspace' | 'chat-pane'
@@ -11,23 +12,36 @@ export function requestTarget(request: SessionRequest): RequestTarget {
 }
 
 /**
- * What the new session page (a draft, docs/adr/0009) takes: what opens there, an app's view, a site view, a new browser
- * and Files while it works in the project folder (`separate`: a separate copy is chosen). Its other requests come with
- * the first message.
+ * What a request asks to open on the new session page (`draftDisabled` decides); null: what only a session does once
+ * its first message made it (Commit, an artifact, the chat's commands, the list layout).
  */
-export function draftTakes(request: SessionRequest, { separate }: { separate: boolean }): boolean {
+function draftOpening(request: SessionRequest): DraftOpening | null {
   switch (request.kind) {
+    // Its `needsSession` is the workspace's to know: WorkspacePanel's `open` asks again.
     case 'open-view':
-    case 'open-site-view':
-      return true
+      return { kind: 'view' }
     case 'show-tab':
-      return request.tab === 'files' && !separate
-    case 'command':
-      if (request.command.type === 'show-browser') return true
-      return request.command.type === 'show-workspace-tab' && request.command.tab === 'files' && !separate
+      return { kind: 'tab', tab: request.tab }
+    case 'open-terminal':
+      return { kind: 'terminal' }
+    case 'command': {
+      const { command } = request
+      if (isBrowserCommand(command)) return { kind: 'browser' }
+      if (command.type === 'show-workspace-tab') return { kind: 'tab', tab: command.tab }
+      return command.type === 'toggle-terminal' || command.type === 'run' ? { kind: 'terminal' } : null
+    }
     default:
-      return false
+      return isBrowserRequest(request) ? { kind: 'browser' } : null
   }
+}
+
+/**
+ * What the new session page (a draft, docs/adr/0009) takes: what opens there (`draftDisabled`), every browser command
+ * and request as in a session (a new tab, find, a capture tool…). Its other requests come with the first message.
+ */
+export const draftTakes = (request: SessionRequest, draft: DraftWorkspace): boolean => {
+  const opening = draftOpening(request)
+  return !!opening && !draftDisabled(opening, draft)
 }
 
 export interface SessionChannel {
