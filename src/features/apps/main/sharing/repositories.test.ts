@@ -105,3 +105,20 @@ describe('a license file', () => {
     expect(apps.map((a) => [a.slug, a.licenseFile])).toEqual([['ado', undefined]])
   })
 })
+
+describe('a push the host refuses', () => {
+  it('reads as the host’s refusal, its words kept whole', async () => {
+    const { hostRefusal } = await import('./problems')
+    const address = emptyRepository()
+    const hook = join(address.url.slice('file://'.length), 'hooks', 'pre-receive')
+    writeFileSync(hook, '#!/bin/sh\necho "GH006: Protected branch update failed for refs/heads/main." >&2\nexit 1\n', { mode: 0o755 })
+    const err = await publish(address, 'ado').then(
+      () => undefined,
+      (e: unknown) => e
+    )
+    expect(err).toBeInstanceOf(Error)
+    const refused = hostRefusal(err, address)
+    expect(refused.message).toMatch(/does not take changes straight to its main branch/)
+    expect(refused.details).toContain('GH006: Protected branch update failed for refs/heads/main.')
+  })
+})

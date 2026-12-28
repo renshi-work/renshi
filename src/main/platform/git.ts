@@ -355,12 +355,16 @@ export const OFFLINE =
 /** Why the GitHub CLI is not ready. */
 export type GithubProblem = 'missing' | 'signed-out' | 'expired' | 'offline'
 
-/** Why gh failed, from its words; an unknown failure counts as signed out (signing in fixes most). */
-export function ghProblem(message: string): Exclude<GithubProblem, 'missing'> {
+/** Why gh failed, when its words say so: no network, a sign-in expired or revoked, or none. */
+export function knownGhProblem(message: string): Exclude<GithubProblem, 'missing'> | undefined {
   if (OFFLINE.test(message)) return 'offline'
   if (/HTTP 401|Bad credentials/i.test(message)) return 'expired'
-  return 'signed-out'
+  if (/gh auth login|GH_TOKEN environment variable|not logged in/i.test(message)) return 'signed-out'
+  return undefined
 }
+
+/** The same, an unknown failure counting as signed out (signing in fixes most). */
+export const ghProblem = (message: string): Exclude<GithubProblem, 'missing'> => knownGhProblem(message) ?? 'signed-out'
 
 let signedIn: Promise<{ login: string } | { problem: GithubProblem }> | null = null
 

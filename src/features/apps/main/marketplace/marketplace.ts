@@ -12,6 +12,7 @@ import {
   type AppManifest,
   type AppPublishDraft,
   type AppPublishResult,
+  type AppRefusal,
   type AppRepository,
   type AppRepositoryInfo,
   appSlug,
@@ -28,7 +29,7 @@ import {
 } from '../../shared'
 import type { AppInstallation, AppSource } from '../../shared'
 import { ghInstallHint, isRecord, readJson, writeJsonAtomic } from '../../../../main/platform'
-import { gh, git, githubSignIn, githubSlug, githubUser } from '../../../../main/platform/git'
+import { gh, git, githubSignIn, githubSlug, githubUser, knownGhProblem } from '../../../../main/platform/git'
 import { applySettingsAction, appsHost, getSettings } from '../host'
 import { buildApp as compileApp, iconData, manifestFile, readManifest, readStrictManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
@@ -38,6 +39,7 @@ import { checkKeysIn, saveAppKeys, savedKeyValues, withScratchData } from '../ke
 import { appJobsEnded, withFreshServer } from '../server/server'
 import { appCommit, appDir, archiveApp, commitApp, commitHandEdits, copyAppFiles, includedAppsDir, newUserAppId, publishable, publishedFiles, sameFiles, stageApp, stageDownload, swapApp, userAppsDir, writeFiles } from '../sharing/folders'
 import { isLicenseFile, isUnreviewed } from './facts'
+import { gitMissing, hostRefusal, hostWords, problemOf } from '../sharing/problems'
 import { changedMigration, nextMigration, prepareMigration, triedMigrations, tryMigrations, type PreparedMigration } from '../data/migrations'
 import {
   addressOf,
@@ -46,15 +48,14 @@ import {
   forgetRepository,
   hasVersion,
   headCommit,
-  hostWords,
   inTurn,
   isNewer,
   isPublic,
   isUnchanged,
   parseAddress,
-  problemOf,
   pruneRepositories,
   type PublishedApp,
+  type RepositoryAddress,
   pushVersion,
   readApps,
   readFiles,
@@ -489,6 +490,35 @@ export async function updateApp(appId: string, keys: Record<string, string> = {}
 /** Why nothing was installed or published, in words for the user. */
 class Refused extends Error {}
 
+/**
+ * The app's own files are not fit to go out: `problem` alone, the button "Fix with the agent" asking for the rest
+ * (Share, Publish); `message` ends with what to ask the agent (Install).
+ */
+class NotReady extends Refused {
+  constructor(
+    readonly problem: string,
+    ask: string
+  ) {
+    super(`${problem}${problem.includes('\n') ? '\n' : ' '}${ask}`)
+  }
+}
+
+/** A refusal's line, ending with `ending` after its first line: a list (skills) stays under it. */
+function refusal(message: string, ending: string, more: Omit<AppRefusal, 'ok' | 'problem' | 'message'> = {}): AppRefusal {
+  const [first, ...rest] = message.trim().split('\n')
+  return { ok: false, problem: 'refused', message: [`${first.replace(/[.:]?$/, '.')} ${ending}`, ...rest].join('\n'), ...more }
+}
+
+/** Why a share or publish failed, for what is not the repository's access: the result, else undefined. */
+function failure(err: unknown, address: RepositoryAddress, verb: 'sharing' | 'publishing'): AppRefusal | undefined {
+  const ending = verb === 'sharing' ? 'Nothing was shared.' : 'Nothing was changed.'
+  if (err instanceof NotReady) return refusal(err.problem, ending, { fix: err.problem })
+  if (err instanceof Refused) return refusal(err.message, ending)
+  if (err instanceof RepositoryMoved) return refusal(`${address.name} changed while Renshi was ${verb}`, ending, { action: 'again' })
+  if (gitMissing(err)) return refusal('Sharing needs Git', ending, { action: 'install-git' })
+  return undefined
+}
+
 // ---- the user's own apps --------------------------------------------------------------------------
 
 /**
@@ -499,28 +529,28 @@ async function assertReady(dir: string, installations: AppInstallation[], of?: A
   try {
     readStrictManifest(dir)
   } catch (err) {
-    throw new Refused(`${errorMessage(err)}\nAsk the agent to fix it.`)
+    throw new NotReady(errorMessage(err), 'Ask the agent to fix it.')
   }
   const { problems } = readAppSkills(dir)
-  if (problems.length) throw new Refused(`Its skills need fixing:\n${problems.map((p) => `- ${p}`).join('\n')}\nAsk the agent to fix them.`)
+  if (problems.length) throw new NotReady(`Its skills need fixing:\n${problems.map((p) => `- ${p}`).join('\n')}`, 'Ask the agent to fix them.')
   const next = await nextMigration(dir).catch((err) => {
     console.warn(`Tables of ${dir}:`, err)
-    throw new Refused('Its schema.ts does not work. Ask the agent to check it again.')
+    throw new NotReady('Its schema.ts does not work.', 'Ask the agent to check it again.')
   })
-  if (next) throw new Refused('This app’s tables changed since the agent last checked it. Ask the agent to check it again.')
+  if (next) throw new NotReady('This app’s tables changed since the agent last checked it.', 'Ask the agent to check it again.')
   const { build, server } = await compileApp(dir)
-  if (build.error) throw new Refused('The app does not compile. Ask the agent to check it again.')
+  if (build.error) throw new NotReady('The app does not compile.', 'Ask the agent to check it again.')
   try {
     // Loaded once in a throwaway child, as its installations will load it.
     if (server) await withScratchData((data) => withFreshServer(data, server, undefined, async () => {}, of))
   } catch (err) {
     // Only a file it lacks: anything else may be the missing data's doing.
     const { code, message } = err as NodeJS.ErrnoException
-    if (code === 'ENOENT' || code === 'MODULE_NOT_FOUND') throw new Refused(`The app needs a file that is not part of it (${message.split('\n')[0]}). Ask the agent to fix it.`)
+    if (code === 'ENOENT' || code === 'MODULE_NOT_FOUND') throw new NotReady(`The app needs a file that is not part of it (${message.split('\n')[0]}).`, 'Ask the agent to fix it.')
   }
   for (const found of installations) {
     if (tryMigrations(dir, appDataDir({ kind: 'installation', installationId: found.id }), appDir(found.app))) {
-      throw new Refused(`This update does not work with the data of “${found.name}”. Ask the agent to check the app again.`)
+      throw new NotReady(`This update does not work with the data of “${found.name}”.`, 'Ask the agent to check the app again.')
     }
   }
 }
@@ -768,10 +798,10 @@ function assertNoSecrets(files: Map<string, Buffer>) {
     .filter((v) => v.value.length >= 8)
   const keys = savedKeyValues().filter((v) => v.length >= 8)
   for (const [path, content] of files) {
-    if (keys.some((key) => content.includes(key))) throw new Refused(`${path} contains the key of one of your apps. Ask the agent to take it out.`)
-    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\\nr]+[\w+/=]{16}/.test(String(content))) throw new Refused(`${path} contains a private key. Ask the agent to take it out.`)
+    if (keys.some((key) => content.includes(key))) throw new NotReady(`${path} contains the key of one of your apps.`, 'Ask the agent to take it out.')
+    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\\nr]+[\w+/=]{16}/.test(String(content))) throw new NotReady(`${path} contains a private key.`, 'Ask the agent to take it out.')
     const variable = variables.find((v) => content.includes(v.value))
-    if (variable) throw new Refused(`${path} contains the value of ${variable.key}. Ask the agent to take it out, or mark the variable as not secret.`)
+    if (variable) throw new NotReady(`${path} contains the value of ${variable.key}.`, 'Ask the agent to take it out, or mark the variable as not secret.')
   }
 }
 
@@ -796,10 +826,10 @@ export async function shareOwners(project?: string): Promise<AppShareOwners | Ap
 
 /** Shares one of the user's own apps under `name` (the name the user sees it under; default: its manifest's). */
 export async function shareApp(appId: string, target: AppShareTarget, name?: string): Promise<AppShareResult> {
-  const nothing = (message: string) => ({ ok: false as const, problem: 'refused' as const, message: `${message.replace(/\.?$/, '.')} Nothing was shared.` })
+  const nothing = (message: string) => refusal(message, 'Nothing was shared.')
   if (!appId.startsWith(`${USER_PUBLISHER}/`)) throw new Error('Only your own apps can be shared.')
   const address = parseAddress(target.kind === 'new' ? `${target.owner}/${target.name}` : target.address)
-  if (!address) return nothing('That is not the address of a Git repository')
+  if (!address) return nothing('That is not a Git address')
   if (sharing.has(appId)) return nothing('This app is being shared')
   sharing.add(appId)
   try {
@@ -813,7 +843,7 @@ async function shareTo(
   appId: string,
   target: AppShareTarget,
   address: NonNullable<ReturnType<typeof parseAddress>>,
-  nothing: (message: string) => Extract<AppShareResult, { problem: 'refused' }>,
+  nothing: (message: string) => AppRefusal,
   named?: string
 ): Promise<AppShareResult> {
   const dir = appDir(appId)
@@ -829,10 +859,13 @@ async function shareTo(
       try {
         await gh(['repo', 'create', `${target.owner}/${target.name}`, `--${target.visibility}`], 60_000)
       } catch (err) {
-        if (/name already exists/i.test(errorMessage(err))) return { ok: false, problem: 'exists', name: address.name }
-        const problem = await problemOf(err, address)
-        if (problem?.problem === 'offline') return { ok: false, ...problem }
-        throw new Refused(githubWords(err))
+        const message = errorMessage(err)
+        if (/name already exists/i.test(message)) return { ok: false, problem: 'exists', name: address.name }
+        // A sign-in that expired since the dialog opened reads as one.
+        const why = knownGhProblem(message)
+        if (why === 'offline') return { ok: false, problem: 'offline' }
+        if (why) return { ok: false, problem: 'access', name: address.name, github: true, cause: 'signed-out', details: message }
+        return { ...nothing(`GitHub did not create ${address.name}`), details: githubWords(err) }
       }
     }
     const done = await inTurn(address.id, async () => {
@@ -840,7 +873,7 @@ async function shareTo(
         const branch = await refresh(address)
         if (target.kind === 'existing' && !target.public && getState().repositories[address.id]?.public) return null
         const taken = await takenNames(address.id)
-        if (!taken) throw new Refused(`${address.name} holds one app and no room for others`)
+        if (!taken) throw new Refused(`${address.name} holds one app and has no room for another`)
         // A repository made for it is the app itself; elsewhere it takes a folder (`appSlug` never yields `ROOT_APP` there).
         const base = appSlug(name) === ROOT_APP ? 'my-app' : appSlug(name)
         let slug = target.kind === 'new' && !taken.size ? ROOT_APP : base
@@ -881,10 +914,15 @@ async function shareTo(
     }
   } catch (err) {
     if (pushed) return { ok: false, problem: 'refused', message: `${name} was shared, but this computer still runs your own one: ${errorMessage(err)}` }
-    if (err instanceof Refused) return nothing(err.message)
-    if (err instanceof Unlisted) return { ok: false, problem: 'refused', message: `${address.name} has the app’s files, but refused its version (${err.message}): nobody can install it.` }
+    const failed = failure(err, address, 'sharing')
+    if (failed) return failed
+    if (err instanceof Unlisted) {
+      return { ok: false, problem: 'refused', message: `${address.name} has the app’s files, but refused its version: nobody can install it.`, details: err.message, action: 'again' }
+    }
     const problem = await problemOf(err, address)
-    return problem ? { ok: false, ...problem } : nothing(hostWords(err))
+    if (problem) return { ok: false, ...problem }
+    const { message, ...refused } = hostRefusal(err, address)
+    return { ...nothing(message), ...refused }
   }
 }
 
@@ -928,7 +966,7 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
   const source = { sessionId, artifactId }
   const { known, repository, slug } = artifactOf(sessionId, artifactId)
   const address = addressOf(repository)
-  const refused = (message: string): AppPublishResult => ({ ok: false, problem: 'refused', message: `${message.replace(/\.?$/, '.')} Nothing was changed.` })
+  const refused = (message: string) => refusal(message, 'Nothing was changed.')
   try {
     const dir = appFolder({ kind: 'artifact', ...source })
     const { name } = readManifest(dir)
@@ -943,7 +981,7 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
         const files = publishedFiles(dir, { version: next, author: latest.author, system: isAllowed({ kind: 'artifact', ...source }) })
         await assertPublishable(known.app, files, next, { kind: 'artifact', ...source })
         const broken = changedMigration(await readFiles(repository.id, slug), files)
-        if (broken) throw new Refused(`${broken} already ran on people’s data and was changed. Ask the agent to put it back`)
+        if (broken) throw new NotReady(`${broken} already ran on people’s data and was changed.`, 'Ask the agent to put it back.')
         try {
           const commit = await pushVersion(repository, branch, { slug, version: next, files, news, title: `${name} ${next}`, user })
           return { commit, version: next }
@@ -962,13 +1000,16 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
     changed()
     return { ok: true, version }
   } catch (err) {
-    if (err instanceof Refused) return refused(err.message)
+    const failed = failure(err, address, 'publishing')
+    if (failed) return failed
     if (err instanceof Unlisted) {
       setArtifactApp(source, { app: known.app, base: err.commit })
-      return { ok: false, problem: 'refused', message: `${address.name} has the changes, but refused the new version (${err.message}): nobody is offered it yet. Publish again.` }
+      return { ok: false, problem: 'refused', message: `${address.name} has the changes, but refused the new version: nobody is offered it yet.`, details: err.message, action: 'again' }
     }
     const problem = await problemOf(err, address)
-    return problem ? { ok: false, ...problem } : refused(hostWords(err))
+    if (problem) return { ok: false, ...problem }
+    const { message, ...more } = hostRefusal(err, address)
+    return { ...refused(message), ...more }
   }
 }
 

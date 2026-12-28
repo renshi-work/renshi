@@ -724,8 +724,20 @@ export interface AppRepositoryInfo extends AppRepository {
   lost?: boolean
 }
 
-/** Why a repository could not be reached. `login`: the GitHub account that was refused. */
-export type AppRepositoryProblem = { problem: 'offline' } | { problem: 'access'; name: string; login?: string; github: boolean }
+/**
+ * Why a repository could not be reached. `login`: the GitHub account that was refused; `cause` (GitHub only): no
+ * account signed in, no such repository (or one it cannot see), or one it can only read; `host`: another host's name;
+ * `details`: Git's own words.
+ */
+export type AppRepositoryProblem =
+  | { problem: 'offline' }
+  | { problem: 'access'; name: string; login?: string; github: boolean; cause?: 'signed-out' | 'not-found' | 'read-only'; host?: string; details?: string }
+
+/**
+ * Nothing was shared or changed, and `message` says why. `details`: the host's whole words; `fix`: the problem, for the
+ * agent to fix; `action`: what may help, trying again or installing Git.
+ */
+export type AppRefusal = { ok: false; problem: 'refused'; message: string; details?: string; fix?: string; action?: 'again' | 'install-git' }
 
 /** What a link holds (Add from link, as it is pasted). */
 export type AppLinkResult = { name: string; apps: Pick<AppListing, 'id' | 'manifest' | 'icon'>[] } | { problem: 'none' } | AppRepositoryProblem
@@ -754,7 +766,7 @@ export type AppShareResult =
   /** Anyone can read that repository: the user has to say so (`AppShareTarget.public`). */
   | { ok: false; problem: 'public'; name: string }
   | ({ ok: false } & AppRepositoryProblem)
-  | { ok: false; problem: 'refused'; message: string }
+  | AppRefusal
 
 /** What the Publish dialog starts with: the number Renshi gives it, and the agent's "What's new". */
 export interface AppPublishDraft {
@@ -767,7 +779,7 @@ export type AppPublishResult =
   | { ok: true; version: string }
   | { ok: false; problem: 'behind'; version?: string; by: string; at: number }
   | ({ ok: false } & AppRepositoryProblem)
-  | { ok: false; problem: 'refused'; message: string }
+  | AppRefusal
 
 /** A name for an app's folder and id: lower case, dashes. */
 export function appSlug(name: string): string {
