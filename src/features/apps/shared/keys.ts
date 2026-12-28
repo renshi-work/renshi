@@ -1,4 +1,4 @@
-import { INCLUDED_PUBLISHER, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
+import { appServer, connectorOf, INCLUDED_PUBLISHER, isOwnServer, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
 import { mailServerLabel, mailServerOf, sameMailServer, type MailProtocol, type MailServer } from './mail'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
@@ -26,6 +26,26 @@ export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKey
   const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : isPackageServer(server) ? Object.values(server.env ?? {}) : []
   const named = new Set(texts.flatMap(placeholders))
   return defs.filter((def) => named.has(def.name) && !fillsEmpty(def))
+}
+
+/**
+ * Whether a holder gives the agents one of its app's servers, as far as its state says: on, found at its address, its key
+ * not refused, every key it names entered. One not listed yet counts as given.
+ */
+export function serverGiven(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): boolean {
+  const def = appServer(manifest, name)
+  const state = connectorOf(found, name)
+  if (!def || state?.off || state?.error === 'missing' || state?.error === 'refused') return false
+  return serverKeys(def, manifest?.keys).every((key) => found?.keys?.includes(key.name))
+}
+
+/**
+ * The vendor's server an own server stands in for (`AppOwnServerDef.insteadOf`) when that one is given: the chats then
+ * leave the own one out. Undefined while the own one is in use, or for any other server.
+ */
+export function standingAside(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): string | undefined {
+  const def = appServer(manifest, name)
+  return def && isOwnServer(def) && def.insteadOf && serverGiven(manifest, found, def.insteadOf) ? def.insteadOf : undefined
 }
 
 /** The key that stands for all of them when they are checked together: what is refused, or connected. */

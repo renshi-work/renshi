@@ -15,12 +15,14 @@ import {
   isRemoteServer,
   serverService,
   siteOf,
+  standingAside,
   testingDown,
   TESTING_APP,
   TESTING_SERVER,
   type AgentConnectors,
   type AppConnectorState,
   type AppHolder,
+  type AppManifest,
   type AppServerDef,
   type ConnectorUse,
   type ServerNames
@@ -290,6 +292,9 @@ export interface ChatSession {
   project: string
 }
 
+/** Whether one of an app's own servers stands in for this one (`AppOwnServerDef.insteadOf`). */
+const standsInFor = (manifest: AppManifest | undefined, name: string) => Object.values(manifest?.mcp ?? {}).some((def) => isOwnServer(def) && def.insteadOf === name)
+
 /** One of an app's servers a chat's agent gets: whose, the name the agent knows it by, its address on the ToolServer. */
 export interface ChatConnector extends ServerNames {
   installationId: string
@@ -311,7 +316,8 @@ export interface ChatConnector extends ServerNames {
  * The apps' servers one agent gets in a chat (any profile but "No profile"), and its own servers to leave out
  * because the user picked the app's instead. `appsUrl`: the chat's base address for the apps' servers. `env`: what
  * its agent runs with.
- * Each server on its own: not one turned off, nor one whose keys are missing, nor one with nothing at its address.
+ * Each server on its own: not one turned off, nor one whose keys are missing, nor one with nothing at its address, nor
+ * the app's own tools standing in for one that is given (`standingAside`).
  * The session's apps being built count too, before their first Install: a server once check_app listed its tools, named
  * after the app, under the default rule (an agent's own connector is kept).
  * An app that only lives in sessions gives its servers where it has a view (`appInProject`).
@@ -334,6 +340,8 @@ export function chatConnectors(provider: ProviderId, profile: AgentProfile, apps
       if (!found || state?.off || state?.error === 'missing' || missingServerKeys(id, def).length) return []
       // Testing that cannot start: the built-in test tools stand in for its server (never both in one chat).
       if (found.installation?.app === TESTING_APP && name === TESTING_SERVER && testingDown(settings.apps, session.project, knownProject(session.project))) return []
+      // The app's own tools standing in for a vendor's server that is given: that one alone. Refused, it gives way to them.
+      if (standingAside(holderManifest(id), found, name) || (state?.error === 'refused' && standsInFor(holderManifest(id), name))) return []
       return building && (!state?.tools || state.error) ? [] : [{ found, name, def, state, building }]
     })
   })
@@ -377,7 +385,10 @@ export interface ChatApp extends ServerNames {
   own?: { name: string }
 }
 
-/** The installed apps' servers a chat's agent can have, whether it gets each or keeps its own. None with "No profile", nor one turned off. */
+/**
+ * The installed apps' servers a chat's agent can have, whether it gets each or keeps its own. None with "No profile", nor
+ * one turned off, nor own tools standing aside (`standingAside`).
+ */
 export function chatApps(provider: ProviderId, profile: AgentProfile, project: string, env: Env): ChatApp[] {
   if (isNoProfile(profile)) return []
   return getSettings().apps.filter((found) => appInProject(found, project)).flatMap((installed) => {
@@ -385,7 +396,7 @@ export function chatApps(provider: ProviderId, profile: AgentProfile, project: s
     const manifest = holderManifest(installed.id)
     return holderServers(installed.id).flatMap(({ name, def }) => {
       const state = connectorOf(found, name)
-      if (state?.off || missingServerKeys(installed.id, def).length) return []
+      if (state?.off || missingServerKeys(installed.id, def).length || standingAside(manifest, found, name)) return []
       const own = ownServer(provider, def, env, holderSites(installed.id))
       return [{
         id: installed.id,

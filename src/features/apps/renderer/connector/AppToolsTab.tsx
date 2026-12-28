@@ -15,6 +15,7 @@ import {
   serverKeys,
   serverLabel,
   serverService,
+  standingAside,
   type AgentConnectors,
   type AppHolder,
   type AppManifest,
@@ -98,6 +99,8 @@ function ServerTools({
     if (on && !missing) refresh()
   }
 
+  // Tools standing in for a vendor's server that is given: the agents get that one's, these wait.
+  const aside = standingAside(manifest, holder, name)
   const label = serverLabel(manifest, name) ?? manifest.name
   const place = serverPlace(def, holder.keyValues)
   const agents = PROVIDER_IDS.filter((p) => providerUsable(providers, p))
@@ -134,6 +137,7 @@ function ServerTools({
           refreshing={refreshing || !listed}
           seenAt={seenAt}
           local={!isRemoteServer(def)}
+          aside={aside && `${serverService(manifest, aside)}'s MCP server`}
           onRetry={refresh}
         >
           {own && agents.length > 0 && isRemoteServer(def) && (

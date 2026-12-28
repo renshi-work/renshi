@@ -25,6 +25,13 @@ function commentText(a: Extract<ActivityItem, { kind: 'comment' }>) {
   return `**${a.who?.name ?? 'Someone'}** (${day(a.at)}, ${WHO_READS[a.as]}):\n${plainText(a.body)}`
 }
 
+/** One message of a task's chatter as agents read it (the read_task tool): a comment whole, a change in a line. */
+export function activityText(a: ActivityItem): string {
+  if (a.kind === 'comment') return commentText(a)
+  const said = a.kind === 'todo-done' && a.body ? `: ${plainText(a.body)}` : ''
+  return `${day(a.at)}: ${a.text}${said}`
+}
+
 /**
  * A task as it goes to a chat (dragged, Attach to chat, Start session): what the page has loaded, nothing fetched for
  * it. A row only has its own facts; the task's page gives everything on it.

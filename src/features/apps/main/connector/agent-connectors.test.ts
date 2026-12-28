@@ -93,6 +93,43 @@ describe('Testing', () => {
   })
 })
 
+describe("an app's own tools standing in for a vendor's server", () => {
+  const project: AppManifest = {
+    name: 'Odoo Project',
+    keys: [{ name: 'ODOO_SITE', format: 'site', secret: false }, { name: 'ODOO_API_KEY' }, { name: 'ODOO_MCP_KEY', optional: true }],
+    mcp: { default: { url: '{{ODOO_SITE}}/mcp', headers: { Authorization: 'Bearer {{ODOO_MCP_KEY}}' } }, odoo: { tools: 'mcp/odoo.ts', insteadOf: 'default' } }
+  }
+  const installed = (keys: string[], connectors: object = {}) => [{ id: 'o', app: 'vqa/project', name: 'Odoo Project', keys, connectors }]
+  const given = () => [chatConnectors('deepseek', qa, '', { id: 's1', project: '/p' }, {}).servers.map((s) => s.server), chatApps('deepseek', qa, '/p', {}).map((a) => a.server)]
+  beforeEach(() => {
+    holders.manifests['vqa/project'] = project
+  })
+
+  it("gives them while Odoo's server is missing, waits for its key, is refused or off", () => {
+    const keys = ['ODOO_SITE', 'ODOO_API_KEY']
+    apps.installed = installed(keys)
+    expect(given()).toEqual([['odoo'], ['odoo']])
+    apps.installed = installed([...keys, 'ODOO_MCP_KEY'], { default: { off: true } })
+    expect(given()).toEqual([['odoo'], ['odoo']])
+    // Missing or refused, Odoo's still shows its error in the chat's list; the agent gets the app's tools alone.
+    for (const error of ['missing', 'refused']) {
+      apps.installed = installed([...keys, 'ODOO_MCP_KEY'], { default: { error } })
+      expect(given()).toEqual([['odoo'], ['default', 'odoo']])
+    }
+  })
+
+  it("steps aside while Odoo's server is given, listed or not yet, never both", () => {
+    const keys = ['ODOO_SITE', 'ODOO_API_KEY', 'ODOO_MCP_KEY']
+    apps.installed = installed(keys)
+    expect(given()).toEqual([['default'], ['default']])
+    apps.installed = installed(keys, { default: { tools: [{ name: 'ai_tool_search', readOnly: true }] }, odoo: { tools: [{ name: 'find_tasks', readOnly: true }] } })
+    expect(given()).toEqual([['default'], ['default']])
+    // Unreachable for now: still Odoo's, as for any server that went down.
+    apps.installed = installed(keys, { default: { error: 'unreachable' } })
+    expect(given()).toEqual([['default'], ['default']])
+  })
+})
+
 describe('an app with several servers', () => {
   const installed = (extra: object = {}) => ({ id: 'd', app: 'you/desk', name: 'Release desk', keys: ['LINEAR'], ...extra })
 

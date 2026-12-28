@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppKeyDef, AppManifest } from './apps'
-import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, mailHostAllowed, parseHostPattern, refusedLines, serverKeys } from './keys'
+import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, mailHostAllowed, parseHostPattern, refusedLines, serverGiven, serverKeys, standingAside } from './keys'
 
 const linearKey: AppKeyDef = { name: 'LINEAR_API_KEY', link: 'https://linear.app/settings/account/security' }
 const sentryKey: AppKeyDef = { name: 'SENTRY_TOKEN', link: 'https://www.sentry.io/settings/tokens' }
@@ -62,6 +62,28 @@ describe('serverKeys', () => {
     expect(names({ url: '{{SITE}}/mcp', headers: { Authorization: '{{basic:LOGIN:TOKEN}}', 'X-Database': '{{DB}}' } })).toEqual(['SITE', 'LOGIN', 'TOKEN'])
     expect(names({ package: 'pg-mcp', env: { PASSWORD: '{{TOKEN}}' } })).toEqual(['TOKEN'])
     expect(names({ tools: 'mcp/releases.ts' })).toEqual([])
+  })
+})
+
+describe('standingAside', () => {
+  const manifest: AppManifest = {
+    name: 'Odoo Project',
+    keys: [{ name: 'ODOO_API_KEY' }, { name: 'ODOO_MCP_KEY', optional: true }],
+    mcp: { default: { url: 'https://acme.odoo.com/mcp', headers: { Authorization: 'Bearer {{ODOO_MCP_KEY}}' } }, odoo: { tools: 'mcp/odoo.ts', insteadOf: 'default' }, other: { tools: 'mcp/other.ts' } }
+  }
+  const keys = ['ODOO_API_KEY', 'ODOO_MCP_KEY']
+
+  it("names the vendor's server while it is given, listed or not yet", () => {
+    expect(standingAside(manifest, { keys }, 'odoo')).toBe('default')
+    expect(standingAside(manifest, { keys, connectors: { default: { error: 'unreachable' } } }, 'odoo')).toBe('default')
+    expect(standingAside(manifest, { keys }, 'other')).toBeUndefined()
+    expect(standingAside(manifest, { keys }, 'default')).toBeUndefined()
+  })
+
+  it('is undefined while that one is off, missing, refused or waiting for a key', () => {
+    for (const state of [{ off: true as const }, { error: 'missing' }, { error: 'refused' }]) expect(standingAside(manifest, { keys, connectors: { default: state } }, 'odoo')).toBeUndefined()
+    expect(standingAside(manifest, { keys: ['ODOO_API_KEY'] }, 'odoo')).toBeUndefined()
+    expect(serverGiven(manifest, { keys }, 'nope')).toBe(false)
   })
 })
 

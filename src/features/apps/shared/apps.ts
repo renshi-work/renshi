@@ -195,6 +195,11 @@ export interface AppOwnServerDef extends AppServerBase {
   tools: string
   /** Its tools stay loaded, where an agent would look them up when needed. */
   always?: boolean
+  /**
+   * A vendor's server of the same manifest (one with `url`) these tools stand in for: the chats get them only while that
+   * one is not given (off, missing, refused or waiting for a key), never both (`standingAside`).
+   */
+  insteadOf?: string
 }
 
 /** An MCP server from npm, run on this computer over stdio. */

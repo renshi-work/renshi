@@ -158,6 +158,20 @@ describe('checkManifest', () => {
     expect(check({ mcp: { ok: { url }, x: {} } }).manifest.mcp).toEqual({ ok: { url } })
   })
 
+  it("reads an own server that stands in for a vendor's of the same app, and no other", () => {
+    const url = 'https://odoo.example.com/mcp'
+    const mcp = { default: { url }, odoo: { tools: 'mcp/odoo.ts', insteadOf: 'default' } }
+    expect(check({ mcp }).manifest.mcp).toEqual(mcp)
+    expect(problemsOf({ mcp })).toEqual([])
+    const of = (insteadOf: unknown) => check({ mcp: { default: { url }, local: { package: 'pg-mcp' }, odoo: { tools: 'mcp/odoo.ts', insteadOf } }, dependencies: { 'pg-mcp': '1' } })
+    for (const target of ['nope', 'local', 'odoo']) {
+      const { manifest, problems } = of(target)
+      expect(problems).toEqual([`renshi.mcp.odoo.insteadOf: "${target}" is not a vendor's server of this app (one with "url")`])
+      expect(manifest.mcp?.odoo).toEqual({ tools: 'mcp/odoo.ts' })
+    }
+    expect(of(3).problems).toEqual([expect.stringMatching(/^renshi\.mcp\.odoo\.insteadOf: /)])
+  })
+
   it('gives a key without hosts the site beside a site-based connector', () => {
     const { manifest } = check({ keys: [{ name: 'SITE', format: 'site', secret: false }, { name: 'TOKEN' }], mcp: { url: '{{SITE}}/mcp' } })
     expect(manifest.keys?.[1]).toEqual({ name: 'TOKEN', hosts: ['{{SITE}}'] })
