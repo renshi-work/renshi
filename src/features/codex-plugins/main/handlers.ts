@@ -21,7 +21,7 @@ export function codexPluginsHandlers(deps: CodexPluginsHandlersDeps): Handlers<C
   const installed = deps.installed ?? installedCodexPlugins
   const list = async (chatId: ChatId): Promise<CodexPluginList> => {
     const { provider, env } = deps.chat(chatId)
-    if (!PLUGIN_MENTIONS.has(provider)) return { status: 'ready', plugins: [] }
+    if (!PLUGIN_MENTIONS[provider]) return { status: 'ready', plugins: [] }
     const found = await installed(env)
     return found.status === 'ready' ? { status: 'ready', plugins: found.plugins.map((p) => p.plugin) } : found
   }

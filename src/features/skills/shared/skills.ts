@@ -54,8 +54,9 @@ export function skillPlaceholders(body: string): string[] {
   return [...new Set([...body.matchAll(PLACEHOLDER)].map((m) => m[1]))]
 }
 
-/** Every placeholder of the body with its saved description and default, if any. */
-export function skillParameters(skill: Pick<AppSkill, 'body' | 'parameters'>): SkillParameter[] {
+/** Every placeholder of the body with its saved description and default, if any. A ChatGPT skill has none: its text is ChatGPT's, given as it is. */
+export function skillParameters(skill: Pick<AppSkill, 'body' | 'parameters' | 'chatgpt'>): SkillParameter[] {
+  if (skill.chatgpt) return []
   return skillPlaceholders(skill.body).map((name) => skill.parameters?.find((p) => p.name === name) ?? { name })
 }
 
@@ -137,6 +138,8 @@ export function withServerNames(text: string, name: string): string {
 
 /** The body with the project's values (else the defaults) in place; placeholders without either are kept and listed. */
 export function renderSkill(skill: AppSkill, project: ProjectSettings | undefined): { body: string; missing: string[] } {
+  // ChatGPT's text, literal: its `{{…}}` are its own.
+  if (skill.chatgpt) return { body: skill.body, missing: [] }
   const values = project?.skillValues?.[skill.id] ?? {}
   const parameters = skillParameters(skill)
   const missing: string[] = []

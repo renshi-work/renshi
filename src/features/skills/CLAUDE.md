@@ -43,20 +43,21 @@ apps bring, given to every chat with a profile as the agent's own skills, with p
   `account_id`) through ChatGPT's private `hazelnuts` API, all of it in `main/chatgpt.ts`. Enabled ones only, never
   `system_*`. Else (API key, provider, none) the status is `signed-out` and no chat gets them.
 - Each copy: `chatgpt-skills/<account hash>/<skill id>/<version>/` in Renshi's data folder + `skills.json`; read again
-  when `latest_version_no` or `check_sum_hash` changed. Paths that leave the folder, files over 5 MB (20 MB a skill) and
-  non-UTF-8 files are left out. SKILL.md's front matter names it (else `skillSlug`): its own name, id `chatgptSkillId`.
+  when `latest_version_no` or `check_sum_hash` changed. Paths that leave the folder or clash by case, files over 5 MB (20 MB
+  a skill), non-UTF-8 files are left out. SKILL.md's front matter names it (else `skillSlug`): its own name, id `chatgptSkillId`.
+- Its text is literal: no parameters (`skillParameters`, `renderSkill`); a user's copy has them.
 - Read: at launch once Codex is ready (`onCodexSignIn`), on another account or workspace, on `refresh()`, and from
   `list()` or a chat starting (`freshenChatgptSkills`) on a copy over 10 minutes old, without waiting. One at a time. A
-  failure or an unknown shape is `failed` and keeps the copy. A 401: Codex refreshes its token (`refreshCodexSignIn`),
-  one retry. Never logged or sent: names, ids, contents, tokens; telemetry `chatgpt_skills_read` (counts).
-- Seams: `createChatgptSkills(host)` (sign-in, refresh, fetch, folder, clock), its `chatgptSkillsHandlers`; core's
-  `sessionSkills` gives `chatgptSkills`. A user's copy drops the mark (`saveSkill`); `deleteSkill` refuses their ids.
+  failure or an unknown shape is `failed` and keeps the copy. A 401: one refresh a read by Codex
+  (`refreshCodexSignIn`), each call waits for it, one retry. Until Codex's status is known: the last account's copy
+  (`last-account`). Never logged or sent: names, ids, contents, tokens; telemetry `chatgpt_skills_read` (counts).
+- Seams: `createChatgptSkills(host)`, its `chatgptSkillsHandlers`; core's `sessionSkills` gives `chatgptSkills`. A user's copy drops the mark (`saveSkill`); `deleteSkill` refuses their ids.
 
 ## How each agent gets them
 
 - The project's switched-on skills go into the Claude plugin `renshi` of the folder (`skills/<name>/SKILL.md` with the
   values filled, its files beside it, `.claude-plugin/plugin.json`) in Renshi's data folder (core's `skillsPluginDir`),
-  outside every folder an agent or a browser tool writes, so nothing plants hooks there.
+  outside every folder an agent or a browser tool writes.
 - Claude loads it via `plugins` (`/renshi:<name>`) and `additionalDirectories` (references read unasked); Copilot via
   `skills.directories` (`/<name>`); DeepSeek via `customSkillDirs`; Codex's briefing lists them with their SKILL.md
   paths (`$<name>`, "Project skills"). `skillInvocation` (features/agents) gives each syntax.
@@ -66,16 +67,15 @@ apps bring, given to every chat with a profile as the agent's own skills, with p
 
 On the `settings` server: `list_skills`, `read_skill` (body with placeholders unfilled), `create_skill`, `edit_skill`
 (targeted `edits` or a body; on a read-only skill it saves the user's copy under the same name, which replaces it),
-`set_skill_enabled`, `set_skill_values` (this project). No delete: the user deletes in Settings. The `skillFields`
-schema is keyed by `AppSkill` fields, so a new field fails the build until the agent can set it.
+`set_skill_enabled`, `set_skill_values` (this project). No delete. The `skillFields` schema is keyed by `AppSkill`
+fields: a new field fails the build until the agent can set it.
 
 ## Seams
 
 - `shared/`: the types, `SkillSettings` (the part of Settings the skills read, `appSkills`, `chatgptSkills`),
   `SkillAction` (the `skill.save|delete|enable|values` members of core's `SettingsAction`), the helpers (`skills.ts`),
   `BUILTIN_SKILLS` and `chatgptSkillsContract`. Screens send the actions with `applySettings` (core `settings.apply`).
-- `main/settings.ts`: the actions' rules (a deleted skill's values and "off" mark go too), run by core's
-  `applySettingsAction`.
+- `main/settings.ts`: the actions' rules (a deleted skill's values and "off" mark go too), run by `applySettingsAction`.
 - `main/tools.ts`: `registerSkillTools(server, host)` and `SKILL_TOOLS`, which core's `access.ts` spreads into
   `SETTINGS_TOOLS` in place. `SkillToolsHost`: `project`, `settings()`, `write(change)` = core's `settingsWriter`.
 - `main/plugin.ts`: `skillsPlugin(settings, project)` = the plugin's files, written by core's `context.ts` when they
@@ -85,12 +85,12 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
   core `ProjectSettingsPage`, search row `project-skills`), and the "Draft test cases" helpers.
 - `renderer/`, ChatGPT: the store `chatgpt-skills.ts` (in `useSkillSettings`), its tag and filter, and
   `ChatgptSkillsLine` beside the filters (`chatgpt-line.ts`: each state's words; search row `chatgpt-skills`).
-- Tests (Node): placeholders, the order, override and switch-off rules, `skillInvocation`, the actions, the plugin,
-  the briefing, the tools, the ChatGPT reads on fixtures.
+- Tests (Node): placeholders, order, override, switch-off, `skillInvocation`, actions, plugin, briefing, tools, ChatGPT
+  reads on fixtures.
 
 ## Still outside this folder
 
-`listCommands` (`src/main/chats/commands.ts`), the "Renshi's settings" briefing section, the briefing's skills facts (an
-agent is told of a skill added, changed or removed with the next message, `src/main/sessions/briefing-changes.ts`),
+`listCommands` (`src/main/chats/commands.ts`), the "Renshi's settings" briefing section, the briefing's skills facts (a
+skill added, changed or removed, told with the next message: `src/main/sessions/briefing-changes.ts`),
 `skillTelemetry` (`src/shared/telemetry.ts`, `skill_used`), the Context tab (core `ContextPanel`), and the onboarding's
 setup session calling `set-up-project` (features/onboarding).

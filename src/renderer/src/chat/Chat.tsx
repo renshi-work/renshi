@@ -13,8 +13,7 @@ import type { UploadItem } from '../../../features/uploads/shared'
 import { itemTitle, uploadsClient, useLeftOutNotice } from '../../../features/uploads/renderer'
 import { isFileRef } from '../../../features/project-files/shared'
 import { projectFilesClient } from '../../../features/project-files/renderer'
-import { isPluginRef } from '../../../features/codex-plugins/shared'
-import { codexPluginsClient, pluginsElsewhereLine, useCodexPlugins } from '../../../features/codex-plugins/renderer'
+import { codexPluginsClient, pluginPillIn, pluginsElsewhereLine, pluginsInMessage, useCodexPlugins } from '../../../features/codex-plugins/renderer'
 import { mentionQuery } from '../../../shared/core/mentions'
 import { Button } from '@renshi/design/components/button'
 import {
@@ -687,7 +686,6 @@ function ChatView({
     })
   ]
   // ---- @ mentions ----------------------------------------------------------------
-  const pluginRefs = attached.filter(isPluginRef)
   const pickMention = (item: MentionItem, length: number) => {
     const editor = editorRef.current
     if (!editor) return
@@ -703,8 +701,8 @@ function ChatView({
     if (item.kind === 'plugin') {
       const { plugin } = item
       // Already in the message: no second pill, as for a session item.
-      const ref = pluginRefs.find((a) => a.plugin.id === plugin.id)
-      if (ref && pillIds(editor.state.doc).includes(ref.id)) editor.commands.focus()
+      const pill = pluginPillIn(attached, plugin.id)
+      if (pill && pillIds(editor.state.doc).includes(pill)) editor.commands.focus()
       else void place([item.title], async () => [await codexPluginsClient.attach(chat.id, plugin.id)], at)
       return
     }
@@ -723,14 +721,14 @@ function ChatView({
     focused: field.focused && !slash.open,
     candidates: mentionCandidates,
     plugins: codexPlugins?.status === 'ready' ? codexPlugins.plugins : undefined,
-    pluginsInMessage: new Set(pluginRefs.map((a) => a.plugin.id)),
+    pluginsInMessage: pluginsInMessage(attached),
     search: (query) => projectFilesClient.search(chat.id, query),
     onPick: pickMention,
     onQuery: (query, length) => editorRef.current && replaceBeforeCaret(editorRef.current, length, `@${query}`)
   })
   // Reading Codex's plugins, or they could not be read: one line in the group, not for a folder's list ("@src/").
   const pluginsNote = codexPlugins && codexPlugins.status !== 'ready' && !atQuery?.query.trim().endsWith('/') ? codexPlugins.status : null
-  const elsewhereLine = pluginsElsewhereLine(chat.provider, pluginRefs)
+  const elsewhereLine = pluginsElsewhereLine(chat.provider, attached)
 
   const pills: AttachmentPillContextValue = {
     sessionId: session.id,
@@ -1144,7 +1142,7 @@ function ChatView({
             {/* A plugin's pill in a chat whose agent cannot call plugins: what that agent gets. */}
             {elsewhereLine && (
               <p className="mt-1.5 flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                <InfoIcon aria-hidden className="size-3.5 shrink-0" />
+                <InfoIcon aria-hidden className="size-3 shrink-0" />
                 <span className="truncate">{elsewhereLine}</span>
               </p>
             )}

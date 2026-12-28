@@ -14,7 +14,7 @@ export type CodexPluginsState = CodexPluginList | { status: 'loading' }
  * changes; while a read runs, the last answer for the same chat and agent stays, so the group does not flicker.
  */
 export function useCodexPlugins(chatId: ChatId, provider: ProviderId, open: boolean): CodexPluginsState | null {
-  const on = PLUGIN_MENTIONS.has(provider)
+  const on = PLUGIN_MENTIONS[provider]
   const key = `${chatId}:${provider}`
   const [read, setRead] = useState<{ key: string; list: CodexPluginList } | null>(null)
 

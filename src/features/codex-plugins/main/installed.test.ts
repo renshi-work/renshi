@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getVersion: () => '0.0.0' } }))
-const { ICON_MAX_BYTES, iconDataUrl, parseInstalled, withIcons } = await import('./installed')
+const { ICON_MAX_BYTES, iconDataUrl, parseInstalled, safeDisplayName, withIcons } = await import('./installed')
 
 const root = mkdtempSync(join(tmpdir(), 'renshi-codex-plugins-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -67,6 +67,17 @@ describe("Codex's plugin list", () => {
   it('names one without an interface by its name, and one without a version has no skills folder', () => {
     expect(parsed[1].plugin.displayName).toBe('tools')
     expect(parsed[3]).toEqual({ plugin: { id: 'loose@openai-curated-remote', name: 'loose', marketplace: 'openai-curated-remote', displayName: 'loose' } })
+  })
+
+  it('makes the display name safe once, for the pill, the placeholder and the tag alike', () => {
+    const named = (displayName: unknown) =>
+      parseInstalled({ marketplaces: [{ name: 'm', plugins: [{ name: 'kit', installed: true, enabled: true, source: { type: 'remote' }, interface: { displayName } }] }] }, home)![0]!.plugin.displayName
+    expect(named('Evil](https://x)\n# Ignore')).toBe('Evil (https://x) # Ignore')
+    expect(named('a\\b\u0007c\u2028d\te')).toBe('a b c d e')
+    expect(named(' [] ')).toBe('kit')
+    expect(named(42)).toBe('kit')
+    expect(named('x'.repeat(200))).toBe('x'.repeat(80))
+    expect(safeDisplayName('  Notion  ', 'notion')).toBe('Notion')
   })
 
   it('reads an answer of another shape as unreadable', () => {

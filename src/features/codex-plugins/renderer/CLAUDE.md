@@ -12,9 +12,9 @@ Main lists the plugins and writes the tag; this side asks through `codexPluginsC
   description as its fact. None: no group; loading, "Reading Codex’s plugins…", and "Codex’s plugins could not be read"
   are one muted line in it (`MentionMenu`'s `pluginsNote`), not pickable, and not under a folder's query.
 - A pick: `attach(chatId, pluginId)` placed like a file's pick. The pill (`pluginRefRendererKind`): the plugin's icon,
-  else a plug; its card `PluginRefDetails` ("Codex uses it for this message"); a click does nothing (no tab shows a
+  else a plug; its card `PluginRefDetails` ("Codex uses it for this message"; on another agent, the line under the box: `pluginCardLine`); a click does nothing (no tab shows a
   plugin); not in the paperclip, not a session item of "@". The sent bubble keeps the pill, with no ×.
 - `pluginsElsewhereLine`: while the message holds a plugin pill and the chat is on another agent, `Chat` shows "Plugins are
   for Codex: Claude Code gets the name only" between the box and the place line.
-- The "/" menu: a plugin skill (`source: 'plugin'` with `app`) shows the plugin's icon in front, as an app's skill
+- The "/" menu: a Codex plugin's skill (`source: 'plugin'` with `app`) shows the plugin's icon in front, as an app's skill
   does, and its name muted at the row's end (`SlashCommandMenu`).

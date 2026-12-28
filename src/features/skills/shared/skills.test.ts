@@ -105,6 +105,16 @@ describe("the apps' skills", () => {
     expect(skillClash(s, setUp)).toBeUndefined()
   })
 
+  it("keep a ChatGPT skill's text as it is: no parameters, nothing filled; a copy of one has them", () => {
+    const literal = skill({ id: chatgptSkillId('hz_1'), name: 'odoo-guidelines', chatgpt: { id: 'hz_1', version: '3' }, body: 'Write {{name}} in the template.', parameters: [{ name: 'name', default: 'x' }] })
+    expect(skillParameters(literal)).toEqual([])
+    expect(renderSkill(literal, { skillValues: { [literal.id]: { name: 'Ada' } } })).toEqual({ body: 'Write {{name}} in the template.', missing: [] })
+    expect(skillMarkdown(literal, undefined)).not.toContain('Not set for this project')
+    const { chatgpt: _, ...copy } = literal
+    expect(skillParameters(copy).map((p) => p.name)).toEqual(['name'])
+    expect(renderSkill(copy, undefined).body).toBe('Write x in the template.')
+  })
+
   it('are switched off by their id', () => {
     const s = settings({ appSkills: [setUp], disabledSkills: ['app:testing:set-up'] })
     expect(projectSkills(s, '/p').some((x) => x.name === 'testing:set-up')).toBe(false)

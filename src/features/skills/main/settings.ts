@@ -11,8 +11,26 @@ const exists = (settings: Settings, id: string) => isBuiltinSkill(id) || isAppSk
 
 const SKILL_FILE = /^[^/\\:]+(\/[^/\\:]+)*$/
 
-/** A file beside SKILL.md: a relative path with forward slashes, no colon, its parts never `.` or `..` (they are written into the skill's folder). */
-export const isSkillFile = (path: string) => SKILL_FILE.test(path) && !path.split('/').some((part) => /^\.+$/.test(part)) && path !== 'SKILL.md'
+/**
+ * A file beside SKILL.md: a relative path with forward slashes, no colon, no part ending in `.` or a space (`.`, `..`,
+ * and what Windows drops from a name: `SKILL.md.` is SKILL.md there), never SKILL.md in any case (macOS's and Windows'
+ * disks would write `skill.md` over it). They are written into the skill's folder.
+ */
+export const isSkillFile = (path: string) => SKILL_FILE.test(path) && !path.split('/').some((part) => /[. ]$/.test(part)) && path.toLowerCase() !== 'skill.md'
+
+/** A path as a disk that ignores case (and Unicode normalization, macOS's) sees it. */
+const sameOnDisk = (path: string) => path.normalize('NFC').toLowerCase()
+
+/** The paths, those that would land on an earlier one's file on such a disk left out. */
+export function withoutCaseTwins(paths: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return paths.filter((path) => {
+    const key = sameOnDisk(path)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 
 /** Saves a user skill (new or edited). A user skill may take a built-in's or an app's name: it then replaces it. */
 export function saveSkill(settings: Settings, skill: AppSkill): Partial<Settings> {
@@ -32,7 +50,7 @@ export function saveSkill(settings: Settings, skill: AppSkill): Partial<Settings
     description: skill.description.trim(),
     ...(projects?.length && { projects: [...new Set(projects)] }),
     ...(parameters?.length && { parameters }),
-    ...(files && Object.keys(files).length && { files })
+    ...(files && Object.keys(files).length && { files: Object.fromEntries(withoutCaseTwins(Object.keys(files)).map((path) => [path, files[path]!])) })
   }
   return { skills: skills.some((s) => s.id === skill.id) ? skills.map((s) => (s.id === skill.id ? clean : s)) : [...skills, clean] }
 }

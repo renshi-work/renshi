@@ -77,7 +77,7 @@ export const SKILLS_IN_BRIEFING: Record<ProviderId, boolean> = { claude: false, 
  * Agents that call a plugin when the message tags it (`[@Notion](plugin://notion@openai-curated-remote)`): Codex. The
  * composer's "@" lists Codex's plugins only in their chats; another agent gets the plugin's name alone.
  */
-export const PLUGIN_MENTIONS: ReadonlySet<ProviderId> = new Set<ProviderId>(['codex'])
+export const PLUGIN_MENTIONS: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
 
 /** Agents whose sign-in can belong to several workspaces the user switches between, each with its own models: Codex (ChatGPT's). */
 export const ACCOUNT_WORKSPACES: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }

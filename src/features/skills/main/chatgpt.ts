@@ -6,7 +6,7 @@ import type { Track } from '../../../shared/core/telemetry-events'
 import type { Handlers } from '../../../shared/ipc-contract'
 import { MAX_SKILL_NAME, OWN_SKILL_NAME, chatgptSkillId, skillSlug, type AppSkill, type ChatgptSkillsCalls, type ChatgptSkillsStatus, type ChatgptSkillsView } from '../shared'
 import { parseFrontMatter } from './front-matter'
-import { isSkillFile } from './settings'
+import { isSkillFile, withoutCaseTwins } from './settings'
 
 /**
  * The ChatGPT account's skills (ChatGPT → Skills), read with Codex's own ChatGPT sign-in as Codex reads them for a cloud
@@ -27,6 +27,9 @@ const TIMEOUT_MS = 30_000
 const PARALLEL = 4
 /** The copy's list, in the account's folder. */
 const MANIFEST = 'skills.json'
+/** The account last read (its `accountKey`, never its id), in the copies' folder: its copy is given at launch, before Codex's status is known. */
+const LAST_ACCOUNT = 'last-account'
+const ACCOUNT_KEY = /^[0-9a-f]{16}$/
 
 /** Codex's ChatGPT sign-in: the token and the Codex workspace picked. */
 export interface ChatgptSignIn {
@@ -52,9 +55,12 @@ export interface ChatgptSkillsHost {
 export interface ChatgptSkills {
   /** The skills and their status, in memory. */
   view(): ChatgptSkillsView
-  /** The copy's skills, as `SkillSettings.chatgptSkills` (none when Codex is not on its ChatGPT sign-in). */
+  /**
+   * The copy's skills, as `SkillSettings.chatgptSkills`: none when Codex is not on its ChatGPT sign-in; before Codex's
+   * status is first looked at, the copy of the account read last (`last-account`).
+   */
   skills(): AppSkill[]
-  /** Codex's status was looked at, or its account or workspace changed: a new account's copy is loaded and read. */
+  /** Codex's status was looked at (from then on no sign-in is signed out), or its account or workspace changed: a new account's copy is loaded and read. */
   check(): void
   /** Settings → Skills: the view now, an old copy read again without waiting. */
   list(): ChatgptSkillsView
@@ -255,15 +261,48 @@ function saveCopy(root: string, copy: Copy) {
   }
 }
 
+/** The account last read, as `rememberAccount` kept it; undefined for none or anything else. */
+function lastAccount(folder: string): string | undefined {
+  try {
+    const key = readFileSync(join(folder, LAST_ACCOUNT), 'utf8').trim()
+    return ACCOUNT_KEY.test(key) ? key : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Keeps the account being read for the next launch (`key` undefined: none, signed out). */
+function rememberAccount(folder: string, key: string | undefined) {
+  try {
+    if (!key) rmSync(join(folder, LAST_ACCOUNT), { force: true })
+    else if (lastAccount(folder) !== key) {
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(join(folder, LAST_ACCOUNT), key)
+    }
+  } catch {
+    // Not kept: the next launch waits for Codex's status, as on a first one.
+  }
+}
+
 export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
-  let copy: Copy | undefined
-  let status: ChatgptSkillsStatus = { state: 'signed-out' }
+  /**
+   * Until Codex's status is first looked at (`check()`), no sign-in means "not known yet": chats get the last account's
+   * copy on disk, Settings its time. After, no sign-in is signed out.
+   */
+  let looked = false
+  const last = lastAccount(host.folder)
+  const remembered = last ? loadCopy(join(host.folder, last), last) : undefined
+  let copy: Copy | undefined = remembered?.entries.size && remembered.readAt !== undefined ? remembered : undefined
+  /** `copy` is the remembered one, not yet confirmed by a sign-in (which reads it again). */
+  let unconfirmed = !!copy
+  let status: ChatgptSkillsStatus = copy?.readAt !== undefined ? { state: 'read', readAt: copy.readAt } : { state: 'signed-out' }
   let reading: { key: string; done: Promise<void>; stop: AbortController } | undefined
   let failedAt: number | undefined
   /** What was last told, so a look that changed nothing tells nothing. */
   let told: string | undefined
 
-  const skills = (): AppSkill[] => (status.state === 'signed-out' || !copy ? [] : [...copy.entries.values()].map((e) => e.skill))
+  // A signed-out look drops the copy, so a copy is there only for an account (or the remembered one before the first look).
+  const skills = (): AppSkill[] => (copy ? [...copy.entries.values()].map((e) => e.skill) : [])
   const view = (): ChatgptSkillsView => ({ status, skills: skills() })
 
   function publish(next: ChatgptSkillsStatus) {
@@ -279,17 +318,23 @@ export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
   function check(): string | undefined {
     const signIn = host.signIn()
     if (!signIn) {
+      // Codex not known yet: the remembered copy stays.
+      if (!looked) return undefined
       reading?.stop.abort()
       reading = copy = failedAt = undefined
+      unconfirmed = false
+      rememberAccount(host.folder, undefined)
       publish({ state: 'signed-out' })
       return undefined
     }
     const key = accountKey(signIn.accountId)
-    if (copy?.key !== key) {
+    if (copy?.key !== key || unconfirmed) {
       // Another account or workspace (or the first look since launch): its copy on disk at once, then a read.
       reading?.stop.abort()
       reading = failedAt = undefined
-      copy = loadCopy(join(host.folder, key), key)
+      if (copy?.key !== key) copy = loadCopy(join(host.folder, key), key)
+      unconfirmed = false
+      rememberAccount(host.folder, key)
       void start(key)
     }
     return key
@@ -330,18 +375,24 @@ export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
   async function fetchCopy(key: string, signal: AbortSignal): Promise<{ next: Copy; downloaded: number }> {
     let signIn = host.signIn()
     if (!signIn || accountKey(signIn.accountId) !== key) throw new ReadFailure('signed-out')
-    let refreshed = false
-    /** A call with the sign-in; an expired token is refreshed by Codex once a read, then the call is made again. */
+    /** Codex's one refresh of this read, shared by every call a 401 stopped (the downloads run side by side). */
+    let refreshing: Promise<ChatgptSignIn> | undefined
+    const refreshOnce = async (): Promise<ChatgptSignIn> => {
+      await host.refreshSignIn()
+      const next = host.signIn()
+      if (!next || accountKey(next.accountId) !== key) throw new ReadFailure('signed-out')
+      return next
+    }
+    /** A call with the sign-in; on a 401 it waits for the read's one refresh of the token by Codex, then is made once again. */
     const request = async (url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> => {
-      for (;;) {
+      for (let retried = false; ; retried = true) {
         const headers = { ...init.headers, Authorization: `Bearer ${signIn!.accessToken}`, 'ChatGPT-Account-Id': signIn!.accountId }
-        const response = await host.fetch(url, { ...init, headers, signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) })
-        if (response.status !== 401 || refreshed) return response
-        refreshed = true
+        // ChatGPT's API never redirects: one would take the sign-in's headers elsewhere.
+        const response = await host.fetch(url, { ...init, headers, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) })
+        if (response.status !== 401 || retried) return response
         await response.body?.cancel()
-        await host.refreshSignIn()
-        signIn = host.signIn()
-        if (!signIn || accountKey(signIn.accountId) !== key) throw new ReadFailure('signed-out')
+        refreshing ??= refreshOnce()
+        signIn = await refreshing
       }
     }
 
@@ -375,7 +426,8 @@ export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
     async function download(listed: ListedSkill): Promise<Entry | undefined> {
       if (!('SKILL.md' in listed.files)) return undefined
       let budget = MAX_SKILL_BYTES
-      const paths = ['SKILL.md', ...Object.keys(listed.files).filter((p) => p !== 'SKILL.md' && keptPath(p)).sort()].filter((path) => {
+      // Two paths one file on a disk that ignores case: the first only.
+      const paths = withoutCaseTwins(['SKILL.md', ...Object.keys(listed.files).filter((p) => p !== 'SKILL.md' && keptPath(p)).sort()]).filter((path) => {
         const size = listed.files[path]!
         if (size > MAX_FILE_BYTES || size > budget) return false
         budget -= size
@@ -413,6 +465,9 @@ export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
         }
         rmSync(folder, { recursive: true, force: true })
         renameSync(partial, folder)
+      } catch {
+        // Files that cannot all be written (`refs` and `refs/a.md`): the skill is left out, as one without a usable SKILL.md.
+        return undefined
       } finally {
         rmSync(partial, { recursive: true, force: true })
       }
@@ -423,7 +478,10 @@ export function createChatgptSkills(host: ChatgptSkillsHost): ChatgptSkills {
   return {
     view,
     skills,
-    check: () => void check(),
+    check() {
+      looked = true
+      check()
+    },
     list() {
       const key = check()
       if (key && !reading && stale()) void start(key)

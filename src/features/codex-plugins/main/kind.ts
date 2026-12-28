@@ -1,12 +1,10 @@
 import type { MainKind } from '../../../main/attachables/kind'
 import { PLUGIN_MENTIONS } from '../../agents/shared'
 import type { PluginRef } from '../shared'
+import { safeDisplayName } from './installed'
 
-/** The plugin's display name on one line, with nothing that ends the tag's text (`]`, `[`, `\`): its author wrote it. */
-export function tagText(ref: PluginRef): string {
-  const name = ref.plugin.displayName.replace(/[[\]\\\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-  return name || ref.plugin.name
-}
+/** The plugin's display name in the tag: made safe when listed (`safeDisplayName`), again here for a ref.json of before. */
+export const tagText = (ref: PluginRef): string => safeDisplayName(ref.plugin.displayName, ref.plugin.name)
 
 /**
  * A Codex plugin tagged in one message, as main sees it. Codex reads the tag `[@<name>](plugin://<id>)` anywhere in
@@ -17,7 +15,7 @@ export const pluginRefKind: MainKind<PluginRef> = {
   folder: 'plugin-refs',
   prompt: (a, { provider }) => {
     const name = tagText(a)
-    if (!provider || PLUGIN_MENTIONS.has(provider)) {
+    if (!provider || PLUGIN_MENTIONS[provider]) {
       return `# Plugin ${name}\n\nThe user tagged the Codex plugin [@${name}](plugin://${a.plugin.id}): prefer its skills and apps for this message.`
     }
     return `# Plugin ${name}\n\nThe user named the Codex plugin ${name}, which you do not have: do what the message asks with your own tools.`

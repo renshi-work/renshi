@@ -17,7 +17,7 @@ export const skillsSettingRows: SettingEntry[] = [
     id: 'chatgpt-skills',
     page: 'skills',
     label: 'ChatGPT skills',
-    description: "Your ChatGPT account's skills, read with Codex's ChatGPT sign-in, for every agent.",
+    description: 'Your ChatGPT account’s skills, read with Codex’s ChatGPT sign-in, for every agent.',
     keywords: 'chatgpt openai codex account sign in skills refresh read'
   }
 ]

@@ -276,7 +276,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     async ({ name, values }) => {
       refuseNoProject()
       const skill = find(name)
-      const known = skillPlaceholders(skill.body)
+      const known = skillParameters(skill).map((p) => p.name)
       const unknown = Object.keys(values).filter((k) => !known.includes(k))
       if (unknown.length) throw new Error(`${skill.name} has no placeholder ${unknown.map((u) => `{{${u}}}`).join(', ')}. Placeholders: ${known.map((k) => `{{${k}}}`).join(', ') || 'none'}.`)
       const change = `Values of the skill ${skill.name} in this project: ${Object.entries(values)

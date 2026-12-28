@@ -26,9 +26,14 @@ describe('skill actions', () => {
     const files = { 'references/a.md': 'A' }
     const copy = skill({ name: 'testing:set-up', app: { id: 'i1', name: 'Testing' }, files })
     expect(saveSkill(settings(), copy).skills).toEqual([{ id: 'own', name: 'testing:set-up', description: 'Log in', body: 'As {{user}}.', files }])
-    for (const path of ['../a.md', '/etc/a', 'a/../../b', 'a\\b', 'SKILL.md', 'c:x']) expect(() => saveSkill(settings(), { ...copy, files: { [path]: 'x' } })).toThrow(/not a file of a skill/)
+    for (const path of ['../a.md', '/etc/a', 'a/../../b', 'a\\b', 'SKILL.md', 'c:x', 'skill.md', 'Skill.MD', 'SKILL.md.', 'SKILL.md ', 'refs./a.md']) expect(() => saveSkill(settings(), { ...copy, files: { [path]: 'x' } })).toThrow(/not a file of a skill/)
     expect(() => saveSkill(settings(), skill({ id: 'app:i1:set-up' }))).toThrow(/read-only/)
     expect(() => deleteSkill(settings(), 'app:i1:set-up')).toThrow(/goes with its app/)
+  })
+
+  it('keeps one of two files that differ only by case (one file on macOS and Windows)', () => {
+    const copy = skill({ files: { 'refs/A.md': 'first', 'refs/a.md': 'second', 'refs/b.md': 'b' } })
+    expect(saveSkill(settings(), copy).skills?.[0]?.files).toEqual({ 'refs/A.md': 'first', 'refs/b.md': 'b' })
   })
 
   it("saves a copy of a ChatGPT skill without its mark; ChatGPT's own is switched off, never saved or deleted here", () => {

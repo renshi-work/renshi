@@ -3,25 +3,30 @@ import { createStore, useStore } from '@/lib/store'
 import { ignore, report } from '@/lib/report'
 import type { ChatgptSkillsView } from '../shared'
 
-/** A list older than this is read again when Settings → Skills opens. */
-const STALE_AFTER = 10 * 60_000
+/** Main's `changed` events heard so far: an answer to a `list()` made before the last one is older than it. */
+let heard = 0
 
 /**
  * The ChatGPT account's skills and where their reading stands, as main has them: `list()` on first use, then every
  * `changed`. Null until the first answer.
  */
 const chatgptSkills = createStore<ChatgptSkillsView | null>(null, (store) => {
-  let heard = false
   chatgptSkillsClient().on('changed', (view) => {
-    heard = true
+    heard++
     store.set(view)
   })
+  list()
+})
+
+/** Main's view now; main reads an old copy again meanwhile (and keeps its pause after a failure). */
+function list() {
+  const before = heard
   chatgptSkillsClient()
     .list()
     // An event that came first is newer than this answer.
-    .then((view) => heard || store.set(view))
+    .then((view) => heard === before && chatgptSkills.set(view))
     .catch(ignore)
-})
+}
 
 /** The view, re-rendering when it changes. */
 export const useChatgptSkills = (): ChatgptSkillsView | null => useStore(chatgptSkills, (s) => s)
@@ -46,9 +51,5 @@ function refresh(): Promise<void> {
 /** Refresh, Try again: a call that fails is a toast. */
 export const refreshChatgptSkills = () => report(refresh(), 'Could not read the ChatGPT skills')
 
-/** Settings → Skills opened: a list read more than ten minutes ago (or never) is read again, without waiting. */
-export function refreshStaleChatgptSkills(now = Date.now()) {
-  const status = chatgptSkills.get()?.status
-  if (!status || status.state === 'signed-out' || status.state === 'reading') return
-  if (status.readAt === undefined || now - status.readAt > STALE_AFTER) refresh().catch(ignore)
-}
+/** Settings → Skills opened: main's view again, main reading an old copy again by itself (its `list()`). */
+export const listChatgptSkills = list

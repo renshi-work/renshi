@@ -38,6 +38,19 @@ export interface InstalledPlugin {
 const SAFE_PART = /^[\w.-]+$/
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
 const BROWSERS = new Set<string>(OPENAI_BROWSER_PLUGINS)
+/** Longest display name kept: the pill, the "[Attachment n: …]" placeholder and the tag carry it. */
+const MAX_DISPLAY_NAME = 80
+
+/**
+ * A plugin's display name as Renshi shows and sends it (its author wrote it): one line, no `[`, `]` or `\` (they would end
+ * the tag's text), no control characters, at most `MAX_DISPLAY_NAME`; `name` when nothing is left.
+ */
+export function safeDisplayName(displayName: unknown, name: string): string {
+  if (typeof displayName !== 'string') return name
+  // eslint-disable-next-line no-control-regex
+  const line = displayName.replace(/[[\]\\\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return [...line].slice(0, MAX_DISPLAY_NAME).join('').trim() || name
+}
 
 /**
  * The plugins Codex has installed and switched on, as `plugin/installed` gives them: never OpenAI's browser plugins,
@@ -64,7 +77,7 @@ export function parseInstalled(answer: unknown, codexHome: string): InstalledPlu
       const description = text(ui.shortDescription)
       const iconPath = [ui.composerIcon, ui.logo].map(text).find((path) => path && isAbsolute(path))
       found.push({
-        plugin: { id, name, marketplace: market, displayName: text(ui.displayName) ?? name, ...(description && { description }) },
+        plugin: { id, name, marketplace: market, displayName: safeDisplayName(ui.displayName, name), ...(description && { description }) },
         ...(root && { root, skillsDir: join(root, 'skills') }),
         ...(iconPath && { iconPath })
       })

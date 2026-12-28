@@ -5,7 +5,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import type { SettingsPageProps } from '@/settings/page-entry'
 import { ChatgptSkillsLine } from './ChatgptSkillsLine'
-import { refreshStaleChatgptSkills, useChatgptSkills } from './chatgpt-skills'
+import { listChatgptSkills, useChatgptSkills } from './chatgpt-skills'
 import { SkillFilter } from './SkillFilter'
 import { SkillRow, SkillRows } from './SkillRows'
 import { SkillScreen } from './SkillScreen'
@@ -30,9 +30,9 @@ export function SkillsSettings({ target, onNavigate }: Pick<SettingsPageProps, '
     if (target?.id.startsWith('skill:')) setOpen(target.id.slice('skill:'.length))
   }, [target])
 
-  // Opened on a list read more than ten minutes ago: read again, the page shows the copy meanwhile.
+  // Opened: main's view again, which starts a read of a copy over ten minutes old (the page shows the copy meanwhile).
   useEffect(() => {
-    if (loaded) refreshStaleChatgptSkills()
+    if (loaded) listChatgptSkills()
   }, [loaded])
 
   const all = listedSkills(settings)

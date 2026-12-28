@@ -10,7 +10,7 @@ import type { ChatgptSkillsView } from '../shared'
 
 const MARKS: Record<ChatgptLine['mark'], ReactNode> = {
   chatgpt: <ChatgptMark size="sm" />,
-  'chatgpt-muted': <ChatgptMark size="sm" className="opacity-50" />,
+  'chatgpt-muted': <ChatgptMark size="sm" muted />,
   spinner: <Spinner role="presentation" aria-hidden className="shrink-0 text-muted-foreground" />,
   warning: <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warning-text" />
 }
@@ -24,7 +24,8 @@ export function ChatgptSkillsLine({ view, onOpenAgents }: { view: ChatgptSkillsV
   const now = useNow()
   const { mark, text, action } = chatgptLine(view, now)
   return (
-    <div id="setting-chatgpt-skills" className="flex min-h-7 min-w-0 scroll-mt-6 items-center gap-2 rounded-md pl-1 text-sm text-muted-foreground transition-colors duration-700">
+    // A status, not a live region: its words change every minute ("read 4 min ago"), which would be read out each time.
+    <div id="setting-chatgpt-skills" role="status" aria-live="off" className="flex min-h-7 min-w-0 scroll-mt-6 items-center gap-2 rounded-md pl-1 text-sm text-muted-foreground transition-colors duration-700">
       {MARKS[mark]}
       <span className="min-w-0">{text}</span>
       {action && (

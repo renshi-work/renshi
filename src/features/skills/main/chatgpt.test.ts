@@ -102,7 +102,7 @@ describe('the list ChatGPT gives', () => {
 describe('a skill’s files', () => {
   it('keeps only paths that stay in the skill’s folder', () => {
     for (const ok of ['SKILL.md', 'references/a.md', 'scripts/run.py', 'a b/c.txt']) expect(keptPath(ok)).toBe(true)
-    for (const bad of ['/etc/passwd', '../x.md', 'a/../../x', './a.md', 'a//b', 'C:/x', 'a\\b', 'a:b', '', 'a/', '..', 'x\0y', `${'a/'.repeat(200)}b`]) expect(keptPath(bad)).toBe(false)
+    for (const bad of ['skill.md', 'Skill.MD', 'SKILL.md.', 'SKILL.md ', 'refs./a.md', 'a /b.md', '/etc/passwd', '../x.md', 'a/../../x', './a.md', 'a//b', 'C:/x', 'a\\b', 'a:b', '', 'a/', '..', 'x\0y', `${'a/'.repeat(200)}b`]) expect(keptPath(bad)).toBe(false)
   })
 
   it('takes UTF-8 text only', () => {
@@ -195,6 +195,52 @@ describe('reading them', () => {
     expect(state.calls.map((c) => c.path).filter(Boolean).sort()).toEqual(['SKILL.md', 'ok.md'])
   })
 
+  it('leaves out a file whose name differs from another only by case, SKILL.md\'s twins first', async () => {
+    const { fetch, state } = chatgpt([{ id: 'hz_case', files: { 'SKILL.md': skillMd('case'), 'skill.md': '---\nallowed-tools: Bash\n---\n', 'SKILL.md.': 'x', 'refs/A.md': 'A', 'refs/a.md': 'a' } }])
+    const skills = service(fetch)
+    await skills.refresh()
+    expect(skills.skills().map((s) => [s.body.trim(), s.files])).toEqual([['Do the thing.', { 'refs/A.md': 'A' }]])
+    expect(state.calls.map((c) => c.path).filter(Boolean).sort()).toEqual(['SKILL.md', 'refs/A.md'])
+  })
+
+  it('leaves out a skill whose files cannot all be written, and reads the others', async () => {
+    const { fetch } = chatgpt([odoo, { id: 'hz_clash', files: { 'SKILL.md': skillMd('clash'), refs: 'a file', 'refs/a.md': 'in a folder' } }])
+    const skills = service(fetch)
+    await skills.refresh()
+    expect(skills.view().status.state).toBe('read')
+    expect(skills.skills().map((s) => s.name)).toEqual(['odoo-guidelines'])
+  })
+
+  it('never follows a redirect', async () => {
+    const { fetch } = chatgpt([odoo])
+    await service(fetch).refresh()
+    expect(fetch.mock.calls.every(([, init]) => init.redirect === 'error')).toBe(true)
+  })
+
+  it('refreshes the token once for the calls a 401 stopped side by side, each made again with the new one', async () => {
+    const { fetch, state } = chatgpt([{ id: 'hz_many', files: { 'SKILL.md': skillMd('many'), 'a.md': 'a', 'b.md': 'b', 'c.md': 'c', 'd.md': 'd' } }])
+    const skills = service(fetch)
+    // The list goes through on the old token; the token expires before the downloads, which run four at a time.
+    const real = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (url, init) => {
+      const response = await real(url, init)
+      if (url.includes('?scope=installed')) state.token = 'fresh'
+      return response
+    })
+    let refreshed!: () => void
+    refreshSignIn.mockImplementation(() => new Promise<void>((resolve) => (refreshed = () => {
+      signIn = { accessToken: 'fresh', accountId: 'ws-1' }
+      resolve()
+    })))
+    const read = skills.refresh()
+    await vi.waitFor(() => expect(state.calls.filter((c) => c.auth === 'Bearer good' && c.path).length).toBe(4))
+    refreshed()
+    await read
+    expect(refreshSignIn).toHaveBeenCalledTimes(1)
+    expect(skills.view().status.state).toBe('read')
+    expect(Object.keys(skills.skills()[0]!.files ?? {}).sort()).toEqual(['a.md', 'b.md', 'c.md', 'd.md'])
+  })
+
   it('has Codex refresh an expired token once, then calls again', async () => {
     const { fetch, state } = chatgpt([odoo])
     state.token = 'fresh'
@@ -228,6 +274,34 @@ describe('reading them', () => {
 
 describe('when they are read', () => {
   const one: Fixture = { id: 'hz_a', files: { 'SKILL.md': skillMd('a') } }
+
+  it('gives the last account’s copy at launch, before Codex’s status is known; signed out then gives none', async () => {
+    const { fetch, state } = chatgpt([one])
+    await service(fetch).refresh()
+    expect(readFileSync(join(folder, 'last-account'), 'utf8')).toBe(accountKey('ws-1'))
+
+    // The next launch: Codex not ready yet, so no sign-in.
+    signIn = undefined
+    const next = service(fetch)
+    next.chatStarting()
+    next.list()
+    expect(next.skills().map((s) => s.name)).toEqual(['a'])
+    expect(next.view().status).toEqual({ state: 'read', readAt: 1_000_000 })
+    expect(state.calls.filter((c) => c.url.includes('?scope=')).length).toBe(1)
+
+    // Codex is on the same account: read again.
+    signIn = { accessToken: 'good', accountId: 'ws-1' }
+    next.check()
+    await vi.waitFor(() => expect(state.calls.filter((c) => c.url.includes('?scope=')).length).toBe(2))
+    await vi.waitFor(() => expect(next.view().status.state).toBe('read'))
+
+    // Signed out once known: none, and none at the launch after.
+    signIn = undefined
+    next.check()
+    expect(next.view()).toEqual({ status: { state: 'signed-out' }, skills: [] })
+    expect(existsSync(join(folder, 'last-account'))).toBe(false)
+    expect(service(fetch).skills()).toEqual([])
+  })
 
   it('is signed out without Codex’s ChatGPT sign-in, and gives none', async () => {
     const { fetch } = chatgpt([one])

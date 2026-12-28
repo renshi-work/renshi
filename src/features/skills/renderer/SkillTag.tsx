@@ -7,10 +7,10 @@ import type { AppSkill } from '../shared'
 /** Whose skill a built-in, a ChatGPT one or an app's is: "Testing", "ChatGPT", "Renshi". */
 export const skillOwner = (skill: AppSkill) => skill.app?.name ?? (skill.chatgpt ? 'ChatGPT' : 'Renshi')
 
-/** ChatGPT as a skill's source: OpenAI's mark (Codex's, AgentMark) on a tile in the text colour, an app's logo's size. */
-export function ChatgptMark({ size = 'xs', className }: { size?: 'xs' | 'sm'; className?: string }) {
+/** ChatGPT as a skill's source: OpenAI's mark (Codex's, AgentMark) on a tile in the text colour, an app's logo's size; `muted` faded (not signed in). */
+export function ChatgptMark({ size = 'xs', muted = false }: { size?: 'xs' | 'sm'; muted?: boolean }) {
   return (
-    <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-sm bg-foreground text-background', size === 'xs' ? 'size-3.5' : 'size-4', className)}>
+    <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-sm bg-foreground text-background', size === 'xs' ? 'size-3.5' : 'size-4', muted && 'opacity-50')}>
       <AgentMark provider="codex" className={size === 'xs' ? 'size-2.5' : 'size-3'} />
     </span>
   )
