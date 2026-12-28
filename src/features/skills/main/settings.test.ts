@@ -3,7 +3,7 @@ import type { AppSkill, SkillSettings } from '../shared'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from './settings'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.', ...over })
-const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], ...over })
+const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], chatgptSkills: [], ...over })
 
 describe('skill actions', () => {
   it('saves a new skill trimmed, without the built-in flag or empty lists', () => {

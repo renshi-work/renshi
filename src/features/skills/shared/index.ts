@@ -1,3 +1,6 @@
+import { defineContract } from '../../../shared/ipc-contract'
+import type { ChatgptSkillsCalls, ChatgptSkillsEvents } from './types'
+
 export type * from './types'
 export {
   MAX_SKILL_NAME,
@@ -26,3 +29,8 @@ export {
   withServerNames
 } from './skills'
 export { BUILTIN_SKILLS, isBuiltinSkill } from './builtin-skills'
+
+export const chatgptSkillsContract = defineContract<ChatgptSkillsCalls, ChatgptSkillsEvents>('chatgptSkills', {
+  calls: { list: 'invoke', refresh: 'invoke' },
+  events: { changed: true }
+})

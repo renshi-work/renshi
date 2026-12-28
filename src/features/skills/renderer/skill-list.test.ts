@@ -8,7 +8,8 @@ const settings: SkillSettings = {
   skills: [copy, { id: 'own', name: 'sign-in', description: 'Sign in to the shop', body: 'b' }],
   disabledSkills: ['app:r:write-notes', BUILTIN_SKILLS[0]!.id],
   projects: {},
-  appSkills: [brought('t', 'Testing', 'testing:set-up'), brought('t', 'Testing', 'testing:write-tests'), brought('r', 'Release desk', 'release-desk:write-notes')]
+  appSkills: [brought('t', 'Testing', 'testing:set-up'), brought('t', 'Testing', 'testing:write-tests'), brought('r', 'Release desk', 'release-desk:write-notes')],
+  chatgptSkills: []
 }
 const list = listedSkills(settings)
 const names = (found: typeof list) => found.map((l) => l.skill.name)

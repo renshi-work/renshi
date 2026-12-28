@@ -8,5 +8,5 @@ import { getSettings } from '../settings'
  * in it. `icons`: with each app's logo, for the "/" menu.
  */
 export function sessionSkills(session: Pick<SessionMeta, 'id' | 'project'>, options?: { icons?: boolean }): SkillSettings {
-  return { ...getSettings(), appSkills: appSkills(session.id, { ...options, project: session.project }) }
+  return { ...getSettings(), appSkills: appSkills(session.id, { ...options, project: session.project }), chatgptSkills: [] }
 }

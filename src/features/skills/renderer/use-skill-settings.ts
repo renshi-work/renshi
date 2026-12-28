@@ -28,7 +28,7 @@ const appSkills = createStore<AppSkill[]>([], (store) => {
 
 type Settings = ReturnType<typeof readSettings>
 
-const withAppSkills = (settings: Settings, skills: AppSkill[]): Settings & SkillSettings => ({ ...settings, appSkills: skills })
+const withAppSkills = (settings: Settings, skills: AppSkill[]): Settings & SkillSettings => ({ ...settings, appSkills: skills, chatgptSkills: [] })
 
 /** The settings with the installed apps' skills: what `allSkills` and the other skill helpers read. */
 export function useSkillSettings(): Settings & SkillSettings {

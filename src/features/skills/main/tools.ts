@@ -69,7 +69,7 @@ const skillFields = {
   body: z.string().describe('Markdown instructions. {{name}} placeholders take a value per project (set_skill_values).'),
   projects: z.enum(['this', 'all']).describe('"this" = only this session\'s project, "all" = every project'),
   parameters: z.array(parameter).describe("The placeholders' descriptions and defaults")
-} satisfies Record<Exclude<keyof AppSkill, 'id' | 'builtin' | 'app' | 'files'>, z.ZodType>
+} satisfies Record<Exclude<keyof AppSkill, 'id' | 'builtin' | 'app' | 'files' | 'chatgpt'>, z.ZodType>
 
 /**
  * The skill library (Settings → Skills) for the agent: reading every skill as the user sees it

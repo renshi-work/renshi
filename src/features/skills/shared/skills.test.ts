@@ -5,7 +5,7 @@ import { SKILL_NAME, SKILLS_PLUGIN, allSkills, replacedSkill, skillClash, skillC
 import type { AppSkill, SkillSettings } from './types'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'Sign in as {{user}}.', ...over })
-const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], ...over })
+const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], chatgptSkills: [], ...over })
 const builtin = (name: string) => BUILTIN_SKILLS.find((s) => s.name === name)!
 
 describe('placeholders', () => {

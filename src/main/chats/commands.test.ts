@@ -16,7 +16,8 @@ const settings: SkillSettings = {
   skills: [skill('log-in')],
   disabledSkills: [],
   projects: {},
-  appSkills: [skill('testing:set-up', { id: 'app:i1:set-up', app: { id: 'i1', name: 'Testing', icon: 'data:icon' } })]
+  appSkills: [skill('testing:set-up', { id: 'app:i1:set-up', app: { id: 'i1', name: 'Testing', icon: 'data:icon' } })],
+  chatgptSkills: []
 }
 
 describe('the "/" menu', () => {
