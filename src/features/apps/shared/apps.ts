@@ -761,7 +761,18 @@ export type AppShareTarget = { kind: 'new'; owner: string; name: string; visibil
 
 /** Share: done, or why not (nothing was shared): the name is taken on GitHub, the repository cannot be reached, or `message` in the host's own words. */
 export type AppShareResult =
-  | { ok: true; app: string; url: string; visibility?: 'private' | 'public' | 'internal'; organization?: string; /** Its access page on GitHub, for who may use it. */ manage?: string }
+  | {
+      ok: true
+      app: string
+      url: string
+      visibility?: 'private' | 'public' | 'internal'
+      organization?: string
+      /** Its access page on GitHub, for who may use it. */
+      manage?: string
+      /** Shared, but a step after it failed here (this computer still runs the user's own one), and why. */
+      notice?: string
+      details?: string
+    }
   | { ok: false; problem: 'exists'; name: string }
   /** Anyone can read that repository: the user has to say so (`AppShareTarget.public`). */
   | { ok: false; problem: 'public'; name: string }

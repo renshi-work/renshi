@@ -851,7 +851,8 @@ async function shareTo(
   const name = named ?? manifest.name
   const user = await publisherName()
   const version = /^\d+\.\d+\.\d+$/.test(manifest.version ?? '') ? manifest.version! : '1.0.0'
-  let pushed = false
+  /** Shared already, when a later step fails. */
+  let pushed: { app: string; url: string } | undefined
   try {
     const files = publishedFiles(dir, { version, author: user, name })
     await assertPublishable(appId, files, version)
@@ -886,12 +887,12 @@ async function shareTo(
       }
     })
     if (!done) return { ok: false, problem: 'public', name: address.name }
-    pushed = true
-    notePublishes(address.id)
     const { slug, commit } = done
+    const shared = `${address.id}/${slug}`
+    pushed = { app: shared, url: listedRepository(address).url }
+    notePublishes(address.id)
     published.delete(address.id)
     keepRepository(address)
-    const shared = `${address.id}/${slug}`
     const staged = stageApp(shared, files, version, user)
     swapApp(shared, staged)
     await moveArtifacts(appId, shared, commit, isUpToDate)
@@ -906,14 +907,13 @@ async function shareTo(
     const info = await githubRepository(address.github)
     return {
       ok: true,
-      app: shared,
-      url: listedRepository(address).url,
+      ...pushed,
       ...(info && { visibility: info.visibility }),
       ...(info?.organization && address.github && { organization: address.github.split('/')[0] }),
       ...(info?.admin && { manage: `https://github.com/${address.github}/settings/access` })
     }
   } catch (err) {
-    if (pushed) return { ok: false, problem: 'refused', message: `${name} was shared, but this computer still runs your own one: ${errorMessage(err)}` }
+    if (pushed) return { ok: true, ...pushed, notice: `${name} was shared, but this computer still runs your own one.`, details: errorMessage(err) }
     const failed = failure(err, address, 'sharing')
     if (failed) return failed
     if (err instanceof Unlisted) {

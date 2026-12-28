@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { CheckIcon, CopyIcon, GlobeIcon, LockIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, GlobeIcon, LockIcon, TriangleAlertIcon } from 'lucide-react'
 import type { AppShareResult } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
+import { CopyDetailsButton } from '@/components/CopyDetailsButton'
 import { systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
@@ -42,6 +43,15 @@ export function SharedAppLink({ shared }: { shared: SharedApp }) {
           )}
         </span>
       </p>
+      {shared.notice && (
+        <div className="flex items-start gap-2">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <span className="wrap-anywhere">{shared.notice}</span>
+            {shared.details && <CopyDetailsButton details={shared.details} />}
+          </div>
+        </div>
+      )}
     </>
   )
 }

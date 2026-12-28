@@ -3,7 +3,7 @@ import { TriangleAlertIcon } from 'lucide-react'
 import { appSlug, type AppListing, type AppShareOwners, type AppShareResult, type AppShareTarget } from '../../shared'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
-import { Field, FieldError, FieldLabel } from '@renshi/design/components/field'
+import { Field, FieldLabel } from '@renshi/design/components/field'
 import { Input } from '@renshi/design/components/input'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Spinner } from '@renshi/design/components/spinner'
@@ -11,10 +11,14 @@ import { AppLogo } from '../AppLogo'
 import { AppRepositorySelect } from './AppRepositorySelect'
 import { NewAppRepositoryFields, type NewAppRepository } from './NewAppRepositoryFields'
 import { SharedAppLink, type SharedApp } from './SharedAppLink'
+import { ShareProblem } from './ShareProblem'
+import { problemView, type ShareAction } from './share-lines'
 import { useAppRepositories, useApps } from '../use-apps'
 import { useProjects } from '@/hooks/use-projects'
 import { renshiSessions } from '../runtime/app-runtime'
 import { errorMessage } from '@/lib/errors'
+import { projectsClient, settingsClient } from '@/lib/clients'
+import { report } from '@/lib/report'
 import { recentProjects } from '@/lib/sessions'
 import { appsClient } from '../client'
 
@@ -24,9 +28,22 @@ const LAST = 'renshi:share-repository'
 /**
  * Share an app through a Git repository: the one used last; the first time a new private one on GitHub, all filled in;
  * or any other by its address. Then the link to send. Nothing is shared when it fails, and the choices stay.
- * `name`: the name the user sees the app under (its installation's on its page), shared as the app's.
+ * `name`: the name the user sees the app under (its installation's on its page), shared as the app's. `onFix`: hands
+ * a refusal about the app itself to the agent ("Fix with the agent"); none, no button.
  */
-export function ShareAppDialog({ app, name, open, onOpenChange }: { app: AppListing; name?: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ShareAppDialog({
+  app,
+  name,
+  open,
+  onOpenChange,
+  onFix
+}: {
+  app: AppListing
+  name?: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onFix?: (prompt: string) => void
+}) {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -42,13 +59,27 @@ export function ShareAppDialog({ app, name, open, onOpenChange }: { app: AppList
         }}
       >
         {/* Mounted per opening. */}
-        <ShareContent app={app} name={name || app.manifest.name} busy={busy} onBusy={setBusy} onClose={() => onOpenChange(false)} />
+        <ShareContent app={app} name={name || app.manifest.name} busy={busy} onBusy={setBusy} onClose={() => onOpenChange(false)} onFix={onFix} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; name: string; busy: boolean; onBusy: (busy: boolean) => void; onClose: () => void }) {
+function ShareContent({
+  app,
+  name,
+  busy,
+  onBusy,
+  onClose,
+  onFix
+}: {
+  app: AppListing
+  name: string
+  busy: boolean
+  onBusy: (busy: boolean) => void
+  onClose: () => void
+  onFix?: (prompt: string) => void
+}) {
   const projects = useProjects()
   const loaded = useApps() !== null
   // One app at a repository's root leaves no room for another.
@@ -137,6 +168,33 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
     }
   }
 
+  const view = problem && problem.problem !== 'public' ? problemView(problem, 'share', owners) : null
+  const actions = view?.actions.filter((a) => a !== 'fix' || onFix) ?? []
+  const act = (action: Exclude<ShareAction, 'copy'>) => {
+    if (!problem || problem.problem === 'public') return
+    switch (action) {
+      case 'use':
+        if (problem.problem === 'exists') setAddress(problem.name)
+        return show('address')
+      case 'sign-in':
+      case 'other-account':
+        return report(projectsClient.signInGithub(), 'Could not start the GitHub sign-in')
+      case 'create':
+        if (!view?.create) return
+        setFresh({ kind: 'new', owner: view.create.owner, name: view.create.name, visibility: 'private' })
+        return show('new')
+      case 'install-git':
+        return void settingsClient.installTool('git').then(
+          () => setProblem(null),
+          (err) => setProblem({ ok: false, problem: 'refused', message: errorMessage(err), details: errorMessage(err) })
+        )
+      case 'fix':
+        if (problem.problem !== 'refused' || !problem.fix || !onFix) return
+        onClose()
+        return onFix(`Sharing ${name} was refused: ${problem.fix} Fix it so the app can be shared.`)
+    }
+  }
+
   return (
     <form
       className="flex min-w-0 flex-col gap-4"
@@ -181,6 +239,7 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
               autoFocus
               spellCheck={false}
               placeholder="owner/repo, or any Git address"
+              aria-invalid={view?.invalid || undefined}
               value={address}
               onChange={(e) => {
                 setProblem(null)
@@ -189,23 +248,8 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
             />
           </Field>
         )}
-        {problem && problem.problem !== 'public' ? (
-          <FieldError className="flex items-center">
-            <span className="mr-2">{problemLine(problem)}</span>
-            {problem.problem === 'exists' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => {
-                  setAddress(problem.name)
-                  show('address')
-                }}
-              >
-                Use it
-              </Button>
-            )}
-          </FieldError>
+        {view ? (
+          <ShareProblem view={{ ...view, actions }} disabled={busy} onAction={act} />
         ) : isPublic ? (
           <p className="flex items-start gap-2">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -232,23 +276,10 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
         {/* With a repository already chosen, Enter shares. */}
         <Button key={mode === 'known' ? 'known' : 'typed'} type="submit" autoFocus={mode === 'known'} disabled={!target || busy}>
           {busy && <Spinner data-icon="inline-start" />}
-          {mode === 'new' ? (isPublic ? 'Create and share publicly' : 'Create and share') : isPublic ? 'Share publicly' : 'Share'}
+          {view?.main === 'again' ? 'Try again' : mode === 'new' ? (isPublic ? 'Create and share publicly' : 'Create and share') : isPublic ? 'Share publicly' : 'Share'}
           {!isPublic && target && <Kbd>↵</Kbd>}
         </Button>
       </DialogFooter>
     </form>
   )
-}
-
-function problemLine(problem: Exclude<AppShareResult, { ok: true } | { problem: 'public' }>): string {
-  switch (problem.problem) {
-    case 'exists':
-      return `${problem.name} already exists`
-    case 'access':
-      return `You cannot publish to ${problem.name}. Nothing was shared.`
-    case 'offline':
-      return 'You are offline. Nothing was shared.'
-    case 'refused':
-      return problem.message
-  }
 }
