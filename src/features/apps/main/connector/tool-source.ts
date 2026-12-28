@@ -112,6 +112,28 @@ export async function remoteSource(holderId: string, def: AppConnectorDef): Prom
 }
 
 /**
+ * Whether anything answers at a vendor's server's address, asked with no key (a server that waits for an optional one):
+ * false for a 404 or 405, read as `missing` like a listing's; undefined when it cannot tell (unreachable, the address
+ * not filled yet).
+ */
+export async function remoteThere(holderId: string, def: AppConnectorDef): Promise<boolean | undefined> {
+  try {
+    const { url } = filledRequest(def.url, undefined, holderScope(holderId))
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
+    })
+    void res.body?.cancel().catch(() => {})
+    return res.status !== 404 && res.status !== 405
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * A tool's answer as the agent gets it. `AgentAnswer.images` are whole paths here, which their source checked to be in
  * the app's folders; `files` and `open` are for the person (`ToolCall.person`), so the agent gets none of them.
  */

@@ -378,6 +378,34 @@ export interface NewTime {
   description: string
 }
 
+/** A user named in a change: their id, or `me`, the key's user. */
+export type UserPick = number | 'me'
+
+/**
+ * A change of a task's fields, for the agents' create_task and update_task (`tasks.ts`' `createWith`, `change`). Absent
+ * = unchanged. Each is checked against this Odoo: the stage against the project's, the priority against its priorities.
+ */
+export interface TaskChange {
+  title?: string
+  /** Plain text, the whole description (blank lines make paragraphs); '' empties it. */
+  description?: string
+  /** A stage of the task's project, by id or name. */
+  stage?: number | string
+  /** One of `SETTABLE_STATES`. */
+  state?: State
+  priority?: number
+  /** 'YYYY-MM-DD' (noon UTC where Odoo keeps a time), or 'YYYY-MM-DD HH:MM:SS' in UTC; null removes it. */
+  deadline?: string | null
+  /** `assignees` replaces them; `assign` and `unassign` add and remove. */
+  assignees?: UserPick[]
+  assign?: UserPick[]
+  unassign?: UserPick[]
+  /** Tags by id or name (an existing tag): `tags` replaces them; `addTags` and `removeTags`. */
+  tags?: (number | string)[]
+  addTags?: (number | string)[]
+  removeTags?: (number | string)[]
+}
+
 /** Anything that went wrong with Odoo. `message` is the plain sentence, `said` Odoo's own words. */
 export class OdooError extends Error {
   constructor(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppKeyDef, AppManifest } from './apps'
-import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, mailHostAllowed, parseHostPattern, refusedLines, serverKeys } from './keys'
+import { enteredKeys, frozenKeyHosts, hostAllowed, keyHostLabels, keyHostPatterns, keysComplete, mailHostAllowed, parseHostPattern, refusedLines, serverGiven, serverKeys, standingAside } from './keys'
 
 const linearKey: AppKeyDef = { name: 'LINEAR_API_KEY', link: 'https://linear.app/settings/account/security' }
 const sentryKey: AppKeyDef = { name: 'SENTRY_TOKEN', link: 'https://www.sentry.io/settings/tokens' }
@@ -62,6 +62,31 @@ describe('serverKeys', () => {
     expect(names({ url: '{{SITE}}/mcp', headers: { Authorization: '{{basic:LOGIN:TOKEN}}', 'X-Database': '{{DB}}' } })).toEqual(['SITE', 'LOGIN', 'TOKEN'])
     expect(names({ package: 'pg-mcp', env: { PASSWORD: '{{TOKEN}}' } })).toEqual(['TOKEN'])
     expect(names({ tools: 'mcp/releases.ts' })).toEqual([])
+  })
+})
+
+describe('standingAside', () => {
+  const manifest: AppManifest = {
+    name: 'Odoo Project',
+    keys: [{ name: 'ODOO_API_KEY' }, { name: 'ODOO_MCP_KEY', optional: true }],
+    mcp: { default: { url: 'https://acme.odoo.com/mcp', headers: { Authorization: 'Bearer {{ODOO_MCP_KEY}}' } }, odoo: { tools: 'mcp/odoo.ts', insteadOf: 'default' }, other: { tools: 'mcp/other.ts' } }
+  }
+  const keys = ['ODOO_API_KEY', 'ODOO_MCP_KEY']
+
+  const listed = { tools: [{ name: 'search_read' }] }
+
+  it("names the vendor's server while it is given: on, its keys set, listed without an error", () => {
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'odoo')).toBe('default')
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'other')).toBeUndefined()
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'default')).toBeUndefined()
+  })
+
+  it('is undefined while that one is off, failing, not listed yet or waiting for a key', () => {
+    const states = [{ ...listed, off: true as const }, ...['missing', 'refused', 'unreachable', 'MCP error -32603: Internal error'].map((error) => ({ ...listed, error })), {}]
+    for (const state of states) expect(standingAside(manifest, { keys, connectors: { default: state } }, 'odoo')).toBeUndefined()
+    expect(standingAside(manifest, { keys }, 'odoo')).toBeUndefined()
+    expect(standingAside(manifest, { keys: ['ODOO_API_KEY'], connectors: { default: listed } }, 'odoo')).toBeUndefined()
+    expect(serverGiven(manifest, { keys }, 'nope')).toBe(false)
   })
 })
 
@@ -137,7 +162,14 @@ describe('optional keys', () => {
   it('keysComplete: optional keys may be missing', () => {
     expect(keysComplete(defs, ['SITE', 'KEY'])).toBe(true)
     expect(keysComplete(defs, ['SITE', 'LOGIN', 'DB'])).toBe(false)
-    expect(keysComplete([{ name: 'K', optional: true }], [])).toBe(false)
+    expect(keysComplete([{ name: 'K', optional: true }], [])).toBe(true)
+  })
+
+  it('an optional secret: not needed by the forms, but by the server that names it, and kept when typed blank', () => {
+    const mcp: AppKeyDef = { name: 'MCP_KEY', optional: true }
+    expect(keysComplete([...defs, mcp], ['SITE', 'KEY'])).toBe(true)
+    expect(serverKeys({ url: '{{SITE}}/mcp', headers: { Authorization: 'Bearer {{MCP_KEY}}', 'X-Db': '{{DB}}' } }, [...defs, mcp]).map((k) => k.name)).toEqual(['SITE', 'MCP_KEY'])
+    expect(enteredKeys([...defs, mcp], { ...saved, MCP_KEY: 'm' }, { MCP_KEY: '' })).toEqual({ ...saved, MCP_KEY: 'm' })
   })
 
   it("refusedLines: the check's own words, under the key it names", () => {

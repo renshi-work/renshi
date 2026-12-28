@@ -21,6 +21,7 @@ import type {
   AppReport,
   AppRepositoryInfo,
   AppShareOwners,
+  AppGithubProblem,
   AppShareResult,
   AppShareTarget,
   AppSource,
@@ -154,8 +155,8 @@ export interface AppsCalls {
   discardDownload(staged: string): Promise<void>
   /** Update, for every installation or none. `keys`: those the new version asks for, for each installation without them. */
   update(appId: string, keys?: Record<string, string>): Promise<AppUpdateResult>
-  /** Share…, in a new repository: whose. `project`: the one the user works in. Null when not signed in to GitHub. */
-  shareOwners(project?: string): Promise<AppShareOwners | null>
+  /** Share…, in a new repository: whose (`project`: the one the user works in), or why GitHub is not ready. */
+  shareOwners(project?: string): Promise<AppShareOwners | AppGithubProblem>
   /** `name`: the name the user sees it under, published as the app's (default: its manifest's). */
   share(appId: string, target: AppShareTarget, name?: string): Promise<AppShareResult>
   publishDraft(sessionId: string, artifactId: string): Promise<AppPublishDraft>

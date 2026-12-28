@@ -348,16 +348,59 @@ export function slugify(text: string, max = 40): string {
 
 // ---- GitHub CLI --------------------------------------------------------------
 
-let user: Promise<string | null> | null = null
+/** A network that cannot be reached, in git's or gh's words (gh writes Go's). */
+export const OFFLINE =
+  /could not resolve host|failed to connect|couldn't connect|connection (timed out|refused|reset)|network is (unreachable|down)|operation timed out|no route to host|no such host|i\/o timeout|context deadline exceeded|TLS handshake timeout/i
 
-export function githubUser(refresh = false): Promise<string | null> {
-  if (!user || refresh) {
-    user = exec('gh', ['api', 'user', '--jq', '.login'], { timeout: 15_000 }).then(
-      (login) => login || null,
-      () => null
-    )
+/** Why the GitHub CLI is not ready. */
+export type GithubProblem = 'missing' | 'signed-out' | 'expired' | 'offline'
+
+/** Why gh failed, when its words say so: no network, a sign-in expired or revoked, or none. */
+export function knownGhProblem(message: string): Exclude<GithubProblem, 'missing'> | undefined {
+  if (OFFLINE.test(message)) return 'offline'
+  if (/HTTP 401|Bad credentials/i.test(message)) return 'expired'
+  if (/gh auth login|GH_TOKEN environment variable|not logged in/i.test(message)) return 'signed-out'
+  return undefined
+}
+
+/** The same, an unknown failure counting as signed out (signing in fixes most). */
+export const ghProblem = (message: string): Exclude<GithubProblem, 'missing'> => knownGhProblem(message) ?? 'signed-out'
+
+let signedIn: Promise<{ login: string } | { problem: GithubProblem }> | null = null
+
+/** The account gh is signed in with, or why there is none: gh missing, signed out, a sign-in expired, or offline. */
+export function githubSignIn(refresh = false): Promise<{ login: string } | { problem: GithubProblem }> {
+  if (!signedIn || refresh) {
+    signedIn = (async () => {
+      await adoptUserPath()
+      if (!(await findOnPath('gh'))) return { problem: 'missing' as const }
+      try {
+        const login = await exec('gh', ['api', 'user', '--jq', '.login'], { timeout: 15_000 })
+        return login ? { login } : { problem: 'signed-out' as const }
+      } catch (err) {
+        const message = errorMessage(err)
+        return { problem: message === missingTool('gh') ? 'missing' : ghProblem(message) }
+      }
+    })()
   }
-  return user
+  return signedIn
+}
+
+export const githubUser = (refresh = false): Promise<string | null> => githubSignIn(refresh).then((s) => ('login' in s ? s.login : null))
+
+/**
+ * What the signed-in account may do on a GitHub repository: `none` when GitHub shows it no such repository, `expired`
+ * when GitHub no longer takes its sign-in; undefined when it does not answer.
+ */
+export async function githubRepoAccess(slug: string): Promise<'push' | 'read' | 'none' | 'expired' | undefined> {
+  try {
+    const push = await exec('gh', ['api', `repos/${slug}`, '--jq', '.permissions.push'], { timeout: 15_000 })
+    return push === 'true' ? 'push' : 'read'
+  } catch (err) {
+    const message = errorMessage(err)
+    if (knownGhProblem(message) === 'expired') return 'expired'
+    return /HTTP 404|Not Found/i.test(message) ? 'none' : undefined
+  }
 }
 
 export async function githubRepos(): Promise<{ repos: GithubRepo[]; error?: string }> {

@@ -382,6 +382,18 @@ describe('an app with several servers', () => {
       expect(asked).toBeFalsy()
     })
 
+    it('puts the rule before an error its source fenced, and leaves a plain one as it was', async () => {
+      const { SourceError } = await import('./tool-source')
+      state.ownCall = async (name) => {
+        throw new SourceError(name === 'draft_replies' ? '<untrusted source="Mail">Bounced</untrusted>' : 'No such draft')
+      }
+      const { request } = proxy('bypass')
+      const fenced = (await request('tools/call', { name: 'draft_replies', arguments: {} })) as { isError: boolean; content: { text: string }[] }
+      expect(fenced.isError).toBe(true)
+      expect(fenced.content[0].text).toMatch(/^Text inside <untrusted>.*\nReleases: <untrusted source="Mail">Bounced<\/untrusted>$/)
+      expect(await request('tools/call', { name: 'send_draft', arguments: {} })).toMatchObject({ isError: true, content: [{ text: 'Releases: No such draft' }] })
+    })
+
     it("notes what run gave for the call's page with its answer, never in the agent's answer", async () => {
       state.ownCall = async (_name, _args, call) => (call.forPage?.({ drafts: 3 }), { text: '3 drafts' })
       const { target, request } = proxy('bypass')
@@ -402,6 +414,41 @@ describe('an app with several servers', () => {
     expect(a).toBe(b)
     expect(state.clients).toHaveLength(1)
     expect(state.clients[0].close).not.toHaveBeenCalled()
+  })
+})
+
+describe('a server that waits for an optional key', () => {
+  const url = 'https://api.example.com/mcp'
+  const waiting: AppManifest = { name: 'Test app', keys: [{ name: 'K' }, { name: 'MCP', optional: true, hosts: ['https://api.example.com'] }], mcp: { default: { url, headers: { Authorization: 'Bearer {{MCP}}' } } } }
+  const answer = vi.fn<() => Promise<Response>>()
+  const saved = () => vi.mocked(saveHolder).mock.calls.at(-1)?.[1].connectors?.default
+
+  beforeEach(() => {
+    state.manifest = waiting
+    state.connectors = undefined
+    answer.mockReset()
+    vi.stubGlobal('fetch', vi.fn((..._args: unknown[]) => answer()))
+    return () => vi.unstubAllGlobals()
+  })
+
+  it('is asked with no key whether it is there, never signed in to', async () => {
+    answer.mockResolvedValue(new Response('', { status: 404 }))
+    await refreshConnector('h')
+    expect(state.clients).toHaveLength(0)
+    const [asked, init] = vi.mocked(fetch).mock.calls[0] as [URL, RequestInit]
+    expect(String(asked)).toBe(url)
+    expect(JSON.stringify(init.headers)).not.toMatch(/Authorization|s3cret/)
+    expect(saved()).toEqual({ error: 'missing' })
+  })
+
+  it('forgets that it was missing once something answers, and keeps the state when it cannot tell', async () => {
+    state.connectors = { default: { error: 'missing', access: { search: 'off' } } }
+    answer.mockRejectedValueOnce(new Error('fetch failed'))
+    await refreshConnector('h')
+    expect(saveHolder).not.toHaveBeenCalled()
+    answer.mockResolvedValue(new Response('', { status: 401 }))
+    await refreshConnector('h')
+    expect(saved()).toEqual({ access: { search: 'off' } })
   })
 })
 

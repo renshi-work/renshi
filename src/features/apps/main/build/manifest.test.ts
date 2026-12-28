@@ -97,8 +97,8 @@ describe('checkManifest', () => {
     ).toEqual([])
   })
 
-  it('takes optional only on a plain key, and inBody on any', () => {
-    expect(problemsOf({ keys: [{ name: 'K', optional: true }] })).toEqual([expect.stringMatching(/^renshi\.keys\[0\]\.optional: only a plain key/)])
+  it('takes optional and inBody on any key', () => {
+    expect(problemsOf({ keys: [{ name: 'K', optional: true }] })).toEqual([])
     const { manifest, problems } = check({ keys: [{ name: 'DB', secret: false, optional: true, inBody: true }, { name: 'K', inBody: true, hosts: ['https://api.example.com'] }] })
     expect(problems).toEqual([])
     expect(manifest.keys).toEqual([
@@ -156,6 +156,20 @@ describe('checkManifest', () => {
     expect(of({ package: 'pg-mcp', args: ['{{DB}}'] }, { keys, dependencies })).toEqual([expect.stringMatching(/^renshi\.mcp\.x\.args\[0\]: /)])
     for (const name of ['Linear', '1x', 'a-b', 'x'.repeat(21)]) expect(problemsOf({ mcp: { [name]: { url } } })).toEqual([expect.stringMatching(/is not a server's name/)])
     expect(check({ mcp: { ok: { url }, x: {} } }).manifest.mcp).toEqual({ ok: { url } })
+  })
+
+  it("reads an own server that stands in for a vendor's of the same app, and no other", () => {
+    const url = 'https://odoo.example.com/mcp'
+    const mcp = { default: { url }, odoo: { tools: 'mcp/odoo.ts', insteadOf: 'default' } }
+    expect(check({ mcp }).manifest.mcp).toEqual(mcp)
+    expect(problemsOf({ mcp })).toEqual([])
+    const of = (insteadOf: unknown) => check({ mcp: { default: { url }, local: { package: 'pg-mcp' }, odoo: { tools: 'mcp/odoo.ts', insteadOf } }, dependencies: { 'pg-mcp': '1' } })
+    for (const target of ['nope', 'local', 'odoo']) {
+      const { manifest, problems } = of(target)
+      expect(problems).toEqual([`renshi.mcp.odoo.insteadOf: "${target}" is not a vendor's server of this app (one with "url")`])
+      expect(manifest.mcp?.odoo).toEqual({ tools: 'mcp/odoo.ts' })
+    }
+    expect(of(3).problems).toEqual([expect.stringMatching(/^renshi\.mcp\.odoo\.insteadOf: /)])
   })
 
   it('gives a key without hosts the site beside a site-based connector', () => {

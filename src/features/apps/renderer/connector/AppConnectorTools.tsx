@@ -24,7 +24,8 @@ function groupAccess(state: AppConnectorState | undefined, tools: ConnectorTool[
  * A server's card: a first line saying what its tools' settings add up to ("Reads freely · asks before 7 changes · 2
  * off", or what is wrong), then its groups, Read-only (folded), Write and delete and, for an app's own tools that run the
  * project's code, Run the project's code (open: there Ask means once after an agent changed files), one Allow / Ask / Off
- * per tool and one per group; a click on a tool's name unfolds its description and its raw name. A tool added since is first
+ * per tool and one per group; a click on a tool's name unfolds its description and its raw name. Tools standing in for a
+ * vendor's server that is given say so on the first line instead, their choices still there to set. A tool added since is first
  * in its group, marked New until the tab was opened. From 12 tools a search field filters them into one flat list.
  */
 export function AppConnectorTools({
@@ -36,6 +37,7 @@ export function AppConnectorTools({
   refreshing,
   seenAt,
   local = false,
+  aside,
   onRetry,
   children
 }: {
@@ -51,6 +53,8 @@ export function AppConnectorTools({
   seenAt: number
   /** A program on this computer: it starts, or says why it did not. */
   local?: boolean
+  /** The vendor's server these tools stand in for, while it is given: "Odoo's MCP server" (`standingAside`). */
+  aside?: string
   onRetry: () => void
   /** The card's last line (`AppConnectorAgents`). */
   children?: ReactNode
@@ -80,6 +84,8 @@ export function AppConnectorTools({
       <Spinner />
       Connecting…
     </span>
+  ) : aside ? (
+    <span className="text-sm text-muted-foreground">Not used while {aside} is connected</span>
   ) : state?.error === 'missing' ? (
     <span className="flex items-center gap-2">
       <span className="text-sm text-muted-foreground">No MCP server at this address</span>

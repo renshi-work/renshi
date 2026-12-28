@@ -195,6 +195,11 @@ export interface AppOwnServerDef extends AppServerBase {
   tools: string
   /** Its tools stay loaded, where an agent would look them up when needed. */
   always?: boolean
+  /**
+   * A vendor's server of the same manifest (one with `url`) these tools stand in for: the chats get them only while that
+   * one is not given (off, an error, not listed yet or waiting for a key), never both (`serverGiven`, `standingAside`).
+   */
+  insteadOf?: string
 }
 
 /** An MCP server from npm, run on this computer over stdio. */
@@ -291,7 +296,10 @@ export interface AppKeyDef {
    * and its subdomains, the connector's origin and every site key's value. Main refuses to fill the secret elsewhere.
    */
   hosts?: string[]
-  /** A plain key that may stay empty: the forms do not require it, and `{{NAME}}` fills as '' (a header left empty is not sent). */
+  /**
+   * A key that may stay empty: the forms and checks do without it. A plain one fills `{{NAME}}` as '' (a header left empty
+   * is not sent); a secret never: what names it waits for it (a server too), and a blank field keeps it (`fillsEmpty`).
+   */
   optional?: boolean
   /**
    * Main fills its `{{NAME}}` in a request's body too (a string body: JSON-RPC sends the key, the database and the login
@@ -724,13 +732,35 @@ export interface AppRepositoryInfo extends AppRepository {
   lost?: boolean
 }
 
-/** Why a repository could not be reached. `login`: the GitHub account that was refused. */
-export type AppRepositoryProblem = { problem: 'offline' } | { problem: 'access'; name: string; login?: string; github: boolean }
+/**
+ * Why a repository could not be reached. `login`: the GitHub account that was refused; `cause` (GitHub only): no
+ * account signed in, its sign-in expired, the GitHub CLI missing (`page`: its install page, where Renshi cannot install
+ * it), no such repository (or one it cannot see), or one it can only read; `host`: another host's name; `details`:
+ * Git's own words.
+ */
+export type AppRepositoryProblem =
+  | { problem: 'offline' }
+  | {
+      problem: 'access'
+      name: string
+      login?: string
+      github: boolean
+      cause?: 'signed-out' | 'expired' | 'gh-missing' | 'not-found' | 'read-only'
+      page?: string
+      host?: string
+      details?: string
+    }
+
+/**
+ * Nothing was shared or changed, and `message` says why. `details`: the host's whole words; `fix`: the problem, for the
+ * agent to fix; `action`: what may help, trying again or installing Git.
+ */
+export type AppRefusal = { ok: false; problem: 'refused'; message: string; details?: string; fix?: string; action?: 'again' | 'install-git' }
 
 /** What a link holds (Add from link, as it is pasted). */
 export type AppLinkResult = { name: string; apps: Pick<AppListing, 'id' | 'manifest' | 'icon'>[] } | { problem: 'none' } | AppRepositoryProblem
 
-/** Where a first shared repository may go: the user's account and the organizations they may create one in; null when not signed in to GitHub. */
+/** Where a first shared repository may go: the user's account and the organizations they may create one in. */
 export interface AppShareOwners {
   /** The account signed in to the GitHub CLI. */
   login: string
@@ -739,16 +769,33 @@ export interface AppShareOwners {
   owner: string
 }
 
+/**
+ * Why there are no owners: the GitHub CLI is missing (`page`: its install page, where Renshi cannot install it), signed
+ * out, its sign-in expired, or no network.
+ */
+export type AppGithubProblem = { problem: 'missing'; page?: string } | { problem: 'signed-out' | 'expired' | 'offline' }
+
 export type AppShareTarget = { kind: 'new'; owner: string; name: string; visibility: 'private' | 'public' } | { kind: 'existing'; address: string; /** The user knows anyone can read it. */ public?: boolean }
 
 /** Share: done, or why not (nothing was shared): the name is taken on GitHub, the repository cannot be reached, or `message` in the host's own words. */
 export type AppShareResult =
-  | { ok: true; app: string; url: string; visibility?: 'private' | 'public' | 'internal'; organization?: string; /** Its access page on GitHub, for who may use it. */ manage?: string }
+  | {
+      ok: true
+      app: string
+      url: string
+      visibility?: 'private' | 'public' | 'internal'
+      organization?: string
+      /** Its access page on GitHub, for who may use it. */
+      manage?: string
+      /** Shared, but a step after it failed here (this computer still runs the user's own one), and why. */
+      notice?: string
+      details?: string
+    }
   | { ok: false; problem: 'exists'; name: string }
   /** Anyone can read that repository: the user has to say so (`AppShareTarget.public`). */
   | { ok: false; problem: 'public'; name: string }
   | ({ ok: false } & AppRepositoryProblem)
-  | { ok: false; problem: 'refused'; message: string }
+  | AppRefusal
 
 /** What the Publish dialog starts with: the number Renshi gives it, and the agent's "What's new". */
 export interface AppPublishDraft {
@@ -761,7 +808,7 @@ export type AppPublishResult =
   | { ok: true; version: string }
   | { ok: false; problem: 'behind'; version?: string; by: string; at: number }
   | ({ ok: false } & AppRepositoryProblem)
-  | { ok: false; problem: 'refused'; message: string }
+  | AppRefusal
 
 /** A name for an app's folder and id: lower case, dashes. */
 export function appSlug(name: string): string {

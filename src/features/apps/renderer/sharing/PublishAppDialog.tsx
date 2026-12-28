@@ -12,7 +12,10 @@ import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { errorMessage } from '@/lib/errors'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { appsClient } from '../client'
-import { chatsClient } from '@/lib/clients'
+import { chatsClient, projectsClient, settingsClient, systemClient } from '@/lib/clients'
+import { report } from '@/lib/report'
+import { ShareProblem } from './ShareProblem'
+import { afterRecheck, fixPrompt, problemView, type ShareAction } from './share-lines'
 
 interface PublishProps {
   app: AppListing
@@ -61,16 +64,8 @@ function timeAgo(at: number): string {
   return hours > -24 ? timeFormat.format(hours, 'hour') : timeFormat.format(Math.round(hours / 24), 'day')
 }
 
-function problemLine(problem: Exclude<Problem, { problem: 'refused' }>, name: string): string {
-  switch (problem.problem) {
-    case 'behind':
-      return `${problem.by} ${problem.version ? `published version ${problem.version}` : `changed ${name}`} ${timeAgo(problem.at)}. Yours has to include it first.`
-    case 'access':
-      return `You cannot publish to ${problem.name}. Nothing was changed.`
-    case 'offline':
-      return 'You are offline. Nothing was changed.'
-  }
-}
+const behindLine = (problem: Extract<Problem, { problem: 'behind' }>, name: string) =>
+  `${problem.by} ${problem.version ? `published version ${problem.version}` : `changed ${name}`} ${timeAgo(problem.at)}. Yours has to include it first.`
 
 function PublishForm({
   app,
@@ -89,6 +84,28 @@ function PublishForm({
   const [error, setError] = useState('')
   const text = news ?? draft?.news ?? ''
   const blocked = problem && problem.problem !== 'refused' ? problem : null
+  const refusedView = problem?.problem === 'refused' ? problemView(problem, 'publish') : null
+  const blockedView = blocked && blocked.problem !== 'behind' ? problemView(blocked, 'publish') : null
+  const signingIn = blockedView?.main === 'sign-in' || blockedView?.main === 'install-gh' || blockedView?.main === 'install-page'
+
+  // Back from GitHub's sign-in: "What's new" again. Back from the GitHub CLI's install, still signed out: the sign-in.
+  useEffect(() => {
+    if (!signingIn || blocked?.problem !== 'access') return
+    const error = blocked
+    const again = () =>
+      void appsClient.shareOwners().then(
+        (found) => {
+          const after = afterRecheck(undefined, found, error)
+          if (after.clear) return setProblem(null)
+          if (!after.cause) return
+          const { page: _page, ...rest } = error
+          setProblem({ ...rest, cause: after.cause })
+        },
+        () => {}
+      )
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [signingIn, blocked])
 
   useEffect(() => {
     let live = true
@@ -125,7 +142,84 @@ function PublishForm({
       onClose()
     })
   const canPublish = !!text.trim() && !busy
-  const message = error || (problem?.problem === 'refused' ? problem.message : '')
+  const agentPrompt = problem?.problem === 'refused' && problem.fix ? fixPrompt('publish', app.manifest.name, problem.fix) : ''
+  const act = (action: Exclude<ShareAction, 'copy'>) => {
+    switch (action) {
+      case 'fix':
+        return run(async () => {
+          await chatsClient.send(chatId, agentPrompt, 'share_dialog')
+          onClose()
+        })
+      case 'install-git':
+        return run(async () => {
+          await settingsClient.installTool('git')
+          setProblem(null)
+        })
+      case 'sign-in':
+      case 'other-account':
+        return report(projectsClient.signInGithub(), 'Could not start the GitHub sign-in')
+      case 'install-gh':
+        return report(settingsClient.installTool('gh'), 'Could not install the GitHub CLI')
+      case 'install-page':
+        return report(systemClient.openExternal(blockedView?.page ?? 'https://cli.github.com'), 'Could not open the link')
+      case 'create':
+      case 'use':
+        return
+    }
+  }
+  /** The main button while blocked: what helps, never a silent "Try again". */
+  const blockedButton = () => {
+    if (!blocked) return null
+    if (blocked.problem === 'behind') {
+      return (
+        <Button type="button" autoFocus disabled={busy} onClick={() => void include()}>
+          {busy && <Spinner data-icon="inline-start" />}
+          Include it with the agent
+        </Button>
+      )
+    }
+    switch (blockedView!.main) {
+      case 'sign-in':
+        return (
+          <Button type="button" autoFocus onClick={() => act('sign-in')}>
+            Sign in to GitHub
+          </Button>
+        )
+      case 'install-gh':
+        return (
+          <Button type="button" autoFocus onClick={() => act('install-gh')}>
+            Install GitHub CLI
+          </Button>
+        )
+      case 'install-page':
+        return (
+          <Button type="button" autoFocus onClick={() => act('install-page')}>
+            Open the install page
+          </Button>
+        )
+      case 'own-copy':
+        return (
+          <Button
+            type="button"
+            autoFocus
+            onClick={() => {
+              onClose()
+              onCopy()
+            }}
+          >
+            Make my own copy
+          </Button>
+        )
+      case 'again':
+      case undefined:
+        return (
+          <Button type="button" autoFocus disabled={busy} onClick={() => void publish()}>
+            {busy && <Spinner data-icon="inline-start" />}
+            Try again
+          </Button>
+        )
+    }
+  }
 
   return (
     <form
@@ -143,11 +237,11 @@ function PublishForm({
       </DialogHeader>
       {blocked ? (
         <>
-          <p className={blocked.problem === 'behind' ? undefined : 'text-destructive'}>{problemLine(blocked, app.manifest.name)}</p>
+          {blocked.problem === 'behind' ? <p>{behindLine(blocked, app.manifest.name)}</p> : <ShareProblem view={blockedView!} disabled={busy} onAction={act} />}
           {error && <FieldError>{error}</FieldError>}
         </>
       ) : (
-        <Field data-invalid={!!message || undefined}>
+        <Field data-invalid={!!error || undefined}>
           <FieldLabel htmlFor="publish-news">What's new</FieldLabel>
           <Textarea
             id="publish-news"
@@ -162,9 +256,11 @@ function PublishForm({
               e.currentTarget.form?.requestSubmit()
             }}
           />
-          {message && <FieldError>{message}</FieldError>}
+          {error && <FieldError>{error}</FieldError>}
         </Field>
       )}
+      {/* Under the text box, outside the field: its buttons keep their own colours. */}
+      {!blocked && !error && refusedView && <ShareProblem view={refusedView} disabled={busy} onAction={act} />}
       <DialogFooter>
         {!blocked && draft && <span className="mr-auto self-center text-muted-foreground">Version {draft.version}</span>}
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
@@ -173,29 +269,10 @@ function PublishForm({
         {!blocked ? (
           <Button type="submit" disabled={!canPublish}>
             {busy && <Spinner data-icon="inline-start" />}
-            Publish <Kbd>{shortcutLabel('mod+enter')}</Kbd>
-          </Button>
-        ) : blocked.problem === 'behind' ? (
-          <Button type="button" autoFocus disabled={busy} onClick={() => void include()}>
-            {busy && <Spinner data-icon="inline-start" />}
-            Include it with the agent
-          </Button>
-        ) : blocked.problem === 'access' ? (
-          <Button
-            type="button"
-            autoFocus
-            onClick={() => {
-              onClose()
-              onCopy()
-            }}
-          >
-            Make my own copy
+            {refusedView?.main === 'again' ? 'Try again' : 'Publish'} <Kbd>{shortcutLabel('mod+enter')}</Kbd>
           </Button>
         ) : (
-          <Button type="button" autoFocus disabled={busy} onClick={() => void publish()}>
-            {busy && <Spinner data-icon="inline-start" />}
-            Try again
-          </Button>
+          blockedButton()
         )}
       </DialogFooter>
     </form>

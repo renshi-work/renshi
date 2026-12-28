@@ -20,7 +20,7 @@ import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtif
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
 import { agentArtifactsClient as client } from './client'
-import { attachablesClient } from '@/lib/clients'
+import { attachablesClient, chatsClient } from '@/lib/clients'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { ignore } from '@/lib/report'
 
@@ -569,7 +569,14 @@ export function ArtifactsPanel({
       {changingKey && preview && (
         <ChangeAppKeyDialog of={preview.source} holderId={preview.holder.id} defs={appKeys} open onOpenChange={setChangingKey} />
       )}
-      {sharing && <ShareAppDialog app={sharing.app} open={sharing.open} onOpenChange={(open) => setSharing({ ...sharing, open })} />}
+      {sharing && (
+        <ShareAppDialog
+          app={sharing.app}
+          open={sharing.open}
+          onOpenChange={(open) => setSharing({ ...sharing, open })}
+          onFix={(prompt) => run(chatsClient.send(chatId, prompt, 'share_dialog'))}
+        />
+      )}
       <DeleteAgentArtifactDialog
         artifact={deleting}
         comments={deleting ? commentsOf(comments, deleting.id).length : 0}

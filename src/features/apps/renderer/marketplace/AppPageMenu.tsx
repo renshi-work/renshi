@@ -81,7 +81,7 @@ export function AppPageMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {shared && <ShareAppDialog app={shared} name={installation.name} {...dialogProps('share')} />}
+      {shared && <ShareAppDialog app={shared} name={installation.name} {...dialogProps('share')} onFix={(prompt) => appViewActions()?.edit(installation, prompt)} />}
       {/* The copy has this installation now: its edit session opens on it. */}
       {app && <CopyAppDialog app={app} {...dialogProps('copy')} onCopied={() => appViewActions()?.edit(installation)} />}
       <UninstallAppDialog installation={installation} manifest={app?.manifest} skills={skills} others={others} {...dialogProps('uninstall')} />

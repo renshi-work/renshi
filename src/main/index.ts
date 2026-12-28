@@ -24,7 +24,7 @@ import { attachableMainFile } from './attachables'
 import { attachableTitle, type Attachable } from '../shared/attachables'
 import { CONTRACTS } from '../shared/contracts'
 import { downloadsHandlers } from '../features/downloads/main'
-import { clipboardFilePaths, uploadsHandlers } from '../features/uploads/main'
+import { clipboardFilePaths, uploadsHandlers, writeClipboardFiles } from '../features/uploads/main'
 import { testsHandlers } from '../features/tests/main'
 import { findingsHandlers } from '../features/findings/main'
 import { feedbackHandlers, recordingGate } from '../features/feedback/main'
@@ -1003,6 +1003,7 @@ function registerIpc() {
       fileManager: fileManagerName(),
       showInFolder: (path) => shell.showItemInFolder(path),
       trash: (path) => shell.trashItem(path),
+      writeClipboardFiles,
       webGet,
       captureTarget: (chatId) => sessions().captureTarget(chatId),
       track

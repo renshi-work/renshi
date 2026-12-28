@@ -20,6 +20,7 @@
   },
   "renshi": {
     "id": "vqa/odoo",
+    "sdk": "^1.6",
     "name": "Odoo Project",
     "icon": "icon.svg",
     "settings": true,
@@ -53,6 +54,14 @@
         "service": "Odoo",
         "hosts": ["{{ODOO_SITE}}"],
         "inBody": true
+      },
+      {
+        "name": "ODOO_MCP_KEY",
+        "label": "MCP key",
+        "service": "Odoo",
+        "hosts": ["{{ODOO_SITE}}"],
+        "optional": true,
+        "description": "For your agents' Odoo tools, through Odoo's MCP server. Made like the API key, in Odoo's My Preferences › Security."
       }
     ],
     "pages": [
@@ -69,10 +78,17 @@
       }
     ],
     "mcp": {
-      "url": "{{ODOO_SITE}}/mcp",
-      "headers": {
-        "Authorization": "Bearer {{ODOO_API_KEY}}",
-        "X-Odoo-Database": "{{ODOO_DATABASE}}"
+      "default": {
+        "url": "{{ODOO_SITE}}/mcp",
+        "headers": {
+          "Authorization": "Bearer {{ODOO_MCP_KEY}}",
+          "X-Odoo-Database": "{{ODOO_DATABASE}}"
+        }
+      },
+      "odoo": {
+        "tools": "mcp/odoo.ts",
+        "insteadOf": "default",
+        "about": "Odoo for the agents on the app's API key, as Odoo's own MCP server: the user's context, models, fields, search and grouped totals of any records. And project tasks: find and read them, create and update them, post notes or messages, log time."
       }
     }
   }
