@@ -12,7 +12,10 @@ import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { errorMessage } from '@/lib/errors'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { appsClient } from '../client'
-import { chatsClient } from '@/lib/clients'
+import { chatsClient, projectsClient, settingsClient } from '@/lib/clients'
+import { report } from '@/lib/report'
+import { ShareProblem } from './ShareProblem'
+import { problemView, type ShareAction } from './share-lines'
 
 interface PublishProps {
   app: AppListing
@@ -61,16 +64,8 @@ function timeAgo(at: number): string {
   return hours > -24 ? timeFormat.format(hours, 'hour') : timeFormat.format(Math.round(hours / 24), 'day')
 }
 
-function problemLine(problem: Exclude<Problem, { problem: 'refused' }>, name: string): string {
-  switch (problem.problem) {
-    case 'behind':
-      return `${problem.by} ${problem.version ? `published version ${problem.version}` : `changed ${name}`} ${timeAgo(problem.at)}. Yours has to include it first.`
-    case 'access':
-      return `You cannot publish to ${problem.name}. Nothing was changed.`
-    case 'offline':
-      return 'You are offline. Nothing was changed.'
-  }
-}
+const behindLine = (problem: Extract<Problem, { problem: 'behind' }>, name: string) =>
+  `${problem.by} ${problem.version ? `published version ${problem.version}` : `changed ${name}`} ${timeAgo(problem.at)}. Yours has to include it first.`
 
 function PublishForm({
   app,
@@ -89,6 +84,21 @@ function PublishForm({
   const [error, setError] = useState('')
   const text = news ?? draft?.news ?? ''
   const blocked = problem && problem.problem !== 'refused' ? problem : null
+  const refusedView = problem?.problem === 'refused' ? problemView(problem, 'publish') : null
+  const blockedView = blocked && blocked.problem !== 'behind' ? problemView(blocked, 'publish') : null
+  const signingIn = blockedView?.main === 'sign-in'
+
+  // Back from GitHub's sign-in: "What's new" again.
+  useEffect(() => {
+    if (!signingIn) return
+    const again = () =>
+      void projectsClient.githubUser().then(
+        (login) => login && setProblem(null),
+        () => {}
+      )
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [signingIn])
 
   useEffect(() => {
     let live = true
@@ -125,7 +135,68 @@ function PublishForm({
       onClose()
     })
   const canPublish = !!text.trim() && !busy
-  const message = error || (problem?.problem === 'refused' ? problem.message : '')
+  const fixPrompt = problem?.problem === 'refused' && problem.fix ? `Publishing ${app.manifest.name} was refused: ${problem.fix} Fix it so the app can be published.` : ''
+  const act = (action: Exclude<ShareAction, 'copy'>) => {
+    switch (action) {
+      case 'fix':
+        return run(async () => {
+          await chatsClient.send(chatId, fixPrompt, 'share_dialog')
+          onClose()
+        })
+      case 'install-git':
+        return run(async () => {
+          await settingsClient.installTool('git')
+          setProblem(null)
+        })
+      case 'sign-in':
+      case 'other-account':
+        return report(projectsClient.signInGithub(), 'Could not start the GitHub sign-in')
+      case 'create':
+      case 'use':
+        return
+    }
+  }
+  /** The main button while blocked: what helps, never a silent "Try again". */
+  const blockedButton = () => {
+    if (!blocked) return null
+    if (blocked.problem === 'behind') {
+      return (
+        <Button type="button" autoFocus disabled={busy} onClick={() => void include()}>
+          {busy && <Spinner data-icon="inline-start" />}
+          Include it with the agent
+        </Button>
+      )
+    }
+    switch (blockedView!.main) {
+      case 'sign-in':
+        return (
+          <Button type="button" autoFocus onClick={() => act('sign-in')}>
+            Sign in to GitHub
+          </Button>
+        )
+      case 'own-copy':
+        return (
+          <Button
+            type="button"
+            autoFocus
+            onClick={() => {
+              onClose()
+              onCopy()
+            }}
+          >
+            Make my own copy
+          </Button>
+        )
+      case 'again':
+      case undefined:
+        return (
+          <Button type="button" autoFocus disabled={busy} onClick={() => void publish()}>
+            {busy && <Spinner data-icon="inline-start" />}
+            Try again
+          </Button>
+        )
+    }
+  }
 
   return (
     <form
@@ -143,11 +214,11 @@ function PublishForm({
       </DialogHeader>
       {blocked ? (
         <>
-          <p className={blocked.problem === 'behind' ? undefined : 'text-destructive'}>{problemLine(blocked, app.manifest.name)}</p>
+          {blocked.problem === 'behind' ? <p>{behindLine(blocked, app.manifest.name)}</p> : <ShareProblem view={blockedView!} disabled={busy} onAction={act} />}
           {error && <FieldError>{error}</FieldError>}
         </>
       ) : (
-        <Field data-invalid={!!message || undefined}>
+        <Field data-invalid={!!error || !!refusedView || undefined}>
           <FieldLabel htmlFor="publish-news">What's new</FieldLabel>
           <Textarea
             id="publish-news"
@@ -162,7 +233,7 @@ function PublishForm({
               e.currentTarget.form?.requestSubmit()
             }}
           />
-          {message && <FieldError>{message}</FieldError>}
+          {error ? <FieldError>{error}</FieldError> : refusedView && <ShareProblem view={refusedView} disabled={busy} onAction={act} />}
         </Field>
       )}
       <DialogFooter>
@@ -173,29 +244,10 @@ function PublishForm({
         {!blocked ? (
           <Button type="submit" disabled={!canPublish}>
             {busy && <Spinner data-icon="inline-start" />}
-            Publish <Kbd>{shortcutLabel('mod+enter')}</Kbd>
-          </Button>
-        ) : blocked.problem === 'behind' ? (
-          <Button type="button" autoFocus disabled={busy} onClick={() => void include()}>
-            {busy && <Spinner data-icon="inline-start" />}
-            Include it with the agent
-          </Button>
-        ) : blocked.problem === 'access' ? (
-          <Button
-            type="button"
-            autoFocus
-            onClick={() => {
-              onClose()
-              onCopy()
-            }}
-          >
-            Make my own copy
+            {refusedView?.main === 'again' ? 'Try again' : 'Publish'} <Kbd>{shortcutLabel('mod+enter')}</Kbd>
           </Button>
         ) : (
-          <Button type="button" autoFocus disabled={busy} onClick={() => void publish()}>
-            {busy && <Spinner data-icon="inline-start" />}
-            Try again
-          </Button>
+          blockedButton()
         )}
       </DialogFooter>
     </form>
