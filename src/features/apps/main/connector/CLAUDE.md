@@ -24,7 +24,7 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   `open` reach the chat's row (`ChatApps.answered`, taken by `Chat.ended`; served by `appToolFile`), never the agent.
 - `connector.ts`: the sources at work, by holder and server (one down or reset touches no other). Tools are listed at
   install, 6 s after launch (`refreshConnectors`), on a key change and when a vendor's listing is 10 min old, never for a
-  server off or missing a key it names (`serverKeys`).
+  server off or missing a key (`serverKeys`).
 - What is kept: `AppInstallation.connectors` by server name (`AppConnectorState`: tools without schemas, `readOnly` from
   `readOnlyHint`, `addedAt` for "New", `access` per tool, `agents`, `error`, `off`). `connector` is the `default` one again,
   for an older Renshi: read only without `connectors` (`savedConnectors`), always written (`connectorsToSave`).
@@ -32,13 +32,13 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   `connectorRefusal`; any profile but "No profile"). Off tools are not listed; Ask ones go through `ChatApps.approveTool`
   (the AskCard; none in Full access). A server down: one notice (`ChatApps.connectorDown`).
 - After a call that worked, `noteCall` tells the window (`AppsHost.connectorUsed`): `wrote` (not `readOnlyHint`: the
-  pages refresh) and `links`, the app's items the answer names (`item-links.ts`: 200 KB read, 50 links, by the manifest's
-  `pages`). Installations only; never logged.
-- A 404 or 405 from the url is `error: 'missing'` (an Odoo before 19.4): no tools, no notice, out of the chats
-  (`chatConnectors`); the Tools tab says "No MCP server at this address".
+  pages refresh) and `links`, the app's items the answer names (`item-links.ts`: 200 KB read, 50 links, by `pages`).
+  Installations only; never logged.
+- A 404 or 405 from the url (asked keyless, `remoteThere`, when it waits on an optional key) is `error: 'missing'`
+  (Odoo before 19.4): no tools, no notice, out of the chats (`chatConnectors`); Tools: "No MCP server at this address".
 - Access defaults (`defaultAccess`, shared): read-only tools Allow, others Ask, an own tool's `asks` first;
   `connectorSummary` words them ("Reads freely · asks before 30 changes"), `command` tools apart (`toolGroup`).
-- Accepted risk: a vendor's writing tool that says `readOnlyHint` runs unasked (the user trusted the vendor).
+- Accepted risk: a vendor's writing tool saying `readOnlyHint` runs unasked (user trusted the vendor).
 
 ## Names
 
@@ -63,7 +63,7 @@ part cut to 8 at least; `check_app` names a longer tool (`toolNameMax`). People 
   server's as "the tools of" the app, `inApp`). `always` loads its tools up front: Claude `alwaysLoad`, Copilot
   `deferTools: 'never'`; Codex (one switch, for every server) and DeepSeek have none per server. While an
   app is built, its preview's servers go only to that session's chats, each once check_app listed it
-  (`ChatConnector.building`; the briefing: only to try what the user asked; the ToolServer refuses other sessions). Told with their next message (`ChatApps.toolsChanged`: their Context tabs).
+  (`ChatConnector.building`; the briefing: only to try what the user asked; the ToolServer refuses other sessions). Told with their next message (`ChatApps.toolsChanged`).
 
 ## Pages
 

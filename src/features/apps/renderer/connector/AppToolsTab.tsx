@@ -74,6 +74,7 @@ function ServerTools({
   const service = serverService(manifest, name)
   const keys = serverKeys(def, manifest.keys)
   const lacking = keys.filter((key) => !holder.keys?.includes(key.name))
+  // A server found not to be there (one waiting for an optional key is asked anyway) says so instead of asking for its key.
   const missing = lacking.find(isSecretKey) ?? lacking[0]
   const refused = refusedKeys(holder.keyChecks)
   const off = !!state?.off
@@ -114,7 +115,7 @@ function ServerTools({
         <Card size="sm">
           <p className="px-4 text-muted-foreground">Off for your agents</p>
         </Card>
-      ) : missing ? (
+      ) : missing && state?.error !== 'missing' ? (
         <Card size="sm">
           <div className="flex items-center gap-2 px-4">
             <span>Add {keyWithArticle(missing)} to connect</span>

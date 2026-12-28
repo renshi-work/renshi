@@ -40,7 +40,6 @@ const keySchema = z
     local: z.boolean().optional()
   })
   .refine((k) => !(k.format === 'site' && k.secret === true), { message: 'a site key is never secret', path: ['secret'] })
-  .refine((k) => !k.optional || k.secret === false || k.format === 'site', { message: 'only a plain key (secret: false) may be optional', path: ['optional'] })
 
 const about = z.string().trim().max(300, 'at most 300 characters').optional()
 

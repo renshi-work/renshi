@@ -20,9 +20,10 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
   body). `types.ts` is the contract, `tasks.ts` the data, `news.ts` the minute's notifications (read synced with
   Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
   change's kind for others (`activity.ts`).
-- Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp`, with the same key (and `X-Odoo-Database`): Odoo 19.4+/20
-  or a module adding `/mcp` (else its Tools tab says "No MCP server at this address"), with the tools its
-  administrator exposes.
+- Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp` (and `X-Odoo-Database`): Odoo 19.4+/20 or a module
+  adding `/mcp` (else its Tools tab says "No MCP server at this address"), with the tools its administrator exposes. It
+  takes `ODOO_MCP_KEY`, optional: from saas~19.4 a key has one scope, RPC for the API, MCP for `/mcp` (`scopedKeys`).
+  `describeKeys` shows it where `/mcp` answers, with each key's scope; `checkKeys` tries it there.
 - Azure DevOps (Boards): keys `ADO_ORG` and `ADO_PAT`. Writes are JSON Patch, their text never carrying `{{`. No
   connector: Microsoft's signs in with Entra ID only. People are found in Graph (its own search matches a name's start).
 - Mail (any IMAP / SMTP mailbox): `resources/apps/vqa/mail/CLAUDE.md`.

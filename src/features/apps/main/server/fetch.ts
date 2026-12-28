@@ -20,7 +20,7 @@ export interface FetchScope {
   secret?: (name: string) => boolean
   /** Where a secret key may go; none when it does not say. */
   hosts?: (name: string) => string[]
-  /** A plain key that may stay empty (`AppKeyDef.optional`): with no value it fills as ''. */
+  /** An optional plain key (`fillsEmpty`): with no value it fills as ''. */
   optional?: (name: string) => boolean
   /** A key filled in a request's body too (`AppKeyDef.inBody`); any other `{{…}}` there stays as it is. */
   inBody?: (name: string) => boolean

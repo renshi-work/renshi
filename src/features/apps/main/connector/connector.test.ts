@@ -405,6 +405,41 @@ describe('an app with several servers', () => {
   })
 })
 
+describe('a server that waits for an optional key', () => {
+  const url = 'https://api.example.com/mcp'
+  const waiting: AppManifest = { name: 'Test app', keys: [{ name: 'K' }, { name: 'MCP', optional: true, hosts: ['https://api.example.com'] }], mcp: { default: { url, headers: { Authorization: 'Bearer {{MCP}}' } } } }
+  const answer = vi.fn<() => Promise<Response>>()
+  const saved = () => vi.mocked(saveHolder).mock.calls.at(-1)?.[1].connectors?.default
+
+  beforeEach(() => {
+    state.manifest = waiting
+    state.connectors = undefined
+    answer.mockReset()
+    vi.stubGlobal('fetch', vi.fn((..._args: unknown[]) => answer()))
+    return () => vi.unstubAllGlobals()
+  })
+
+  it('is asked with no key whether it is there, never signed in to', async () => {
+    answer.mockResolvedValue(new Response('', { status: 404 }))
+    await refreshConnector('h')
+    expect(state.clients).toHaveLength(0)
+    const [asked, init] = vi.mocked(fetch).mock.calls[0] as [URL, RequestInit]
+    expect(String(asked)).toBe(url)
+    expect(JSON.stringify(init.headers)).not.toMatch(/Authorization|s3cret/)
+    expect(saved()).toEqual({ error: 'missing' })
+  })
+
+  it('forgets that it was missing once something answers, and keeps the state when it cannot tell', async () => {
+    state.connectors = { default: { error: 'missing', access: { search: 'off' } } }
+    answer.mockRejectedValueOnce(new Error('fetch failed'))
+    await refreshConnector('h')
+    expect(saveHolder).not.toHaveBeenCalled()
+    answer.mockResolvedValue(new Response('', { status: 401 }))
+    await refreshConnector('h')
+    expect(saved()).toEqual({ access: { search: 'off' } })
+  })
+})
+
 describe('toolResult', () => {
   it("leaves a server's own answer as it came, and puts an app's text and pictures in its form", async () => {
     const own = { content: [{ type: 'text' as const, text: 'hi' }], structuredContent: { a: 1 } }

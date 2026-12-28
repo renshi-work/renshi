@@ -4,7 +4,7 @@ How the servers work is `main/connector/CLAUDE.md`. `AppToolsTab`, on the app's 
 
 - One card per server that runs. An app with several has each under its name and where it is (`serverPlace`), with a
   switch that turns it off for the agents; its tools keep their choices.
-- In a card: "Off for your agents", or "Add a … to connect" when a key the server names is missing, else
+- In a card: "Off for your agents", or "Add a … to connect" when a key the server names is missing (unless the server was found missing), else
   `AppConnectorTools`: the summary line, or what is wrong + Try again; Read-only folded, then Write and delete, then
   an app's own tools that say `asks: 'command'`, Run the project's code (`toolGroup`), where Ask is the commands' (once
   after an agent changed files) and Allow runs them unasked; `ConnectorAccessSelect` (Allow / Ask / Off) per tool and

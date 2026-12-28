@@ -8,13 +8,16 @@ import type { ChatId } from '../../../../shared/core/ids'
 import type { AgentProfile } from '../../../../shared/core/profiles'
 import { isNoProfile } from '../../../../shared/core/no-profile'
 import {
+  type AppConnectorDef,
   type AppConnectorState,
+  type AppKeyDef,
   type AppServerDef,
   type ConnectorTool,
   type ForPerson,
   type ToolAsks,
   type ServerNames,
   connectorOf,
+  isOptionalKey,
   isPackageServer,
   isPreviewHolder,
   isRemoteServer,
@@ -34,7 +37,7 @@ import { appInProject, holder, holderManifest, holderName, saveHolder } from '..
 import { packageSource } from './package-source'
 import { ASKS_META, ownSource, toolPage } from './own-source'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
-import { remoteSource, SourceError, toolResult, type ToolSource } from './tool-source'
+import { remoteSource, remoteThere, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
 
 /**
@@ -79,10 +82,33 @@ export function serverNames(holderId: string, server: string): ServerNames {
   return label ? { label, app } : { label: app }
 }
 
+/** The keys a server names that its holder has not entered yet. */
+function lackingServerKeys(holderId: string, def: AppServerDef): AppKeyDef[] {
+  const has = holder(holderId)?.keys ?? []
+  return serverKeys(def, holderManifest(holderId)?.keys).filter((key) => !has.includes(key.name))
+}
+
 /** The needed keys a holder has not entered yet for one of its servers, by what people call them. */
 export function missingServerKeys(holderId: string, def: AppServerDef): string[] {
-  const has = holder(holderId)?.keys ?? []
-  return serverKeys(def, holderManifest(holderId)?.keys).flatMap((key) => (has.includes(key.name) ? [] : [key.label ?? key.name]))
+  return lackingServerKeys(holderId, def).map((key) => key.label ?? key.name)
+}
+
+/** A vendor's server that waits only for an optional key the user may never add (Odoo's MCP key, before Odoo 19.4). */
+function waitsForOptional(holderId: string, def: AppServerDef): def is AppConnectorDef {
+  const lacking = lackingServerKeys(holderId, def)
+  return isRemoteServer(def) && lacking.length > 0 && lacking.every(isOptionalKey)
+}
+
+/** Such a server is asked, with no key, whether it is there at all: when not, its Tools tab says so rather than asking for the key. */
+async function probeWaiting(holderId: string, server: string, def: AppConnectorDef) {
+  const there = await remoteThere(holderId, def)
+  if (there === false) return record(holderId, server, { error: 'missing' })
+  const found = holder(holderId)
+  const before = found && connectorOf(found, server)
+  if (!there || !found || before?.error !== 'missing') return
+  const next = { ...before }
+  delete next.error
+  saveHolder(holderId, { connectors: { ...found.connectors, [server]: next } })
 }
 
 /**
@@ -219,16 +245,22 @@ export async function connectorLive(holderId: string, server: string, fresh = fa
 
 /**
  * Lists the tools again now (Try again, a key change, the install dialog), of one server or of each that is on and has
- * its keys; never throws.
+ * its keys (one waiting for an optional key is asked whether it is there: `probeWaiting`); never throws.
  */
 export async function refreshConnector(holderId: string, server?: string): Promise<void> {
   const found = holder(holderId)
   if (!found) return
   void resetConnector(holderId, server)
-  const servers = holderServers(holderId).filter(
-    ({ name, def }) => (server ? name === server : !connectorOf(found, name)?.off) && !missingServerKeys(holderId, def).length
+  const servers = holderServers(holderId).filter(({ name }) => (server ? name === server : !connectorOf(found, name)?.off))
+  await Promise.all(
+    servers.map(({ name, def }) =>
+      waitsForOptional(holderId, def)
+        ? probeWaiting(holderId, name, def)
+        : missingServerKeys(holderId, def).length
+          ? undefined
+          : connectorLive(holderId, name, true).catch(() => {})
+    )
   )
-  await Promise.all(servers.map(({ name }) => connectorLive(holderId, name, true).catch(() => {})))
 }
 
 /** At launch: every installation's servers listed again, so tools Linear added or a server that went down show. */

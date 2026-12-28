@@ -8,8 +8,9 @@
   headers, and in a string body for keys with `inBody` (any other `{{…}}` there stays); main fills it (`fillKeys`,
   `server/fetch.ts`), so a value never reaches a renderer, an app's files or the agent. An app encodes any outside text
   it puts in an address or a body so it cannot bring a `{{KEY}}`.
-- `optional` (plain keys only): the forms do not require it, `{{NAME}}` without a value fills as '', a keyed header
-  left empty is not sent; typed blank ('' in `typed`) clears it (`enteredKeys`). `keysComplete` ignores it.
+- `optional`: the forms, the checks and `keysComplete` do without it. A plain one (`fillsEmpty`) fills `{{NAME}}` as ''
+  without a value, a keyed header left empty is not sent, typed blank ('' in `typed`) clears it (`enteredKeys`). A secret
+  one never fills empty: a server naming it waits for it (`serverKeys`), a blank field keeps it (Odoo's MCP key).
 - A mail server in hosts (`imaps://{{IMAP_SERVER}}`, `smtps://host:port`) takes a secret only through
   `mailConnection` (`../server/CLAUDE.md`), never a web request; "Goes only to" shows the server typed.
 - Hosts: a secret is filled only toward its hosts (`AppKeyDef.hosts`, else the default of `keyHostPatterns`:

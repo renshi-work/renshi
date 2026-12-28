@@ -5,8 +5,14 @@ import { mailServerLabel, mailServerOf, sameMailServer, type MailProtocol, type 
 
 export const isSecretKey = (def: AppKeyDef) => def.secret !== false && def.format !== 'site'
 
-/** A plain key the app lets stay empty (`AppKeyDef.optional`). */
-export const isOptionalKey = (def: AppKeyDef) => !!def.optional && !isSecretKey(def)
+/** A key the app lets stay empty (`AppKeyDef.optional`): the forms, the checks and `keysComplete` do without it. */
+export const isOptionalKey = (def: AppKeyDef) => !!def.optional
+
+/**
+ * An optional plain key: with no value `{{NAME}}` fills as '', and typed blank it is cleared. An optional secret never
+ * fills empty: a request or a server that names it waits for it, and a blank field keeps it.
+ */
+export const fillsEmpty = (def: AppKeyDef) => isOptionalKey(def) && !isSecretKey(def)
 
 /** Whether a holder has every key the app needs (`names`: those it has); optional ones may be missing. */
 export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.every((def) => isOptionalKey(def) || names.includes(def.name))
@@ -15,11 +21,11 @@ export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.ev
 export const placeholders = (text: string): string[] =>
   [...text.matchAll(/\{\{(?:basic:(\w+):(\w+)|(\w+))\}\}/g)].flatMap((m) => [m[1], m[2], m[3]].filter((name) => name !== undefined))
 
-/** The keys one of an app's servers cannot do without: those its address, headers or variables name. One written in the app says itself which it lacks. */
+/** The keys one of an app's servers cannot do without: those its address, headers or variables name (an optional secret too). One written in the app says itself which it lacks. */
 export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKeyDef[] {
   const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : isPackageServer(server) ? Object.values(server.env ?? {}) : []
   const named = new Set(texts.flatMap(placeholders))
-  return defs.filter((def) => named.has(def.name) && !isOptionalKey(def))
+  return defs.filter((def) => named.has(def.name) && !fillsEmpty(def))
 }
 
 /** The key that stands for all of them when they are checked together: what is refused, or connected. */
@@ -57,7 +63,7 @@ export const changesSite = (defs: AppKeyDef[], saved: Record<string, string | un
 
 /**
  * An app's keys once `typed` is entered over those it has. A secret was given for one site: when the site changes, the
- * saved one is dropped, never sent to the new site. An optional key typed blank (present in `typed` as '') is cleared;
+ * saved one is dropped, never sent to the new site. An optional plain key typed blank (present in `typed` as '') is cleared;
  * any other left out or blank keeps its saved value.
  */
 export function enteredKeys(defs: AppKeyDef[], saved: Record<string, string | undefined>, typed: Record<string, string>): Record<string, string> {
@@ -65,7 +71,7 @@ export function enteredKeys(defs: AppKeyDef[], saved: Record<string, string | un
   const out: Record<string, string> = {}
   for (const def of defs) {
     const given = !!typed[def.name]?.trim()
-    const cleared = !given && isOptionalKey(def) && typed[def.name] !== undefined
+    const cleared = !given && fillsEmpty(def) && typed[def.name] !== undefined
     const value = given ? keyValue(def, typed[def.name]) : cleared || (moved && isSecretKey(def)) ? undefined : saved[def.name]
     if (given && !value) throw new Error(`${def.label ?? def.name}: not a web address.`)
     if (value) out[def.name] = value

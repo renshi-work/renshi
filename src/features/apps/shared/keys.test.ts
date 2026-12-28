@@ -137,7 +137,14 @@ describe('optional keys', () => {
   it('keysComplete: optional keys may be missing', () => {
     expect(keysComplete(defs, ['SITE', 'KEY'])).toBe(true)
     expect(keysComplete(defs, ['SITE', 'LOGIN', 'DB'])).toBe(false)
-    expect(keysComplete([{ name: 'K', optional: true }], [])).toBe(false)
+    expect(keysComplete([{ name: 'K', optional: true }], [])).toBe(true)
+  })
+
+  it('an optional secret: not needed by the forms, but by the server that names it, and kept when typed blank', () => {
+    const mcp: AppKeyDef = { name: 'MCP_KEY', optional: true }
+    expect(keysComplete([...defs, mcp], ['SITE', 'KEY'])).toBe(true)
+    expect(serverKeys({ url: '{{SITE}}/mcp', headers: { Authorization: 'Bearer {{MCP_KEY}}', 'X-Db': '{{DB}}' } }, [...defs, mcp]).map((k) => k.name)).toEqual(['SITE', 'MCP_KEY'])
+    expect(enteredKeys([...defs, mcp], { ...saved, MCP_KEY: 'm' }, { MCP_KEY: '' })).toEqual({ ...saved, MCP_KEY: 'm' })
   })
 
   it("refusedLines: the check's own words, under the key it names", () => {

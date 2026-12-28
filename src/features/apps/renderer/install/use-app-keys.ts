@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { changesSite, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
+import { changesSite, fillsEmpty, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
 import { appsClient } from '../client'
 
 /** The fields of an app's keys as they are typed (install, change, update, the card check_app waits on). */
@@ -28,7 +28,10 @@ export interface AppKeysForm {
 export interface AppKeysOptions {
   /** Whose `describeKeys` decides the fields (the site keys alone until one holds an address): an installed app's id, or the files being built. */
   of?: string | AppSource
-  /** Only these keys are shown and typed (Change key's secret alone); the others keep their saved values. */
+  /**
+   * Only these keys are shown and typed (Change key's secrets alone); the others keep their saved values. The app's
+   * `describeKeys` still hides those its saved address does not need; until it answers, the optional ones wait.
+   */
   only?: string[]
 }
 
@@ -59,7 +62,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   // Asked from the start: before an address, it shows the site keys alone (the rest depends on it). An app without site
   // keys (an email and a password) is asked once a plain value is typed; before, its first plain key and its secrets show.
   const hasSites = defs.some((def) => def.format === 'site')
-  const describable = !!options.of && !only && !none
+  const describable = !!options.of && !none
   const addressed = hasSites ? defs.some((def) => def.format === 'site' && !!asked[def.name] && !!siteOf(asked[def.name])) : Object.keys(asked).length > 0
   const askKey = !describable ? '' : hasSites ? JSON.stringify(addressed ? asked : {}) : addressed ? JSON.stringify(asked) : ''
   // Whose describeKeys: as text, so an AppSource made afresh at each render asks nothing again.
@@ -92,7 +95,11 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   // Until the first answer, the site keys alone (what an app with describeKeys shows before an address), or the first plain
   // key and the secrets of an app without one.
   const firstPlain = defs.find((def) => !isSecretKey(def))
-  const before = hasSites ? defs.filter((def) => def.format === 'site') : defs.filter((def) => isSecretKey(def) || def === firstPlain)
+  const before = only
+    ? defs.filter((def) => only.includes(def.name) && !isOptionalKey(def))
+    : hasSites
+      ? defs.filter((def) => def.format === 'site')
+      : defs.filter((def) => isSecretKey(def) || def === firstPlain)
   const show = describable && (!askKey || !description) ? before.map((def) => def.name) : described?.show
   // A key its check refused shows, even one the description hid (a mail server found from the address, refused).
   const shownNames = new Set(
@@ -107,13 +114,14 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const typed: Record<string, string> = {}
   for (const def of defs) {
     if (only && !only.includes(def.name)) continue
-    // A field not shown is not kept (an optional one is cleared, any other keeps what it had), unless the app's description
+    // A field not shown is not kept (an optional plain one is cleared, any other keeps what it had), unless the app's description
     // fills it: a value found from what was typed (a mail server), shown in the secret's "Goes only to".
     const found = !isSecretKey(def) ? described?.fill?.[def.name]?.trim() : undefined
     const value = shownNames.has(def.name) ? text(def).trim() : (found ?? '')
-    if (value || isOptionalKey(def)) typed[def.name] = value
+    if (value || fillsEmpty(def)) typed[def.name] = value
   }
-  const kept = (def: AppKeyDef) => !only && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
+  // Change key's secrets alone: with several, one left blank stays (an MCP key added beside the API key).
+  const kept = (def: AppKeyDef) => (!only || only.length > 1) && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
   const ready =
     !pending &&
     !described?.problem &&

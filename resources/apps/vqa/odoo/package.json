@@ -53,6 +53,14 @@
         "service": "Odoo",
         "hosts": ["{{ODOO_SITE}}"],
         "inBody": true
+      },
+      {
+        "name": "ODOO_MCP_KEY",
+        "label": "MCP key",
+        "service": "Odoo",
+        "hosts": ["{{ODOO_SITE}}"],
+        "optional": true,
+        "description": "For your agents' Odoo tools, through Odoo's MCP server: a second API key."
       }
     ],
     "pages": [
@@ -71,7 +79,7 @@
     "mcp": {
       "url": "{{ODOO_SITE}}/mcp",
       "headers": {
-        "Authorization": "Bearer {{ODOO_API_KEY}}",
+        "Authorization": "Bearer {{ODOO_MCP_KEY}}",
         "X-Odoo-Database": "{{ODOO_DATABASE}}"
       }
     }

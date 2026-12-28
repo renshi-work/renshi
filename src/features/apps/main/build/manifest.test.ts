@@ -97,8 +97,8 @@ describe('checkManifest', () => {
     ).toEqual([])
   })
 
-  it('takes optional only on a plain key, and inBody on any', () => {
-    expect(problemsOf({ keys: [{ name: 'K', optional: true }] })).toEqual([expect.stringMatching(/^renshi\.keys\[0\]\.optional: only a plain key/)])
+  it('takes optional and inBody on any key', () => {
+    expect(problemsOf({ keys: [{ name: 'K', optional: true }] })).toEqual([])
     const { manifest, problems } = check({ keys: [{ name: 'DB', secret: false, optional: true, inBody: true }, { name: 'K', inBody: true, hosts: ['https://api.example.com'] }] })
     expect(problems).toEqual([])
     expect(manifest.keys).toEqual([
