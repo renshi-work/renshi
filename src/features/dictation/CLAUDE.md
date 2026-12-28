@@ -15,3 +15,31 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
   each giving an `EngineSession` (feed PCM, partials, `finish` = the accurate pass, `cancel`).
 - The renderer records the microphone (16 kHz mono float32) and sends it with `audio`; the text comes back as
   `partial` events (tentative, muted at the caret) and `finish`'s result (the accurate text, which replaces them).
+
+## The orchestrator (main)
+
+- `createDictation` (`main/dictation.ts`, its host `DictationHost`) holds the `DictationState`: Apple Speech's status, the
+  models', and the engine in use, `defaultEngine(settings.engine, apple.available)`. It sends `changed` whenever the state
+  differs from the last one sent (the store's or Apple's `onChange`, a settings change).
+- One dictation at a time (`busy`). `start` takes the engine in use and `effectiveLanguage` of the settings' language; a
+  model that is not ready rejects `model-missing` (absent, downloading, failed) or `model-damaged`. Audio sent while the
+  engine starts is kept and fed once it takes audio; a cancel then stops the session as it comes. Partials go out only
+  while the dictation runs. `finish` resolves with the trimmed text, `''` when nothing was heard: the composer shows
+  "No speech heard" (not a rejection). An engine's rejection keeps its code, anything else is `engine-failed`, logged.
+- The factories (`createModelStore`, `createLocalEngine`, `createAppleEngine`) are called through the host: one that
+  throws leaves its part unavailable (logged once): no Apple Speech, every model `failed`.
+- `dictationHandlers` is main's side of the contract; the microphone's leave is `src/main/shell/microphone.ts` (macOS
+  asks; Windows and Linux count as granted). `src/main/index.ts` wires it: models in the data folder's `speech/models`,
+  disposed at quit (downloads cancelled, their partial files kept).
+
+## Settings → Voice (renderer)
+
+- `voiceSettingsPage` (`renderer/settings.ts`, page id `voice` after Keyboard shortcuts) and its search rows. The words
+  are `renderer/voice-words.ts` (tested): each model's grey line starts with its status ("On this Mac · 740 MB · …"),
+  the Language row's options (Apple Speech: the system language first; a model that detects: "Detect automatically";
+  a one-language model: disabled, with why).
+- `VoiceModelList`: one radio per row and one 28 px slot (⋯ with Delete, download, a ring that cancels, a red arrow for
+  damaged or failed, nothing for Apple Speech). Picking a model not on this computer starts its download.
+- `MicrophoneControl`: "System default" and what is plugged in, with a level meter (`use-mic-level.ts`). The system is
+  asked for the microphone only when the list opens or Test is pressed, never on opening the page.
+- `Settings.dictation` is `userOnly` for the agent (`access.ts`): the microphone and the downloads are the user's.
