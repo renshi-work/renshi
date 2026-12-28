@@ -14,6 +14,7 @@ import {
   appHolder,
   holderOrAccount,
   isFirstAccount,
+  fillsEmpty,
   isOptionalKey,
   isPreviewHolder,
   isSecretKey,
@@ -197,7 +198,7 @@ export function keyRules(found: AppHolder | undefined, manifest: AppManifest | u
     hosts: (name) => (found ? keyHostsOf(found, manifest, name) : []),
     optional: (name) => {
       const d = def(name)
-      return !!d && isOptionalKey(d)
+      return !!d && fillsEmpty(d)
     },
     inBody: (name) => !!def(name)?.inBody
   }

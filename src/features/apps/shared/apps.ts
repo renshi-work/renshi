@@ -195,6 +195,11 @@ export interface AppOwnServerDef extends AppServerBase {
   tools: string
   /** Its tools stay loaded, where an agent would look them up when needed. */
   always?: boolean
+  /**
+   * A vendor's server of the same manifest (one with `url`) these tools stand in for: the chats get them only while that
+   * one is not given (off, an error, not listed yet or waiting for a key), never both (`serverGiven`, `standingAside`).
+   */
+  insteadOf?: string
 }
 
 /** An MCP server from npm, run on this computer over stdio. */
@@ -291,7 +296,10 @@ export interface AppKeyDef {
    * and its subdomains, the connector's origin and every site key's value. Main refuses to fill the secret elsewhere.
    */
   hosts?: string[]
-  /** A plain key that may stay empty: the forms do not require it, and `{{NAME}}` fills as '' (a header left empty is not sent). */
+  /**
+   * A key that may stay empty: the forms and checks do without it. A plain one fills `{{NAME}}` as '' (a header left empty
+   * is not sent); a secret never: what names it waits for it (a server too), and a blank field keeps it (`fillsEmpty`).
+   */
   optional?: boolean
   /**
    * Main fills its `{{NAME}}` in a request's body too (a string body: JSON-RPC sends the key, the database and the login

@@ -1,6 +1,6 @@
 import { sdkRangeAccepts } from '@renshi/app-sdk'
 import { z } from 'zod'
-import { accountsProblem, type AppAccountsDef, type AppKeyDef, type AppManifest, type AppPlace, type AppServerDef, type AppSettingDef, type AppViewDef, DEFAULT_SERVER, INCLUDED_PUBLISHER, SERVER_NAME } from '../../shared'
+import { accountsProblem, type AppAccountsDef, type AppKeyDef, type AppManifest, type AppPlace, type AppServerDef, type AppSettingDef, type AppViewDef, DEFAULT_SERVER, INCLUDED_PUBLISHER, isOwnServer, isRemoteServer, SERVER_NAME } from '../../shared'
 import { isSecretKey, keyHostPatterns, parseHostPattern, placeholders } from '../../shared/keys'
 import { pagePathProblem, pageUrlProblem, type AppPageDef } from '../../shared/pages'
 
@@ -40,7 +40,6 @@ const keySchema = z
     local: z.boolean().optional()
   })
   .refine((k) => !(k.format === 'site' && k.secret === true), { message: 'a site key is never secret', path: ['secret'] })
-  .refine((k) => !k.optional || k.secret === false || k.format === 'site', { message: 'only a plain key (secret: false) may be optional', path: ['optional'] })
 
 const about = z.string().trim().max(300, 'at most 300 characters').optional()
 
@@ -70,7 +69,8 @@ const ownSchema = z.object({
     .string()
     .regex(/\.[jt]s$/, 'a .ts or .js file of the app, such as "mcp/releases.ts"')
     .refine((p) => inside(p), "a path inside the app's folder"),
-  always: z.boolean().optional()
+  always: z.boolean().optional(),
+  insteadOf: z.string().optional()
 })
 
 /** An npm package of the app's own `dependencies`, so its version is the app's. A key goes in its variables only, where Renshi fills it. */
@@ -233,7 +233,15 @@ export function checkManifest(json: Record<string, unknown>, field = 'renshi'): 
       return [name, undefined] as const
     })
     const servers = found.flatMap(([name, def]) => (def ? [[name, def] as const] : []))
-    if (servers.length) mcp = Object.fromEntries(servers)
+    // After every server: an own server stands in for a vendor's of the same manifest.
+    const remote = new Set(servers.flatMap(([name, def]) => (isRemoteServer(def) ? [name] : [])))
+    const checked = servers.map(([name, def]) => {
+      if (!isOwnServer(def) || def.insteadOf === undefined || remote.has(def.insteadOf)) return [name, def] as const
+      problems.push(`${field}.mcp.${name}.insteadOf: "${def.insteadOf}" is not a vendor's server of this app (one with "url")`)
+      const { insteadOf: _, ...rest } = def
+      return [name, rest] as const
+    })
+    if (checked.length) mcp = Object.fromEntries(checked)
   }
 
   // After the keys too: a page's web address may name them.

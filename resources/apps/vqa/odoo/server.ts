@@ -1,17 +1,13 @@
-import { fetch, notifications, sessions, sqlite } from '@renshi/server'
+import { fetch, notifications, sessions } from '@renshi/server'
 import { and, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/node-sqlite'
-import { odooClient, type Known } from './client'
+import { db, keep, odoo as read, recall } from './instance'
 import { taskIdOf } from './items'
 import { checkKeysWith, describeKeysWith } from './keys'
 import { markReadInOdoo, newsCheck, type NewsStore, type Place, type Row } from './news'
-import { memory, news, projectFolders, taskSessions, told, views as savedViews } from './schema'
-import { odooTasks } from './tasks'
+import { news, projectFolders, taskSessions, told, views as savedViews } from './schema'
 import type { NotificationData, View } from './types'
 
 /** The app's side in Renshi's main process: its database, the key checks, the install dialog's questions, notifications. */
-
-const db = drizzle({ client: sqlite })
 
 // ---- the tabs ----
 
@@ -91,16 +87,8 @@ export async function projectFolder(odooProject: number): Promise<string | undef
 
 // ---- what the app learnt of this Odoo ----
 
-async function recall<T>(name: string): Promise<T | undefined> {
-  return (await db.select().from(memory).where(eq(memory.name, name)))[0]?.value as T | undefined
-}
-async function keep(name: string, value: unknown) {
-  await db.insert(memory).values({ name, value }).onConflictDoUpdate({ target: memory.name, set: { value } })
-}
-
-/** The generation, version, uid, partner and companies: found once, for the pages and the checks here. */
-export const known = () => recall<Known>('known')
-export const remember = async (value: Known | null) => (value ? keep('known', value) : db.delete(memory).where(eq(memory.name, 'known')))
+/** The generation, version, uid, partner and companies (`instance.ts`, shared with the agents' tools). */
+export { known, remember } from './instance'
 
 // ---- the keys ----
 
@@ -114,8 +102,6 @@ export const describeKeys = (values: Record<string, string>) => describeKeysWith
 
 export { notificationKinds } from './news'
 export const notificationQuick = ['start-session']
-
-const read = odooTasks(odooClient(fetch, { known, remember }))
 
 const store: NewsStore = {
   place: () => recall<Place>('news'),

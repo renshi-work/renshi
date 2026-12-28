@@ -1,10 +1,11 @@
 import { toActivity, type RawMessage, type RawTracking } from './activity'
 import type { Client, Known } from './client'
-import { all, ODOO_STATE, OPEN, queryDomain, toState, type Asker, type Domain } from './domain'
+import { all, any, ODOO_STATE, OPEN, queryDomain, toState, type Asker, type Domain } from './domain'
 import { bucketOf, byDeadline, DEADLINES, mergeStages } from './listing'
 import { isoOf, localDay } from './time'
 import {
   OdooError,
+  SETTABLE_STATES,
   STATES,
   type ActivityItem,
   type Choice,
@@ -26,10 +27,12 @@ import {
   type Stage,
   type State,
   type Task,
+  type TaskChange,
   type TaskDetail,
   type TaskLine,
   type Todo,
-  type User
+  type User,
+  type UserPick
 } from './types'
 
 /**
@@ -546,6 +549,87 @@ export function odooTasks(client: Client) {
 
   const write = (id: number, vals: Record<string, unknown>) => call('project.task', 'write', { ids: [id], vals }).then(() => undefined)
 
+  const refused = (said: string) => new OdooError('refused', said)
+
+  /** Odoo's value for a deadline: a date on 17, a UTC date and time from 18 (a day alone: its noon, the same day nearly everywhere). */
+  async function deadlineOf(value: string): Promise<string> {
+    const m = /^(\d{4}-\d\d-\d\d)(?:[ T](\d\d:\d\d)(:\d\d)?)?$/.exec(value.trim())
+    if (!m || Number.isNaN(Date.parse(m[1]))) throw refused(`"${value}" is no deadline: write YYYY-MM-DD, or YYYY-MM-DD HH:MM:SS in UTC`)
+    const { deadlineTime } = await asker()
+    return deadlineTime ? `${m[1]} ${m[2] ?? '12:00'}${m[3] ?? ':00'}` : m[1]
+  }
+
+  /** Tags by id, or by name (an existing one: an unknown name is refused, never made). */
+  async function tagIds(named: (number | string)[]): Promise<number[]> {
+    const names = named.filter((t): t is string => typeof t === 'string').map((t) => t.trim())
+    const rows: any[] = names.length ? await call('project.tags', 'search_read', { domain: any(...names.map((n): Domain => [['name', '=ilike', n]])), fields: ['name'] }) : []
+    return named.map((t) => {
+      if (typeof t === 'number') return t
+      const found = rows.find((r) => text(r.name).toLowerCase() === t.trim().toLowerCase())
+      if (!found) throw refused(`Odoo has no tag "${t}"`)
+      return found.id
+    })
+  }
+
+  /** x2many commands: 6 replaces, 4 adds, 3 removes. */
+  async function commands<T>(ids: (list: T[]) => Promise<number[]>, all?: T[], add?: T[], remove?: T[]): Promise<unknown[]> {
+    if (all) return [[6, 0, await ids(all)]]
+    return [...(await ids(add ?? [])).map((id) => [4, id]), ...(await ids(remove ?? [])).map((id) => [3, id])]
+  }
+
+  /** The vals of a change, checked against this Odoo; `projectId`: the task's project (its stages). */
+  async function valsOf(c: TaskChange, projectId: number | undefined): Promise<Record<string, unknown>> {
+    const vals: Record<string, unknown> = {}
+    if (c.title !== undefined) {
+      if (!c.title.trim()) throw refused('A task needs a title')
+      vals.name = c.title.trim()
+    }
+    if (c.description !== undefined) vals.description = c.description.trim() ? textToHtml(c.description.trim()) : false
+    if (c.stage !== undefined) {
+      if (!projectId) throw refused('A task of no project has no stage')
+      const own = await stages([projectId])
+      const wanted = c.stage
+      const stage = own.find((s) => (typeof wanted === 'number' ? s.id === wanted : s.name.toLowerCase() === wanted.trim().toLowerCase()))
+      if (!stage) throw refused(`"${wanted}" is not a stage of this project: ${own.map((s) => `${s.name} (${s.id})`).join(', ') || 'it has none'}`)
+      vals.stage_id = stage.id
+    }
+    if (c.state !== undefined) {
+      if (!SETTABLE_STATES.includes(c.state)) throw refused(`A state set by hand is one of ${SETTABLE_STATES.join(', ')}`)
+      vals.state = ODOO_STATE[c.state]
+    }
+    if (c.priority !== undefined) {
+      const known = await priorities()
+      if (!known.some((p) => p.value === c.priority)) throw refused(`This Odoo's priorities: ${known.map((p) => `${p.value} ${p.label}`).join(', ')}`)
+      vals.priority = String(c.priority)
+    }
+    if (c.deadline !== undefined) vals.date_deadline = c.deadline === null ? false : await deadlineOf(c.deadline)
+    if (c.assignees || c.assign?.length || c.unassign?.length) {
+      const { uid } = await who()
+      const users = async (picks: UserPick[]) => picks.map((u) => (u === 'me' ? uid : u))
+      vals.user_ids = await commands(users, c.assignees, c.assign, c.unassign)
+    }
+    if (c.tags || c.addTags?.length || c.removeTags?.length) vals.tag_ids = await commands(tagIds, c.tags, c.addTags, c.removeTags)
+    return vals
+  }
+
+  /** Changes a task's fields (the agents' update_task); returns the fields written. */
+  async function change(id: number, c: TaskChange): Promise<string[]> {
+    const [r] = c.stage !== undefined ? await call('project.task', 'read', { ids: [id], fields: ['project_id'] }) : [undefined]
+    if (c.stage !== undefined && !r) throw new OdooError('missing', `No #${id}`)
+    const vals = await valsOf(c, r?.project_id?.[0])
+    if (!Object.keys(vals).length) throw refused('Nothing to change')
+    await write(id, vals)
+    return Object.keys(vals)
+  }
+
+  /** A task in the project with these fields; assigned to the user unless the change names its assignees. Returns its id. */
+  async function createWith(projectId: number, c: TaskChange & { title: string }): Promise<number> {
+    const vals = await valsOf(c, projectId)
+    if (!vals.user_ids) vals.user_ids = [[6, 0, [(await who()).uid]]]
+    const [id] = await call('project.task', 'create', { vals_list: [{ ...vals, project_id: projectId }] })
+    return Number(id)
+  }
+
   async function setPersonalStage(id: number, stageId: number) {
     // The task's own field reads and writes the user's stage for it (Odoo keeps one per user).
     await write(id, { personal_stage_type_id: stageId })
@@ -618,5 +702,5 @@ export function odooTasks(client: Client) {
     createTask
   }
 
-  return { ...data, client, search, site, taskFields, asker, partners, messages, OPEN }
+  return { ...data, client, search, site, taskFields, asker, partners, messages, change, createWith, OPEN }
 }

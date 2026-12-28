@@ -15,6 +15,7 @@ import {
   serverKeys,
   serverLabel,
   serverService,
+  standingAside,
   type AgentConnectors,
   type AppHolder,
   type AppManifest,
@@ -24,6 +25,12 @@ import { keyWithArticle, serverPlace } from '../apps'
 import { appsClient } from '../client'
 import { AppConnectorAgents } from './AppConnectorAgents'
 import { AppConnectorTools } from './AppConnectorTools'
+
+/** A vendor's server by its service, the one of the keys it names ("Odoo's MCP server"), else the app's. */
+function vendorServer(manifest: AppManifest, name: string, def = manifest.mcp?.[name]): string {
+  const service = (def && serverKeys(def, manifest.keys).find((key) => key.service)?.service) ?? serverService(manifest, name)
+  return `${service}'s MCP server`
+}
 
 /**
  * The Tools tab of an installation, or of an app being built: a card per server of its app, what the agents may do with
@@ -74,6 +81,7 @@ function ServerTools({
   const service = serverService(manifest, name)
   const keys = serverKeys(def, manifest.keys)
   const lacking = keys.filter((key) => !holder.keys?.includes(key.name))
+  // A server found not to be there (one waiting for an optional key is asked anyway) says so instead of asking for its key.
   const missing = lacking.find(isSecretKey) ?? lacking[0]
   const refused = refusedKeys(holder.keyChecks)
   const off = !!state?.off
@@ -97,7 +105,12 @@ function ServerTools({
     if (on && !missing) refresh()
   }
 
-  const label = serverLabel(manifest, name) ?? manifest.name
+  // Tools standing in for a vendor's server that is given: the agents get that one's, these wait.
+  const aside = standingAside(manifest, holder, name)
+  // A vendor's server and the app's tools standing in for it read as such: "Odoo's MCP server", "Odoo Project's tools".
+  const standsIn = !isRemoteServer(def) && 'insteadOf' in def && !!def.insteadOf
+  const stoodFor = runningServers(manifest).some(({ def: other }) => 'insteadOf' in other && other.insteadOf === name)
+  const label = standsIn ? `${manifest.name}'s tools` : stoodFor ? vendorServer(manifest, name, def) : (serverLabel(manifest, name) ?? manifest.name)
   const place = serverPlace(def, holder.keyValues)
   const agents = PROVIDER_IDS.filter((p) => providerUsable(providers, p))
   return (
@@ -114,7 +127,7 @@ function ServerTools({
         <Card size="sm">
           <p className="px-4 text-muted-foreground">Off for your agents</p>
         </Card>
-      ) : missing ? (
+      ) : missing && state?.error !== 'missing' ? (
         <Card size="sm">
           <div className="flex items-center gap-2 px-4">
             <span>Add {keyWithArticle(missing)} to connect</span>
@@ -133,6 +146,7 @@ function ServerTools({
           refreshing={refreshing || !listed}
           seenAt={seenAt}
           local={!isRemoteServer(def)}
+          aside={aside && vendorServer(manifest, aside)}
           onRetry={refresh}
         >
           {own && agents.length > 0 && isRemoteServer(def) && (

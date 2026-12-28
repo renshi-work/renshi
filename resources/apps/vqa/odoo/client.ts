@@ -75,11 +75,16 @@ const POSITIONAL: Record<string, string[]> = {
   search: ['domain'],
   read: ['ids'],
   read_group: ['domain', 'fields', 'groupby'],
+  // saas~18.2 and later (the agents' read_group asks it from 19).
+  formatted_read_group: ['domain', 'groupby', 'aggregates'],
   create: ['vals_list'],
   write: ['ids', 'vals'],
   unlink: ['ids'],
   fields_get: ['allfields'],
-  name_search: ['name']
+  name_search: ['name'],
+  // Methods of the model without arguments (`@api.model`).
+  get_available_models: [],
+  context_get: []
 }
 
 /** `ids` go first for every other method (a method on records: message_post, action_feedback…). */
