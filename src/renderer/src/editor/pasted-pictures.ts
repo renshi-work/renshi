@@ -93,11 +93,13 @@ export function pastedPictures(html: string, token: () => string): PastedPicture
   const adding: PastedPicture[] = []
   const web = new Set<string>()
   let lost = 0
-  const out = html.replace(IMG, (tag) => {
+  // What is taken out is marked first: a paragraph left with nothing else goes too.
+  const GONE = '\uE000'
+  const marked = html.replace(/\uE000/g, '').replace(IMG, (tag) => {
     const found = attributes(tag.slice(4))
     if (found.has('data-renshi-media')) return tag
     const src = (found.get('src') ?? '').trim()
-    if (isTrackingPixel(found)) return ''
+    if (isTrackingPixel(found)) return GONE
     const writeAs = (to: string) => tag.replace(SRCSET, '').replace(SRC, (_, start: string) => `${start}"${to}"`)
     if (/^https?:\/\//i.test(src)) {
       if (!web.has(src)) adding.push({ src, media: { url: src }, web: true })
@@ -105,22 +107,23 @@ export function pastedPictures(html: string, token: () => string): PastedPicture
       return tag.replace(SRCSET, '')
     }
     if (/^data:/i.test(src)) {
-      if (isSpacer(src)) return ''
+      if (isSpacer(src)) return GONE
       const bytes = dataBytes(src)
-      if (!bytes) return (lost++, '')
+      if (!bytes) return (lost++, GONE)
       const to = token()
       adding.push({ src: to, media: { name: nameFor(found.get('alt') ?? '', bytes.extension), data: bytes.data }, web: false })
       return writeAs(to)
     }
     if (/^file:/i.test(src)) {
       const path = picturePath(src)
-      if (!path) return (lost++, '')
+      if (!path) return (lost++, GONE)
       const to = token()
       adding.push({ src: to, media: { path }, web: false })
       return writeAs(to)
     }
-    if (/^(?:blob|cid):/i.test(src)) return (lost++, '')
+    if (/^(?:blob|cid):/i.test(src)) return (lost++, GONE)
     return tag
   })
+  const out = marked.replace(/<(p|div)\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>|\uE000)*\uE000(?:\s|&nbsp;|<br\s*\/?>|\uE000)*<\/\1\s*>/gi, '').replace(/\uE000/g, '')
   return { html: out, adding, lost }
 }

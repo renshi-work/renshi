@@ -56,6 +56,8 @@ describe("a paste's pictures", () => {
     const out = pastedPictures(html, tokens())
     expect(out.html).toBe(`<p>x${ours}<img src="media/b.png"></p>`)
     expect([out.adding, out.lost]).toEqual([[], 3])
+    // A paragraph that held only those goes with them.
+    expect(pastedPictures('<p>a</p><p><img src="cid:1"> <img src="cid:2"></p><p><img src="cid:3">b</p>', tokens()).html).toBe('<p>a</p><p>b</p>')
     const broken = pastedPictures(`<img src="data:image/png,${'x'.repeat(300)}">`, tokens())
     expect([broken.html, broken.lost]).toEqual(['', 1])
   })
