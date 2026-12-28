@@ -3,6 +3,9 @@ import { PlusIcon, SearchIcon, SearchXIcon, SparklesIcon, XIcon } from 'lucide-r
 import { Button } from '@renshi/design/components/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
+import type { SettingsPageProps } from '@/settings/page-entry'
+import { ChatgptSkillsLine } from './ChatgptSkillsLine'
+import { refreshStaleChatgptSkills, useChatgptSkills } from './chatgpt-skills'
 import { SkillFilter } from './SkillFilter'
 import { SkillRow, SkillRows } from './SkillRows'
 import { SkillScreen } from './SkillScreen'
@@ -10,12 +13,14 @@ import { NO_SKILL_FILTERS, filterSkills, listedSkills, onlyYours, skillFilterOpt
 import { useSkillSettings } from './use-skill-settings'
 
 /**
- * Settings → Skills: every skill in one list (the user's, Renshi's, the installed apps'), its tag saying where it comes
- * from, with a search and filters. One opens as a page of its own, as a `skill:<id>` target does (a skill link in the
- * chat). The list is the search anchor (`skills`). Changes are settings actions, shared with the agent's skill tools.
+ * Settings → Skills: every skill in one list (the user's, Renshi's, the ChatGPT account's, the installed apps'), its tag
+ * saying where it comes from, with a search and filters, and one line saying where the ChatGPT skills stand. One opens
+ * as a page of its own, as a `skill:<id>` target does (a skill link in the chat). The list is the search anchor (`skills`). Changes are settings actions, shared with the agent's skill tools.
  */
-export function SkillsSettings({ target }: { target?: { id: string; nonce: number } }) {
+export function SkillsSettings({ target, onNavigate }: Pick<SettingsPageProps, 'target' | 'onNavigate'>) {
   const settings = useSkillSettings()
+  const chatgpt = useChatgptSkills()
+  const loaded = chatgpt !== null
   const [open, setOpen] = useState<string | null>(null)
   const [filters, setFilters] = useState<SkillFilters>(NO_SKILL_FILTERS)
 
@@ -24,6 +29,11 @@ export function SkillsSettings({ target }: { target?: { id: string; nonce: numbe
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (target?.id.startsWith('skill:')) setOpen(target.id.slice('skill:'.length))
   }, [target])
+
+  // Opened on a list read more than ten minutes ago: read again, the page shows the copy meanwhile.
+  useEffect(() => {
+    if (loaded) refreshStaleChatgptSkills()
+  }, [loaded])
 
   const all = listedSkills(settings)
   // A link to a skill the user has since replaced by a copy opens the copy.
@@ -57,7 +67,13 @@ export function SkillsSettings({ target }: { target?: { id: string; nonce: numbe
             </InputGroupAddon>
           )}
         </InputGroup>
-        <SkillFilter filters={filters} options={skillFilterOptions(all, filters, settings)} onChange={setFilters} />
+        <SkillFilter filters={filters} options={skillFilterOptions(all, filters, settings, !!chatgpt && chatgpt.status.state !== 'signed-out')} onChange={setFilters} />
+        {chatgpt && (
+          <>
+            <span aria-hidden className="flex-1" />
+            <ChatgptSkillsLine view={chatgpt} onOpenAgents={() => onNavigate('agents', 'agent:codex')} />
+          </>
+        )}
       </div>
       <div id="setting-skills" className="scroll-mt-6 rounded-xl transition-colors duration-700">
         {shown.length > 0 ? (

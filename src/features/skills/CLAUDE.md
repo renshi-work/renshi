@@ -83,6 +83,8 @@ schema is keyed by `AppSkill` fields, so a new field fails the build until the a
 - `renderer/`: Settings → Skills (one list, `skill-list.ts`: search, source and on / off filters; a skill is a page,
   `SkillScreen`, the apps' Skills tabs' too; an explicit Save), `ProjectSkills` (the project page's values, rendered by
   core `ProjectSettingsPage`, search row `project-skills`), and the "Draft test cases" helpers.
+- `renderer/`, ChatGPT: the store `chatgpt-skills.ts` (in `useSkillSettings`), its tag and filter, and
+  `ChatgptSkillsLine` beside the filters (`chatgpt-line.ts`: each state's words; search row `chatgpt-skills`).
 - Tests (Node): placeholders, the order, override and switch-off rules, `skillInvocation`, the actions, the plugin,
   the briefing, the tools, the ChatGPT reads on fixtures.
 
