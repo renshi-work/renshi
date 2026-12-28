@@ -34,7 +34,7 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
-import { createAppleEngine, createDictation, createLocalEngine, createModelStore, dictationHandlers } from '../features/dictation/main'
+import { createAppleEngine, createDictation, createDictationKeys, createLocalEngine, createModelStore, dictationHandlers } from '../features/dictation/main'
 import { microphone } from './shell/microphone'
 import { chatgptSkillsHandlers, createChatgptSkills } from '../features/skills/main'
 import { setChatgptSkills } from './sessions/skills'
@@ -104,6 +104,7 @@ import { redactPaths, type RedactRoots } from './telemetry/app-log'
 import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
+import { SHORTCUTS } from '../shared/core/shortcuts'
 
 // A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
 if (primaryInstance && !launchBlocked()) {
@@ -1186,6 +1187,10 @@ app.whenReady().then(async () => {
     send: (command) => events.system.command({ command })
   })
   if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
+  // The dictate key's press and release, wherever the keyboard is (hold-to-talk needs the release: features/dictation).
+  const dictationKeys = createDictationKeys({ keys: SHORTCUTS.dictate.keys, mac: IS_MAC, send: (command) => events.system.command({ command }) })
+  app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (event, input) => dictationKeys.input(input) && event.preventDefault()))
+  app.on('browser-window-blur', () => dictationKeys.blur())
   installMenu(
     (command) => {
       // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.

@@ -27,6 +27,11 @@ export type AppCommand =
   /** The session's folder in `appId` (the palette's "Open in …"), else in the preferred app. */
   | { type: 'open-in'; appId?: string }
   | { type: 'stop-agent' }
+  /**
+   * The dictate key (⌘⇧D) on the active chat's message box: `down` / `up` as pressed (main's key watch, with how long it
+   * was held), `toggle` from the menu's item or the palette. Settings → Voice's shortcut mode reads them (features/dictation).
+   */
+  | { type: 'dictate'; press: 'down' | 'up' | 'toggle'; heldMs?: number }
   | { type: 'previous-session' }
   | { type: 'next-session' }
   | { type: 'go-to-session'; index: number }

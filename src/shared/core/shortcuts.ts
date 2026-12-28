@@ -46,7 +46,8 @@ export const SHORTCUTS = {
     command: { type: 'toggle-list-layout' }
   },
   showCaptures: { label: 'Open captures', keys: 'mod+shift+m', command: { type: 'show-workspace-tab', tab: 'captures' } },
-  showDownloads: { label: 'Open downloads', keys: 'mod+shift+d', command: { type: 'show-workspace-tab', tab: 'downloads' } },
+  // ⌘⇧D is Dictate: Chrome's ⌘⇧J on macOS; off macOS Ctrl+Shift+J is Search sessions.
+  showDownloads: { label: 'Open downloads', keys: keys('mod+shift+j', 'alt+shift+d'), command: { type: 'show-workspace-tab', tab: 'downloads' } },
   showUploads: { label: 'Open uploads', keys: 'mod+shift+u', command: { type: 'show-workspace-tab', tab: 'uploads' } },
   showNotes: { label: 'Open notes', keys: 'mod+shift+n', command: { type: 'show-workspace-tab', tab: 'notes' } },
   showContext: { label: 'Open context', keys: 'mod+shift+c', command: { type: 'show-workspace-tab', tab: 'context' } },
@@ -88,6 +89,9 @@ export const SHORTCUTS = {
   previousSession: { label: 'Previous session', keys: keys('mod+alt+up', 'alt+up'), command: { type: 'previous-session' } },
   nextSession: { label: 'Next session', keys: keys('mod+alt+down', 'alt+down'), command: { type: 'next-session' } },
   stopAgent: { label: 'Stop agent', keys: 'mod+.', command: { type: 'stop-agent' } },
+  // The active chat's message box (features/dictation). Its key down and up come from main's `before-input-event`
+  // (features/dictation/main/keys.ts: hold-to-talk needs the release); the menu item's click toggles.
+  dictate: { label: 'Dictate', keys: 'mod+shift+d', command: { type: 'dictate', press: 'toggle' } },
   // Send feedback (features/feedback), only in a build with Sentry (the Help menu holds it). F1 is Help off macOS.
   reportBug: { label: 'Report a bug', keys: keys('mod+alt+r', 'f1'), command: { type: 'send-feedback', entry: 'menu-bug' } }
 } satisfies Record<string, Shortcut>

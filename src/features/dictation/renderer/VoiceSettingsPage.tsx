@@ -11,15 +11,13 @@ import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { isMac } from '@/lib/platform'
 import { ignore, report } from '@/lib/report'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { DictationSettings, MicrophoneAccess } from '../shared'
 import { dictationClient } from './client'
 import { MicrophoneControl } from './MicrophoneControl'
 import { useDictationState } from './use-dictation-state'
 import { VoiceModelList } from './VoiceModelList'
 import { AUTO, languageRow } from './voice-words'
-
-/** The dictation key (decision 4). The composer's branch defines it in shared/core/shortcuts.ts: read it from there once merged. */
-const DICTATION_KEYS = 'mod+shift+d'
 
 const SHORTCUT_MODES: Array<{ value: DictationSettings['shortcutMode']; label: string }> = [
   { value: 'auto', label: 'Auto' },
@@ -87,7 +85,7 @@ export function VoiceSettingsPage({ onNavigate }: SettingsPageProps) {
         label="Shortcut"
         description={
           <>
-            <Kbd>{shortcutLabel(DICTATION_KEYS)}</Kbd>: tap to start and stop, or hold to talk. Auto tells the two apart by how long the key is held. Every key is in{' '}
+            <Kbd>{shortcutLabel(SHORTCUTS.dictate.keys)}</Kbd>: tap to start and stop, or hold to talk. Auto tells the two apart by how long the key is held. Every key is in{' '}
             <Button variant="link" size="inline" onClick={() => onNavigate('shortcuts')}>
               Keyboard shortcuts
             </Button>

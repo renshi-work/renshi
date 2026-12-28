@@ -416,6 +416,7 @@ export function App() {
   const ports: CommandPorts = {
     activeId: drafting ? null : activeId,
     onSessionScreen: onSession,
+    composerOnScreen: screen.kind === 'session',
     chat: chat && { id: chat.id, status: chat.status },
     gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
     sidebarOpen,
@@ -491,7 +492,8 @@ export function App() {
     },
     saveFile: saveOpenFile,
     post: (request) => {
-      if (activeId && !drafting) sessionChannel.post(activeId, request)
+      // The new session page takes the dictate key only (its draft has no turns, views or notes yet).
+      if (activeId && (!drafting || (request.kind === 'chat' && request.command.type === 'dictate'))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,

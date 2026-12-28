@@ -628,6 +628,34 @@
     border-color: color-mix(in oklch, var(--primary) 45%, transparent);
     background: color-mix(in oklch, var(--primary) 28%, transparent);
   }
+  /* Dictation (features/dictation/renderer/tentative.ts): the tentative words, muted at the caret, not yet text; what
+     they will replace, hidden meanwhile; the final words just landed, tinted for a second. */
+  & .dictation-tentative {
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  & .is-empty:has(.dictation-tentative)::before {
+    content: none;
+  }
+  & .dictation-replaced {
+    display: none;
+  }
+  & .dictation-landed {
+    border-radius: 3px;
+    background: color-mix(in oklch, var(--info) 22%, transparent);
+    box-decoration-break: clone;
+    animation: dictation-landed 1.2s ease-in forwards;
+  }
+}
+
+@keyframes dictation-landed {
+  0%,
+  40% {
+    background-color: color-mix(in oklch, var(--info) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
 }
 
 /* A commented passage: in the document, and in the card of a sent message's comments (SentComments). */

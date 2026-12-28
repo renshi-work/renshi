@@ -32,6 +32,10 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
   asks; Windows and Linux count as granted). `src/main/index.ts` wires it: models in the data folder's `speech/models`,
   disposed at quit (downloads cancelled, their partial files kept).
 
+## The message box and the key
+
+The mic, its widget and popovers, the tentative words, Enter while listening, ⌘⇧D: `renderer/CLAUDE.md`.
+
 ## Settings → Voice (renderer)
 
 - `voiceSettingsPage` (`renderer/settings.ts`, page id `voice` after Keyboard shortcuts) and its search rows. The words

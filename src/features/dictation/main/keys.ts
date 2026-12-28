@@ -1,0 +1,82 @@
+import type { AppCommand } from '../../../shared/core/commands'
+
+/** What this reads of Electron's `Input` (`before-input-event`). */
+export interface KeyInput {
+  type: string
+  key: string
+  isAutoRepeat: boolean
+  meta: boolean
+  control: boolean
+  alt: boolean
+  shift: boolean
+}
+
+type DictateCommand = Extract<AppCommand, { type: 'dictate' }>
+
+/** The modifier keys' names in `Input.key`, by the flag they set. */
+const MODIFIER_KEYS = { meta: 'Meta', control: 'Control', alt: 'Alt', shift: 'Shift' } as const
+type Modifier = keyof typeof MODIFIER_KEYS
+
+/** "mod+shift+d" → the flags it needs and its key, on this platform (`mod` is ⌘ on macOS, Ctrl elsewhere). */
+function parse(keys: string, mac: boolean): { modifiers: Record<Modifier, boolean>; key: string } {
+  const modifiers: Record<Modifier, boolean> = { meta: false, control: false, alt: false, shift: false }
+  let key = ''
+  for (const part of keys.toLowerCase().split('+')) {
+    if (part === 'mod') modifiers[mac ? 'meta' : 'control'] = true
+    else if (part === 'ctrl') modifiers.control = true
+    else if (part === 'alt' || part === 'shift' || part === 'meta') modifiers[part] = true
+    else key = part
+  }
+  return { modifiers, key }
+}
+
+/**
+ * The dictate key (`SHORTCUTS.dictate`) pressed and released, wherever the keyboard is: the window's document, a frame
+ * in it, a browser's page. A menu accelerator only hears the press; hold-to-talk needs the release, so main watches every
+ * contents' `before-input-event` and calls `input`: true when the key is the dictate key's (the caller prevents it: no
+ * page and no menu item sees it). It sends `{ type: 'dictate', press: 'down' }` once per press (the key's repeats are
+ * swallowed), then `up` with how long it was held: at the letter's release, or a modifier's (macOS sends no key-up for a
+ * letter while ⌘ is down), or when the window loses the focus (`blur`). The renderer reads them by Settings → Voice's
+ * shortcut mode (features/dictation/renderer `createPressReader`).
+ */
+export function createDictationKeys({ keys, mac, send, now = Date.now }: {
+  keys: string
+  mac: boolean
+  send: (command: DictateCommand) => void
+  now?: () => number
+}) {
+  const shortcut = parse(keys, mac)
+  let downAt: number | null = null
+
+  const matches = (input: KeyInput) =>
+    input.key.toLowerCase() === shortcut.key && (Object.keys(MODIFIER_KEYS) as Modifier[]).every((m) => input[m] === shortcut.modifiers[m])
+  const release = () => {
+    if (downAt === null) return
+    const heldMs = Math.max(0, now() - downAt)
+    downAt = null
+    send({ type: 'dictate', press: 'up', heldMs })
+  }
+
+  return {
+    input(input: KeyInput): boolean {
+      if (input.type === 'keyDown') {
+        if (!matches(input)) return false
+        if (downAt === null && !input.isAutoRepeat) {
+          downAt = now()
+          send({ type: 'dictate', press: 'down' })
+        }
+        return true
+      }
+      if (input.type !== 'keyUp' || downAt === null) return false
+      if (input.key.toLowerCase() === shortcut.key) {
+        release()
+        return true
+      }
+      // A modifier of the combination let go: the press is over. Its own key-up still reaches the page.
+      if ((Object.keys(MODIFIER_KEYS) as Modifier[]).some((m) => shortcut.modifiers[m] && input.key === MODIFIER_KEYS[m])) release()
+      return false
+    },
+    /** The window lost the focus while the key was down: its release will never come. */
+    blur: release
+  }
+}

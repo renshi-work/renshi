@@ -5,7 +5,7 @@ import { dictationClient } from './client'
 
 // Main's dictation state (Apple Speech, the models on this computer, the engine in use), asked on first use and kept
 // live by its `changed` events (an event that came first wins over the answer to the first ask).
-const store = createStore<DictationState | null>(null, (store) => {
+export const dictationStateStore = createStore<DictationState | null>(null, (store) => {
   let heard = false
   dictationClient.on('changed', ({ state }) => {
     heard = true
@@ -16,5 +16,5 @@ const store = createStore<DictationState | null>(null, (store) => {
 
 /** Dictation's state (features/dictation/main), live. Null until main answered. */
 export function useDictationState(): DictationState | null {
-  return useStore(store, (s) => s)
+  return useStore(dictationStateStore, (s) => s)
 }
