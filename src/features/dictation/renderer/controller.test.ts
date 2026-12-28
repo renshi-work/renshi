@@ -248,6 +248,12 @@ describe('DictationController: first use and the model', () => {
     expect(t.c.getSnapshot()).toMatchObject({ phase: 'waiting', popover: { kind: 'downloading', model: PARAKEET } })
     t.changed(NO_APPLE({ state: 'downloading', received: 312e6, total: 740e6 }))
     expect(t.phase()).toBe('waiting')
+    // Closed, then the mic again: the progress again.
+    t.c.dismiss()
+    t.c.click()
+    await flush()
+    expect(t.c.getSnapshot()).toMatchObject({ phase: 'idle', popover: { kind: 'consent' } })
+    t.c.download(PARAKEET)
     // Ready: `get` now answers with it.
     t.changed(NO_APPLE({ state: 'ready' }))
     expect(t.popover()).toBeNull()

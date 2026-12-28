@@ -127,15 +127,11 @@ export class DictationController {
 
   // ---- what the user does
 
-  /** The mic: starts, or finishes; while a model downloads it shows that again. */
+  /** The mic: starts, or finishes. While a model downloads, main is asked again: its progress, or listening if it is in. */
   click() {
-    const { phase, state } = this.snapshot
-    if (phase === 'idle') return void this.start('mic')
-    if (this.on) return void this.finish()
-    if (phase === 'waiting' && state) {
-      const gate = modelGate(state)
-      if (gate) this.set({ popover: gate.popover })
-    }
+    const { phase } = this.snapshot
+    if (phase === 'idle' || phase === 'waiting') return void this.start('mic')
+    if (this.on) void this.finish()
   }
 
   /** The dictate key (main's `down` / `up`, the menu's or the palette's `toggle`), by Settings → Voice's shortcut mode. */

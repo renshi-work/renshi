@@ -59,7 +59,7 @@ import { TranscriptView, type TranscriptAction } from '@/chat/transcript/Transcr
 import { TranscriptQuoteMenu } from '@/chat/transcript/TranscriptQuoteMenu'
 import { RevealContext } from '@/chat/transcript/transcript-quote'
 import { LinkBrowsersContext } from '@/lib/link-browsers'
-import type { TurnCommand } from '@/lib/workspace'
+import type { DictateCommand, TurnCommand } from '@/lib/workspace'
 import { TurnRail } from '@/chat/transcript/TurnRail'
 import { useTranscriptQuotes, type MessageScrollerApi } from '@/chat/transcript/use-transcript-quotes'
 import { QuoteEditPopover } from '@/chat/composer/QuoteEditPopover'
@@ -71,6 +71,7 @@ import { errorMessage } from '@/lib/errors'
 import { runningSubagentsKeeper } from '@/chat/transcript/transcript'
 import { stopRecording } from '../../../features/captures/renderer'
 import { McpServersButton } from '../../../features/mcp-servers/renderer'
+import { DictationPill, dictationClient, MicButton, useDictation, VOICE_SETTINGS_PAGE } from '../../../features/dictation/renderer'
 import { useRoutine } from '../../../features/routines/renderer'
 import type { SettingsPageId } from '@/settings/page-ids'
 import { recordMessageSent } from '../../../features/star-prompt/renderer'
@@ -183,6 +184,7 @@ function ChatView({
   fileComments,
   compose,
   turnCommand = null,
+  dictateCommand = null,
   hidden = false,
   focusKey = 0,
   askFocusKey = 0,
@@ -215,6 +217,8 @@ function ChatView({
   compose?: { text: string; append?: true; before?: true; n: number } | null
   /** Go to Turn, Previous / Next Turn for the turn rail; `n` repeats the same command. */
   turnCommand?: { command: TurnCommand; n: number } | null
+  /** The dictate key, for this chat while it is on screen (features/dictation); `n` repeats it. */
+  dictateCommand?: { command: DictateCommand; n: number } | null
   /** The pane shows the browser instead; the chat keeps its draft and scroll position. */
   hidden?: boolean
   /** Bumped to put the caret at the end of the composer (after a capture in the browser). */
@@ -274,6 +278,16 @@ function ChatView({
   const catalogs = useCatalogs()
   const defaults = resolvedDefaults(settings, chat.provider, catalogs)
   const profile = useChatProfile(chat)
+  // Dictation into this box (features/dictation): the mic, its widget above the box, the tentative words at the caret.
+  const dictation = useDictation({
+    client: dictationClient,
+    view: () => (editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.view : undefined),
+    hidden,
+    command: dictateCommand,
+    // The Voice page's id comes with its page (Settings' registry).
+    onVoiceSettings: () => onSettings(VOICE_SETTINGS_PAGE as SettingsPageId, '')
+  })
+  const dictating = dictation.controller?.active ?? false
   // A draft's project can change: its files and commands are asked again.
   const scope = `${chat.id}:${session.project}`
   const slash = useSlashCommands({
@@ -773,9 +787,12 @@ function ChatView({
   // On the CLI's default model, not read yet: the draft waits for the list (DeepSeek picks its own).
   const awaitsModel = !modelValue.model && !MODELS_FROM_CHATS[chat.provider] && !running
   const canSend = !placePending && !outdated && hasContent && !creating && !awaitsModel
-  const buttons = composerButtons({ running: running && !creating, hasContent })
+  // While dictating, Send (or Add to queue) is there for the words to come.
+  const buttons = composerButtons({ running: running && !creating, hasContent: hasContent || dictating })
   const send = async () => {
     const editor = editorRef.current
+    // Enter or Send while dictating: held until the words land (`sendRequest` below).
+    if (dictation.controller?.submit()) return
     if (!editor || !canSend) return
     // Files still being copied in go with this message once they are in.
     if (placing.current.size) return setError('Wait for the attachments to finish copying.')
@@ -805,6 +822,14 @@ function ChatView({
     }
   }
 
+  // A send the dictation held, once its words are in the box (this render has them).
+  const heldSends = useRef(dictation.sendRequest)
+  useEffect(() => {
+    if (dictation.sendRequest === heldSends.current) return
+    heldSends.current = dictation.sendRequest
+    void send()
+  })
+
   // The variables an answer asks for: one dialog for the chat, `n` a new one at each opening (what was typed is gone).
   const [asked, setAsked] = useState<{ itemId: string | null; link: VariableLink; open: boolean; n: number } | null>(null)
   const askVariables = useMemo<AskVariables>(
@@ -826,6 +851,7 @@ function ChatView({
 
   const sendKey = sendWith === 'enter' ? 'Enter' : shortcutLabel('mod+enter')
   const sendLabel = buttons.queue ? 'Add to queue' : 'Send'
+  const held = dictation.snapshot.heldSend
   const userName = settings.userName?.trim()
   const greeting = userName ? `Let’s get things done, ${userName}.` : 'Let’s get things done.'
   const placeholder = profile.placeholder ?? 'Tell the agent what to do'
@@ -834,6 +860,11 @@ function ChatView({
   // ↑ in an empty message box edits the last queued message; the menus get their keys first.
   const onKeyDown = (e: KeyboardEvent) => {
     if (slash.onKeyDown(e) || mentions.onKeyDown(e)) return true
+    // Esc cancels a dictation (and a send it holds); any key closes its passing popover.
+    if (dictation.controller?.key(e)) {
+      e.preventDefault()
+      return true
+    }
     // A permission waits and the box is empty: its keys answer it (Enter allows once, Esc denies, mod+Enter for this
     // chat). With words in the box, Enter sends or queues them as always.
     const [request] = permissions
@@ -951,7 +982,9 @@ function ChatView({
           <HandOffCard browsers={session.browsers} chatId={chat.id} />
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
-          <div className="relative">
+          {/* A container for the dictation widget, which hangs over the chat's end at the box's right. */}
+          <div className="@container/composer relative">
+            <DictationPill controller={dictation.controller} snapshot={dictation.snapshot} />
             {mentions.open && (mentions.items.length > 0 || mentions.loading || !!pluginsNote) && (
               <MentionMenu
                 items={mentions.items}
@@ -1108,6 +1141,7 @@ function ChatView({
                   <McpServersButton chatId={chat.id} provider={chat.provider} profile={profile} onSettings={onSettings} onOpenFile={session.draft ? undefined : onOpenFile} />
                   <div className="ml-1 flex shrink-0 items-center gap-1.5">
                     <ContextUsage chatId={chat.id} />
+                    <MicButton controller={dictation.controller} snapshot={dictation.snapshot} mode={settings.dictation.shortcutMode} />
                     {/* While the agent works Stop always shows; Add to queue joins it once the box holds something. */}
                     {buttons.stop && (
                       <Tooltip>
@@ -1125,13 +1159,29 @@ function ChatView({
                     {buttons.send && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon-sm" shape="pill" aria-label={sendLabel} disabled={!canSend} aria-busy={creating} onClick={() => void send()}>
+                          <Button
+                            size="icon-sm"
+                            shape="pill"
+                            aria-label={sendLabel}
+                            disabled={!canSend && !dictating}
+                            aria-busy={creating}
+                            // Held while the dictated words are on their way: pressed, not spinning (the widget is the one busy signal).
+                            aria-pressed={held || undefined}
+                            className={cn(held && 'opacity-55')}
+                            onClick={() => void send()}
+                          >
                             {creating ? <Spinner /> : buttons.queue ? <ListEndIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top">
-                          {sendLabel}
-                          <Kbd>{sendKey}</Kbd>
+                          {held ? (
+                            buttons.queue ? 'Queued when the words land' : 'Sends when the words land'
+                          ) : (
+                            <>
+                              {sendLabel}
+                              <Kbd>{sendKey}</Kbd>
+                            </>
+                          )}
                         </TooltipContent>
                       </Tooltip>
                     )}
