@@ -24,11 +24,11 @@ treated as hostile. It is not an app page (docs/adr/0007): it gets no kit, no po
   MCP client, so it cannot forward what Renshi did not decide, and a transport of ours: the official one accepts any
   origin and has no limit of size or rate.
 - **Version 2 of the package, on MCP SDK 2** (amended 2026-12-28; it was held at 1.7.5 to keep one SDK). Version 2
-  is built on SDK 2's `@modelcontextprotocol/client` and `core`, declared at exact versions beside SDK 1, which the
-  rest of Renshi still uses: the renderer now bundles both generations. Taken anyway because the wire is the same
-  (2026-01-26, so pages built on 1.x still connect), the bridge uses nothing that changed, staying on 1.x would leave
-  the package's fixes behind, and SDK 2's `Client` (and its validator) is never built. The transport takes its types
-  from SDK 2, so it cannot drift from the bridge it is handed to.
+  is built on SDK 2's `@modelcontextprotocol/client` and `core`, declared at exact versions beside SDK 1: the app now
+  carries both generations, SDK 1 in main, SDK 2 in the renderer, which no longer loads SDK 1. Taken because the wire
+  is the same (2026-01-26, so pages built on 1.x still connect), the bridge uses nothing that changed, staying on 1.x
+  would leave the package's fixes behind, and SDK 2's `Client` (and its validator) is never built. The transport takes
+  its types from SDK 2, so it cannot drift from the bridge it is handed to.
 - **The public suffix list** (`tldts`) is in main only, for the header ("Loads from mobbin.com" for its subdomains) and to
   refuse `*.co.uk`.
 
