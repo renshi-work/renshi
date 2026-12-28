@@ -129,6 +129,7 @@ describe('creating, renaming and trashing files of a session\'s folder', () => {
       openPath: async () => '',
       showInFolder: () => {},
       trash,
+      writeClipboardFiles: async () => {},
       fileManager: 'Finder',
       webGet: async () => null,
       captureTarget: () => 'on_screen',

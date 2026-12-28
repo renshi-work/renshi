@@ -65,7 +65,8 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
         draft: actions.draft,
         create: actions.create,
         rename: (path: string, folder: boolean) => void actions.rename(path, folder),
-        remove: (path: string, folder: boolean) => void actions.remove(path, folder)
+        remove: (path: string, folder: boolean) => void actions.remove(path, folder),
+        paste: (folder: string, sources: string[]) => void actions.paste(folder, sources)
       }
   const editing = edit?.editing ?? null
   /** The tree is not on screen: hidden, or under the page in a narrow tab (`stacked`). */
@@ -130,6 +131,8 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           onRename={edit?.rename}
           onDelete={edit?.remove}
           onCreate={edit?.create}
+          onCopy={(path) => void actions.copy(path)}
+          onPaste={edit?.paste}
           sessionId={meta.id}
           chatId={ctx.chat.id}
           cwd={meta.cwd}

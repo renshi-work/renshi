@@ -7,24 +7,23 @@ every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names 
 ## The page (`renderer/page/`)
 
 `FilePage` is the header (`FileHeader`), a strip for the file's state, the file by its type (`fileView`) and the
-Comments panel. It never knows its tab: what a tab leaves out is not there (`types.ts`); `readOnly` (a tab's
-reason): a badge after the name, nothing edited or saved. A folder or an app uses `FileHeader` alone.
+Comments panel, never knowing its tab: what a tab leaves out is not there (`types.ts`); `readOnly` (the reason): a
+badge, nothing saved. A folder or an app uses `FileHeader` alone.
 
 - `addMedia` (the owner's, for an editable document) turns on pasting and dropping media: `given-files.ts` reads what was
-  given, `MediaBar` says what could not be added and offers to save web images here (its words: `media-note.ts`).
+  given, a paste's pictures are copied at once (`keepsPasted`), `MediaBar` says what was not (`media-note.ts`).
 - Views: markdown in the rich editor (`DocumentView`) or its source, CSV as a table or its source, any other text in
   `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG, HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
 - `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
   cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`), on the first of its `differences`.
-- The header's path gives way from the left, behind a "…" listing those dropped (`path-room.ts`), then the name
-  in its middle (`MiddleText`); a tooltip has it whole.
+- The header's path gives way from the left, behind a "…" listing the folders dropped (`path-room.ts`), then the name
+  in its middle (`MiddleText`).
 - The editor on screen is the page's `ViewHandle`. A choice made outside the text (Save, the strip, Discard) gives the focus
   back to it; `useSteadyText` scrolls the text by as much as a strip moved it and keeps the caret in view; after Keep both
   the first place that changed comes into view (`showsChange`).
-- The page adds "Copy contents" to ⋯, and "Discard changes" where files are saved by hand: an edit, which undo takes back. `PageHeaderProps.leading`: "Show the list".
-- File › Save works while a file saved by hand shows (`registerSaveHost`).
-- A document's links to files open through `onOpenFile`; `linkedPaths` says which files one may mean.
+- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit undo takes back; File › Save works there (`registerSaveHost`). `PageHeaderProps.leading`: "Show the list".
+- A document's links to files open through `onOpenFile`; `linkedPaths`: which files one may mean.
 - `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message.
 
 ## The text: `open-files.ts`
@@ -86,8 +85,9 @@ right beside, what is protected).
 - The type comes from the first bytes (`mediaTypeOf`), never from a name or a server; refusals are the sentences shown.
 - A file whose real path is in the root is used where it is. Any other is written to a temp file, then linked under the
   first free name (`safeMediaName`, "-2"…): nothing is replaced, the same bytes under one of those names are used again.
-- The target's real path stays in the root, which is never made. `making` tells the owner before a file appears.
+- The target's real path stays in the root, never made. `making` tells the owner before a file appears.
 - Downloads go through links' `webGet`, at most 100 MB and 60 s; a message names the site, never the address.
+- `pasted` (a paste's markup): files from a temp folder, addresses public https only.
 
 ## Comments on a file
 

@@ -175,7 +175,11 @@ export function ProjectFilePage({
         },
         update: (id, patch) => client.updateComment(sessionId, id, patch),
         reply: (id, body) => client.reply(sessionId, id, body),
-        remove: (id) => client.deleteComment(sessionId, id)
+        remove: (id) => client.deleteComment(sessionId, id),
+        async attach() {
+          await client.attach(chatId, absolute)
+          chatTargets?.show(chatId)
+        }
       }}
       onAddToChat={onAddToChat}
       elsewhere={{ ...(openable && { inDefaultApp: openInDefaultApp }), reveal }}

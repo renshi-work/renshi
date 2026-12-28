@@ -148,6 +148,7 @@ describe('comments on the project\'s files', () => {
       openPath: async () => '',
       showInFolder: () => {},
       trash: async () => {},
+      writeClipboardFiles: async () => {},
       fileManager: 'Finder', webGet: async () => null,
       captureTarget: () => 'on_screen',
       track

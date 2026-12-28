@@ -51,10 +51,12 @@ export function FileTree({
   onFold: (path: string, open: boolean) => void
   /** The row with the keyboard changed (null: none shown). */
   onFocusKey?: (key: string | null) => void
-  /** Left out with Delete and New: a read-only tree (F2 and Delete do nothing). */
+  /** Left out with Delete, New and Paste: a read-only tree (F2 and Delete do nothing). */
   onRename?: (path: string, folder: boolean) => void
   onDelete?: (path: string, folder: boolean) => void
   onCreate?: (parent: string, kind: 'file' | 'folder') => void
+  onCopy: (path: string) => void
+  onPaste?: (folder: string, sources: string[]) => void
   sessionId: string
   chatId: ChatId
   cwd: string

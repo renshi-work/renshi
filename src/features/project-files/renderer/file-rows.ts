@@ -111,8 +111,20 @@ export function withDraft(rows: FileRow[], draft: Draft | null): FileRow[] {
  * file, else at the top; never in a struck folder (git's deleted one, made again by it), but in the nearest one on disk.
  */
 export function createFolder(rows: readonly FileRow[], focusKey: string | null, selected: string | null): string {
-  const row = rows.find((r) => r.key === focusKey && !r.draft)
-  let folder = row ? (row.entry.dir && !row.deleted ? row.key : parentOf(row.key)) : selected ? parentOf(selected) : ''
+  return rows.some((r) => r.key === focusKey && !r.draft) ? pasteFolder(rows, focusKey) : selected ? onDisk(rows, parentOf(selected)) : ''
+}
+
+/**
+ * Where files pasted on the row `key` go: into it when it is a folder, else into the folder holding it; none (the room
+ * under the rows), the top. Never into a struck folder: the nearest one on disk.
+ */
+export function pasteFolder(rows: readonly FileRow[], key: string | null | undefined): string {
+  const row = key ? rows.find((r) => r.key === key && !r.draft) : undefined
+  return onDisk(rows, row ? (row.entry.dir && !row.deleted ? row.key : parentOf(row.key)) : '')
+}
+
+/** `folder`, or the nearest folder holding it that git has not struck. */
+function onDisk(rows: readonly FileRow[], folder: string): string {
   while (folder && rows.find((r) => r.key === folder)?.deleted) folder = parentOf(folder)
   return folder
 }

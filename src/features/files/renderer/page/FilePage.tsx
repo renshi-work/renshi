@@ -306,6 +306,13 @@ function ReadPage({ files, id, path, mimeType, goTo, focusText, header, noun = '
       onReply={(body) => run(comments!.reply(c.id, body))}
       onResolve={() => run(comments!.update(c.id, { status: 'resolved' }))}
       onReopen={() => run(comments!.update(c.id, { status: c.sentIn ? 'sent' : 'open' }))}
+      onAddToChat={
+        comments!.attach &&
+        (() => {
+          if (threads.open === c.id) threads.close()
+          run(comments!.attach!())
+        })
+      }
     />
   )
   const pick = (c: PageComment) => {

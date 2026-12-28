@@ -38,6 +38,15 @@ edits of the file, or of any file under the folder, are asked about first (`askT
 - Delete: `DeleteFileDialog` over the pane, Cancel focused; then main's `trash` (never for good). The open page of what
   went closes; the keyboard stays on the struck row or goes to its neighbour. A refusal is a toast.
 
+## Copy and Paste
+
+With files, between the list and the file manager (`FileList`'s `copy` and `paste` events: Mod+C / Mod+V are the Edit
+menu's roles; a text field keeps its own). Copy: the row with the keyboard or a row's menu, what is on disk, through main
+(`copy`). Paste: the files copied (`pastedFiles`; the menus' Paste: main's `copiedFiles`, disabled with none), into the
+row's folder, a file's folder or the top (`pasteFolder`); the list's root takes the keyboard when the room under the rows
+is pressed. Nothing while searching. Then the folder opens and the first pasted row takes the keyboard; a refusal is a
+toast. Never a move, never a replacement: main names a clash "copy" (`main/paste.ts`).
+
 ## The open files
 
 - `session-files.ts` `sessionFiles(id)`: the session's set of `OpenFiles` (saved by hand), kept while other tabs and
