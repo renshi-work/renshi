@@ -9,7 +9,8 @@ import type { ActivityItem, Attachment, Change, Partner } from './types'
  * `mail.message.message_format` (public); on 18 and 19 only an administrator's key reads them (no public method or route
  * gives them to a key), and others get the change's kind, its subtype, without its values ("Lena Fischer changed the
  * stage"). A change of no kind of its own (Odoo files it as a Note: assignees, deadline, priority…) then says nothing
- * and is left out.
+ * and is left out. From saas~19.3 the changes are written in the message's body (`message_type = 'tracking'`), which
+ * anyone who may read the task reads.
  */
 
 export interface RawMessage {
@@ -25,7 +26,7 @@ export interface RawMessage {
   email_from?: string | false
 }
 
-/** One tracked change as read from Odoo (`mail.tracking.value`, or 17's `message_format`). */
+/** One tracked change as read from Odoo (`mail.tracking.value`, 17's `message_format`, or 19.3's body). */
 export interface RawTracking {
   /** Odoo's field name when known (`stage_id`). */
   field?: string
@@ -58,6 +59,16 @@ export function plainText(html: string): string {
     .replace(/[ \t]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')
     .trim()
+}
+
+/**
+ * The tracked changes written in a message's body, as saas~19.3 does (no `mail.tracking.value` any more): a line
+ * `old → <b>new</b> <i>(Label)</i>` per change, "None" for no value, `<em>Company: </em>` before a company's own.
+ */
+export function trackingsInBody(html: string): RawTracking[] {
+  const line = /(?<=^|>)(?:<em>[^<]*<\/em>)?([^<]*?)\s*(?:→|&rarr;|&#8594;)\s*<b>([^<]*)<\/b>\s*<i>\(([^<]*)\)<\/i>/g
+  const value = (v: string) => (plainText(v) === 'None' ? undefined : plainText(v) || undefined)
+  return [...html.matchAll(line)].map(([, from, to, label]) => ({ label: plainText(label), from: value(from), to: value(to) }))
 }
 
 /** "Lena Fischer moved this from Development to Review", "… set the deadline to 12/10". */
