@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import type * as FileSystem from 'node:fs/promises'
+import type * as OperatingSystem from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +8,12 @@ import type { MediaToAdd } from '../shared'
 import { documentMediaSrc } from '../renderer/page/views'
 import { addMedia, MEDIA_MAX_BYTES, type MediaHome, type WebGet } from './media'
 
-const disk = vi.hoisted(() => ({ links: true }))
+const disk = vi.hoisted(() => ({ links: true, temp: '' }))
+vi.mock('node:os', async (original) => {
+  const os = await original<typeof OperatingSystem>()
+  // The temp folder main sees: the OS's, or one the test puts behind a link (macOS's /var is /private/var).
+  return { ...os, tmpdir: () => disk.temp || os.tmpdir() }
+})
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FileSystem>()
   const link: typeof fs.link = (from, to) => (disk.links ? fs.link(from, to) : Promise.reject(Object.assign(new Error('no links'), { code: 'ENOTSUP' })))
@@ -24,6 +30,7 @@ describe('addMedia', () => {
   let home: MediaHome
   beforeEach(() => {
     disk.links = true
+    disk.temp = ''
     dir = mkdtempSync(join(tmpdir(), 'renshi-media-'))
     root = join(dir, 'project')
     home = { root, document: 'docs/plan.md', into: 'media' }
@@ -83,6 +90,19 @@ describe('addMedia', () => {
       }
       // Given by the user (a file pasted or dropped), the same file is taken wherever it is.
       expect(await refusal({ path: join(process.cwd(), 'a.png') })).toBe('a.png is no longer there.')
+    })
+
+    it('a file of a temp folder reached through a link, named either way; not one the link leads out to', async () => {
+      const real = join(dir, 'private/var/T')
+      mkdirSync(real, { recursive: true })
+      symlinkSync(join(dir, 'private/var'), join(dir, 'var'))
+      disk.temp = join(dir, 'var/T')
+      file('private/var/T/clip_image001.png', PNG('word'))
+      expect((await add({ path: join(dir, 'var/T/clip_image001.png'), pasted: true })).src).toBe('media/clip_image001.png')
+      expect((await add({ path: join(real, 'clip_image001.png'), pasted: true })).src).toBe('media/clip_image001.png')
+      // A link inside the temp folder to a picture elsewhere is refused for where it really is.
+      symlinkSync(file('Pictures/passport.png', PNG('passport')), join(real, 'passport.png'))
+      expect(await refusal({ path: join(dir, 'var/T/passport.png'), pasted: true })).toBe('passport.png is not a picture Renshi can take from a paste: copy it by itself.')
     })
 
     it('an address only of a public https site; any other is saved on a click', async () => {

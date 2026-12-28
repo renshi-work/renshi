@@ -67,7 +67,7 @@ export async function addMedia(home: MediaHome, media: MediaToAdd, get: WebGet, 
     if ('path' in media) {
       if (media.pasted) await checkPastedPath(media.path)
       const { source, real } = await fromDisk(media.path)
-      if (media.pasted) await checkPastedPath(real)
+      if (media.pasted) await checkPastedReal(media.path, real)
       const there = await addressInside(home, real)
       if (there) return { src: there, made: false }
       if (source.size > MEDIA_MAX_BYTES) throw new Error(tooLarge(shownName(source.name)))
@@ -84,24 +84,31 @@ export async function addMedia(home: MediaHome, media: MediaToAdd, get: WebGet, 
 
 // ---- what a paste's markup names -----------------------------------------------
 
-/** The folders where Word, Outlook and browsers leave the pictures of a copy: the OS's temp folder, Office's on macOS. */
-async function pasteFolders(): Promise<string[]> {
+/**
+ * The folders where Word, Outlook and browsers leave the pictures of a copy: the OS's temp folder, Office's on macOS;
+ * each as named and where it really is (macOS's `/var` is `/private/var`, Windows may name one `ADMINI~1`).
+ */
+async function pasteFolders(): Promise<{ named: string[]; real: string[] }> {
   const office = join(homedir(), 'Library', 'Group Containers')
   const groups = (await readdir(office).catch(() => [] as string[])).filter((name) => name.endsWith('.Office')).map((name) => join(office, name, 'TemporaryItems'))
-  const folders = [tmpdir(), ...groups]
-  return Promise.all(folders.map((folder) => realpath(folder).catch(() => folder)))
+  const named = [tmpdir(), ...groups]
+  return { named, real: await Promise.all(named.map((folder) => realpath(folder).catch(() => folder))) }
 }
 
-/**
- * A path a paste's markup gave (`file:`): only a file of this computer in a temp folder. Asked before anything is opened
- * (a network path would have Windows connect to that host), then again for where it really is.
- */
+/** Refused before anything is opened: a network path would have Windows connect to that host. */
 async function checkPastedPath(path: string): Promise<void> {
-  const refused = new Error(`${shownName(basename(path))} is not a picture Renshi can take from a paste: copy it by itself.`)
   // A network path (`\\server\share`, `//server/share`, `\\?\UNC\…`), or a doubled separator after a drive.
-  if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || /^[a-z]:[\\/]{2}/i.test(path) || path.includes('\0')) throw refused
-  if (!(await pasteFolders()).some((folder) => isInside(folder, resolve(path)))) throw refused
+  if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || /^[a-z]:[\\/]{2}/i.test(path) || path.includes('\0')) throw pastedRefusal(path)
+  const { named, real } = await pasteFolders()
+  if (![...named, ...real].some((folder) => isInside(folder, resolve(path)))) throw pastedRefusal(path)
 }
+
+/** Where a pasted file really is, once opened: only in a temp folder's real place. */
+async function checkPastedReal(path: string, real: string): Promise<void> {
+  if (!(await pasteFolders()).real.some((folder) => isInside(folder, real))) throw pastedRefusal(path)
+}
+
+const pastedRefusal = (path: string) => new Error(`${shownName(basename(path))} is not a picture Renshi can take from a paste: copy it by itself.`)
 
 /** An address a paste's markup gave: downloaded by itself only from a public https site; any other is saved on a click. */
 function checkPastedUrl(address: string): void {
