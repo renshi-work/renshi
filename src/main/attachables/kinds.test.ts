@@ -27,6 +27,7 @@ describe('main Attachable kinds', () => {
       upload: 'uploads',
       'upload-ref': 'upload-refs',
       'file-ref': 'file-refs',
+      'plugin-ref': 'plugin-refs',
       'app-item': 'app-items',
       quote: 'quotes'
     })

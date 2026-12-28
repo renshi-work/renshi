@@ -181,3 +181,12 @@ describe('what a newer Renshi saved', () => {
     expect(out.images).toEqual([])
   })
 })
+
+describe('a Codex plugin tagged in the message', () => {
+  const sent = (provider: OutgoingInput['provider']) => message({ parts: around([fixture('sowhat')]), attachables: [fixture('sowhat')], provider }).prompt
+  it('goes to Codex as its tag', () => expect(sent('codex')).toMatchSnapshot())
+  it('goes to another agent as its name alone', () => {
+    expect(sent('claude')).toMatchSnapshot()
+    expect(sent('claude')).not.toContain('plugin://')
+  })
+})

@@ -212,6 +212,13 @@ export const FIXTURES: Attachable[] = [
   },
   { kind: 'file-ref', id: 'src-dir', dir: '/nowhere/file-refs/src-dir', createdAt: 0, path: '/repo/src', file: 'src', type: 'dir', size: 0 },
   {
+    kind: 'plugin-ref',
+    id: 'sowhat',
+    dir: '/nowhere/plugin-refs/sowhat',
+    createdAt: 0,
+    plugin: { id: 'sowhatssistant@workspace', name: 'sowhatssistant', marketplace: 'workspace', displayName: 'SoWhatSsistant', description: 'Votre assistant Odoo made by SoWhat!' }
+  },
+  {
     kind: 'app-item',
     id: 'issue',
     dir: '/nowhere/app-items/issue',

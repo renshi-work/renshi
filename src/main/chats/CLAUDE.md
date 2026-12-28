@@ -21,7 +21,7 @@ row their files and sizes. `Chat.mcp`: MCP. In a routine's run `Chat.requestPerm
 Auto-accept edits it asks once after an agent changed files (an ended edit or shell row, a failed edit excepted, or a
 file its browser tools saved), per working folder (`FolderWrites`, one per `cwd`): any chat's change there, in any
 mode, makes every chat's next run there ask. Allow covers the changes so far; Allow for this chat its own later
-ones until the app quits. Auto and Full access never ask.
+ones until quit. Auto and Full access never ask.
 
 ## Outgoing message
 
@@ -31,12 +31,12 @@ keeps the side effects in order (beforeSend → opening item → markSent → ch
 (below), then the apps' pages' (`ChatApps.contextNote`), then the session slices' (`SessionSlice.note`); after the
 words when they start with a command, none with the CLI's own (`/compact`…). A page sends as the user
 (`Chat.sendFromPage`: "via Mail"). A throw before that item gives the message back: a queued one
-goes first again (the error pauses the queue), a direct one rejects, so the composer keeps the draft.
+goes first again (the error pauses the queue), a direct one rejects (the composer keeps the draft).
 
 Text others wrote goes fenced (`untrusted`, `src/shared/core/untrusted.ts`): an app item (all but its app's name),
 a page's title, element, steps and errors, a download's name and addresses, and those titles in "[Attachment n: …]"
 (`MainKind.titleBy`). `UNTRUSTED_RULE` goes once, before the first fence. A fence
-enforces nothing, the tools' gating does.
+enforces nothing; the gating does.
 
 ## What the sidebar reads
 
@@ -99,12 +99,12 @@ Skills: `src/features/skills/CLAUDE.md`.
 
 ## Commands and skills in the "/" menu
 
-`/` at the start of a message (`$` for Codex; `COMMAND_PREFIX`) opens the composer's command menu, fed by
+`/` at the start of a message (`$` for Codex; `COMMAND_PREFIX`) opens the command menu, fed by
 `chats.commands` → `commands.ts`: a disk scan cached 15 s, merged with what a running agent reports (Claude's `supportedCommands()` / `commands_changed`, Copilot's `skills.list()`). The text goes as-is.
 
-- Claude: builtins, `.claude/skills`, `.claude/commands` (user folder, project folders up to the repository root) and
+- Claude: builtins, `.claude/skills`, `.claude/commands` (user and project folders up to the repository root) and
   enabled plugins.
 - Codex: skills in `$CODEX_HOME/skills` (incl. `.system`), `~/.agents/skills`, the project's `.agents/skills` /
-  `.codex/skills`, enabled plugins (`$name `).
+  `.codex/skills`, Codex's plugins (`src/features/codex-plugins/CLAUDE.md`).
 - Copilot: the project's `.github/skills` / `.claude/skills` / `.agents/skills`, `$COPILOT_HOME/skills`,
   `~/.agents/skills` and `installed-plugins/*/*/skills`.

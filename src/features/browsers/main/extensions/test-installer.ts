@@ -67,8 +67,10 @@ export function fakeStore() {
   }
 }
 
-export function harness(options: { load?: () => Promise<void>; storeOrigin?: string } = {}) {
+export function harness(options: { load?: () => Promise<void>; storeOrigin?: string; before?: (folder: string) => void } = {}) {
   const folder = join(root, `data-${n++}`)
+  // What a launch finds in its data folder (`before`), written before the installer starts.
+  options.before?.(folder)
   let settings: BrowserSettings = { browserIdentities: [{ id: 'work', name: 'Work', createdAt: 0 }], projects: {} }
   const events: { [K in keyof BrowserExtensionsEvents]: BrowserExtensionsEvents[K][] } = { changed: [], consent: [], progress: [], privateStore: [] }
   const tracked: [string, unknown][] = []

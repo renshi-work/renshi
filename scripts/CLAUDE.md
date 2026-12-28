@@ -26,9 +26,10 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 }
 ```
 
-- The app runs at 1440×900 with fake agent CLIs (`fake-agent.cjs`, first on the PATH and set as Settings → executables):
-  Claude Code, Codex and Copilot answer any message with one canned reply, DeepSeek fails it. Nothing reaches a real
-  agent.
+- The app runs at 1440×900 (on the kit's own Xvfb drawn at 2x: screenshots of 2880×1800, as on a Retina Mac; it notes
+  when Inter, the closest font to macOS's, is not installed) with fake agent CLIs (`fake-agent.cjs`, first on the PATH
+  and set as Settings → executables): Claude Code, Codex and Copilot answer any message with one canned reply, DeepSeek
+  fails it. Nothing reaches a real agent.
 - `prompts()`: the messages Claude Code and Codex were sent so far, oldest first, `{ agent, text, systemAppend? }`: the text
   as the agent got it, Catch-up notes and briefing included, and what its process was given after Claude Code's own system
   prompt. `try-examples/context-knows.cjs` reads them (an agent told of a settings change).
@@ -48,6 +49,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 - `models({ codex: { delayMs, error, fullAccess, long }, … })`: how Claude Code, Codex and Copilot answer for their
   models from then on (late, failing in those words, Codex without Full access, a long-named model; `fake-agent.cjs`).
   `module.exports.models` sets it before the app opens. Their models come with descriptions, Codex's levels and Fast too.
+- `module.exports.before({ data, project })` runs before the app opens (files it reads at launch). Codex's plugins: the
+  fake `app-server` gives `$CODEX_HOME/try-plugins.json` as `plugin/installed` (run with a throwaway `CODEX_HOME`).
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.
