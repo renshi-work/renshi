@@ -40,7 +40,8 @@ All give the same pill in the composer:
   down (`image.resizedFrom`); `fitForAgent` scales one for a message in memory (Claude's provider calls it as
   `imageForAgent`). `imageHeader` reads a type and size without decoding, for the images tools return (core).
 - `main/electron.ts`: the only file touching Electron (`electronImages`, `imageForAgent`, `clipboardFilePaths`, read
-  per OS as described there).
+  per OS as described there; `writeClipboardFiles` for the Files tab's Copy: the formats of `main/clipboard-formats.ts`,
+  Windows through platform's `copyFilesToClipboard`).
 - `main/uploadsHandlers`: main's side of the contract, registered by `main/index.ts`; it gets the open session's (or
   the chat's session's) uploads, the dialogs, the chat's page screenshot, `shell.openPath` / `showItemInFolder`,
   `readFileContent`, the file manager's name and `track` (`files_attached`).

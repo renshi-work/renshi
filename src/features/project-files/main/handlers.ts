@@ -1,11 +1,12 @@
-import { statSync } from 'node:fs'
-import { extname } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { basename, extname } from 'node:path'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import { realTarget } from '../../../main/platform'
 import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
+import { PasteError } from './paste'
 import type { SessionProjectFiles } from './slice'
 import type { Track } from '../../../shared/core/telemetry-events'
 
@@ -27,6 +28,8 @@ export interface ProjectFilesHandlersDeps {
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   /** Moves a file or folder to the system's trash (Electron's `shell.trashItem`). */
   trash(path: string): Promise<void>
+  /** Puts files and folders (absolute paths) on the system's clipboard for the file manager (features/uploads' `writeClipboardFiles`). */
+  writeClipboardFiles(paths: readonly string[]): Promise<void>
   track: Track
 }
 
@@ -56,6 +59,30 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
       const folder = await files.isFolder(path)
       await files.trash(path, deps.trash)
       deps.track('project_file_trashed', { folder })
+    },
+    async paste(sessionId, folder, sources) {
+      const files = deps.files(sessionId)
+      const told = async (made: string[]) => {
+        const folders = await Promise.all(made.map((rel) => files.isFolder(rel)))
+        deps.track('project_files_pasted', { count: made.length, folders: folders.some(Boolean) })
+      }
+      try {
+        const made = await files.paste(folder, sources)
+        await told(made)
+        return made
+      } catch (err) {
+        // A failure after some sources were copied: those are pasted all the same.
+        if (err instanceof PasteError && err.made.length) await told(err.made)
+        throw err
+      }
+    },
+    async copy(sessionId, paths) {
+      const files = deps.files(sessionId)
+      if (!paths.length) return
+      const absolute = paths.map((rel) => files.path(rel))
+      for (const path of absolute) if (!existsSync(path)) throw new Error(`${basename(path)} is no longer there.`)
+      await deps.writeClipboardFiles(absolute)
+      deps.track('project_files_copied', { folder: absolute.some((path) => statSync(path, { throwIfNoEntry: false })?.isDirectory()) })
     },
     async keepUnsaved(sessionId, path, edits) {
       deps.files(sessionId).keepUnsaved(path, edits)

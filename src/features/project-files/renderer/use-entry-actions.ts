@@ -174,7 +174,32 @@ export function useEntryActions({
     goTo(path, true)
   }
 
-  return { editing, draft, fresh, deleting, setDeleting, focus, create, rename, remove, trash }
+  /** Files and folders copied elsewhere (absolute `sources`) copied into `folder`; the first one made takes the keyboard. */
+  const paste = async (folder: string, sources: string[]) => {
+    if (!sources.length) return
+    let made: string[]
+    try {
+      made = await client.paste(sessionId, folder, sources)
+    } catch (err) {
+      showError('Could not paste', err)
+      return
+    } finally {
+      listFoldersAgain()
+    }
+    if (folder) open([...foldersOf(folder), folder])
+    if (made[0]) goTo(made[0])
+  }
+
+  /** A file or folder put on the system's clipboard, for the file manager to paste: what is on disk, unsaved edits aside. */
+  const copy = async (path: string) => {
+    try {
+      await client.copy(sessionId, [path])
+    } catch (err) {
+      showError(`Could not copy ${baseName(path)}`, err)
+    }
+  }
+
+  return { editing, draft, fresh, deleting, setDeleting, focus, create, rename, remove, trash, paste, copy }
 }
 
 export type EntryActions = ReturnType<typeof useEntryActions>

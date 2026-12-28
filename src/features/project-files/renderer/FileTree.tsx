@@ -54,6 +54,8 @@ export function FileTree({
   onRename: (path: string, folder: boolean) => void
   onDelete: (path: string, folder: boolean) => void
   onCreate: (parent: string, kind: 'file' | 'folder') => void
+  onCopy: (path: string) => void
+  onPaste: (folder: string, sources: string[]) => void
   sessionId: string
   chatId: ChatId
   cwd: string
