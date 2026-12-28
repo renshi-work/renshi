@@ -34,9 +34,8 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   and `seen` (what the agent had opened). `WorkspacePanel` reads it, renders `WorkspacePills` into the session bar's slot (with the + while shown) and, with no
   pills and the workspace hidden (`launcherShows`), `WorkspaceLauncher` into the chat pane (both through portals); it
   stays mounted while hidden. Only the shown pill's content is mounted.
-- Every explicit way to open something dispatches `open` (its pill, shown, the workspace with it, `userHid` cleared):
-  the + menu, the launcher, a tab's shortcut, `show-tab`, `reveal` (attachment chips, check_app), "Show diff",
-  Commit…, the counts of changes and commits to push, a browser shortcut or link. Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
+- Every explicit way to open something (the + menu, the launcher, a shortcut, `show-tab`, `reveal`: chips, check_app;
+  "Show diff", Commit…, a link) dispatches `open` (its pill, shown, the workspace with it, `userHid` cleared). Pressing a pill shows it (the shown one stays: the toggle hides); × closes a
   pill (a browser's closes the browser, the Terminal's every shell: both asked first while something acts or runs there; Files asks by `mayClose`); the last one closed hides it and
   brings the launcher back. The Terminal opens like a tab; ⌘J on it dispatches `back` (the pill before it, else hide,
   not as the user); `terminal` gives it its pill when shells are found, and closes it with the last shell.
@@ -46,28 +45,27 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   in the bar, not shown (`add`: the workspace stays as it is), to say where it went.
 - Features' own tabs (`DynamicWorkspaceTabs`, read with `useDynamicWorkspaceTabs`) come and go: `subscribe` and
   `version` say when. An `unlisted` tab has a pill but no row in the launcher, the + menu or the palette; `onClosed`
-  hears its ×. A feature opens them by dispatching to the pills: `add`,
-  `open`, `agentOpened` with several keys (the first shown), `replace` (one takes another's place). A feature makes a
+  hears its ×. A feature opens them through the pills' `add`,
+  `open`, `agentOpened` (several keys, the first shown) or `replace`. A feature makes a
   tab known before its pill: `pruneAbsent` closes a pill without one, reading the tabs as they are then.
 - The pills are the chats' (`ChatTab`), on the same line, whether the workspace shows or not; hidden, none is selected.
   Each keeps a 16 px place for its ×, so none changes width: the × shows on the selected one and on hover; a middle
-  click, Delete and Close in the right-click menu close any. Their scroller clips, so focus rings are inset. No status
-  dots on the bar: the chats tell what their agents do.
+  click, Delete and Close in the right-click menu close any. Their scroller clips: focus rings are inset. No status
+  dots on the bar.
 - `WorkspacePills`: a `tablist` (←/→, ↵ shows, Delete closes, F2 renames a browser or view), dragged to reorder; browsers
   show the globe and, when chats share browsers, the driver's badge; Changes its count. The + opens `launchItems` (New
   browser's submenu, the tabs, the views, Terminal, Run with their keys). No tooltips on the bar.
-- The row scrolls, All tabs and the + outside it. While it overflows its sides with more fade over 24 px (`scroll-px`
-  keeps the pill brought into view clear of them) and All tabs (`AllTabsMenu`) lists every open pill, the shown one checked. `rowOverflow`
-  (`row-overflow.ts`, tested) decides both: All tabs narrows the row, so with it drawn the tabs overflow only if they
-  would without it.
+- The row scrolls, All tabs and the + outside it. While it overflows, its sides with more fade over 24 px (`scroll-px`
+  keeps a pill brought into view clear) and All tabs (`AllTabsMenu`) lists every open pill. `rowOverflow`
+  (`row-overflow.ts`, tested) decides both, counting All tabs' width.
 - `WorkspaceLauncher`: a card at the chat pane's right, a list titled "Workspace" until the conversation starts (`sessionStarted`, not `sessionMovable`) and a rail of icons after
-  (named in tooltips), the chevron switching ("Show names" / "Hide names"); ↑/↓, ↵. The transcript keeps clear of it
+  (named in tooltips), the chevron switching; ↑/↓, ↵. The transcript keeps clear of it
   (`launcherGap`): 48 px for the rail in a pane under 864 px, 192 px for the list under 1152 px.
 - Site views (the browsers' `listedSiteViews`: their identity still exists) are rows of the + menu (`SiteViewMenuItem`),
   the launcher and the palette, never pills: each click opens a new browser on the view's identity at its page. Right-click
-  or F2: Rename in place (beside the rail, a small field), Copy address, Remove view (Undo on the browser on screen).
+  or F2: Rename in place (beside the rail, a small field), Copy address, Remove view (Undo on the browser shown).
 - `OpenInBrowserContext` (`open-in-browser.ts`) lets a `PageLink` (Captures, Downloads) open its URL in a new tab of
-  the browser on screen or shown last, else a new Private browser. Nothing follows the active chat.
+  the browser on screen or shown last, else a new Private browser.
 - The fixed tabs, in launcher order: Artifacts, Captures, Downloads, Uploads, Test Cases, Test Results (only
   standing in for Testing), the apps' and site views (in the + menu's tabs), Files, Changes, Notes, Context; then the
   Terminal (`src/features/terminal/CLAUDE.md`). A feature's tab that cannot open in this session (`unavailable`: a view in
@@ -75,6 +73,14 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
   open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. A list hides from
   a button in its own header, never the bar (`list-tab/CLAUDE.md`).
+
+## The new session page
+
+A draft (`SessionMeta.draft`, ADR 0009) mounts the same `WorkspacePanel`, so Send remounts nothing.
+`launchItems`' `draft` lists every row, the empty Captures, Downloads and Uploads too, but opens only New browser, the
+views (not one that `needsSession`) and Files without a separate copy. The rest are greyed (`aria-disabled`, in the
+keyboard order), why said once at the foot of the list and the + menu (`launchFooter`; the rail's to screen readers
+only); `draftPillDisabled` refuses their pills however asked.
 
 ## The Context tab
 

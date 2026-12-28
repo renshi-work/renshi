@@ -282,10 +282,29 @@ function disabledInDraft<V extends { needsSession?: boolean }>(item: LaunchItem<
     case 'app':
       return item.view.needsSession ? 'first-message' : undefined
     case 'tab':
-      if (item.tab !== 'files') return 'first-message'
-      return draft.separateCopy ? 'separate-copy' : undefined
+      return draftPillDisabled(item.key, draft, () => false)
     case 'terminal':
     case 'run':
+      return 'first-message'
+  }
+}
+
+/**
+ * Why a pill cannot open on a draft, or undefined when it can: what `launchItems` greys, for whatever opens a pill there
+ * (a shortcut, a request, a capture's link). Its browsers and the views open (`needsSession`: an app's that waits for
+ * its session), Files while no separate copy is chosen.
+ */
+export function draftPillDisabled(key: PillKey, draft: { separateCopy: boolean }, needsSession: (key: PillKey) => boolean): LaunchDisabled | undefined {
+  const target = pillTarget(key)
+  switch (target.kind) {
+    case 'browser':
+      return undefined
+    case 'app':
+      return needsSession(key) ? 'first-message' : undefined
+    case 'tab':
+      if (target.tab !== 'files') return 'first-message'
+      return draft.separateCopy ? 'separate-copy' : undefined
+    case 'terminal':
       return 'first-message'
   }
 }

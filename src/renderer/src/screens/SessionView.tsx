@@ -96,7 +96,8 @@ function readSplit(): Layout {
  * it comes back from Closed chats.
  *
  * A draft (`SessionMeta.draft`, the new session page) is the same tree without what needs a session: New chat, Open in,
- * the workspace and its launcher, the branch's state. Its first message makes it a session in place: nothing remounts.
+ * the branch's state; its workspace opens only the views, browsers and Files (`WorkspacePanel`). Its first message makes
+ * it a session in place: nothing remounts, what is open stays.
  */
 export function SessionView(props: SessionViewProps) {
   // The session on screen (store/sessions); App only mounts this view once it is loaded. Its meta only: the chats read
@@ -184,7 +185,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
-  const gap = meta.draft ? null : launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
+  const gap = launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
   // No project has no environment or branch to pick.
   const place = movable && !isNoProject(meta.project)
     ? {
@@ -594,8 +595,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           </AppLinksContext.Provider>
         </div>
       </ResizablePanel>
-      {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
-      <ResizableHandle className={cn(fullScreen && 'invisible absolute', meta.draft && 'invisible')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
+      {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. On the new session page it shows only with the workspace. */}
+      <ResizableHandle className={cn(fullScreen && 'invisible absolute', meta.draft && hidden && 'invisible')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
       {/* The browser's native view follows its slot through BrowserPanel's ResizeObserver while dragging. */}
       <ResizablePanel
         id="workspace"
@@ -604,7 +605,6 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
-        {!meta.draft && (
         <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
@@ -622,7 +622,6 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           onSettings={onSettings}
         />
         </AppLinksContext.Provider>
-        )}
       </ResizablePanel>
     </ResizablePanelGroup>
     </div>
