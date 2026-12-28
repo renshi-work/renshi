@@ -1,12 +1,18 @@
-import { INCLUDED_PUBLISHER, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
+import { appServer, connectorOf, INCLUDED_PUBLISHER, isOwnServer, isPackageServer, isRemoteServer, type AppHolder, type AppKeyChecks, type AppKeyDef, type AppManifest, type AppServerDef } from './apps'
 import { mailServerLabel, mailServerOf, sameMailServer, type MailProtocol, type MailServer } from './mail'
 
 /** The keys an app asks for: its secret, and for some services plain fields beside it (a site, an email). */
 
 export const isSecretKey = (def: AppKeyDef) => def.secret !== false && def.format !== 'site'
 
-/** A plain key the app lets stay empty (`AppKeyDef.optional`). */
-export const isOptionalKey = (def: AppKeyDef) => !!def.optional && !isSecretKey(def)
+/** A key the app lets stay empty (`AppKeyDef.optional`): the forms, the checks and `keysComplete` do without it. */
+export const isOptionalKey = (def: AppKeyDef) => !!def.optional
+
+/**
+ * An optional plain key: with no value `{{NAME}}` fills as '', and typed blank it is cleared. An optional secret never
+ * fills empty: a request or a server that names it waits for it, and a blank field keeps it.
+ */
+export const fillsEmpty = (def: AppKeyDef) => isOptionalKey(def) && !isSecretKey(def)
 
 /** Whether a holder has every key the app needs (`names`: those it has); optional ones may be missing. */
 export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.every((def) => isOptionalKey(def) || names.includes(def.name))
@@ -15,11 +21,33 @@ export const keysComplete = (defs: AppKeyDef[], names: string[] = []) => defs.ev
 export const placeholders = (text: string): string[] =>
   [...text.matchAll(/\{\{(?:basic:(\w+):(\w+)|(\w+))\}\}/g)].flatMap((m) => [m[1], m[2], m[3]].filter((name) => name !== undefined))
 
-/** The keys one of an app's servers cannot do without: those its address, headers or variables name. One written in the app says itself which it lacks. */
+/** The keys one of an app's servers cannot do without: those its address, headers or variables name (an optional secret too). One written in the app says itself which it lacks. */
 export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKeyDef[] {
   const texts = isRemoteServer(server) ? [server.url, ...Object.values(server.headers ?? {})] : isPackageServer(server) ? Object.values(server.env ?? {}) : []
   const named = new Set(texts.flatMap(placeholders))
-  return defs.filter((def) => named.has(def.name) && !isOptionalKey(def))
+  return defs.filter((def) => named.has(def.name) && !fillsEmpty(def))
+}
+
+/**
+ * Whether a holder gives the agents one of its app's servers, as far as its state says: on, every key it names entered,
+ * and listed without an error. Not listed yet, or failing in any way (missing, refused, unreachable, its own message), it
+ * is not.
+ */
+export function serverGiven(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): boolean {
+  const def = appServer(manifest, name)
+  const state = connectorOf(found, name)
+  if (!def || !state?.tools || state.off || state.error) return false
+  return serverKeys(def, manifest?.keys).every((key) => found?.keys?.includes(key.name))
+}
+
+/**
+ * The vendor's server an own server stands in for (`AppOwnServerDef.insteadOf`) when that one is given (`serverGiven`):
+ * the chats then leave the own one out. Undefined while the own one is in use (before the vendor's first listing, and
+ * whenever it fails), or for any other server.
+ */
+export function standingAside(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): string | undefined {
+  const def = appServer(manifest, name)
+  return def && isOwnServer(def) && def.insteadOf && serverGiven(manifest, found, def.insteadOf) ? def.insteadOf : undefined
 }
 
 /** The key that stands for all of them when they are checked together: what is refused, or connected. */
@@ -57,7 +85,7 @@ export const changesSite = (defs: AppKeyDef[], saved: Record<string, string | un
 
 /**
  * An app's keys once `typed` is entered over those it has. A secret was given for one site: when the site changes, the
- * saved one is dropped, never sent to the new site. An optional key typed blank (present in `typed` as '') is cleared;
+ * saved one is dropped, never sent to the new site. An optional plain key typed blank (present in `typed` as '') is cleared;
  * any other left out or blank keeps its saved value.
  */
 export function enteredKeys(defs: AppKeyDef[], saved: Record<string, string | undefined>, typed: Record<string, string>): Record<string, string> {
@@ -65,7 +93,7 @@ export function enteredKeys(defs: AppKeyDef[], saved: Record<string, string | un
   const out: Record<string, string> = {}
   for (const def of defs) {
     const given = !!typed[def.name]?.trim()
-    const cleared = !given && isOptionalKey(def) && typed[def.name] !== undefined
+    const cleared = !given && fillsEmpty(def) && typed[def.name] !== undefined
     const value = given ? keyValue(def, typed[def.name]) : cleared || (moved && isSecretKey(def)) ? undefined : saved[def.name]
     if (given && !value) throw new Error(`${def.label ?? def.name}: not a web address.`)
     if (value) out[def.name] = value

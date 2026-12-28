@@ -32,6 +32,7 @@ import { handoverFile, handoverMarkdown } from '../chats/handover'
 import { appRepository, filesDir } from './briefing'
 import { SessionProjectFiles } from '../../features/project-files/main'
 import { SessionQuotes } from '../../features/quotes/main'
+import { SessionPluginRefs } from '../../features/codex-plugins/main'
 import { resolvedDefaults } from '../../features/agents/shared'
 import { resolveProfile } from '../../shared/profiles'
 import { SessionAgentArtifacts } from '../../features/agent-artifacts/main'
@@ -166,6 +167,8 @@ export class Session {
   readonly projectFiles: SessionProjectFiles
   /** Replies on passages of its chats (`quote`). */
   readonly quotes: SessionQuotes
+  /** The Codex plugins tagged in its chats' messages (`plugin-ref`, features/codex-plugins). */
+  readonly pluginRefs: SessionPluginRefs
   /** The images its chats' tools returned. */
   readonly toolImages: ToolImages
   /** The pages its chats' MCP servers shipped, and those calls' results. */
@@ -328,6 +331,7 @@ export class Session {
       save: () => this.save()
     })
     this.quotes = new SessionQuotes({ attachables: this.attachables.view('quote') })
+    this.pluginRefs = new SessionPluginRefs({ attachables: this.attachables.view('plugin-ref') })
     // Watches its artifacts folder from the start, so artifacts written while the app was closed show up.
     this.agentArtifacts = new SessionAgentArtifacts({
       sessionId: data.meta.id,

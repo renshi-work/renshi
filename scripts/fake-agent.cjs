@@ -77,7 +77,7 @@ async function modelsAnswer(models) {
 }
 const LONG = {
   name: 'An exceptionally long model name a gateway might give its deployment',
-  description: 'A description long enough to be cut on one line in the picker, so its whole text shows in a tooltip after a second.'
+  description: 'A description long enough to wrap in the picker and be cut past its third line there, so its whole text shows in a tooltip after a second: deployments name themselves at length.'
 }
 
 if (args[0] === '--version') {
@@ -387,7 +387,8 @@ function codexExec() {
 
 /**
  * `codex app-server` for a chat's servers' pages (agents/main/codex-pages.ts), in the session's folder: the servers,
- * pages and a page's calls of `try-pages.json`, which it runs without asking, as the real one. Anything else is refused.
+ * pages and a page's calls of `try-pages.json`, which it runs without asking, as the real one; Codex's plugins from
+ * `$CODEX_HOME/try-plugins.json`. Anything else is refused.
  */
 function codexAppServer() {
   const answers = {
@@ -397,7 +398,15 @@ function codexAppServer() {
     'mcpServerStatus/list': (p) => ({ data: pageServers().filter((s) => !p.serverName || s.name === p.serverName).map((s) => ({ name: s.name, tools: Object.fromEntries((s.tools ?? []).map((t) => [t.name, t])) })), nextCursor: null }),
     'mcpServer/resource/read': (p) => pageResource(p.uri),
     'thread/start': () => ({ thread: { id: randomUUID() } }),
-    'mcpServer/tool/call': (p) => pageCalled(p.tool, p.arguments)
+    'mcpServer/tool/call': (p) => pageCalled(p.tool, p.arguments),
+    // The plugins of $CODEX_HOME/try-plugins.json (what the real `plugin/installed` gives), else none.
+    'plugin/installed': () => {
+      try {
+        return JSON.parse(fs.readFileSync(`${process.env.CODEX_HOME}/try-plugins.json`, 'utf8'))
+      } catch {
+        return { marketplaces: [] }
+      }
+    }
   }
   readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     const { id, method, params } = JSON.parse(line)

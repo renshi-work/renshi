@@ -13,7 +13,7 @@ import { MarkdownContent } from '@/components/MarkdownContent'
 
 /**
  * One skill as a full page, the same wherever it was opened from (Settings → Skills, its app's page, its preview), which
- * `back` names. A built-in or an app's is there to read; Duplicate to customize turns the page into the user's copy of
+ * `back` names. A built-in, a ChatGPT one or an app's is there to read; Duplicate to customize turns the page into the user's copy of
  * it, under the same name. One of the user's own, or a new one (no `skill`), has fields.
  */
 export function SkillScreen({
@@ -35,7 +35,7 @@ export function SkillScreen({
   const settings = useSkillSettings()
   // A new skill, or a copy of the one shown: not saved until the user says so.
   const [draft, setDraft] = useState<{ id: string; from?: AppSkill } | null>(() => (skill ? null : { id: crypto.randomUUID() }))
-  const shipped = !!skill && (!!skill.builtin || !!skill.app)
+  const shipped = !!skill && (!!skill.builtin || !!skill.app || !!skill.chatgpt)
   const id = draft?.id ?? (skill && (shipped ? replacingSkill(settings, skill)?.id : skill.id))
   const own = settings.skills.find((s) => s.id === id)
   const original = own ? (replaces ?? replacedSkill(settings, own)) : draft?.from

@@ -120,6 +120,8 @@ function FilesTab({ ctx, selection, onSelect }: WorkspaceTabPanelProps<FilesTabC
           onRename={rename}
           onDelete={remove}
           onCreate={actions.create}
+          onCopy={(path) => void actions.copy(path)}
+          onPaste={(folder, sources) => void actions.paste(folder, sources)}
           sessionId={meta.id}
           chatId={ctx.chat.id}
           cwd={meta.cwd}

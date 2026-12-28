@@ -114,9 +114,9 @@ export function AppResult({ chatId, sessionId, callId, opened, status, working, 
       ref={section}
       tabIndex={-1}
       aria-label={`Interactive result from ${name}`}
-      className="@container min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="min-w-0 rounded-xl border bg-muted/60 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <header className="flex h-8 min-w-0 items-center gap-1.5 pr-1 pl-3 text-xs text-muted-foreground">
+      <header className="@container flex h-8 min-w-0 items-center gap-1.5 pr-1 pl-3 text-xs text-muted-foreground">
         <AppLogo icon={app?.icon} name={name} size="xs" />
         <span className="max-w-[45%] shrink-0 truncate font-medium text-foreground">{name}</span>
         {tabs ?? <CallTitle title={words} asked={asked} />}

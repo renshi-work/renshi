@@ -16,6 +16,8 @@ interface Stored {
 interface Folder {
   path: string
   specialUse?: string
+  /** Where imapflow took `specialUse` from: the server's flags (`extension`, the default) or the name (`name`). */
+  specialUseSource?: string
   validity: number
   uidNext: number
   messages: Stored[]
@@ -28,14 +30,20 @@ export class FakeMailServer {
   folders = new Map<string, Folder>()
   /** The password is refused at the next sign-in. */
   refuse = false
+  /** Every search asked, with the folder it was asked in. */
+  searches: { path: string; criteria: Record<string, unknown> }[] = []
+  /** Called before each search (a test throws there, or changes things meanwhile). */
+  beforeSearch?: (path: string) => void
+  /** Says it is Gmail (X-GM-EXT-1). */
+  gmail = false
   constructor(readonly address: string) {
     for (const [path, specialUse] of [['INBOX'], ['Sent', '\\Sent'], ['Drafts', '\\Drafts'], ['Archive', '\\Archive'], ['Junk', '\\Junk'], ['Trash', '\\Trash']] as const) {
       this.create(path, specialUse)
     }
   }
 
-  create(path: string, specialUse?: string) {
-    if (!this.folders.has(path)) this.folders.set(path, { path, specialUse, validity: 1, uidNext: 1, messages: [] })
+  create(path: string, specialUse?: string, specialUseSource?: string) {
+    if (!this.folders.has(path)) this.folders.set(path, { path, specialUse, specialUseSource, validity: 1, uidNext: 1, messages: [] })
   }
 
   folder(path: string): Folder {
@@ -50,6 +58,18 @@ export class FakeMailServer {
     const parsed = await PostalMime.parse(bytes)
     const uid = f.uidNext++
     f.messages.push({ uid, flags: new Set(flags), raw: bytes, parsed, internalDate: new Date(parsed.date ?? Date.now()) })
+    return uid
+  }
+
+  /** Moves a message as another mail client would: out of `from`, into `to` under a new UID. */
+  moveAway(from: string, subject: string, to: string): number {
+    const source = this.folder(from)
+    const m = source.messages.find((x) => x.parsed.subject === subject)
+    if (!m) throw new Error(`No ${subject} in ${from}`)
+    source.messages = source.messages.filter((x) => x !== m)
+    const target = this.folder(to)
+    const uid = target.uidNext++
+    target.messages.push({ ...m, uid })
     return uid
   }
 
@@ -109,6 +129,7 @@ export class FakeImapFlow {
     const server = registry.get(stream.account)
     if (!server) throw new Error('No server')
     this.server = server
+    if (server.gmail) this.capabilities.set('X-GM-EXT-1', true)
   }
 
   on() {
@@ -130,6 +151,7 @@ export class FakeImapFlow {
       parent: [],
       flags: new Set<string>(),
       specialUse: f.specialUse,
+      specialUseSource: f.specialUse ? (f.specialUseSource ?? 'extension') : undefined,
       status: { unseen: f.messages.filter((m) => !m.flags.has('\\Seen')).length, messages: f.messages.length }
     }))
   }
@@ -200,13 +222,27 @@ export class FakeImapFlow {
       const hay = `${m.parsed.subject ?? ''}\n${m.parsed.text ?? ''}\n${m.parsed.from?.address ?? ''}`.toLowerCase()
       if (!c.text.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false
     }
+    if (Array.isArray(c.or) && !c.or.some((sub: Criteria) => this.matches(m, sub))) return false
     const header = c.header as Record<string, string> | undefined
     if (header?.['message-id'] && !(m.parsed.messageId ?? '').includes(header['message-id'])) return false
     return true
   }
 
   async search(c: Criteria, _options?: { uid?: boolean }) {
+    this.server.searches.push({ path: this.selected!.path, criteria: c })
+    this.server.beforeSearch?.(this.selected!.path)
     return this.selected!.messages.filter((m) => this.matches(m, c)).map((m) => m.uid)
+  }
+
+  /** A part's bytes: the whole message stands for any part. Nothing for a UID not there, as imapflow. */
+  async download(range: string, _part: string, options: { uid?: boolean } = {}) {
+    const m = this.pick(range, options.uid)[0]
+    if (!m) return {}
+    return {
+      content: (async function* () {
+        yield m.raw
+      })()
+    }
   }
 
   async messageFlagsAdd(range: string, flags: string[], options: { uid?: boolean } = {}) {

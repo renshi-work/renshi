@@ -101,7 +101,8 @@ const IDENTITY_FOLDER = /^[\w-]+$/
 /** Removing files another process may hold a moment (Windows): Node retries EBUSY, EPERM, ENOTEMPTY. */
 const RM_RETRY = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 } as const
 const STAGING = '.staging'
-const cleaned = new Set<string>()
+/** Each data folder's sweep of the staging folders a launch left mid-download, once per launch: staging waits for it, or it could remove a download being unpacked. */
+const sweeps = new Map<string, Promise<void>>()
 
 /** The folder as messages name it: the home folder as "~". */
 function shown(path: string): string {
@@ -179,10 +180,7 @@ export class ExtensionInstaller {
     this.store = new WebStore(() => this.electronLoaded ?? this.electronApi())
     this.updates = new UpdateSchedule((identity) => this.checkUpdates(identity).then(() => {}, () => {}))
     // Staging folders of a launch that ended mid-download: dropped once per launch.
-    if (!cleaned.has(host.folder)) {
-      cleaned.add(host.folder)
-      void rm(join(host.folder, STAGING), { recursive: true, force: true }).catch(() => {})
-    }
+    if (!sweeps.has(host.folder)) sweeps.set(host.folder, rm(join(host.folder, STAGING), { recursive: true, force: true }).catch(() => {}))
   }
 
   private loadElectron: () => Promise<InstallerElectron> = () => Promise.reject(new Error('No Electron here.'))
@@ -493,6 +491,7 @@ export class ExtensionInstaller {
       const crx = readCrx3(data, pending.id)
       const staging = join(this.host.folder, STAGING, randomUUID())
       pending.folder = staging
+      await sweeps.get(this.host.folder)
       await unzipInto(crx.zip, staging)
       if (abort.signal.aborted) throw new Canceled()
       const manifest = await readManifest(staging, 'the download')
@@ -897,6 +896,7 @@ export class ExtensionInstaller {
     const staging = join(this.host.folder, STAGING, pending.token)
     try {
       const crx = readCrx3(await download(this.fetch, storeCrxUrl(id, this.chromeVersion, await this.origin())), id)
+      await sweeps.get(this.host.folder)
       await unzipInto(crx.zip, staging)
       const manifest = await readManifest(staging, 'the download')
       manifest.key = crx.publicKey.toString('base64')

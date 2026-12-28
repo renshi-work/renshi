@@ -78,11 +78,13 @@ interface MainEvents {
     cost_usd?: number
   }
   agent_stopped: ChatIds
-  /** A built-in skill's name, else `custom` / `app` / `other` (`skillTelemetry`). */
+  /** A built-in skill's name, else `custom` / `app` / `chatgpt` / `other` (`skillTelemetry`). */
   skill_used: ChatIds & { skill: string; by: CausedBy }
   /** `tool`: `toolTelemetry`'s kind. */
   permission_answered: ChatIds & { answer: 'allow' | 'allow_chat' | 'deny'; tool: string }
   agent_connected: { cli: ProviderId; connection: string; connection_kind: ConnectionKind }
+  /** The ChatGPT account's skills were read (features/skills): how many it gives, how many were downloaded anew. Counts only. */
+  chatgpt_skills_read: { outcome: 'read' | 'failed'; skills: number; downloaded: number }
   tool_page_read: ChatIds & { kept: boolean }
   tool_page_call: ChatIds & { done: boolean }
   tool_page_failed: ChatIds & { reason: 'too-large' | 'too-many' | 'timeout' | 'load' | 'crashed' | 'replaced' | 'flood' | 'empty' | 'expired' | 'offline' }
@@ -133,6 +135,10 @@ interface MainEvents {
   project_file_created: { folder: boolean }
   project_file_renamed: { folder: boolean }
   project_file_trashed: { folder: boolean }
+  /** Files and folders pasted into the Files tab: how many at the top, whether a folder was among them. */
+  project_files_pasted: { count: number; folders: boolean }
+  /** A file or folder of the Files tab put on the system's clipboard. */
+  project_files_copied: { folder: boolean }
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }

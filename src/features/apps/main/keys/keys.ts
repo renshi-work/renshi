@@ -17,6 +17,7 @@ import {
   newAccountId,
   parseHolderId,
   type AppManifest,
+  fillsEmpty,
   isOptionalKey,
   isSecretKey,
   keyHostPatterns,
@@ -270,7 +271,7 @@ async function keyCheck(run: unknown, ...args: string[]): Promise<AppKeyCheck | 
 
 /** Which keys may stay empty and which fill a body, as the manifest says (`FetchScope.optional` / `inBody`). */
 const manifestRules = (defs: AppKeyDef[]): Pick<FetchScope, 'optional' | 'inBody'> => ({
-  optional: (name) => defs.some((def) => def.name === name && isOptionalKey(def)),
+  optional: (name) => defs.some((def) => def.name === name && fillsEmpty(def)),
   inBody: (name) => defs.some((def) => def.name === name && !!def.inBody)
 })
 

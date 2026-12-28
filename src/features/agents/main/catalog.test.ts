@@ -85,11 +85,11 @@ afterEach(() => void vi.useRealTimers())
 
 describe('the agents’ model lists', () => {
   it('are loading until the agent answered, and say each step once', async () => {
-    expect(agentCatalogs()).toEqual(noCatalogs())
+    expect(codex()).toEqual(noCatalogs().codex)
     await readOnce({ ...answer('a'), defaultModel: 'a' })
     expect(codex()).toMatchObject({ state: 'live', complete: true, models: [model('a')], defaultModel: 'a', remembered: [] })
     look()
-    expect(changes.map((c) => c.codex.state)).toEqual(['live'])
+    expect(changes.map((c) => c.codex.state)).toEqual(['loading', 'live'])
     expect(reads).toHaveLength(1)
   })
 
@@ -375,13 +375,34 @@ describe('completeList', () => {
 describe('noteAgentModels', () => {
   const options = [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] as SessionConfigOption[]
 
+  const EMPTY: AgentCatalog = { ...LOADING, state: 'live' }
+  const deepseek = () => agentCatalogs().deepseek
+
   it('keeps what a chat’s agent offered, on the connection it started on', () => {
-    expect(agentCatalogs().deepseek).toEqual(LOADING)
+    expect(deepseek()).toEqual(EMPTY)
     noteAgentModels('deepseek', options, (v) => v, 'another connection')
-    expect(agentCatalogs().deepseek).toEqual(LOADING)
+    expect(deepseek()).toEqual(EMPTY)
     noteAgentModels('deepseek', options, (v) => v, noteConnection('deepseek'))
     expect(agentCatalogs().deepseek).toMatchObject({ state: 'live', complete: true, models: [{ id: 'a' }, { id: 'b' }], defaultModel: 'a' })
     expect(existsSync(modelsFile)).toBe(true)
+  })
+
+  it('offers the connection’s last list from an earlier launch, never saying a model is gone, until a chat tells', () => {
+    noteAgentModels('deepseek', options, (v) => v, noteConnection('deepseek'))
+    launch()
+    expect(deepseek()).toMatchObject({ state: 'live', complete: false, models: [{ id: 'a' }, { id: 'b' }], remembered: [] })
+    expect(deepseek().defaultModel).toBeUndefined()
+    expect(deepseek().readAt).toBeTypeOf('number')
+    const fewer = [{ ...options[0], currentValue: 'b', options: [{ value: 'b', name: 'B' }, { value: 'c', name: 'C' }] }] as SessionConfigOption[]
+    noteAgentModels('deepseek', fewer, (v) => v, noteConnection('deepseek'))
+    expect(deepseek()).toMatchObject({ state: 'live', complete: true, models: [{ id: 'b' }, { id: 'c' }], defaultModel: 'b' })
+  })
+
+  it('offers no other connection’s list, and an empty one with nothing saved', () => {
+    noteAgentModels('deepseek', options, (v) => v, noteConnection('deepseek'))
+    settings.connections.deepseek = { ...settings.connections.deepseek, method: 'api-key' }
+    launch()
+    expect(deepseek()).toEqual(EMPTY)
   })
 
   it('leaves an agent that is asked alone', () => {

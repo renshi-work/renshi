@@ -7,8 +7,9 @@
   on an hour-old one. A connection whose models the agent does not know is `live` and empty (its own list is used).
 - A failed or empty read empties the list: `failed`, `error` the CLI's words (300 characters, memory and window only;
   logs keep `errorKind`). An answer for a connection changed meanwhile is dropped.
-- The saved list (`agent-models.json`, no secret; `saved.ts`) is never offered: its models are `remembered` (names and
-  options of a model in use) and the last list for "New".
+- The saved list (`agent-models.json`, no secret; `saved.ts`) is not offered: its models are `remembered` (names and
+  options of a model in use) and the last list for "New". Except for an agent never asked (DeepSeek): its connection's
+  saved list is `live`, never `complete` (no model called gone), until a chat tells; none saved: `live` and empty.
 - `probes.ts` asks: Claude Code by a query that never sends a message (no token), Codex by its app-server's
   `model/list` (its own picker's list, every page) and `configRequirements/read` (Full access off by policy), else
   `codex debug models` on a Codex without it, Copilot by `listModels`. A probe throws in the CLI's words. DeepSeek is never asked (it would save a session): its chats tell (`noteAgentModels`).

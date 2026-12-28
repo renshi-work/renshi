@@ -95,9 +95,10 @@ export interface AgentPolicy {
 }
 
 /**
- * An agent's models: what its installed CLI answered in this run of the app, never a list shipped with Renshi nor one
- * saved by an earlier run. `loading`: not read yet (or read again after a failure); `failed`: it could not say, `error`
- * in its words.
+ * An agent's models: what its installed CLI answered in this run of the app, never a list shipped with Renshi. An agent
+ * never asked (DeepSeek) offers the last list saved for its connection, not `complete`, until one of its chats tells
+ * (none saved: `live` and empty). `loading`: not read yet (or read again after a failure); `failed`: it could not say,
+ * `error` in its words.
  */
 export interface AgentCatalog {
   state: 'loading' | 'live' | 'failed'

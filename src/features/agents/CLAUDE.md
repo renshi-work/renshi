@@ -40,8 +40,8 @@ chat. Also their connections, models, logos and pickers.
 
 - An empty model is never picked: the CLI's default once read (`resolvedDefaults`), not saved. A chat on it waits
   for the list (`Chat.resolveModel`); DeepSeek's (`MODELS_FROM_CHATS`) picks its own (`adoptModel`).
-- Only the list the agent gave in this run is offered (`main/catalog.ts`, `main/catalog/CLAUDE.md`): `loading`,
-  `live` or `failed` with its words. Only a `complete` one says a model is gone. Tests: `shared/testing/catalogs.ts`.
+- Only the list the agent gave in this run is offered (DeepSeek: the last saved until a chat tells;
+  `main/catalog/CLAUDE.md`): `loading`, `live` or `failed`. Only a `complete` one says a model is gone. Tests: `shared/testing/catalogs.ts`.
 - A saved effort or Fast its model lacks is fitted at launch, not rewritten: runners start with `launchOptions`
   (no effort for a model without levels); Copilot and ACP fit again to what they report. Codex's Fast: `codexSpeed`.
 - `Runner.update`: Claude Code takes model, effort, Fast and mode live, ACP an effort; else a new process.

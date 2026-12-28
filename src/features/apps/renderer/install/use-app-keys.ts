@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { changesSite, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
+import { changesSite, fillsEmpty, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
 import { appsClient } from '../client'
 import { blockingProblem, shownKeyNames } from './keys-shown'
 
 /** The fields of an app's keys as they are typed (install, change, update, the card check_app waits on). */
 export interface AppKeysForm {
   defs: AppKeyDef[]
-  /** The fields to show, in the manifest's order: those `only` names, else those the app's `describeKeys` keeps (all without one). */
+  /** The fields to show, in the manifest's order: those the app's `describeKeys` keeps (all without one), within `only`. */
   shown: AppKeyDef[]
   /** What a key's field shows. */
   text: (def: AppKeyDef) => string
@@ -29,8 +29,11 @@ export interface AppKeysForm {
 export interface AppKeysOptions {
   /** Whose `describeKeys` decides the fields (the site keys alone until one holds an address): an installed app's id, or the files being built. */
   of?: string | AppSource
-  /** Only these keys are shown and typed (Change key's secret alone); the others keep their saved values. `describeKeys` is
-   * still asked with them, for the shown keys' labels, links, steps and line. */
+  /**
+   * Only these keys are shown and typed (Change key's secrets alone); the others keep their saved values. The app's
+   * `describeKeys` is still asked, from the saved address: it gives their labels, links, steps and line, and hides those
+   * the address does not need; until it answers, the optional ones wait.
+   */
   only?: string[]
 }
 
@@ -94,7 +97,11 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   // Until the first answer, the site keys alone (what an app with describeKeys shows before an address), or the first plain
   // key and the secrets of an app without one.
   const firstPlain = defs.find((def) => !isSecretKey(def))
-  const before = hasSites ? defs.filter((def) => def.format === 'site') : defs.filter((def) => isSecretKey(def) || def === firstPlain)
+  const before = only
+    ? defs.filter((def) => only.includes(def.name) && !isOptionalKey(def))
+    : hasSites
+      ? defs.filter((def) => def.format === 'site')
+      : defs.filter((def) => isSecretKey(def) || def === firstPlain)
   const show = describable && (!askKey || !description) ? before.map((def) => def.name) : described?.show
   const shownNames = shownKeyNames(defs, { only, show, refused: refused.names })
   const shown = defs.filter((def) => shownNames.has(def.name))
@@ -106,13 +113,14 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const typed: Record<string, string> = {}
   for (const def of defs) {
     if (only && !only.includes(def.name)) continue
-    // A field not shown is not kept (an optional one is cleared, any other keeps what it had), unless the app's description
+    // A field not shown is not kept (an optional plain one is cleared, any other keeps what it had), unless the app's description
     // fills it: a value found from what was typed (a mail server), shown in the secret's "Goes only to".
     const found = !isSecretKey(def) ? described?.fill?.[def.name]?.trim() : undefined
     const value = shownNames.has(def.name) ? text(def).trim() : (found ?? '')
-    if (value || isOptionalKey(def)) typed[def.name] = value
+    if (value || fillsEmpty(def)) typed[def.name] = value
   }
-  const kept = (def: AppKeyDef) => !only && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
+  // Change key's secrets alone: with several, one left blank stays (an MCP key added beside the API key).
+  const kept = (def: AppKeyDef) => (!only || only.length > 1) && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
   const ready =
     !pending &&
     !blockingProblem(described, only) &&

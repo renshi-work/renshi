@@ -19,7 +19,7 @@ comments: `src/features/files/CLAUDE.md`.
   (`entryNameError`; off while `writing`, saving or gone), and its open files, unsaved
   edits and `openPaths` follow (`renameArtifactFiles`, `OpenFiles.rename`, `renamedPath`). Paths use the OS's
   separators (`pathInFolder`).
-- With none picked the newest shows, and stays while others are written: none takes its place under the user. A row's
+- With none picked the newest shows, and stays while others are written: none takes its place under the user. What is open in each folder and the artifact shown are kept per session (`keptOpen`) while another tab or session shows; the search is not. A row's
   right-click menu in the tree has ⋯'s entries for that row (`rowMenu`).
 - Two seconds on screen count as having seen the artifact's latest state (`seen`).
 
@@ -50,4 +50,4 @@ comments: `src/features/files/CLAUDE.md`.
   reads as a link, as in the chat. Media pasted or dropped is copied beside it (`addMedia`, markdown only).
 - A link to a file opens it: another artifact here, a project file in Files (`openFileLink` of the tab's context).
 - Comments: like Google Docs, in a popover at the passage or the line and in the Comments panel. One made goes to a chat
-  like any capture ("Add to chat": `src/renderer/src/chat/CLAUDE.md`).
+  like any capture ("Add to chat": `src/renderer/src/chat/CLAUDE.md`). An unsent one's ⋯ has Add to chat (`PageComments.attach`), the whole artifact's chip again once it was taken off; a project file's the same.

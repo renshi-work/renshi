@@ -1,14 +1,18 @@
 // pnpm try <check.cjs> [--timeout <s>] [--out <dir>]: after pnpm build, launches the built app as pnpm smoke does (a
 // throwaway data folder, fake agent CLIs: scripts/fake-agent.cjs; on Linux without a DISPLAY an Xvfb of its own), waits
-// for the window at 1440×900, then runs the check, a file exporting
+// for the window at 1440×900 (on an Xvfb of its own drawn at 2x, as on a Retina Mac: screenshots of 2880×1800), then
+// runs the check, a file exporting
 //   module.exports = async ({ app, page, shot, video, newSession, openSettings, menu, dump, step, prompts, models, project, out }) => { … }
 // How to write one: scripts/CLAUDE.md; an example: scripts/try-examples/settings.cjs. A locator waits 5 s at most
 // (page.setDefaultTimeout), the whole run --timeout seconds (120). On a failure or the deadline: a screenshot
 // (failure.png), the visible buttons (dump), exit 1. Electron, ffmpeg and Xvfb never outlive the run.
+const { execFileSync } = require('child_process')
 const fs = require('fs'), os = require('os'), path = require('path')
-const { closeApp, ensureDisplay, fakeAgents, killGroup, launchApp, menu, modelsFile, readPrompts, spawnDetached, throwawayData, wait } = require('./app-launch.cjs')
+const { IS_LINUX, closeApp, ensureDisplay, fakeAgents, killGroup, launchApp, menu, modelsFile, readPrompts, spawnDetached, throwawayData, wait } = require('./app-launch.cjs')
 
 const WIDTH = 1440, HEIGHT = 900
+/** Device pixels per CSS pixel: 2 on an Xvfb of our own (a server's screenshots as sharp as a Retina Mac's), else the screen's. */
+let scale = 1
 const LOCATOR_TIMEOUT = 5000
 
 function usage(message) {
@@ -107,9 +111,11 @@ async function dump() {
 
 ;(async () => {
   log(`check ${file}, deadline ${seconds} s, output in ${out}`)
-  // A screen larger than the window: on one its exact size, the window comes out a pixel short.
-  const screen = await ensureDisplay(WIDTH + 160, HEIGHT + 100)
+  // A screen larger than the window: on one its exact size, the window comes out a pixel short. Sized for 2x.
+  const screen = await ensureDisplay((WIDTH + 160) * 2, (HEIGHT + 100) * 2)
   cleanups.push(() => screen.stop())
+  if (screen.own) scale = 2
+  fontNote()
   const { data, project, remove } = throwawayData('try')
   cleanups.push(() => remove())
   // An exit before `end` is done (a second Ctrl-C): the app killed, its data folder removed all the same.
@@ -122,8 +128,10 @@ async function dump() {
   if (typeof check !== 'function') throw new Error(`${file} must export an async function: module.exports = async ({ page, shot, … }) => { … }`)
   // How the agents answer for their models from the start (the app reads them as it opens).
   if (check.models) fs.writeFileSync(modelsFile(data), JSON.stringify(check.models))
+  // Files the check puts in the data folder before the app opens (a copy the app reads at launch).
+  if (check.before) await check.before({ data, project })
 
-  app = await launchApp(data, env)
+  app = await launchApp(data, env, scale > 1 ? [`--force-device-scale-factor=${scale}`] : [])
   cleanups.push(() => closeApp(app))
   // Playwright answers these signals too, and on a Ctrl-C closes the app and exits before `end` has ended the video,
   // stopped Xvfb and removed the data folder: only ours answers.
@@ -134,7 +142,7 @@ async function dump() {
   await ready(app)
   // The throwaway project, so New session has somewhere to start.
   await page.evaluate((p) => window.api.projects.add(p), project)
-  log(`ready: window ${WIDTH}×${HEIGHT}, project ${project}`)
+  log(`ready: window ${WIDTH}×${HEIGHT}${scale > 1 ? ` at ${scale}x` : ''}, project ${project}`)
 
   let shots = 0
   const shot = async (label = 'shot') => {
@@ -195,9 +203,22 @@ async function ready(app) {
   if (size[0] !== WIDTH || size[1] !== HEIGHT) log(`note: the page is ${size[0]}×${size[1]} (the screen is smaller than ${WIDTH}×${HEIGHT})`)
 }
 
+/** On Linux, a note when Inter is missing: `--font-sans` then falls back to the desktop's font, far from macOS's SF Pro. */
+function fontNote() {
+  if (!IS_LINUX) return
+  try {
+    if (execFileSync('fc-list', [':family=Inter', 'family'], { encoding: 'utf8', timeout: 5000 }).trim()) return
+    const instead = execFileSync('fc-match', ['-f', '%{family}', 'sans-serif'], { encoding: 'utf8', timeout: 5000 }).trim()
+    log(`note: Inter is not installed: the text is in ${instead}, which does not look like macOS`)
+  } catch {
+    // no fontconfig tools: nothing to say
+  }
+}
+
 /**
- * The video: ffmpeg's x11grab of the window's part of the X display (never Playwright's recordVideo, which hangs
- * Electron). Without a DISPLAY (macOS, Windows) start() says so and records nothing.
+ * The video: ffmpeg's x11grab of the window's part of the X display (its device pixels, scaled down to the window's
+ * size). Never Playwright's recordVideo, which hangs Electron. Without a DISPLAY (macOS, Windows) start() says so and
+ * records nothing.
  */
 function recorder(app, display) {
   let ffmpeg, target
@@ -208,7 +229,9 @@ function recorder(app, display) {
       const { x, y, width, height } = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible()).getContentBounds())
       target = path.join(out, `${label.replace(/[^\w.-]+/g, '-')}.mp4`)
       const even = (n) => n - (n % 2)
-      ffmpeg = spawnDetached('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '15', '-video_size', `${even(width)}x${even(height)}`, '-i', `${display}+${x},${y}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', target], { stdio: ['pipe', 'ignore', 'inherit'] })
+      const grab = ['-video_size', `${even(width * scale)}x${even(height * scale)}`, '-i', `${display}+${x * scale},${y * scale}`]
+      const size = scale > 1 ? ['-vf', `scale=${even(width)}:${even(height)}:flags=lanczos`] : []
+      ffmpeg = spawnDetached('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '15', ...grab, ...size, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', target], { stdio: ['pipe', 'ignore', 'inherit'] })
       ffmpeg.on('error', (e) => log('video: ffmpeg could not start: ' + e.message))
       await wait(500)
       if (ffmpeg.exitCode !== null) { ffmpeg = undefined; throw new Error('ffmpeg quit at once: no video') }

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentQuestion, PermissionMode } from '../../../shared/core/agents'
 import { text, toolRegistrar, type ToolResult } from '../../../main/tools/registrar'
-import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, isOptionalKey, isOwnServer, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, type AppKeyCheck, type AppSource } from '../shared'
+import { APP_MANIFEST, appKey, connectorOf, DEFAULT_SERVER, fillsEmpty, isOptionalKey, isOwnServer, isPackageServer, isSecretKey, keyHostsText, localPrograms, refusedKeys, serverKeys, serverLabel, standingAside, type AppKeyCheck, type AppSource } from '../shared'
 import { askToAllow } from './allow'
 import { renderLines, withUntrustedRule } from './check-report'
 import { appServer, appSql, appToolListing, buildApp, captureApp, checkAppDatabase, settledReport, withPreviewLook } from './apps'
@@ -256,8 +256,10 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
   for (const def of defs) {
     const check = checks[def.name]
     const before = lines.length
-    if (!saved.includes(def.name) && isOptionalKey(def)) {
+    if (!saved.includes(def.name) && fillsEmpty(def)) {
       lines.push(`Key ${def.name}: optional, empty (it fills as "").`)
+    } else if (!saved.includes(def.name) && isOptionalKey(def)) {
+      lines.push(`Key ${def.name}: optional, not set: requests and servers that use it wait for it; the user adds it with Change key in the app's header.`)
     } else if (!saved.includes(def.name)) {
       lines.push(`Key ${def.name}: not set (the user skipped it, or was asked before in this chat). Requests that use it fail; the user adds it with Add key in the app's header. Never ask for it in the chat.`)
     } else if (missing.includes(def)) {
@@ -303,6 +305,15 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
       if (unfit.length) lines.push(`${server}: the agents cannot call ${unfit.join(', ')}: a tool's name here takes at most ${max} characters, of a-z, 0-9 and _.`)
       const listed = connectorOf(before, name)
       added ||= !listed?.tools || !!listed.error
+    }
+    // Tools that stand in for a vendor's server: which of the two the chats get now.
+    if (isOwnServer(def) && def.insteadOf) {
+      const other = `\`mcp.${def.insteadOf}\``
+      lines.push(
+        standingAside(manifest, after, name)
+          ? `${server}: stands aside, as ${other} is given (on, its keys set, listed): the chats get that one's tools, not these.`
+          : `${server}: in use, standing in for ${other}, not connected (off, an error, not listed yet or waiting for a key): the chats get these tools, not that one's.`
+      )
     }
   }
   if (added) {
