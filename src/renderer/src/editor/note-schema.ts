@@ -1,4 +1,4 @@
-import { Extension, type Extensions } from '@tiptap/react'
+import { Extension, type Extensions, type JSONContent } from '@tiptap/react'
 import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
@@ -29,36 +29,55 @@ const MarkdownCodeBlock = CodeBlock.extend({
   }
 })
 
-/** U+00A0: written after an empty item's marker, it reads back as an empty item, where a bare marker does not. */
-const NO_BREAK_SPACE = '\u00a0'
+/** U+00A0: written after the marker of an empty item holding a sub-list, it reads back as that empty item. */
+const NO_BREAK_SPACE = ' '
 
 /**
- * An item whose first line is empty and holds a sub-list (Tab on a list's first item makes one) stays so in a markdown
- * file: TipTap wrote `- ` at the top (read back as a paragraph "- ") and `- &nbsp;` in a sub-list (read back as the
- * words "&nbsp;"). The marker followed by a no-break space reads back as the empty item, in both.
+ * What an empty item with nothing under it is written with (TipTap's own, in a sub-list): alone on a list's last line a
+ * no-break space reads as a paragraph after the list, and a bare `- ` as the text "- ". Read back as the empty item.
+ */
+const EMPTY_ITEM_TEXT = '&nbsp;'
+
+/** A list item as read: a first paragraph that is only TipTap's `&nbsp;` is the empty one it stands for. */
+function emptiedItem(item: JSONContent): JSONContent {
+  const [first, ...rest] = item.content ?? []
+  const only = first?.type === 'paragraph' && first.content?.length === 1 ? first.content[0] : null
+  if (only?.type !== 'text' || only.text !== EMPTY_ITEM_TEXT) return item
+  return { ...item, content: [{ ...first, content: [] }, ...rest] }
+}
+
+/**
+ * An empty item stays so in a markdown file (Tab on a list's first item makes one, holding a sub-list). TipTap wrote
+ * `- ` at the top, read back as a paragraph "- ", and `- &nbsp;` in a sub-list, read back as the words "&nbsp;". One
+ * holding a sub-list is now written with a no-break space after its marker, one without with `&nbsp;`, read as empty.
  */
 const MarkdownListItem = ListItem.extend({
+  parseMarkdown(token, helpers) {
+    const item = this.parent!(token, helpers)
+    return Array.isArray(item) ? item : emptiedItem(item)
+  },
   renderMarkdown(node, helpers, context) {
     const written = this.parent!(node, helpers, context)
     const [first, ...rest] = node.content ?? []
-    if (first?.type !== 'paragraph' || first.content?.length || !rest.length) return written
+    if (first?.type !== 'paragraph' || first.content?.length) return written
     const end = written.indexOf('\n')
     const line = end < 0 ? written : written.slice(0, end)
-    return `${line.replace(/\s*(&nbsp;)?\s*$/, '')} ${NO_BREAK_SPACE}${end < 0 ? '' : written.slice(end)}`
+    return `${line.replace(/\s*(&nbsp;)?\s*$/, '')} ${rest.length ? NO_BREAK_SPACE : EMPTY_ITEM_TEXT}${end < 0 ? '' : written.slice(end)}`
   }
 })
 
 /**
  * A numbered item whose first line is empty keeps its empty paragraph when read: TipTap's numbered list dropped it
- * (an item must start with one), leaving the item's sub-list in its place.
+ * (an item must start with one), leaving the item's sub-list in its place. Its `&nbsp;` is the empty item too.
  */
 const MarkdownOrderedList = OrderedList.extend({
   parseMarkdown(token, helpers) {
     const list = this.parent!(token, helpers)
     if (Array.isArray(list)) return list
-    for (const item of list.content ?? []) {
-      if (item.type === 'listItem' && item.content?.[0]?.type !== 'paragraph') item.content = [{ type: 'paragraph' }, ...(item.content ?? [])]
-    }
+    list.content = (list.content ?? []).map((item) => {
+      if (item.type !== 'listItem') return item
+      return emptiedItem(item.content?.[0]?.type === 'paragraph' ? item : { ...item, content: [{ type: 'paragraph' }, ...(item.content ?? [])] })
+    })
     return list
   }
 })

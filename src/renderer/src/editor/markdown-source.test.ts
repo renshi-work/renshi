@@ -248,6 +248,38 @@ describe('a first item nested by Tab, under an empty item', () => {
     expect(read.eq(edited)).toBe(true)
   })
 
+  it.each([
+    ['at the top', '- \n\nEnd\n', `- ${NB}\n  - &nbsp;\n\nEnd\n`],
+    ['after a paragraph', 'Intro & more\n\n- \n', `Intro & more\n\n- ${NB}\n  - &nbsp;\n`],
+    ['in a sub-list', '- a\n- b\n  - \n', `- a\n- b\n  - ${NB}\n    - &nbsp;\n`]
+  ])('an empty first item just typed, %s: its empty lines read back', (_, text, expected) => {
+    const { doc, source, state } = open(text.replace(/- \n/, '- x\n'))
+    // As typed: the item's text removed, then Tab.
+    const x = find(doc, 'x')
+    let edited = state.apply(state.tr.delete(x.from, x.to))
+    edited = edited.apply(edited.tr.setSelection(TextSelection.create(edited.doc, x.from)))
+    expect(indentListItem(edited, (tr) => (edited = edited.apply(tr)))).toBe(true)
+    const saved = source.save(edited.doc)
+    expect(saved).toBe(expected)
+    expect(Node.fromJSON(schema, plain.parse(saved)).eq(edited.doc)).toBe(true)
+  })
+
+  it.each([
+    ['in a sub-list', '- a\n  - &nbsp;\n'],
+    ['alone at the top', '- &nbsp;\n'],
+    ['last at the top', '- a\n- &nbsp;\n\nEnd\n'],
+    ['numbered', '1. a\n   1. &nbsp;\n']
+  ])('an empty item with nothing under it, %s, reads back as one', (_, text) => {
+    const { doc } = open(text)
+    let empty = 0
+    doc.descendants((node) => {
+      if (node.type.name === 'listItem' && node.firstChild!.content.size === 0) empty++
+    })
+    expect(empty).toBe(1)
+    expect(doc.textContent).not.toContain('&nbsp;')
+    expect(plain.serialize(doc.toJSON())).toBe(text.trimEnd())
+  })
+
   it('an empty item with a sub-list, as the serializer writes it, reads back', () => {
     const item = (...content: Node[]) => schema.nodes.listItem.create(null, content)
     const list = (...items: Node[]) => schema.nodes.bulletList.create(null, items)
