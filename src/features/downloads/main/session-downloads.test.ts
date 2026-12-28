@@ -48,6 +48,7 @@ function fakeSession(root: string, existing: Download[] = []) {
   const listeners = new Map<string, WillDownload>()
   const context = new Map<string, string>()
   let changes = 0
+  const state = { draft: false }
   const ownPage = {} as WebContents
   const otherSessionPage = {} as WebContents
   const source = { byAgent: true, driver: CHAT as ChatId | undefined, page: { url: 'https://app.example/reports', title: 'Reports' } }
@@ -67,13 +68,14 @@ function fakeSession(root: string, existing: Download[] = []) {
       listeners.set(partition, onWillDownload)
       return () => listeners.delete(partition)
     },
-    writeContextFile: (name, content) => (content === null ? context.delete(name) : context.set(name, content))
+    writeContextFile: (name, content) => (content === null ? context.delete(name) : context.set(name, content)),
+    draft: () => state.draft
   }
   /** A page of one of the browsers starts a download on `partition`. */
   const download = (item: FakeItem, page = ownPage, partition = 'persist:renshi-identity-admin') => {
     listeners.get(partition)?.({} as never, item as unknown as DownloadItem, page)
   }
-  return { host, attachables, listeners, context, source, download, otherSessionPage, changes: () => changes }
+  return { host, state, attachables, listeners, context, source, download, otherSessionPage, changes: () => changes }
 }
 
 describe('SessionDownloads', () => {
@@ -239,6 +241,50 @@ describe('SessionDownloads', () => {
     expect([...session.listeners.keys()]).toEqual(['p2'])
     downloads.dispose()
     expect(session.listeners.size).toBe(0)
+  })
+
+  it('writes no downloads.md while a draft (its context folder would be in the project), then once placed', () => {
+    const session = fakeSession(root)
+    session.state.draft = true
+    const downloads = new SessionDownloads(session.host)
+    downloads.watch('persist:renshi-identity-admin')
+    const item = new FakeItem('export.csv')
+    session.download(item)
+    item.finish()
+    expect(downloads.list()[0].state).toBe('completed')
+    expect(session.context.size).toBe(0)
+
+    session.state.draft = false
+    downloads.placed()
+    expect(session.context.get('downloads.md')).toContain('export.csv')
+  })
+
+  it('names the browser a download came from', () => {
+    const session = fakeSession(root)
+    Object.assign(session.source, { browser: 'b1' })
+    const downloads = new SessionDownloads(session.host)
+    downloads.watch('persist:renshi-identity-admin')
+    session.download(new FakeItem('a.csv'))
+    expect(downloads.list()[0].browser).toBe('b1')
+  })
+
+  it('settles once no download runs, however each one ends', async () => {
+    const session = fakeSession(root)
+    const downloads = new SessionDownloads(session.host)
+    downloads.watch('persist:renshi-identity-admin')
+    await downloads.settled()
+    const [a, b] = [new FakeItem('a.csv'), new FakeItem('b.zip')]
+    session.download(a)
+    session.download(b)
+    let settled = false
+    const waiting = downloads.settled().then(() => (settled = true))
+    a.finish()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    b.cancel()
+    await waiting
+    // The record is written before anything waiting goes on.
+    expect(JSON.parse(readFileSync(join(downloads.list()[0].dir, 'download.json'), 'utf8'))).toMatchObject({ state: 'completed' })
   })
 
   describe('wait', () => {

@@ -39,6 +39,23 @@ export const isChatCommand = (command: { type: string }): command is ChatCommand
 export const isWorkspaceCommand = (command: { type: string }): command is WorkspaceCommand =>
   (WORKSPACE_COMMANDS as readonly string[]).includes(command.type)
 
+/** The browser commands of the menu (`WORKSPACE_COMMANDS`): they act on the browser on screen, else the picked one. */
+export type BrowserCommand = Exclude<WorkspaceCommand, { type: 'show-workspace-tab' | 'toggle-list-layout' | 'toggle-terminal' | 'run' }>
+
+const BROWSER_COMMANDS: readonly BrowserCommand['type'][] = [
+  'show-browser',
+  'new-browser-tab',
+  'toggle-devtools',
+  'close-browser-tab',
+  'cycle-browser-tab',
+  'print-page',
+  'browser-history',
+  'focus-address',
+  'bookmark-page',
+  'browser-full-screen'
+]
+export const isBrowserCommand = (command: WorkspaceCommand): command is BrowserCommand => (BROWSER_COMMANDS as readonly string[]).includes(command.type)
+
 /** What the workspace is asked to do: by the palette, the line under the message box, the chat pane, or a menu command. */
 export type WorkspaceRequest =
   /** A menu command the workspace runs as it always did (`WORKSPACE_COMMANDS`). */
@@ -90,6 +107,38 @@ export type ChatPaneRequest =
 
 /** Something the app asks one session's screen to do (GLOSSARY: Session request), posted on `commands/session-channel`. */
 export type SessionRequest = WorkspaceRequest | ChatPaneRequest
+
+/** The session requests about browsers (the palette, a tool's shortcut, a ⌘-clicked link). */
+export type BrowserRequest = Extract<
+  WorkspaceRequest,
+  {
+    kind:
+      | 'show-browser'
+      | 'reload-browser'
+      | 'find-in-page'
+      | 'print-page'
+      | 'browser-history'
+      | 'bookmark-page'
+      | 'add-site-view'
+      | 'open-site-view'
+      | 'browser-tool'
+      | 'browser-full-screen'
+  }
+>
+
+const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
+  'show-browser',
+  'reload-browser',
+  'find-in-page',
+  'print-page',
+  'browser-history',
+  'bookmark-page',
+  'add-site-view',
+  'open-site-view',
+  'browser-tool',
+  'browser-full-screen'
+]
+export const isBrowserRequest = (request: SessionRequest): request is BrowserRequest => (BROWSER_REQUESTS as readonly string[]).includes(request.kind)
 
 const LANGUAGES: Record<string, string> = {
   ts: 'typescript',

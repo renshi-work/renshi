@@ -119,7 +119,7 @@ export function DownloadView({
         {download.state === 'progressing' && (
           <div className="flex items-end gap-3 px-1.5">
             <div className="min-w-0 flex-1">
-              <DownloadProgress download={download} />
+              <DownloadProgress download={download} label={`Downloading ${name}`} />
             </div>
             <Button variant="outline" size="sm" onClick={() => run(downloadsClient.cancel(sessionId, download.id))}>
               <XIcon data-icon="inline-start" />

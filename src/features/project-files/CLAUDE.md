@@ -35,8 +35,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   links and drops extended attributes.
 - A save built on this session's own last save's base is no conflict (`ProjectFileEdits.follows`), until anything else is
   seen on disk. Reads and saves of one file take turns across sessions (`inTurn`). `base` null creates, never replaces.
-- Nothing is written once the session's folder is gone: a save would make it again. The first save marks the session
-  (`filesEdited`): a blank one is then neither moved nor cleaned up (`sessionMovable`).
+- Nothing is written in a draft (`ProjectFilesHost.draft`), nor once the folder is gone (a save would make it again).
+  The first save marks the session (`filesEdited`): a blank one is then not moved nor cleaned up.
 - `UnsavedFiles` (`src/features/files/main/unsaved.ts`): copies of the window's unsaved edits with what they start from, under the app's
   data folder, never in the project, gone with the session (`keepUnsaved`, `unsaved`). A blank session with one is not moved.
 - `watch`: `ProjectFileWatch` stats the given files every 500 ms (not `fs.watch`) and reads one only

@@ -17,6 +17,8 @@ export interface SessionSlice {
   turnEnded?(chatId: ChatId): void
   /** A chat was closed or deleted (its agent and browsers are gone already). */
   chatClosed?(chatId: ChatId): void
+  /** A draft became its session (`SessionDrafts.place`): saved, in its own folder; what waited for that folder is written now. */
+  placed?(): void
   /** Something of this slice keeps the session from being blank (a launch would delete it). */
   blocksBlank?(): boolean
   /** The session is deleted or the app quits. */

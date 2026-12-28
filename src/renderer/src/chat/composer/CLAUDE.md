@@ -5,12 +5,12 @@ The bottom of each `Chat` (`../Chat.tsx`): what sits above the message box, the 
 
 ## Above the message box
 
-In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, `HandOffCard`, then `QueueTray` inside the top of
-the card. None takes the keyboard from the message typed.
+In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, `HandOffCard`, `SendWaitRow` (Send
+waiting for downloads, Cancel download), then `QueueTray`. None takes the keyboard from typing.
 
-## Under the message box
+## Under the box
 
-`PlaceLine`: the project's avatar; before the first message, pickers: project (if many),
+`PlaceLine`: the project's avatar; before the first message pickers: project (if many),
 branch (`PlaceMenu`, by steps: `place-menu.ts`, `BranchStep`), environment, a pick holding Send; then `project › branch ·
 environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
@@ -63,7 +63,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 - Pills sit where they were pasted, dropped (`useFileAttach` gives the drop point) or picked (the paperclip, at the
   caret); a pending one spins while main copies an upload. Things attached from elsewhere (a comment, recording,
   download, "Attach" in a tab) land at the end.
-- Clipboard: copy / cut / paste move pills like words (ProseMirror's own clipboard; a pill's HTML is
+- Clipboard: copy / cut / paste move pills like words (ProseMirror's clipboard; a pill's HTML is
   `span[data-attachment]` holding its `[title]`, which other apps read). A pill the field does not take (`pastable`
   is false for a sent test-case selection or artifact ref, or another chat's pill) becomes its `[title]`; duplicates go; a pasted
   pill already in the message moves. `onCopy` holds the copied pills' items (`attachables.hold`) until the next copy,
@@ -75,7 +75,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 - Detaching never deletes a one-message item (upload, test-case selection, artifact ref…): `Attachables.sweepDetached`
   deletes those attached to no chat and never sent, after each message and at load, so ⌘Z can bring a pill back.
   `Attachables.markSent` marks them sent.
-- Kinds answer the composer's and transcript's questions through `@/attachables`, never `a.kind ===` here: paperclip
+- Kinds answer the composer's and transcript's questions through `@/attachables`, no `a.kind ===` here: paperclip
   groups, what a pill opens (`openAction`), "Insert as text", what a ref stands for, what goes under a sent message,
   its hover card (`pill.Details`, mostly `CaptureAttachmentDetails`).
 
@@ -109,5 +109,5 @@ its url. Attach to chat leaves the caret after it (`focus-chat`). Drop hint:
 ## Context ring, mic
 
 `ContextUsage` draws `ChatMeta.contextUsage` (set by the runners: `src/features/agents/CLAUDE.md`), `warning` from
-80 %, `destructive` from 95 %, read by itself (`useContextUsage`). The mic after it, its pill, the tentative words,
-Enter while listening: `src/features/dictation/CLAUDE.md`.
+80 %, `destructive` from 95 %, read by itself (`useContextUsage`). The mic after it:
+`src/features/dictation/renderer/CLAUDE.md`.

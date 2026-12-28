@@ -9,6 +9,7 @@ import type { Project } from '../../../shared/core/projects'
 import { isNoProject } from '../../../shared/core/no-project'
 import { SidebarInset, SidebarProvider } from '@renshi/design/components/sidebar'
 import { leaveFullScreen, onFullScreenChange, readFullScreen, useFullScreen } from '@/workspace/full-screen'
+import { draftWorkspace } from '@/workspace/pills'
 import { Spinner } from '@renshi/design/components/spinner'
 import type { AddProjectKind } from '@/lib/add-project'
 import { BUILD_APP_SKILL, likelyFirst, rememberStartProject, setAppViewActions, setChatOnScreen, setViewActions, setViewProjects, setViewSessions, useStartSessionPicker, useSpareAppFrames, appsClient, appEditHistory, appEditorKey, AccountDialogs, AppShortcutsSheet, pageOnScreen, runAppCommand, showAppShortcuts } from '../../../features/apps/renderer'
@@ -20,7 +21,7 @@ import { CommandPalette } from '@/palette/CommandPalette'
 import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
-import { sessionChannel } from '@/commands/session-channel'
+import { draftTakes, sessionChannel } from '@/commands/session-channel'
 import { artifactFileRequest } from '@/lib/workspace'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
@@ -46,7 +47,7 @@ import { useLeaving } from './use-leaving'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft, putDraft } from '@/chat/chats'
 import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
-import { hasUnsent, unsent } from '@/sessions/unsent'
+import { hasUnsent, unsent, useUnsentSending } from '@/sessions/unsent'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
@@ -100,7 +101,8 @@ export function App() {
   // The session on screen: its meta and artifacts only, so a streamed item does not re-render the app.
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
-  // The new session page: its draft is on the session's screen, yet no command, view or note has a session there.
+  // The new session page: its draft is on the session's screen, yet no command or note has a session there; only what
+  // opens on the page reaches it (`post`), and Attach to chat (its chat is the one on screen).
   const drafting = screen.kind === 'session' && !!openMeta?.draft
   const onSession = screen.kind === 'session' && !drafting
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -265,9 +267,11 @@ export function App() {
   }
   useEffect(() => starter.connect(startPorts))
 
-  // "Attach to chat" in an app goes to the chat on screen when there is one.
+  // "Attach to chat" in an app goes to the chat on screen when there is one: the new session page's too (its unsent
+  // message), but not while that message is being sent.
+  const pageSending = useUnsentSending(drafting ? openMeta?.id : undefined)
   const chatOnScreenId =
-    onSession ? (openMeta?.activeChat ?? null) : null
+    screen.kind === 'session' && !pageSending ? (openMeta?.activeChat ?? null) : null
   useEffect(() => setChatOnScreen(chatOnScreenId), [chatOnScreenId])
   // Apps reach Renshi through these (features/apps, its runtime).
   useEffect(() => {
@@ -415,7 +419,8 @@ export function App() {
   // arrive through the long-lived subscription below, so it reads the latest through this ref.
   const ports: CommandPorts = {
     activeId: drafting ? null : activeId,
-    onSessionScreen: onSession,
+    // The new session page's too: its browsers take the menu's capture tools (`draftTakes`).
+    onSessionScreen: screen.kind === 'session',
     composerOnScreen: screen.kind === 'session',
     chat: chat && { id: chat.id, status: chat.status },
     gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
@@ -491,9 +496,11 @@ export function App() {
       forward: forwardToFind,
     },
     saveFile: saveOpenFile,
+    // The new session page takes what opens there (`draftTakes`); the rest comes with its first message.
     post: (request) => {
-      // The new session page takes the dictate key only (its draft has no turns, views or notes yet).
-      if (activeId && (!drafting || (request.kind === 'chat' && request.command.type === 'dictate'))) sessionChannel.post(activeId, request)
+      // Its message box takes the dictate key too.
+      const dictate = request.kind === 'chat' && request.command.type === 'dictate'
+      if (activeId && (!drafting || dictate || (openMeta?.draft && draftTakes(request, draftWorkspace(openMeta.draft))))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,
@@ -761,6 +768,7 @@ export function App() {
         project={chipProject}
         projects={orderedProjects}
         active={onSession ? (openMeta ?? null) : null}
+        draft={drafting ? openMeta : null}
         focus={paletteFocus}
         page={palettePage}
         artifacts={openArtifacts}

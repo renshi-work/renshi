@@ -125,6 +125,12 @@ nsis:
   shortcutName: Renshi
   uninstallDisplayName: Renshi
 
+# The AppImage's static runtime: it needs no libfuse2, which Ubuntu 24.04 and later, Fedora and Arch no longer
+# install (the default runtime stopped there with "dlopen(): error loading libfuse.so.2"). It mounts with the
+# fusermount3 of FUSE 3, which desktops ship. electron-builder 27 makes it the default.
+toolsets:
+  appimage: '1.0.3'
+
 # Linux: AppImage and deb, both update themselves (latest-linux.yml / latest-linux-arm64.yml), the deb
 # with the user's password (src/features/updates/main/deb.ts). No arch here: each Linux runner builds its own arch, because
 # node-pty is compiled on the machine (x86_64 / amd64 and arm64 names come from electron-builder).

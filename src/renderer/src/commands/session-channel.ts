@@ -1,4 +1,5 @@
-import type { ChatPaneRequest, SessionRequest, WorkspaceRequest } from '@/lib/workspace'
+import { isBrowserCommand, isBrowserRequest, type ChatPaneRequest, type SessionRequest, type WorkspaceRequest } from '@/lib/workspace'
+import { draftDisabled, type DraftOpening, type DraftWorkspace } from '@/workspace/pills'
 
 /** The part of a session's screen a request is for: the workspace (WorkspacePanel) or the chat pane (SessionView). */
 export type RequestTarget = 'workspace' | 'chat-pane'
@@ -8,6 +9,39 @@ type RequestFor<T extends RequestTarget> = T extends 'workspace' ? WorkspaceRequ
 /** Which part of the screen runs a request. */
 export function requestTarget(request: SessionRequest): RequestTarget {
   return request.kind === 'compose' || request.kind === 'chat' || request.kind === 'show-chat' || request.kind === 'focus-chat' ? 'chat-pane' : 'workspace'
+}
+
+/**
+ * What a request asks to open on the new session page (`draftDisabled` decides); null: what only a session does once
+ * its first message made it (Commit, an artifact, the chat's commands, the list layout).
+ */
+function draftOpening(request: SessionRequest): DraftOpening | null {
+  switch (request.kind) {
+    // Its `needsSession` is the workspace's to know: WorkspacePanel's `open` asks again.
+    case 'open-view':
+      return { kind: 'view' }
+    case 'show-tab':
+      return { kind: 'tab', tab: request.tab }
+    case 'open-terminal':
+      return { kind: 'terminal' }
+    case 'command': {
+      const { command } = request
+      if (isBrowserCommand(command)) return { kind: 'browser' }
+      if (command.type === 'show-workspace-tab') return { kind: 'tab', tab: command.tab }
+      return command.type === 'toggle-terminal' || command.type === 'run' ? { kind: 'terminal' } : null
+    }
+    default:
+      return isBrowserRequest(request) ? { kind: 'browser' } : null
+  }
+}
+
+/**
+ * What the new session page (a draft, docs/adr/0009) takes: what opens there (`draftDisabled`), every browser command
+ * and request as in a session (a new tab, find, a capture tool…). Its other requests come with the first message.
+ */
+export const draftTakes = (request: SessionRequest, draft: DraftWorkspace): boolean => {
+  const opening = draftOpening(request)
+  return !!opening && !draftDisabled(opening, draft)
 }
 
 export interface SessionChannel {

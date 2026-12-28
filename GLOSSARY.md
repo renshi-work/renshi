@@ -10,7 +10,7 @@ Renshi is a desktop app where a person works with a coding agent (Claude Code, C
 One piece of work on a project: its folder, its **Chats**, its browsers and everything kept from them.
 
 **Draft session**:
-A new session whose first message is not sent yet: a page with its project, branch and environment still open to change, and nothing made on disk. Sending the message makes the **Session**; each project, and **No project**, keeps one unsent message.
+A new session whose first message is not sent yet: a page with its project, branch and environment still open to change, and nothing made on disk. Its workspace opens the project's views, site views, browsers (its own, kept at Send) and a read-only Files; the other tabs show, disabled, until the first message. Sending the message makes the **Session** in place; each project, and **No project**, keeps one unsent message.
 _Avoid_: blank session (a real **Session** with no message yet, only for "Edit with the agent")
 
 **No project**:

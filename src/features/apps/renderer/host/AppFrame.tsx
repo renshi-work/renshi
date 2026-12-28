@@ -535,7 +535,8 @@ export function AppFrame({ source, version, onCount, path = '/', slot, bar = {},
             ask={asking.ask}
             appName={build?.name ?? ''}
             icon={build?.icon}
-            chats={chats}
+            // Ask agent sends: the new session page's first message is sent from its own box.
+            chats={chats.filter((c) => !c.draft)}
             sessionId={inSession}
             onDone={(asked) => {
               asking.done(asked)

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { AgentArtifact } from '../../../features/agent-artifacts/shared'
 import { AppLogo, usePlaceCommands, type AppPlace } from '../../../features/apps/renderer'
 import { useFeedbackAvailable } from '../../../features/feedback/renderer'
@@ -27,7 +27,7 @@ import { useDynamicWorkspaceTabs } from '@/workspace/tabs'
 import { focusArea, focusLabel, type PaletteFocus } from './focus'
 import { rankRows } from './rank'
 import { readRecent, recordPick } from './recent'
-import { messageRows, openRows, openingGroups, pageGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
+import { groupFooter, messageRows, openRows, openingGroups, pageGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
 
 const PLACEHOLDER = 'Search or run a command…'
 
@@ -39,6 +39,8 @@ interface PaletteProps {
   projects: Project[]
   /** The session on screen, if any. */
   active: SessionMeta | null
+  /** The new session page on screen instead (`SessionMeta.draft`): its Open group only, no session's rows. */
+  draft: SessionMeta | null
   /** Where the keyboard was when the palette opened. */
   focus: PaletteFocus
   /** The app's page on screen as it opened (its place in features/apps' command store), whose commands it lists. */
@@ -59,8 +61,10 @@ interface PaletteContext {
   parts: string[]
 }
 
-function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[], page: AppPlace | undefined): PaletteContext | null {
+function usePaletteContext({ projects, active, draft, focus }: PaletteProps, views: DynamicWorkspaceTab[], page: AppPlace | undefined): PaletteContext | null {
   const browsers = useOpenBrowsers()
+  // The new session page: its project › "New session", then the view in focus.
+  if (draft) return { project: draft.project, parts: [placeName(draft.project, projects), draft.title, ...(page ? [page.title || page.name] : [])] }
   if (!active) return page ? { app: page, parts: [page.name, ...(page.title ? [page.title] : [])] } : null
   const name = placeName(active.project, projects)
   const url = focus.area === 'browser' ? browsers?.[focus.id]?.url : undefined
@@ -72,7 +76,8 @@ function usePaletteContext({ projects, active, focus }: PaletteProps, views: Dyn
 /** ⌘K: one field, one list. It opens on what comes next; typing ranks everything it knows, the best first. */
 export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   // The apps' tabs of the session on screen: the context line names the one in focus, the list leaves out `unlisted` ones.
-  const views = useDynamicWorkspaceTabs(props.active?.id, props.active?.project)
+  const on = props.active ?? props.draft
+  const views = useDynamicWorkspaceTabs(on?.id, on?.project)
   const page = usePlaceCommands(props.page)
   const context = usePaletteContext(props, views, page)
   const afterClose = useRef<PaletteCommand | null>(null)
@@ -118,6 +123,7 @@ function PaletteBody({
   project,
   projects,
   active,
+  draft,
   focus,
   artifacts,
   views,
@@ -135,30 +141,33 @@ function PaletteBody({
   // What was on screen as it opened.
   const [find] = useState(() => !!findHost())
   const [save] = useState(canSaveFile)
+  // The session's browser on screen, or the new session page's: their commands are the same.
+  const [browsing] = useState(() => active ?? draft)
   const [browserShown] = useState(() => {
-    const pills = active && readPills(active.id)
+    const pills = browsing && readPills(browsing.id)
     return !!pills?.shown && !pills.hidden && pillTarget(pills.shown).kind === 'browser'
   })
   // The browser on screen is on an identity's web page the project has no view of: "Add page as a view".
   const [pageView] = useState(() => {
-    const target = browserShown && active && readPills(active.id).shown
+    const target = browserShown && browsing && readPills(browsing.id).shown
     const shown = target ? pillTarget(target) : null
-    if (!active || shown?.kind !== 'browser') return false
-    const browser = active.browsers?.find((b) => b.id === shown.id)
+    if (!browsing || shown?.kind !== 'browser') return false
+    const browser = browsing.browsers?.find((b) => b.id === shown.id)
     const url = readOpenSession()?.browsers?.[shown.id]?.url ?? ''
     const identity = browser?.kind === 'identity' ? browser.identity : undefined
-    return siteViewOffer({ identity, url, views: settings.projects[active.project]?.siteViews }).kind === 'add'
+    return siteViewOffer({ identity, url, views: settings.projects[browsing.project]?.siteViews }).kind === 'add'
   })
   const sources = useMemo(() => {
     const chat = active && activeChat(active)
     const canDraft = !!active && !!chat && canDraftTestCases(settings, active.project) && draftsTestCases(chatProfile(settings, chat))
-    const tabs = offered?.sessionId === active?.id ? offered : null
+    const tabs = offered?.sessionId === (active ?? draft)?.id ? offered : null
     return {
       settings,
       sessions,
       chip: project,
       projects,
       active,
+      newPage: draft,
       artifacts: active ? artifacts : [],
       openInApps,
       absent: tabs?.absent ?? [],
@@ -173,14 +182,14 @@ function PaletteBody({
       feedback,
       page: place
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, pageView, find, save, feedback, place])
+  }, [settings, sessions, project, projects, active, draft, artifacts, openInApps, offered, views, listToggle, browserShown, pageView, find, save, feedback, place])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()
   const groups = useMemo((): RowGroup[] => {
     if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active, page: pageGroups(place) })
     const found = rankRows(rows, text, { recent, here: active || focus.area === 'app' ? focusArea(focus) : null })
-    if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true }]
+    if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true, footer: groupFooter(found) }]
     return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, projects) }]
   }, [text, rows, sources, recent, focus, active, projects, place])
 
@@ -192,6 +201,7 @@ function PaletteBody({
     pointer.current = at
   }
 
+  const footerId = useId()
   const run = (row: PaletteRow, group: RowGroup) => {
     // A message is not a command to repeat.
     if (group.id !== 'text') recordPick(row.id)
@@ -217,21 +227,44 @@ function PaletteBody({
         onPointerMoveCapture={onPointerMove}
         className="h-(--cmdk-list-height) max-h-144 min-h-0 transition-[height] duration-120 ease-out motion-reduce:transition-none"
       >
-        {groups.map((group) => (
-          <CommandGroup key={group.id} heading={group.heading || undefined}>
-            {group.rows.map((row) => (
-              <CommandItem key={row.id} value={`${group.id} ${row.id}`} disabled={!!row.unavailable} onSelect={() => run(row, group)}>
-                <PaletteRowContent row={row} detail={group.mixed || row.named} />
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
+        {groups.map((group) => {
+          const footer = group.footer?.map((line, i) => ({ line, id: `${footerId}-${group.id}-${i}` }))
+          return (
+            <CommandGroup key={group.id} heading={group.heading || undefined}>
+              {group.rows.map((row) => {
+                // Greyed, not cmdk's `disabled`, as the launcher and the + menu: the arrows still reach it, Enter does
+                // nothing. cmdk sets `aria-disabled` itself (true would take it out of the arrows' reach): its words
+                // say it is unavailable, its group's foot why.
+                const greyed = !!row.unavailable || !!row.disabled
+                return (
+                  <CommandItem
+                    key={row.id}
+                    value={`${group.id} ${row.id}`}
+                    unavailable={greyed}
+                    aria-describedby={row.disabled ? footer?.map((f) => f.id).join(' ') : undefined}
+                    onSelect={greyed ? undefined : () => run(row, group)}
+                  >
+                    <PaletteRowContent row={row} detail={group.mixed || row.named} />
+                  </CommandItem>
+                )
+              })}
+              {footer?.map(({ line, id }) => (
+                <p key={line} id={id} className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                  {line}
+                </p>
+              ))}
+            </CommandGroup>
+          )
+        })}
       </CommandList>
     </Command>
   )
 }
 
-/** Its name, which gives way first when it is long, its grey words, then its key, never cut (or why it cannot run). */
+/**
+ * Its name, which gives way first when it is long, its grey words, then its key, never cut (or why it cannot run; a
+ * new session page's greyed row, none: its group's foot says it).
+ */
 function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean }) {
   return (
     <>
@@ -244,7 +277,8 @@ function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean 
         </span>
       )}
       {row.unavailable && <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">{row.unavailable}</span>}
-      {row.keys && !row.unavailable && (
+      {row.disabled && <span className="sr-only">, unavailable</span>}
+      {row.keys && !row.unavailable && !row.disabled && (
         <CommandShortcut className="shrink-0 pl-2">
           <span aria-hidden>{shortcutLabel(row.keys)}</span>
           <span className="sr-only">{spokenShortcut(row.keys)}</span>

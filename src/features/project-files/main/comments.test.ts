@@ -30,6 +30,7 @@ describe('comments on the project\'s files', () => {
     drafts = { [chat]: [], [other]: [] }
     host = {
       sessionId: 's1',
+      draft: () => false,
       data: { fileComments: [] },
       attachables: {
         list: () => refs,

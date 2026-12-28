@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DownloadItem, Event, WebContents } from 'electron'
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { nameBesideRecord, sanitizeFilename } from '../../files/main'
 import { fileExtension } from '../../files/shared'
 import type { AttachablesView } from '../../../main/attachables/kind'
@@ -21,11 +21,13 @@ export interface DownloadsHost {
    * (the download counts as the agent's), that driver, and the page. Undefined: another session's page (identity
    * partitions are shared), left to that session.
    */
-  source(wc: WebContents): { byAgent: boolean; driver?: ChatId; page?: { url: string; title: string } } | undefined
+  source(wc: WebContents): { browser?: BrowserId; byAgent: boolean; driver?: ChatId; page?: { url: string; title: string } } | undefined
   /** Starts hearing a browser partition's downloads; returns how to stop. */
   listen(partition: string, onWillDownload: WillDownload): () => void
   /** Writes a file of the session's context folder, or removes it (`null`). */
   writeContextFile(name: string, content: string | null): void
+  /** A draft session (docs/adr/0009): its context folder would be in the user's project, so downloads.md waits for `placed`. */
+  draft(): boolean
 }
 
 /**
@@ -51,6 +53,8 @@ export class SessionDownloads {
   private waiters = new Set<(download: Download) => void>()
   /** The partitions heard, with how to stop. */
   private watched = new Map<string, () => void>()
+  /** Called each time a download in progress ends, however (`settled`). */
+  private ended = new Set<() => void>()
 
   /** Downloads the app quit in the middle of become interrupted. */
   constructor(private host: DownloadsHost) {
@@ -123,10 +127,29 @@ export class SessionDownloads {
     })
   }
 
+  /** Once no download is in progress: a draft's first message waits for them before its staged files are copied. */
+  settled(): Promise<void> {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.live.size) return
+        this.ended.delete(check)
+        resolve()
+      }
+      this.ended.add(check)
+      check()
+    })
+  }
+
+  /** The draft is its session now (a session slice hook): downloads.md is written in its context folder. */
+  placed() {
+    if (this.list().length) this.writeIndex()
+  }
+
   /** Cancels what runs and stops hearing every partition. */
   dispose() {
     for (const item of this.live.values()) item.cancel()
     this.live.clear()
+    for (const end of [...this.ended]) end()
     this.waiters.clear()
     for (const partition of [...this.watched.keys()]) this.unwatch(partition)
   }
@@ -157,7 +180,8 @@ export class SessionDownloads {
       url: item.getURL(),
       page: source.page ?? { url: item.getURLChain()[0] ?? item.getURL(), title: '' },
       byAgent: source.byAgent,
-      capturedIn: source.driver
+      capturedIn: source.driver,
+      ...(source.browser && { browser: source.browser })
     }
     this.live.set(id, item)
     this.host.attachables.add(download)
@@ -176,6 +200,7 @@ export class SessionDownloads {
     item.once('done', (_e, state) => {
       if (timer) clearTimeout(timer)
       this.live.delete(id)
+      for (const end of [...this.ended]) end()
       download.receivedBytes = item.getReceivedBytes()
       download.totalBytes = item.getTotalBytes() || download.receivedBytes
       download.finishedAt = Date.now()
@@ -197,6 +222,7 @@ export class SessionDownloads {
   }
 
   private writeIndex() {
+    if (this.host.draft()) return
     const downloads = this.list()
     this.host.writeContextFile(DOWNLOADS_INDEX, downloads.length ? downloadsIndex(downloads) : null)
   }

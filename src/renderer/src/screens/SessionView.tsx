@@ -47,6 +47,7 @@ import { readOpenSession, useChatLoaded, useOpenBrowsers, useOpenMeta, useSessio
 import { chatsClient } from '@/lib/clients'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
 import { creationFailed, unsent, useUnsentError } from '@/sessions/unsent'
+import { useDraftPlace } from '@/sessions/use-draft-place'
 import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
@@ -96,7 +97,8 @@ function readSplit(): Layout {
  * it comes back from Closed chats.
  *
  * A draft (`SessionMeta.draft`, the new session page) is the same tree without what needs a session: New chat, Open in,
- * the workspace and its launcher, the branch's state. Its first message makes it a session in place: nothing remounts.
+ * the branch's state; its workspace opens only the views, browsers and Files (`WorkspacePanel`). Its first message makes
+ * it a session in place: nothing remounts, what is open stays.
  */
 export function SessionView(props: SessionViewProps) {
   // The session on screen (store/sessions); App only mounts this view once it is loaded. Its meta only: the chats read
@@ -130,8 +132,8 @@ interface SessionViewProps {
   onSettings: (page: SettingsPageId, target?: string) => void
   /** Another environment or folder while nothing was sent in the session (`sessionMovable`); resolves once done or refused. */
   onReconfigure: (change: SessionPlaceChange) => Promise<void>
-  /** A draft's other project; `beforeMove` runs when its message goes there. */
-  onMoveDraft: (project: Project, beforeMove: () => void) => Promise<void>
+  /** A draft's other project; `beforeMove` runs when its message goes there. True once it moved. */
+  onMoveDraft: (project: Project, beforeMove: () => void) => Promise<boolean>
 }
 
 function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: SessionViewProps & { meta: SessionMeta }) {
@@ -180,11 +182,13 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     () => noteAppSession({ id: meta.id, title: meta.title, project: meta.project, cwd: meta.cwd, environment: environmentId, draft }, branch, status),
     [meta.id, meta.title, meta.project, meta.cwd, environmentId, draft, branch, status]
   )
+  // The new session page's views not in the project it moves to are asked about first; a separate copy closes Files.
+  const draftPlace = useDraftPlace(meta, browsers.map((b) => b.name), onMoveDraft)
   // While nothing was sent in the session (`sessionMovable`), its environment and branch can still change: the line under the message box offers them.
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
   const started = useSessionStarted()
-  const gap = meta.draft ? null : launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
+  const gap = launcherGap(pills, !started, { rail: railNarrow, list: listNarrow })
   // No project has no environment or branch to pick.
   const place = movable && !isNoProject(meta.project)
     ? {
@@ -199,7 +203,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           meta.draft && project && projects.length > 1
             ? {
                 projects: [project, ...recentProjects(sessions, projects).flatMap((path) => projects.filter((p) => p.path === path && p !== project))],
-                onChange: onMoveDraft
+                onChange: draftPlace.move
               }
             : undefined
       }
@@ -599,8 +603,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           </AppLinksContext.Provider>
         </div>
       </ResizablePanel>
-      {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. */}
-      <ResizableHandle className={cn(fullScreen && 'invisible absolute', meta.draft && 'invisible')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
+      {/* Double-click hides or shows the workspace; dragging past its minimum collapses it. On the new session page it shows only with the workspace. */}
+      <ResizableHandle className={cn(fullScreen && 'invisible absolute', meta.draft && hidden && 'invisible')} onDoubleClick={() => dispatchPills(hidden ? { type: 'show' } : { type: 'hide' })} />
       {/* The browser's native view follows its slot through BrowserPanel's ResizeObserver while dragging. */}
       <ResizablePanel
         id="workspace"
@@ -609,7 +613,6 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
         collapsedSize={0}
         className={cn('flex', panelClass)}
       >
-        {!meta.draft && (
         <AppLinksContext.Provider value={appLinks}>
         <WorkspacePanel
           status={status}
@@ -627,9 +630,9 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           onSettings={onSettings}
         />
         </AppLinksContext.Provider>
-        )}
       </ResizablePanel>
     </ResizablePanelGroup>
+    {draftPlace.dialog}
     </div>
     </ArtifactRevealContext.Provider>
     </ChatColorsContext.Provider>

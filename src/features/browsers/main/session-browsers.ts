@@ -195,18 +195,25 @@ export class SessionBrowsers {
     // The session without it goes out first: its panel leaves the screen before the browser's last (empty) state,
     // which would otherwise show the new-tab page and ask main for the history of a browser already gone.
     this.host.changed()
-    browser.dispose()
     driver?.closed(browser)
     const partition = browser.partition
-    this.host.closed(id, partition, !this.list().some((b) => b.partition === partition))
+    this.tearDown(browser, !this.list().some((b) => b.partition === partition))
     if (meta.legacyPartition && !opts.keepStorage) {
       // Closed for good by the user: its chat no longer brings it back.
       for (const chat of this.host.meta.chats) if (chat.browserPartition === meta.legacyPartition) delete chat.browserPartition
       this.host.clearStorage(partition)
-    } else if (meta.kind === 'private' && !meta.legacyPartition) {
-      this.host.clearStorage(partition)
     }
     this.host.changed()
+  }
+
+  /**
+   * What closing a browser frees, `close`'s and `discard`'s: its pages, what the session and the extensions hold for it
+   * (`last`: no other browser of the session is on its partition), a Private one's storage.
+   */
+  private tearDown(browser: WorkspaceBrowser, last: boolean) {
+    browser.dispose()
+    this.host.closed(browser.id, browser.partition, last)
+    if (browser.meta.kind === 'private' && !browser.meta.legacyPartition) this.host.clearStorage(browser.partition)
   }
 
   /**
@@ -301,6 +308,16 @@ export class SessionBrowsers {
     const browser = this.browsers.get(id)
     if (!browser) throw new Error('That browser is closed.')
     return browser
+  }
+
+  /**
+   * A draft session is dropped (`SessionDrafts.discard`): every browser closes as `close` closes one (what the session
+   * and the extensions hold for it goes, a Private one's storage with it), but nothing is saved or told about a session
+   * that is gone.
+   */
+  discard() {
+    for (const browser of this.browsers.values()) this.tearDown(browser, true)
+    this.browsers.clear()
   }
 
   /** The session is deleted or the app quits: every page goes (storage is the caller's business). */

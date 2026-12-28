@@ -40,6 +40,9 @@ Each folder's CLAUDE.md holds its rules: read it before changing the code there.
 - Partitions: Private = `renshi-private-<id>`, memory only, gone on close and at the next launch; identity =
   `persist:renshi-identity-<id>`, shared by every browser on it in every session (signing in is saving; nothing converts
   a Private browser into one); legacy = a chat's own partition from before session browsers.
+- A draft session (the new session page, `docs/adr/0009-a-session-is-created-at-its-first-message.md`) owns browsers:
+  New browser and a site view open there before the first message, keep their ids when it makes the session, and
+  close as a deleted session's when the draft is dropped (`SessionBrowsers.discard`). No agent is given one.
 - One driver per browser: two chats never drive one, and a browser is not taken while its driver's agent acts in it.
 - An identity is given to a project or not: given, it is in the project's New browser menu and the agent opens it
   without asking; not given, it and its browsers are invisible to the agent (the user may still hand one to a chat).
