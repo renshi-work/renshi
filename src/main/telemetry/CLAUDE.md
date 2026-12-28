@@ -57,7 +57,7 @@ Sentry crash reports and PostHog usage events (`index.ts`). What events may carr
   `userSent`; `none` for a routine), `starts_session`, `starts_chat` (a branch's copied turns are not its own), `queued`,
   `sent_early` ("Stop and send"), `attachment_count`. Each send passes a `MessageOrigin`. Older versions: none of these.
 - Values that would name the user's things are folded to a kind: `skillTelemetry` (a built-in skill's name, else
-  `custom` / `app` / `other`), `toolTelemetry` (browser / file / shell / settings…).
+  `custom` / `app` / `chatgpt` / `other`), `toolTelemetry` (browser / file / shell / settings…).
 - A chat's profile (`profileTelemetry`): `profile_created_by` (`renshi`: a starter, edited or not; `user`) and
   `profile_id`, which `track` sends as `hiddenId` (`hidden-id.ts`): a hash under `userData/telemetry-key`, random and
   never sent, so one profile has one value per install and nobody can tell which it is; `none` for no profile.

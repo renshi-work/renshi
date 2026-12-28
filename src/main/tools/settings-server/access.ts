@@ -248,6 +248,7 @@ export const SKILL_ACCESS = {
   parameters: tools('create_skill', 'edit_skill'),
   builtin: { internal: 'Set on the skills shipped with the app.' },
   app: { internal: 'Set on the skills an app brings.' },
+  chatgpt: { internal: 'Set on the skills read from the ChatGPT account.' },
   files: { internal: 'Files a built-in skill or an app’s brings; edit_skill keeps them in your copy.' }
 } as const satisfies Record<keyof AppSkill, AgentAccess>
 

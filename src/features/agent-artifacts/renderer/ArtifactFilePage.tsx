@@ -118,7 +118,12 @@ export function ArtifactFilePage({
           },
           update: (comment, patch) => client.updateComment(sessionId, comment, patch),
           reply: (comment, body) => client.reply(sessionId, comment, body),
-          remove: (comment) => client.deleteComment(sessionId, comment)
+          remove: (comment) => client.deleteComment(sessionId, comment),
+          // The whole artifact's chip (not this file's): it carries the open comments.
+          async attach() {
+            await client.attach(chatId, artifact.id)
+            chatTargets?.show(chatId)
+          }
         }}
         onAddToChat={onAddToChat}
         elsewhere={{

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { plainSkillNames, skillInvocation } from '../../agents/shared'
 import { BUILTIN_SKILLS, isBuiltinSkill } from './builtin-skills'
-import { SKILL_NAME, SKILLS_PLUGIN, allSkills, replacedSkill, skillClash, skillClashReason, projectSkills, renderSkill, replacingSkill, skillMarkdown, skillParameters, skillPlaceholders, skillSlug } from './skills'
+import { SKILL_NAME, SKILLS_PLUGIN, allSkills, chatgptSkillId, isChatgptSkillId, isReadOnlySkill, replacedSkill, skillClash, skillClashReason, projectSkills, renderSkill, replacingSkill, skillMarkdown, skillParameters, skillPlaceholders, skillSlug } from './skills'
 import type { AppSkill, SkillSettings } from './types'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'Sign in as {{user}}.', ...over })
-const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], ...over })
+const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], chatgptSkills: [], ...over })
 const builtin = (name: string) => BUILTIN_SKILLS.find((s) => s.name === name)!
 
 describe('placeholders', () => {
@@ -105,6 +105,16 @@ describe("the apps' skills", () => {
     expect(skillClash(s, setUp)).toBeUndefined()
   })
 
+  it("keep a ChatGPT skill's text as it is: no parameters, nothing filled; a copy of one has them", () => {
+    const literal = skill({ id: chatgptSkillId('hz_1'), name: 'odoo-guidelines', chatgpt: { id: 'hz_1', version: '3' }, body: 'Write {{name}} in the template.', parameters: [{ name: 'name', default: 'x' }] })
+    expect(skillParameters(literal)).toEqual([])
+    expect(renderSkill(literal, { skillValues: { [literal.id]: { name: 'Ada' } } })).toEqual({ body: 'Write {{name}} in the template.', missing: [] })
+    expect(skillMarkdown(literal, undefined)).not.toContain('Not set for this project')
+    const { chatgpt: _, ...copy } = literal
+    expect(skillParameters(copy).map((p) => p.name)).toEqual(['name'])
+    expect(renderSkill(copy, undefined).body).toBe('Write x in the template.')
+  })
+
   it('are switched off by their id', () => {
     const s = settings({ appSkills: [setUp], disabledSkills: ['app:testing:set-up'] })
     expect(projectSkills(s, '/p').some((x) => x.name === 'testing:set-up')).toBe(false)
@@ -154,5 +164,49 @@ describe('skillInvocation', () => {
     expect(skillInvocation('copilot', 'log-in', SKILLS_PLUGIN)).toBe('/log-in')
     expect(skillInvocation('claude', 'testing:set-up', SKILLS_PLUGIN)).toBe('/renshi:testing:set-up')
     expect(skillInvocation('codex', 'testing:set-up', SKILLS_PLUGIN)).toBe('$testing:set-up')
+  })
+})
+
+describe("the ChatGPT account's skills", () => {
+  const odoo = skill({ id: chatgptSkillId('hz_1'), name: 'odoo-guidelines', chatgpt: { id: 'hz_1', version: '3' } })
+  const setUp = skill({ id: 'app:t:set-up', name: 'testing:set-up', app: { id: 't', name: 'Testing' } })
+
+  it('have ids of their own, and are read-only', () => {
+    expect(odoo.id).toBe('chatgpt:hz_1')
+    expect(isChatgptSkillId(odoo.id)).toBe(true)
+    expect(isChatgptSkillId('app:t:set-up')).toBe(false)
+    expect(isReadOnlySkill(odoo)).toBe(true)
+    expect(isReadOnlySkill(skill())).toBe(false)
+  })
+
+  it("come after the user's and the built-in ones, before the apps'", () => {
+    const names = allSkills(settings({ skills: [skill({ name: 'mine' })], chatgptSkills: [odoo], appSkills: [setUp] })).map((s) => s.name)
+    expect(names).toEqual(['mine', ...BUILTIN_SKILLS.map((s) => s.name), 'odoo-guidelines', 'testing:set-up'])
+    // The window's settings may have none.
+    expect(allSkills({ skills: [], appSkills: [setUp] }).map((s) => s.name)).toContain('testing:set-up')
+  })
+
+  it("are replaced by the user's skill of the same name", () => {
+    const copy = skill({ id: 'copy', name: 'odoo-guidelines' })
+    const s = settings({ skills: [copy], chatgptSkills: [odoo] })
+    expect(allSkills(s).filter((x) => x.name === 'odoo-guidelines')).toEqual([copy])
+    expect(replacingSkill(s, odoo)).toBe(copy)
+    expect(replacedSkill(s, copy)).toBe(odoo)
+    expect(skillClash(s, odoo)).toBeUndefined()
+  })
+
+  it("keep their folder from an app's, and lose it to a built-in's", () => {
+    const app = skill({ id: 'app:o:guidelines', name: 'odoo:guidelines', app: { id: 'o', name: 'Odoo' } })
+    const s = settings({ chatgptSkills: [odoo], appSkills: [app] })
+    expect(allSkills(s)).not.toContain(app)
+    expect(skillClashReason(s, app)).toBe("Left out: the agents would take it for ChatGPT's odoo-guidelines, which was there first.")
+    const twin = skill({ id: chatgptSkillId('hz_2'), name: 'write-skill', chatgpt: { id: 'hz_2', version: '1' } })
+    expect(skillClashReason(settings({ chatgptSkills: [twin] }), twin)).toBe("Left out: the agents would take it for Renshi's own write-skill, which was there first.")
+  })
+
+  it('are switched off by their id', () => {
+    const s = settings({ chatgptSkills: [odoo], disabledSkills: ['chatgpt:hz_1'] })
+    expect(projectSkills(s, '/p').some((x) => x.name === 'odoo-guidelines')).toBe(false)
+    expect(projectSkills(settings({ chatgptSkills: [odoo] }), '/p')).toContain(odoo)
   })
 })

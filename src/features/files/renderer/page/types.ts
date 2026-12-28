@@ -65,6 +65,8 @@ export interface PageComments {
   update(id: string, patch: PageCommentPatch): Promise<unknown>
   reply(id: string, body: string): Promise<unknown>
   remove(id: string): Promise<unknown>
+  /** Puts what carries its unsent comments in the chat on screen again (once its chip was taken off), and shows that chat's message box. */
+  attach?(): Promise<unknown>
 }
 
 /** Selected text to hand to the chat. `lines`: where it is in the file, when it was selected in its text. */

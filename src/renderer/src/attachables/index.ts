@@ -7,9 +7,10 @@ import { downloadRendererKind } from '../../../features/downloads/renderer'
 import { testBatchRendererKind, testCasesRendererKind } from '../../../features/tests/renderer'
 import { uploadRefRendererKind, uploadRendererKind } from '../../../features/uploads/renderer'
 import { fileRefRendererKind } from '../../../features/project-files/renderer'
+import { pluginRefRendererKind } from '../../../features/codex-plugins/renderer'
 import { isKnownKind, type Attachable, type AttachableKind } from '../../../shared/attachables'
 import type { SessionData } from '../../../shared/core/sessions'
-import type { MentionGroup } from '@/chat/composer/use-mentions'
+import type { SessionMentionGroup } from '@/chat/composer/use-mentions'
 import { appItemRendererKind } from '../../../features/apps/renderer'
 import { annotationRendererKind, clipRendererKind, recordingRendererKind, screenshotRendererKind } from '../../../features/captures/renderer'
 import { artifactRefRendererKind } from '../../../features/agent-artifacts/renderer'
@@ -32,6 +33,7 @@ export const KINDS = {
   upload: uploadRendererKind,
   'upload-ref': uploadRefRendererKind,
   'file-ref': fileRefRendererKind,
+  'plugin-ref': pluginRefRendererKind,
   'app-item': appItemRendererKind,
   quote: quoteRendererKind
 } satisfies { [K in AttachableKind]: RendererKind<Extract<Attachable, { kind: K }>> }
@@ -61,7 +63,7 @@ export const attachableThumbnail = (a: Attachable): string | undefined => render
 export const attachableReveal = (a: Attachable, session: SessionData): RevealTarget => rendererKind(a).reveal(a, session)
 
 /** Its group in the composer's @ menu; null: not offered there. */
-export const mentionGroup = (a: Attachable): Exclude<MentionGroup, 'Files'> | null => rendererKind(a).mention?.(a) ?? null
+export const mentionGroup = (a: Attachable): SessionMentionGroup | null => rendererKind(a).mention?.(a) ?? null
 
 /** Its group in the composer's paperclip; null: not offered there (`RendererKind.paperclip`). `attached`: the chat's attached ids. */
 export const paperclipGroup = (a: Attachable, attached: readonly string[]): PaperclipGroup | null =>
