@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } fr
 import { pipeline } from 'node:stream/promises'
 import { containedPath, isInside, realTarget } from '../../../main/platform'
 import { isWebUrl } from '../../../shared/core/links'
-import { isPrivateHost } from '../../links/main'
+import { isPrivateHost } from '../../../shared/core/private-host'
 import { mediaKind, servedMediaType } from '../../../shared/core/media'
 import { fileExtension, screenshotName, type AddedMedia, type MediaToAdd } from '../shared'
 import { safeMediaName } from './media-name'
