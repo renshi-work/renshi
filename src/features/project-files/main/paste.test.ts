@@ -106,6 +106,16 @@ describe('pasting files and folders into a session\'s folder', () => {
     expect(readdirSync(join(cwd, 'repo', 'src'))).toEqual(['a.ts'])
   })
 
+  it('pastes a .context file or folder given at the top, with what it holds', async () => {
+    mkdirSync(join(outside, 'context', '.context'), { recursive: true })
+    writeFileSync(join(outside, 'context', '.context', 'notes.md'), 'n')
+    writeFileSync(join(outside, '.context'), 'c')
+    expect(await pasteEntries(cwd, 'src', [join(outside, '.context')])).toEqual(['src/.context'])
+    expect(readFileSync(join(cwd, 'src', '.context'), 'utf8')).toBe('c')
+    expect(await pasteEntries(cwd, '', [join(outside, 'context', '.context')])).toEqual(['.context'])
+    expect(readFileSync(join(cwd, '.context', 'notes.md'), 'utf8')).toBe('n')
+  })
+
   it('refuses more than the limits over the whole paste, copying nothing', async () => {
     const sources = [join(outside, 'notes.txt'), join(outside, 'assets')]
     await refused(pasteEntries(cwd, '', sources, { files: 2, bytes: 1000 }), 'That is more than 2 files or 0 MB.')

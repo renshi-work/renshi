@@ -122,14 +122,16 @@ export async function pasteEntries(cwd: string, folder: string, sources: readonl
   return made
 }
 
-const CP = {
-  recursive: true,
-  errorOnExist: true,
-  force: false,
-  verbatimSymlinks: true,
-  preserveTimestamps: true,
-  filter: (source: string) => !leftOut(basename(source))
-} as const
+/** `fs.cp`'s options for copying `root`: `leftOut` names are skipped under it, never `root` itself (the top-level rules judge it). */
+const cpOptions = (root: string) =>
+  ({
+    recursive: true,
+    errorOnExist: true,
+    force: false,
+    verbatimSymlinks: true,
+    preserveTimestamps: true,
+    filter: (source: string) => source === root || !leftOut(basename(source))
+  }) as const
 
 const taken = (err: unknown) => ['EEXIST', 'ERR_FS_CP_EEXIST'].includes((err as NodeJS.ErrnoException).code ?? '')
 
@@ -152,10 +154,10 @@ async function copyOne(source: string, name: string, info: Stats, dest: string):
     try {
       if (folder) {
         // Into the empty folder just made: what it holds, then its own mode and times.
-        for (const entry of await readdir(source)) if (!leftOut(entry)) await cp(join(source, entry), join(target, entry), CP)
+        for (const entry of await readdir(source)) if (!leftOut(entry)) await cp(join(source, entry), join(target, entry), cpOptions(join(source, entry)))
         await chmod(target, info.mode & 0o7777)
         await utimes(target, info.atime, info.mtime)
-      } else await cp(source, target, CP)
+      } else await cp(source, target, cpOptions(source))
       return free.name
     } catch (err) {
       if (!folder && taken(err)) {
