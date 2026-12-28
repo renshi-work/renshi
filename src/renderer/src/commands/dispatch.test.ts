@@ -16,6 +16,7 @@ type Call = [string, ...unknown[]]
 interface State {
   activeId?: string | null
   onSessionScreen?: boolean
+  composerOnScreen?: boolean
   chat?: { id: ChatId; status: 'idle' | 'running' | 'error' } | null
   gated?: boolean
   sidebarOpen?: boolean
@@ -54,6 +55,7 @@ function ports(state: State = {}): { ports: CommandPorts; calls: Call[] } {
   const built: CommandPorts = {
     activeId: state.activeId === undefined ? 's1' : state.activeId,
     onSessionScreen: state.onSessionScreen ?? true,
+    composerOnScreen: state.composerOnScreen ?? true,
     chat: state.chat === undefined ? { id: C1, status: 'idle' } : state.chat,
     gated: state.gated ?? false,
     sidebarOpen: state.sidebarOpen ?? true,
@@ -295,10 +297,23 @@ const ROWS: Row[] = [
     ] as const
   ).map((command): Row => ({ name: command.type, command, menu: [own(command)], palette: [own(command)] })),
 
-  // The dictate key: to the active chat, from either, while the session is on screen and past the setup gate.
+  // The dictate key: to the active chat, from either, while the session is on screen, gated or not.
   { name: 'dictate', command: { type: 'dictate', press: 'down' }, menu: [own({ type: 'dictate', press: 'down' })], palette: [own({ type: 'dictate', press: 'down' })] },
-  { name: 'dictate off the session screen', command: { type: 'dictate', press: 'toggle' }, state: { onSessionScreen: false }, menu: [], palette: [] },
-  { name: 'dictate past the setup gate', command: { type: 'dictate', press: 'up', heldMs: 400 }, state: { gated: true }, menu: [], palette: [] },
+  { name: 'dictate off the session screen', command: { type: 'dictate', press: 'toggle' }, state: { onSessionScreen: false, composerOnScreen: false }, menu: [], palette: [] },
+  {
+    name: 'dictate on the new session page',
+    command: { type: 'dictate', press: 'down' },
+    state: { onSessionScreen: false },
+    menu: [own({ type: 'dictate', press: 'down' })],
+    palette: [own({ type: 'dictate', press: 'down' })]
+  },
+  {
+    name: 'dictate behind the setup gate',
+    command: { type: 'dictate', press: 'up', heldMs: 400 },
+    state: { gated: true },
+    menu: [own({ type: 'dictate', press: 'up', heldMs: 400 })],
+    palette: [own({ type: 'dictate', press: 'up', heldMs: 400 })]
+  },
 
   // The palette only.
   { name: 'notifications', command: { type: 'notifications' }, palette: [['showNotifications']] },

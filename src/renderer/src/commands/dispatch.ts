@@ -63,6 +63,8 @@ export interface CommandPorts {
   activeId: string | null
   /** The session's screen is the one shown. */
   onSessionScreen: boolean
+  /** A chat's message box is on screen: the session's, or the new session page's draft (the dictate key's). */
+  composerOnScreen: boolean
   /** The session's active chat. */
   chat: { id: ChatId; status: SessionStatus } | null
   /** The setup gate is up (git or an agent missing) or the onboarding shows. */
@@ -162,9 +164,9 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
   // The session's own commands from the menu go to its screen as they are, never gated: the chat pane (SessionView)
   // runs the chat ones, the workspace (WorkspacePanel) the others (the browser on screen only; ⌥⌘W and ⌥⌘L in a find
   // field are its options).
-  // The dictate key: the active chat's message box, only while the session is on screen (its press and release come
-  // from main wherever the keyboard is, a browser's page included). Not past the setup gate: no agent to talk to.
-  if (command.type === 'dictate') return void (p.onSessionScreen && !p.gated && p.post({ kind: 'chat', command }))
+  // The dictate key: the active chat's message box, the new session page's too, only while it is on screen (its press
+  // and release come from main wherever the keyboard is, a browser's page included). Ungated, as the chat's commands.
+  if (command.type === 'dictate') return void (p.composerOnScreen && p.post({ kind: 'chat', command }))
   if (menu && isChatCommand(command)) return p.post({ kind: 'chat', command })
   if (menu && isWorkspaceCommand(command)) return p.post({ kind: 'command', command })
   // The setup gate holds the menu's other commands but Settings and Send feedback (the palette is not gated).

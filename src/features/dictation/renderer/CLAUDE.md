@@ -8,8 +8,8 @@ state comes from `useDictationState` (`use-dictation-state.ts`), one store for t
 `SHORTCUTS.dictate` (⌘⇧D, Ctrl+Shift+D). A menu accelerator hears no release, so `main/keys.ts` watches every
 contents' `before-input-event` (the window, its frames, the browsers' pages), prevents the key and sends `dictate`
 commands: `down` once a press, `up` with how long it was held (the letter's release, a modifier's, or the window's
-blur). The Chat menu's item and the palette send `toggle`. Dispatch posts them to the chat pane only on the session's
-screen; `SessionView` hands them to the active `Chat`. `press.ts` reads them by `shortcutMode`.
+blur). The Chat menu's item and the palette send `toggle`. Dispatch posts them to the chat pane while a message box is
+on screen (`composerOnScreen`: the new session page's too); `SessionView` hands them to the active `Chat`. `press.ts` reads them by `shortcutMode`.
 
 ## The composer's side
 
