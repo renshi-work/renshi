@@ -24,7 +24,7 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
   stash and objects stay as they are. Untracked files over 50 MB and repositories inside the folder are left out. On a
   repository of 50,000 files: under 1 s for the first mark, then about 0.1 s.
 - Shells: `userShell` / `shellScript` / `interactiveShell` / `shellInvocation` (PowerShell on Windows, with
-  `-EncodedCommand`); `runInTerminal` opens Terminal (a `.command` file, never AppleScript), a PowerShell window or the first Linux terminal found.
+  `-EncodedCommand`; `psQuote` doubles the curly single quotes too); `runInTerminal` opens Terminal (a `.command` file, never AppleScript), a PowerShell window or the first Linux terminal found.
 - JSON files (`json-file.ts`): every store whose loss is the user's data writes with `writeJsonAtomic` /
   `writeFileAtomic` (temp file, fsync, rename; Windows writes in place when the rename is refused) and reads with
   `readJson(file, { fallback, guard })`: a file that will not parse or fails its shape guard is renamed aside to

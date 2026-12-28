@@ -1,13 +1,12 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
+import { psQuote } from './quote'
 
 /**
  * Copied files on Windows: Explorer pastes CF_HDROP, which Electron cannot write, so Windows PowerShell 5.1 puts them
  * there (`Set-Clipboard -LiteralPath`). Never `pwsh`: PowerShell 7's `Set-Clipboard` takes text only.
  */
-
-const psQuote = (text: string) => `'${text.replace(/'/g, "''")}'`
 
 /** The script putting `paths` (absolute) on the clipboard as copied files. */
 export function copyFilesScript(paths: readonly string[]): string {

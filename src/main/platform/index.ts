@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, extname, join, resolve } from 'node:path'
 import type { ProviderId, ToolId } from '../../shared/core/agents'
 import { AGENT_PACKAGES, updateArgs } from './update-command'
+import { psQuote, shQuote } from './quote'
 import { compareVersions, parseVersion } from './versions'
 
 export * from './json-file'
@@ -15,6 +16,7 @@ export * from './keychain'
 export * from './locked'
 export * from './clipboard'
 export * from './paths'
+export * from './quote'
 export * from './versions'
 
 /**
@@ -430,12 +432,6 @@ export async function interactiveShell(command?: string): Promise<{ command: str
   if (isWindows) return { command: shell, args: command ? ['-NoLogo', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded(command)] : ['-NoLogo'] }
   return { command: shell, args: command ? ['-l', '-i', '-c', command] : ['-l'] }
 }
-
-/** Single-quoted for a POSIX shell. */
-export const shQuote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`
-
-/** Single-quoted for PowerShell. */
-export const psQuote = (text: string) => `'${text.replace(/'/g, "''")}'`
 
 /** A command line printing the file at `path`, for the system shell a CLI runs its helpers with: `/bin/sh`, cmd on Windows. */
 export function printFileCommand(path: string): string {
