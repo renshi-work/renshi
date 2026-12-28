@@ -1,25 +1,25 @@
+import { errorMessage } from '../../../shared/core/errors'
 import {
   DICTATION_ERROR_PREFIX,
   SPEECH_MODEL_IDS,
   defaultEngine,
   dictationError,
   effectiveLanguage,
-  type AppleSpeechStatus,
   type DictationEngineId,
   type DictationSettings,
   type DictationState,
-  type ModelStatus,
   type SpeechModelId
 } from '../shared'
 import type { AppleEngine, EngineSession, LocalEngine, ModelStore } from './engine'
 
-/** What the orchestrator needs from main. The engines come from factories, each of which may throw (then that part is unavailable). */
+/** What the orchestrator needs from main: the settings, the model store and the two engines. */
 export interface DictationHost {
   settings(): DictationSettings
   onSettingsChange(listener: () => void): () => void
-  makeStore(): ModelStore
-  makeLocal(store: ModelStore): LocalEngine
-  makeApple(): AppleEngine
+  store: ModelStore
+  local: LocalEngine
+  /** Unavailable off macOS 26, or without the helper: `status().available` false. */
+  apple: AppleEngine
   /** The state changed (sent as the `changed` event). */
   changed(state: DictationState): void
   /** Dictation `id`'s tentative text so far (the `partial` event). */
@@ -37,10 +37,10 @@ export interface Dictation {
   audio(id: string, pcm: Float32Array): void
   finish(id: string): Promise<{ text: string }>
   cancel(id: string): void
+  /** The window's page was replaced (a reload, a crash): the dictation it ran is dropped, else every next start is `busy`. */
+  windowReloaded(): void
   dispose(): void
 }
-
-const NO_APPLE: AppleSpeechStatus = { available: false, locales: [] }
 
 /** The one dictation running: its engine session once started, the audio heard before that. */
 interface Active {
@@ -57,31 +57,17 @@ interface Active {
  * - The engine is `defaultEngine(settings.engine, apple.available)`; the language `effectiveLanguage` of the settings'.
  * - One dictation at a time: `start` while another runs rejects `busy`.
  * - A downloaded model starts only when ready: absent, downloading or failed reject `model-missing`, damaged
- *   `model-damaged`; an engine that is not there (its factory threw) rejects `engine-failed`.
+ *   `model-damaged`; Apple Speech picked but gone rejects `engine-failed`.
  * - Audio sent while the engine starts is kept and fed once it takes audio. A cancel during the start stops it.
  * - `finish` resolves with the trimmed text, '' when nothing was heard: the composer says "No speech heard".
  * - `changed` goes out whenever the state differs from the last one sent: a store or Apple Speech change, the settings.
  */
 export function createDictation(host: DictationHost): Dictation {
-  const make = <T>(what: string, factory: () => T): T | undefined => {
-    try {
-      return factory()
-    } catch (err) {
-      host.log(`Dictation: ${what} is unavailable: ${message(err)}`)
-      return undefined
-    }
-  }
-  const store = make('the model store', host.makeStore)
-  const local = store && make('the local engine', () => host.makeLocal(store))
-  const apple = make('Apple Speech', host.makeApple)
-
-  const unavailable: ModelStatus = { state: 'failed', error: 'Downloaded models are not available in this build.' }
-  const models = (): Record<SpeechModelId, ModelStatus> =>
-    store?.status() ?? (Object.fromEntries(SPEECH_MODEL_IDS.map((id) => [id, unavailable])) as Record<SpeechModelId, ModelStatus>)
+  const { store, local, apple } = host
 
   const state = (): DictationState => {
-    const appleStatus = apple?.status() ?? NO_APPLE
-    return { apple: appleStatus, models: models(), engine: defaultEngine(host.settings().engine, appleStatus.available) }
+    const appleStatus = apple.status()
+    return { apple: appleStatus, models: store.status(), engine: defaultEngine(host.settings().engine, appleStatus.available) }
   }
 
   let sent = ''
@@ -92,9 +78,9 @@ export function createDictation(host: DictationHost): Dictation {
     sent = json
     host.changed(now)
   }
-  const offs = [store?.onChange(update), apple?.onChange(update), host.onSettingsChange(update)]
+  const offs = [store.onChange(update), apple.onChange(update), host.onSettingsChange(update)]
   sent = JSON.stringify(state())
-  void apple?.refresh().then(update, (err: unknown) => host.log(`Dictation: Apple Speech could not be read: ${message(err)}`))
+  void apple.refresh().then(update, (err: unknown) => host.log(`Dictation: Apple Speech could not be read: ${errorMessage(err)}`))
 
   let active: Active | undefined
 
@@ -105,22 +91,21 @@ export function createDictation(host: DictationHost): Dictation {
       if (active === run && !run.done) host.partial(run.id, text)
     }
     if (run.engine === 'apple') {
-      const status = apple?.status()
-      if (!apple || !status?.available) throw dictationError('engine-failed')
+      const status = apple.status()
+      if (!status.available) throw dictationError('engine-failed')
       const language = effectiveLanguage('apple', settings.language, status.locales, status.systemLocale)
       return apple.start({ language, onPartial })
     }
-    const status = models()[run.engine]
+    const status = store.status()[run.engine]
     if (status.state === 'damaged') throw dictationError('model-damaged')
     if (status.state !== 'ready') throw dictationError('model-missing')
-    if (!local) throw dictationError('engine-failed')
     return local.start(run.engine, { language: effectiveLanguage(run.engine, settings.language, []), onPartial })
   }
 
   /** An engine's rejection as a dictation error: its own code, else `engine-failed` (the cause logged). */
   const asDictationError = (err: unknown) => {
-    if (message(err).includes(DICTATION_ERROR_PREFIX)) return err
-    host.log(`Dictation: the engine failed: ${message(err)}`)
+    if (errorMessage(err).includes(DICTATION_ERROR_PREFIX)) return err
+    host.log(`Dictation: the engine failed: ${errorMessage(err)}`)
     return dictationError('engine-failed')
   }
 
@@ -134,16 +119,16 @@ export function createDictation(host: DictationHost): Dictation {
     state,
 
     async download(model) {
-      if (!store) throw dictationError('engine-failed')
       // The download runs on: its progress, its end and a failure reach the page as `changed`.
-      store.download(model).catch((err: unknown) => host.log(`Dictation: the download of ${model} failed: ${message(err)}`))
+      store.download(model).catch((err: unknown) => host.log(`Dictation: the download of ${model} failed: ${errorMessage(err)}`))
     },
 
-    cancelDownload: (model) => store?.cancel(model),
+    cancelDownload: (model) => store.cancel(model),
 
     async remove(model) {
-      if (!store) throw dictationError('engine-failed')
       if (active?.engine === model) stop(active)
+      // The utility process keeps the last model loaded (5 idle minutes), and Windows deletes no file still open.
+      if (!active) local.dispose()
       await store.remove(model)
     },
 
@@ -197,14 +182,16 @@ export function createDictation(host: DictationHost): Dictation {
       if (active?.id === id) stop(active)
     },
 
+    windowReloaded() {
+      if (active) stop(active)
+    },
+
     dispose() {
       if (active) stop(active)
-      for (const off of offs) off?.()
-      for (const id of SPEECH_MODEL_IDS) if (store?.status()[id].state === 'downloading') store.cancel(id)
-      local?.dispose()
-      apple?.dispose()
+      for (const off of offs) off()
+      for (const id of SPEECH_MODEL_IDS) if (store.status()[id].state === 'downloading') store.cancel(id)
+      local.dispose()
+      apple.dispose()
     }
   }
 }
-
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err))

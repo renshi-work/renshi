@@ -379,6 +379,7 @@ async function createWindow({ hidden = false } = {}) {
     appPageClosed()
     resultPages.revokeAll()
     manager?.windowReloaded()
+    dictation.windowReloaded()
   })
 
   const devServer = process.env.ELECTRON_RENDERER_URL
@@ -590,12 +591,13 @@ const tracesOnQuit = quitFlush(tracing, () => app.quit())
 app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
 
 /** Dictation into the message box (features/dictation): the models in the data folder, Apple Speech, the one dictation running. */
+const speechModels = createModelStore({ dir: join(app.getPath('userData'), 'speech', 'models') })
 const dictation = createDictation({
   settings: () => getSettings().dictation,
   onSettingsChange: (listener) => onSettingsChange(listener),
-  makeStore: () => createModelStore({ dir: join(app.getPath('userData'), 'speech', 'models') }),
-  makeLocal: (store) => createLocalEngine({ store, mainDir: import.meta.dirname }),
-  makeApple: () => createAppleEngine({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), packaged: app.isPackaged }),
+  store: speechModels,
+  local: createLocalEngine({ store: speechModels, mainDir: import.meta.dirname }),
+  apple: createAppleEngine({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), packaged: app.isPackaged }),
   changed: (state) => events.dictation.changed({ state }),
   partial: (id, text) => events.dictation.partial({ id, text }),
   log: (message) => appLog.error('main', message)

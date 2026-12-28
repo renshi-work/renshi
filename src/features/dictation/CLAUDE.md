@@ -26,8 +26,9 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
   engine starts is kept and fed once it takes audio; a cancel then stops the session as it comes. Partials go out only
   while the dictation runs. `finish` resolves with the trimmed text, `''` when nothing was heard: the composer shows
   "No speech heard" (not a rejection). An engine's rejection keeps its code, anything else is `engine-failed`, logged.
-- The factories (`createModelStore`, `createLocalEngine`, `createAppleEngine`) are called through the host: one that
-  throws leaves its part unavailable (logged once): no Apple Speech, every model `failed`.
+- The host gives it the store and both engines (`createModelStore`, `createLocalEngine`, `createAppleEngine`, none of
+  which throws: off macOS 26 Apple Speech is there but `available: false`). A reload of the window drops the dictation
+  its page ran (`windowReloaded`), and a model is deleted with the local engine unloaded (Windows keeps an open file).
 - `dictationHandlers` is main's side of the contract; the microphone's leave is `src/main/shell/microphone.ts` (macOS
   asks; Windows and Linux count as granted). `src/main/index.ts` wires it: models in the data folder's `speech/models`,
   disposed at quit (downloads cancelled, their partial files kept).

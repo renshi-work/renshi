@@ -17,7 +17,7 @@ function fakeSession(text = 'hello world ') {
   return { session, fed, cancelled: () => cancelled }
 }
 
-function setup(options: { apple?: Partial<AppleSpeechStatus>; models?: Partial<Record<SpeechModelId, ModelStatus>>; settings?: Partial<DictationSettings>; throws?: Array<'store' | 'local' | 'apple'> } = {}) {
+function setup(options: { apple?: Partial<AppleSpeechStatus>; models?: Partial<Record<SpeechModelId, ModelStatus>>; settings?: Partial<DictationSettings> } = {}) {
   let settings: DictationSettings = { ...DEFAULT_DICTATION, ...options.settings }
   const settingsListeners: Array<() => void> = []
   const storeListeners: Array<() => void> = []
@@ -65,22 +65,12 @@ function setup(options: { apple?: Partial<AppleSpeechStatus>; models?: Partial<R
   const changed: DictationState[] = []
   const partials: Array<{ id: string; text: string }> = []
   const logs: string[] = []
-  const throws = options.throws ?? []
   const host: DictationHost = {
     settings: () => settings,
     onSettingsChange: (l) => (settingsListeners.push(l), () => {}),
-    makeStore: () => {
-      if (throws.includes('store')) throw new Error('createModelStore: not implemented yet')
-      return store
-    },
-    makeLocal: () => {
-      if (throws.includes('local')) throw new Error('createLocalEngine: not implemented yet')
-      return local
-    },
-    makeApple: () => {
-      if (throws.includes('apple')) throw new Error('createAppleEngine: not implemented yet')
-      return apple
-    },
+    store,
+    local,
+    apple,
     changed: (s) => changed.push(s),
     partial: (id, text) => partials.push({ id, text }),
     log: (m) => logs.push(m)
@@ -147,20 +137,6 @@ describe('createDictation: the state', () => {
     expect(t.changed.length).toBe(count)
   })
 
-  it('tolerates factories that throw: logs each once, Apple Speech unavailable, models failed', async () => {
-    const t = setup({ throws: ['store', 'apple'] })
-    expect(t.logs).toHaveLength(2)
-    const state = t.dictation.state()
-    expect(state.apple.available).toBe(false)
-    expect(state.models['parakeet-tdt-0.6b-v3'].state).toBe('failed')
-    expect(await codeOf(t.dictation.start('d1'))).toBe('model-missing')
-    expect(await codeOf(t.dictation.download('canary-180m-flash'))).toBe('engine-failed')
-  })
-
-  it('a missing local engine rejects engine-failed for a ready model', async () => {
-    const t = setup({ throws: ['local'], models: { 'parakeet-tdt-0.6b-v3': { state: 'ready' } } })
-    expect(await codeOf(t.dictation.start('d1'))).toBe('engine-failed')
-  })
 })
 
 describe('createDictation: a dictation', () => {
@@ -273,13 +249,31 @@ describe('createDictation: a dictation', () => {
     expect(await codeOf(t.dictation.finish('nope'))).toBe('engine-failed')
   })
 
+  it('a reload of the window drops the dictation its page ran: the next one is not busy', async () => {
+    const t = setup({ apple: APPLE })
+    const session = t.nextSession()
+    await t.dictation.start('d1')
+    t.dictation.windowReloaded()
+    expect(session.cancelled()).toBe(true)
+    expect(await codeOf(t.dictation.start('d2'))).toBe('resolved')
+  })
+
+  it('removing a model unloads the local engine first, unless another dictation runs', async () => {
+    const t = setup({ models: { 'parakeet-tdt-0.6b-v3': { state: 'ready' } } })
+    await t.dictation.remove('canary-180m-flash')
+    expect(t.calls).toEqual(['local dispose', 'remove canary-180m-flash'])
+    await t.dictation.start('d1')
+    await t.dictation.remove('canary-180m-flash')
+    expect(t.calls.slice(2)).toEqual(['remove canary-180m-flash'])
+  })
+
   it('removing the model in use stops its dictation; dispose cancels downloads and the engines', async () => {
     const t = setup({ models: { 'parakeet-tdt-0.6b-v3': { state: 'ready' }, 'canary-180m-flash': { state: 'downloading', received: 1, total: 9 } } })
     const session = t.nextSession()
     await t.dictation.start('d1')
     await t.dictation.remove('parakeet-tdt-0.6b-v3')
     expect(session.cancelled()).toBe(true)
-    expect(t.calls).toContain('remove parakeet-tdt-0.6b-v3')
+    expect(t.calls).toEqual(expect.arrayContaining(['local dispose', 'remove parakeet-tdt-0.6b-v3']))
     t.dictation.dispose()
     expect(t.calls).toEqual(expect.arrayContaining(['cancel canary-180m-flash', 'local dispose', 'apple dispose']))
   })
