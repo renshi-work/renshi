@@ -5,9 +5,12 @@
 // (prebuilds/<platform>-<arch>/), and the Windows ones alone are ~58 MB (.node + .pdb). Each
 // app keeps only its own. It also makes spawn-helper executable: the darwin-x64 one comes
 // without the bit in node-pty 1.1.0, and without it every terminal fails on Intel Macs
-// ("posix_spawnp failed"). Last, it writes THIRD-PARTY-NOTICES.txt next to LICENSE (third-party-notices.cjs).
+// ("posix_spawnp failed"). It does the same for dictation's native packages (keepNativePackages), and on macOS
+// checks that the Apple Speech helper is in. Last, it writes
+// THIRD-PARTY-NOTICES.txt next to LICENSE (third-party-notices.cjs).
 const { chmodSync, existsSync, readdirSync, rmSync, statSync } = require('node:fs')
 const { join } = require('node:path')
+const { keepNativePackages } = require('./native-packages.cjs')
 const { writeThirdPartyNotices } = require('./third-party-notices.cjs')
 
 // builder-util's `Arch` enum.
@@ -68,8 +71,22 @@ exports.default = async function afterPack(context) {
     throw new Error('after-pack: node-pty was not compiled for Linux; build with -c.npmRebuild=true (pnpm dist:linux)')
   }
 
-  // The dependencies' licenses and notices, readable outside app.asar (third-party-notices.cjs).
+  // Dictation's Apple Speech helper (electron-builder.yml mac.extraResources), built in `pnpm build` only where the
+  // macOS 26 SDK is: a mac build without it would quietly have no Apple Speech.
+  if (platform === 'darwin') {
+    const helper = join(resourcesDir(context), 'apple-speech', 'renshi-apple-speech')
+    if (!existsSync(helper)) {
+      throw new Error('after-pack: no Apple Speech helper; build it with `node scripts/build-apple-speech.mjs --required` (Xcode 26)')
+    }
+    chmodSync(helper, 0o755)
+  }
+
+  // transcribe-cpp's and koffi's native packages: the packed platform/arch's only (native-packages.cjs).
   const projectDir = context.packager.projectDir
+  const native = keepNativePackages({ unpacked: join(resourcesDir(context), 'app.asar.unpacked', 'node_modules'), projectDir, platform, arch })
+  console.log(`  • native packages  kept=${native.kept.join(',') || 'none'} fetched=${native.fetched.join(',') || 'none'}`)
+
+  // The dependencies' licenses and notices, readable outside app.asar (third-party-notices.cjs).
   const electronVersion = require(require.resolve('electron/package.json', { paths: [projectDir] })).version
   const count = writeThirdPartyNotices({ resourcesDir: resourcesDir(context), projectDir, electronVersion })
   console.log(`  • wrote THIRD-PARTY-NOTICES.txt  packages=${count}`)

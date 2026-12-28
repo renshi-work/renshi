@@ -1,6 +1,8 @@
 node_modules
 out
 dist
+# The Apple Speech helper, built by scripts/build-apple-speech.mjs
+native/apple-speech/build/
 .DS_Store
 *.log
 

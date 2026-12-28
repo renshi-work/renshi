@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import { LEVEL_BARS, type DictationController, type DictationSnapshot } from './controller'
 import { languageName } from './popovers'
+import { useDictationState } from './use-dictation-state'
 
 /** Bars under `@sm` (the composer's container): the newest ones. */
 const NARROW_BARS = 8
@@ -50,7 +51,8 @@ function Elapsed({ since }: { since: number }) {
  * pack, a spinner and a few words take the level's place; × stays.
  */
 export function DictationPill({ controller, snapshot }: { controller: DictationController | null; snapshot: DictationSnapshot }) {
-  const { phase, ready, since, state } = snapshot
+  const { phase, ready, since } = snapshot
+  const state = useDictationState()
   if (!controller || (phase !== 'listening' && phase !== 'transcribing')) return null
   const pack = state?.apple.pack
   const busy =

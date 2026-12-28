@@ -60,10 +60,14 @@ export function errorPopover(message: string, state: DictationState | null): Pop
   const engine = state?.engine
   switch (code) {
     case 'model-missing':
-    case 'model-damaged':
+    case 'model-damaged': {
+      // Main says missing while the model downloads too: the gate tells which.
+      const gate = state && modelGate(state)
+      if (gate) return gate.popover
       return engine && engine !== 'apple'
         ? { kind: 'model', model: engine, canDownload: !state?.apple.available }
         : { kind: 'failed', message: 'The voice model is not on this computer.' }
+    }
     case 'pack-failed':
       return { kind: 'pack-failed', locale: state?.apple.pack?.locale ?? state?.apple.systemLocale }
     case 'no-speech':

@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
 import { bundleServerHost, HOST_BUNDLE, SCHEMA_BUNDLE } from './src/features/apps/main/server/host-bundle'
 import { appFrameKit } from './src/features/apps/main/frame-bundle'
+import { bundleDictationHost, DICTATION_HOST } from './src/features/dictation/main/engines/local/host-bundle'
 import { devWindowHtml } from './src/main/shell/window-csp'
 
 /**
@@ -28,13 +29,30 @@ function appServerHost(): Plugin {
   }
 }
 
+/**
+ * The dictation host (`src/features/dictation/main/engines/local/host-entry.ts`): the utility process that runs
+ * transcribe-cpp, one self-contained file next to main's index.js, unpacked from the asar (electron-builder.yml) with
+ * transcribe-cpp and koffi so their native libraries load from real files.
+ */
+function dictationHost(): Plugin {
+  return {
+    name: 'renshi:dictation-host',
+    apply: 'build',
+    async generateBundle() {
+      const { code, files } = await bundleDictationHost(resolve(__dirname, 'src/features/dictation/main/engines/local/host-entry.ts'))
+      for (const file of files) this.addWatchFile(file)
+      this.emitFile({ type: 'asset', fileName: DICTATION_HOST, source: code })
+    }
+  }
+}
+
 /** The window's CSP keeps inline script out (src/main/shell/window-csp.ts); the dev server's page lets React Refresh's in. */
 function devWindowCsp(): Plugin {
   return { name: 'renshi:dev-window-csp', apply: 'serve', transformIndexHtml: { order: 'pre', handler: devWindowHtml } }
 }
 
 export default defineConfig({
-  main: { plugins: [appServerHost()] },
+  main: { plugins: [appServerHost(), dictationHost()] },
   preload: {
     build: {
       // A sandboxed preload can only require `electron`: Sentry's preload is bundled in, and so would be `diff` (behind

@@ -16,30 +16,65 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
 - The renderer records the microphone (16 kHz mono float32) and sends it with `audio`; the text comes back as
   `partial` events (tentative, muted at the caret) and `finish`'s result (the accurate text, which replaces them).
 
-## The key
+## The orchestrator (main)
 
-`SHORTCUTS.dictate` (⌘⇧D, Ctrl+Shift+D). A menu accelerator hears no release, so `main/keys.ts` watches every
-contents' `before-input-event` (the window, its frames, the browsers' pages), prevents the key and sends `dictate`
-commands: `down` once a press, `up` with how long it was held (the letter's release, a modifier's, or the window's
-blur). The Chat menu's item and the palette send `toggle`. Dispatch posts them to the chat pane only on the session's
-screen; `SessionView` hands them to the active `Chat`. `renderer/press.ts` reads them by `shortcutMode`.
+- `createDictation` (`main/dictation.ts`, its host `DictationHost`) holds the `DictationState`: Apple Speech's status, the
+  models', and the engine in use, `defaultEngine(settings.engine, apple.available)`. It sends `changed` whenever the state
+  differs from the last one sent (the store's or Apple's `onChange`, a settings change).
+- One dictation at a time (`busy`). `start` takes the engine in use and `effectiveLanguage` of the settings' language; a
+  model that is not ready rejects `model-missing` (absent, downloading, failed) or `model-damaged`. Audio sent while the
+  engine starts is kept and fed once it takes audio; a cancel then stops the session as it comes. Partials go out only
+  while the dictation runs. `finish` resolves with the trimmed text, `''` when nothing was heard: the composer shows
+  "No speech heard" (not a rejection). An engine's rejection keeps its code, anything else is `engine-failed`, logged.
+- The factories (`createModelStore`, `createLocalEngine`, `createAppleEngine`) are called through the host: one that
+  throws leaves its part unavailable (logged once): no Apple Speech, every model `failed`.
+- `dictationHandlers` is main's side of the contract; the microphone's leave is `src/main/shell/microphone.ts` (macOS
+  asks; Windows and Linux count as granted). `src/main/index.ts` wires it: models in the data folder's `speech/models`,
+  disposed at quit (downloads cancelled, their partial files kept).
 
-## The renderer: the message box
+## The message box and the key
 
-- `renderer/controller.ts`, `DictationController`, one per `Chat` (`useDictation`), plain code over `DictationPorts`
-  (tested on a fake main): `idle` → `opening` (main's state, the macOS prompt, the microphone and `start` together;
-  audio said while the engine loads waits for it) → `listening` → `transcribing` (`finish`) → the words land → `idle`;
-  `waiting` while a model downloads (listening starts by itself once it is in). Enter or Send while dictating
-  (`submit`) holds the send: `sendRequest` tells `Chat`, which sends after the render that has the words. Esc and ×
-  cancel both. A chat hidden while listening finishes.
-- What the mic says (first use, downloads, errors) is one popover on it: `renderer/popovers.ts` (`modelGate`:
-  decided 11, no download offered on macOS 26; `errorPopover` reads `dictationErrorCode`), drawn by `DictationPopover`.
-- `renderer/recorder.ts`: `getUserMedia` (Settings' microphone, else the default), the AudioWorklet
-  `renderer/pcm-worklet.ts` (`renderer/resample.ts`: downmix, 16 kHz, ~100 ms chunks, the level); a device gone is 4d:
-  what was heard still lands.
-- `renderer/tentative.ts` (`DictationTextExtension`, in `MessageEditor`): the tentative words are a widget decoration
-  at the caret, never in the draft (not saved, sent or undone), a selection hidden under them; `landText` puts the final
-  words in their place as one undoable edit, spaced as typed, tinted a second (`dictation-landed`, `tiptap.css`).
-- `MicButton` (the toolbar, after the context ring) and `DictationPill` (above the box at its right, over the chat's
-  end: the level on its own subscription, the time, × and ✓). Settings → Voice is page `voice` (`VOICE_SETTINGS_PAGE`).
-- Telemetry: `dictation_started` (`via`, `engine`), `dictation_finished` (`outcome`, `sent`), never the words.
+The mic, its widget and popovers, the tentative words, Enter while listening, ⌘⇧D: `renderer/CLAUDE.md`.
+
+## Settings → Voice (renderer)
+
+- `voiceSettingsPage` (`renderer/settings.ts`, page id `voice` after Keyboard shortcuts) and its search rows. The words
+  are `renderer/voice-words.ts` (tested): each model's grey line starts with its status ("On this Mac · 740 MB · …"),
+  the Language row's options (Apple Speech: the system language first; a model that detects: "Detect automatically";
+  a one-language model: disabled, with why).
+- `VoiceModelList`: one radio per row and one 28 px slot (⋯ with Delete, download, a ring that cancels, a red arrow for
+  damaged or failed, nothing for Apple Speech). Picking a model not on this computer starts its download.
+- `MicrophoneControl`: "System default" and what is plugged in, with a level meter (`use-mic-level.ts`). The system is
+  asked for the microphone only when the list opens or Test is pressed, never on opening the page.
+- `Settings.dictation` is `userOnly` for the agent (`access.ts`): the microphone and the downloads are the user's.
+
+## Downloaded models and the local engine
+
+- `main/models/store.ts`: a model downloads to `<file>.part` (resumed with an HTTP Range), is checked against its
+  pinned size and SHA-256, renamed, then vouched for by `<file>.verified` (a launch compares sizes, never re-hashes).
+  Silero VAD comes with the first model. `download` resolves when ready or cancelled, rejects when it failed.
+- `main/engines/local/`: `createLocalEngine({ store, mainDir })` forks `out/main/dictation-host.cjs` (`host-entry.ts`,
+  bundled by electron.vite.config.ts) as a `utilityProcess`, from `app.asar.unpacked`; messages: `protocol.ts`. The
+  model stays loaded until 5 idle minutes. Live text: Silero scores each 32 ms frame, a half-second pause closes a
+  phrase, transcribed alone; the open phrase is previewed each second (`audio.ts`, `host.ts`). `finish` is one pass
+  over the whole recording, cut at the best pauses into pieces of at most 30 s. First load on Apple Silicon: ~5 s.
+- Packaging: transcribe-cpp, `@transcribe-cpp/*`, koffi and `@koromix/*` are unpacked; `scripts/native-packages.cjs`
+  keeps the packed arch's and fetches it when the runner has another's. No Windows arm64 build exists: the engine
+  fails there with `engine-failed`. Windows needs the Visual C++ 2015–2022 redistributable ≥ 14.40 (older ones crash
+  in `std::mutex` at backend init); the installer does not bring it yet.
+
+## Apple Speech (`main/engines/apple/`)
+
+- The helper: `native/apple-speech/main.swift`, `SpeechAnalyzer` + `SpeechTranscriber` (volatile and fast results),
+  `AssetInventory` for the speech pack. `scripts/build-apple-speech.mjs` builds it (universal, macOS 26 SDK) into
+  `native/apple-speech/build/` before `pnpm dev` / `pnpm build`; elsewhere, or with an older Xcode, it skips and Apple
+  Speech is unavailable. Packaged: `Resources/apple-speech/` (`electron-builder.yml`), required by
+  `scripts/after-pack.cjs` on macOS; release and CI select Xcode 26.
+- Protocol (`protocol.ts`): `status` prints one JSON line (locales, installed, system locale); `transcribe <locale>`
+  prints `locale`, `pack` progress, `ready`, `partial` (the whole tentative text), and after stdin's EOF `final`, or
+  `error`. stdin is raw 16 kHz mono float32 PCM; cancel = kill. One process per dictation (~0.15 s to `ready`).
+- `speech.ts` (`createAppleSpeech`, tested against `main/engines/apple/testing/fake-helper.mjs`): `start` resolves
+  once the helper listens (after the pack, shown in `status().pack`); `locale.ts` turns `fr` into `fr-BE` (the
+  system's) or `fr-FR`.
+- No permission of its own: the renderer has the microphone; SpeechAnalyzer asks for no speech recognition prompt
+  (tried as the child of a launched Electron app without `NSSpeechRecognitionUsageDescription`).

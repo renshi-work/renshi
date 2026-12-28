@@ -23,7 +23,7 @@ const NO_APPLE = (status: ModelStatus): DictationState => ({ apple: { available:
 /** A fake main, microphone and message box, recording what the controller did. */
 function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings = DEFAULT_DICTATION as DictationSettings } = {}) {
   const log: string[] = []
-  const handlers: { partial?: (p: { id: string; text: string }) => void; changed?: (p: { state: DictationState }) => void } = {}
+  const handlers: { partial?: (p: { id: string; text: string }) => void } = {}
   const finish = deferred<{ text: string }>()
   let start = Promise.resolve()
   let recordError: unknown = null
@@ -42,13 +42,20 @@ function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings
     audio: (_id: string, pcm: Float32Array) => void audio.push(pcm),
     finish: (id: string) => (log.push(`finish ${id}`), finish.promise),
     cancel: (id: string) => void log.push(`cancel ${id}`),
-    on: (event: 'partial' | 'changed', cb: never) => {
+    on: (event: 'partial', cb: never) => {
       handlers[event] = cb
       return () => {}
     }
   } as unknown as DictationClient
+  // `useDictationState`'s store, as main's `changed` events fill it.
+  let live: DictationState | null = null
+  const stateListeners = new Set<() => void>()
   const ports: DictationPorts = {
     client,
+    state: {
+      get: () => live,
+      subscribe: (cb) => (stateListeners.add(cb), () => void stateListeners.delete(cb))
+    },
     record: async (options) => {
       if (recordError) throw recordError
       mic = options
@@ -77,7 +84,10 @@ function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings
     phase: () => c.getSnapshot().phase,
     popover: () => c.getSnapshot().popover,
     partial: (text: string, id = 'd1') => handlers.partial?.({ id, text }),
-    changed: (next: DictationState) => handlers.changed?.({ state: next }),
+    changed: (next: DictationState) => {
+      live = next
+      for (const cb of stateListeners) cb()
+    },
     chunk: (n = 1) => mic?.onChunk(new Float32Array(n), 0.5),
     lose: () => mic?.onLost(),
     startWith: (p: Promise<void>) => (start = p),
@@ -110,7 +120,7 @@ describe('DictationController: idle → listening → transcribing → landed', 
     ])
   })
 
-  it('keeps what is said while the engine starts, and sends it once it takes audio', async () => {
+  it('sends audio at once while the engine starts (main keeps it), and says when it takes audio', async () => {
     const t = setup()
     const start = deferred<void>()
     t.startWith(start.promise)
@@ -119,10 +129,9 @@ describe('DictationController: idle → listening → transcribing → landed', 
     expect(t.c.getSnapshot()).toMatchObject({ phase: 'listening', ready: false })
     t.chunk()
     t.chunk()
-    expect(t.audio).toHaveLength(0)
+    expect(t.audio).toHaveLength(2)
     start.resolve()
     await flush()
-    expect(t.audio).toHaveLength(2)
     expect(t.c.getSnapshot().ready).toBe(true)
   })
 

@@ -34,6 +34,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
+import { createAppleEngine, createDictation, createDictationKeys, createLocalEngine, createModelStore, dictationHandlers } from '../features/dictation/main'
+import { microphone } from './shell/microphone'
 import { chatgptSkillsHandlers, createChatgptSkills } from '../features/skills/main'
 import { setChatgptSkills } from './sessions/skills'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
@@ -102,7 +104,6 @@ import { redactPaths, type RedactRoots } from './telemetry/app-log'
 import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
-import { createDictationKeys } from '../features/dictation/main'
 import { SHORTCUTS } from '../shared/core/shortcuts'
 
 // A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
@@ -481,7 +482,8 @@ const events = {
   interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
   tracing: emitter(CONTRACTS.tracing, sendEvent),
-  chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent)
+  chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent),
+  dictation: emitter(CONTRACTS.dictation, sendEvent)
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -586,6 +588,19 @@ const tracing = createTracing({
 // What is ready leaves before Renshi quits, 2 s at most, once the quit is settled (will-quit: after the unsaved files).
 const tracesOnQuit = quitFlush(tracing, () => app.quit())
 app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
+
+/** Dictation into the message box (features/dictation): the models in the data folder, Apple Speech, the one dictation running. */
+const dictation = createDictation({
+  settings: () => getSettings().dictation,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  makeStore: () => createModelStore({ dir: join(app.getPath('userData'), 'speech', 'models') }),
+  makeLocal: (store) => createLocalEngine({ store, mainDir: import.meta.dirname }),
+  makeApple: () => createAppleEngine({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), packaged: app.isPackaged }),
+  changed: (state) => events.dictation.changed({ state }),
+  partial: (id, text) => events.dictation.partial({ id, text }),
+  log: (message) => appLog.error('main', message)
+})
+app.on('will-quit', () => dictation.dispose())
 
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
@@ -840,6 +855,7 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.tracing, tracingHandlers(tracing))
+  contracts.implement(CONTRACTS.dictation, dictationHandlers(dictation, microphone))
   contracts.implement(CONTRACTS.chatgptSkills, chatgptSkillsHandlers(chatgptSkills))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(

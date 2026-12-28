@@ -9,6 +9,7 @@ import { SHORTCUTS } from '../../../shared/core/shortcuts'
 import type { DictationController, DictationSnapshot } from './controller'
 import { DictationPopover } from './DictationPopover'
 import { megabytes } from './popovers'
+import { useDictationState } from './use-dictation-state'
 import type { ShortcutMode } from './press'
 
 /** What the tooltip adds after the key, by Settings → Voice's shortcut mode (5b). */
@@ -21,7 +22,8 @@ const MODE_NOTE: Record<ShortcutMode, string | null> = { auto: 'tap, or hold to 
  */
 export function MicButton({ controller, snapshot, mode }: { controller: DictationController | null; snapshot: DictationSnapshot; mode: ShortcutMode }) {
   const [tip, setTip] = useState(false)
-  const { phase, popover, blocked, state } = snapshot
+  const { phase, popover, blocked } = snapshot
+  const state = useDictationState()
   const listening = phase === 'opening' || phase === 'listening'
   const keys = shortcutLabel(SHORTCUTS.dictate.keys)
   const downloading = phase === 'waiting' && state && state.engine !== 'apple' ? state.models[state.engine] : undefined

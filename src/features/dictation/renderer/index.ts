@@ -8,3 +8,5 @@ export { useDictation } from './use-dictation'
 
 /** Settings → Voice's page id (its page: Settings' registry, `settings/page-ids.ts`). */
 export const VOICE_SETTINGS_PAGE = 'voice'
+export { useDictationState } from './use-dictation-state'
+export { voiceSettingRows, voiceSettingsPage } from './settings'

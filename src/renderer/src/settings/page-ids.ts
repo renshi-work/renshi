@@ -10,6 +10,7 @@ export const STATIC_SETTINGS_PAGES = [
   'notifications',
   'appearance',
   'shortcuts',
+  'voice',
   'models',
   'git',
   // Holds the Downloads rows too: the old `downloads` page id lands here (settingsPage).

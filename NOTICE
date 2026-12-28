@@ -6,3 +6,19 @@ The pr skill (.agents/skills/pr/) includes material adapted from HumanLayer's sh
 
   HumanLayer
   Copyright 2025-2026 QueryTale, Inc. d/b/a HumanLayer
+
+Dictation can download speech models from Hugging Face (handy-computer's GGUF conversions); they are not shipped with
+Renshi and are run on the user's computer by transcribe.cpp. Each is used under its own license:
+
+  Parakeet TDT 0.6B v3 (nvidia/parakeet-tdt-0.6b-v3) and Canary 180M Flash (nvidia/canary-180m-flash),
+  by NVIDIA Corporation, licensed under the Creative Commons Attribution 4.0 International License
+  (https://creativecommons.org/licenses/by/4.0/). Converted to GGUF and quantized (Q8_0) by handy-computer
+  (https://huggingface.co/handy-computer).
+
+  Parakeet Unified English 0.6B, by NVIDIA Corporation, licensed under the NVIDIA Open Model License
+  (https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). Converted to GGUF by
+  handy-computer.
+
+  Cohere Transcribe 2 Nano, by Cohere, licensed under the Apache License 2.0. Converted to GGUF by handy-computer.
+
+  Silero VAD v6.2, by Silero Team, licensed under the MIT License. Converted to GGUF by handy-computer.

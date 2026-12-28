@@ -20,20 +20,20 @@ export interface DictationSnapshot {
   phase: DictationPhase
   /** When listening began (the ports' clock). */
   since: number
-  /** The engine takes audio. */
+  /** The engine takes audio (`start` resolved: a first model load takes ~5 s, a speech pack longer). */
   ready: boolean
   popover: Popover | null
   /** Enter or Send while listening: the message goes once the words land (3d–3g). */
   heldSend: boolean
   /** The system refuses the microphone: the mic draws its off icon in red (1e). */
   blocked: boolean
-  /** Main's last word: the downloads' progress, the speech pack, the engine in use. */
-  state: DictationState | null
 }
 
 /** What the controller needs from the composer and the window. */
 export interface DictationPorts {
   client: DictationClient
+  /** Main's state, live (`useDictationState`'s store): the downloads, the speech pack, the engine in use. */
+  state: { get(): DictationState | null; subscribe(listener: () => void): () => void }
   record(options: RecordingOptions): Promise<Recording>
   /** The message box: the tentative words, the final words, or neither. */
   text: { show(text: string): void; land(text: string): void; clear(): void }
@@ -47,15 +47,13 @@ export interface DictationPorts {
   track(event: UiEvent): void
 }
 
-/** One dictation: its id with main, the microphone, the audio waiting for the engine. */
+/** One dictation: its id with main, the microphone. */
 interface Session {
   id: string
   recording: Recording | null
-  /** Resolves true once main's engine takes audio, false when it could not start. */
+  /** Resolves true once main's engine takes audio, false when it could not start. Audio goes to main meanwhile. */
   started: Promise<boolean>
   ready: boolean
-  /** Audio recorded before the engine was ready (a model loading, the speech pack), sent once it is. */
-  waiting: Float32Array[]
   finishing: boolean
   /** The microphone was let go. */
   stopped: boolean
@@ -63,12 +61,10 @@ interface Session {
   dead: boolean
 }
 
-/** Audio kept while the engine starts: ~30 s. */
-const MAX_WAITING = 300
 /** Bars of the level, the newest at the right. */
 export const LEVEL_BARS = 22
 
-const INITIAL: DictationSnapshot = { phase: 'idle', since: 0, ready: false, popover: null, heldSend: false, blocked: false, state: null }
+export const IDLE: DictationSnapshot = { phase: 'idle', since: 0, ready: false, popover: null, heldSend: false, blocked: false }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -77,7 +73,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * tested in Node; `useDictation` gives it the real client, the recorder and the message box.
  */
 export class DictationController {
-  private snapshot: DictationSnapshot = INITIAL
+  private snapshot: DictationSnapshot = IDLE
   private readonly listeners = new Set<() => void>()
   private levels: number[] = Array<number>(LEVEL_BARS).fill(0)
   private readonly levelListeners = new Set<() => void>()
@@ -94,7 +90,10 @@ export class DictationController {
         const s = this.session
         if (s && !s.dead && s.id === id) ports.text.show(text)
       }),
-      client.on('changed', ({ state }) => this.changed(state))
+      ports.state.subscribe(() => {
+        const state = ports.state.get()
+        if (state) this.changed(state)
+      })
     ]
     client
       .microphoneAccess()
@@ -238,11 +237,10 @@ export class DictationController {
     try {
       ;[state, access] = await Promise.all([client.get(), client.microphoneAccess()])
     } catch (err) {
-      if (this.stillOpening()) this.set({ phase: 'idle', popover: errorPopover(errorText(err), this.snapshot.state) })
+      if (this.stillOpening()) this.set({ phase: 'idle', popover: errorPopover(errorText(err), this.ports.state.get()) })
       return
     }
     if (!this.stillOpening()) return
-    this.set({ state })
     const gate = modelGate(state)
     if (gate) return this.set({ phase: gate.wait ? 'waiting' : 'idle', popover: gate.popover })
     if (access === 'denied' || access === 'restricted') return this.set({ phase: 'idle', blocked: true, popover: { kind: 'blocked' } })
@@ -258,22 +256,21 @@ export class DictationController {
 
   private stillOpening = () => !this.disposed && this.snapshot.phase === 'opening' && !this.session
 
-  /** The engine and the microphone together: what is said while the model loads is kept for it. */
+  /** The engine and the microphone together: main keeps what is said while the engine loads. */
   private async open(state: DictationState) {
     const { client } = this.ports
     const id = this.ports.newId()
-    const s: Session = { id, recording: null, started: Promise.resolve(false), ready: false, waiting: [], finishing: false, stopped: false, dead: false }
+    const s: Session = { id, recording: null, started: Promise.resolve(false), ready: false, finishing: false, stopped: false, dead: false }
     this.session = s
     s.started = client.start(id).then(
       () => {
         if (s.dead) return false
         s.ready = true
-        this.sendWaiting(s)
         if (this.session === s) this.set({ ready: true })
         return true
       },
       (err: unknown) => {
-        if (!s.dead) this.fail(s, errorPopover(errorText(err), this.snapshot.state ?? state))
+        if (!s.dead) this.fail(s, errorPopover(errorText(err), this.ports.state.get() ?? state))
         return false
       }
     )
@@ -303,15 +300,8 @@ export class DictationController {
     if (s.dead) return
     this.levels = [...this.levels.slice(1), level]
     this.emitLevels()
-    if (s.ready) this.ports.client.audio(s.id, pcm)
-    else {
-      s.waiting.push(pcm)
-      if (s.waiting.length > MAX_WAITING) s.waiting.shift()
-    }
-  }
-
-  private sendWaiting(s: Session) {
-    for (const pcm of s.waiting.splice(0)) this.ports.client.audio(s.id, pcm)
+    // From the first chunk: main keeps what comes before its engine takes audio (a model loading, the speech pack).
+    this.ports.client.audio(s.id, pcm)
   }
 
   /** The microphone went away: what was heard is finished and lands (4d). */
@@ -324,12 +314,11 @@ export class DictationController {
   private async complete(s: Session) {
     await this.stop(s)
     if (!(await s.started) || s.dead) return
-    this.sendWaiting(s)
     let text: string
     try {
       ;({ text } = await this.ports.client.finish(s.id))
     } catch (err) {
-      if (!s.dead) this.fail(s, errorPopover(errorText(err), this.snapshot.state))
+      if (!s.dead) this.fail(s, errorPopover(errorText(err), this.ports.state.get()))
       return
     }
     if (s.dead) return
@@ -356,7 +345,6 @@ export class DictationController {
 
   private end(s: Session) {
     s.dead = true
-    s.waiting = []
     if (this.session === s) this.session = null
     void this.stop(s)
   }
@@ -369,7 +357,6 @@ export class DictationController {
   }
 
   private changed(state: DictationState) {
-    this.set({ state })
     if (this.snapshot.phase !== 'waiting') return
     const gate = modelGate(state)
     if (!gate) {

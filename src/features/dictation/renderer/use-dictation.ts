@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { EditorView } from '@tiptap/pm/view'
 import { useSettings } from '@/hooks/use-settings'
 import { trackUi } from '@/lib/telemetry'
-import { DictationController, type DictationClient, type DictationSnapshot } from './controller'
+import { DictationController, IDLE, type DictationClient } from './controller'
 import type { DictateCommand } from './press'
 import { openRecording } from './recorder'
+import { dictationStateStore } from './use-dictation-state'
 import { clearTentative, landText, showTentative, unland } from './tentative'
 
 /** How long the landed words keep their tint (the CSS fades it meanwhile). */
 const LANDED_MS = 1200
 
-const IDLE: DictationSnapshot = { phase: 'idle', since: 0, ready: false, popover: null, heldSend: false, blocked: false, state: null }
 const noop = () => () => {}
 
 /**
@@ -44,6 +44,7 @@ export function useDictation({
     let tint: ReturnType<typeof setTimeout> | undefined
     const c = new DictationController({
       client,
+      state: dictationStateStore,
       record: openRecording,
       text: {
         show: (text) => showTentative(latest.current.view(), text),
