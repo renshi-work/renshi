@@ -14,7 +14,7 @@ import { artifactFileId, artifactFiles, renameArtifactFiles } from './artifact-f
 import { ArtifactFilePage, hasVersions } from './ArtifactFilePage'
 import { DeleteAgentArtifactDialog } from './DeleteAgentArtifactDialog'
 import { FolderSummary } from '@/workspace/list-tab/FolderSummary'
-import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, ListLayoutMenu, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { baseName, entryAt, type FoundItem, ItemMarks, ItemTree, HideListButton, ListSearch, type ListShape, type NameEditing, nameSelection, openPathOf, pathInFolder, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { commentsOf, isUnread, isUnresolved, refFor, renamedPath, sortAgentArtifacts } from './lib'
 import { AGENT_ARTIFACT_DRAG_TYPE, AGENT_ARTIFACT_PART_DRAG_TYPE } from '@/lib/artifacts'
@@ -536,7 +536,7 @@ export function ArtifactsPanel({
                 onDown={() => rail.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus()}
                 onEnter={() => found?.hits[0] && openHit(found.hits[0])}
               />
-              {!stacked && <ListLayoutMenu list="items" />}
+              {!stacked && <HideListButton list="items" />}
             </div>
             <ItemTree
               label="Artifacts"
