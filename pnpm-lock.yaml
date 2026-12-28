@@ -154,8 +154,8 @@ importers:
         specifier: 0.5.2
         version: 0.5.2
       cross-spawn:
-        specifier: 7.1.1
-        version: 7.1.1
+        specifier: 8.0.0
+        version: 8.0.0
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
@@ -3451,6 +3451,10 @@ packages:
   cross-spawn@7.1.1:
     resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
+
+  cross-spawn@8.0.0:
+    resolution: {integrity: sha512-2/KkEzBTPqb9q9+cS43hbAmkAeD9WDSNAwXbwJz4bRbntJnMpFamzCCDfhzgGIp8HnZ8dkSmhPpcHGWTGlqd3g==}
+    engines: {node: '>=22.13.0'}
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
@@ -9307,6 +9311,11 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
+
+  cross-spawn@8.0.0:
+    dependencies:
+      path-key: 4.0.0
+      shebang-command: 2.0.0
 
   csstype@3.2.4: {}
 
