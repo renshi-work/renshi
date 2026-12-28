@@ -21,6 +21,7 @@ export function useDocumentMedia({ editor, doc, imageSrc, add }: { editor: Edito
     add,
     onRefused: (reasons) => setNote((now) => addingRefused(now, reasons)),
     onBrought: (brought) => setNote((now) => pasteBrought(now, brought)),
+    keepsPasted: true,
     onSave: (web) => void save(web)
   }
   // Undone or taken out since, they are offered no more; nothing can be saved on a page that is read-only.

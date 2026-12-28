@@ -5,6 +5,7 @@ import { Plugin } from '@tiptap/pm/state'
 import { keepSpaces, markdownAddress, markdownTitle, oneLine } from './markdown-link'
 import { attributes, BlockMedia, InlineMedia, mediaFromHtml, mediaToHtml, type MediaNodeAttrs } from './markdown-media'
 import { LOADING_SRC, mediaView, type ResolveSrc } from './media-view'
+import { PASTING_ATTRIBUTE } from './pasted-pictures'
 
 /*
  * Images in markdown: `![alt](src)` is an inline node wherever it sits (alone on its line, in a sentence, in a
@@ -139,8 +140,8 @@ export const MarkdownImage = Image.extend<MarkdownImageOptions>({
     return [
       new Plugin({
         props: {
-          // Another page's `data:` image would put all its bytes in the file.
-          transformPastedHTML: (html) => html.replace(IMG_TAG, (tag) => (/\ssrc\s*=\s*["']?\s*data:/i.test(tag) && !tag.includes(SOURCE) ? '' : tag))
+          // Another page's `data:` image would put all its bytes in the file; one being copied (`keepsPasted`) is swapped.
+          transformPastedHTML: (html) => html.replace(IMG_TAG, (tag) => (/\ssrc\s*=\s*["']?\s*data:/i.test(tag) && !tag.includes(SOURCE) && !tag.includes(PASTING_ATTRIBUTE) ? '' : tag))
         }
       })
     ]

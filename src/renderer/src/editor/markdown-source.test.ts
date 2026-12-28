@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { getSchema, type JSONContent } from '@tiptap/react'
 import { MarkdownManager } from '@tiptap/markdown'
 import { Node } from '@tiptap/pm/model'
-import { EditorState, type Transaction } from '@tiptap/pm/state'
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { liftMediaMarks } from './markdown-image'
 import { mergeEdit } from './markdown-merge'
 import { joinFrontMatter, markdownSource, splitFrontMatter } from './markdown-source'
+import { indentListItem } from './note-editor'
 import { noteBlocks } from './note-schema'
 
 const extensions = noteBlocks('markdown')
@@ -221,6 +222,91 @@ describe('a change inside a list, a table or code', () => {
   it('writes code holding a fence between longer ones', () => {
     const code = schema.nodes.codeBlock.create(null, schema.text('```\nx\n```'))
     expect(edit('a', (tr) => tr.insert(tr.doc.content.size, code))).toBe('a\n\n````\n```\nx\n```\n````')
+  })
+})
+
+describe('a first item nested by Tab, under an empty item', () => {
+  const NB = '\u00a0'
+  /** The text saved after Tab at the start of the item starting with `words`, and that text read again. */
+  function tab(text: string, words: string) {
+    const { doc, source, state } = open(text)
+    let edited = state.apply(state.tr.setSelection(TextSelection.create(doc, find(doc, words).from)))
+    expect(indentListItem(edited, (tr) => (edited = edited.apply(tr)))).toBe(true)
+    const saved = source.save(edited.doc)
+    return { saved, edited: edited.doc, read: Node.fromJSON(schema, plain.parse(saved)) }
+  }
+
+  it.each([
+    ['at the top', 'Intro & more\n\n- **Request:** one\n- two\n\nEnd\n', 'Request', `Intro & more\n\n- ${NB}\n  - **Request:** one\n- two\n\nEnd\n`],
+    ['in a sub-list', 'Intro & more\n\n- a\n- b\n  - nested\n  - n2\n', 'nested', `Intro & more\n\n- a\n- b\n  - ${NB}\n    - nested\n  - n2\n`],
+    ['in a numbered list', 'Intro & more\n\n1. one\n2. two\n', 'one', `Intro & more\n\n1. ${NB}\n   1. one\n2. two\n`],
+    ['in a numbered sub-list', '1. a\n   1. one\n   2. two\n', 'one', `1. a\n   1. ${NB}\n      1. one\n   2. two\n`],
+    ['in a to-do list', 'Intro & more\n\n- [ ] t1\n- [ ] t2\n', 't1', 'Intro & more\n\n- [ ] \n  - [ ] t1\n- [ ] t2\n']
+  ])('%s: the empty line is kept and reads back', (_, text, words, expected) => {
+    const { saved, edited, read } = tab(text, words)
+    expect(saved).toBe(expected)
+    expect(read.eq(edited)).toBe(true)
+  })
+
+  it.each([
+    ['at the top', '- \n\nEnd\n', `- ${NB}\n  - &nbsp;\n\nEnd\n`],
+    ['after a paragraph', 'Intro & more\n\n- \n', `Intro & more\n\n- ${NB}\n  - &nbsp;\n`],
+    ['in a sub-list', '- a\n- b\n  - \n', `- a\n- b\n  - ${NB}\n    - &nbsp;\n`]
+  ])('an empty first item just typed, %s: its empty lines read back', (_, text, expected) => {
+    const { doc, source, state } = open(text.replace(/- \n/, '- x\n'))
+    // As typed: the item's text removed, then Tab.
+    const x = find(doc, 'x')
+    let edited = state.apply(state.tr.delete(x.from, x.to))
+    edited = edited.apply(edited.tr.setSelection(TextSelection.create(edited.doc, x.from)))
+    expect(indentListItem(edited, (tr) => (edited = edited.apply(tr)))).toBe(true)
+    const saved = source.save(edited.doc)
+    expect(saved).toBe(expected)
+    expect(Node.fromJSON(schema, plain.parse(saved)).eq(edited.doc)).toBe(true)
+  })
+
+  it.each([
+    ['in a sub-list', '- a\n  - &nbsp;\n'],
+    ['alone at the top', '- &nbsp;\n'],
+    ['last at the top', '- a\n- &nbsp;\n\nEnd\n'],
+    ['numbered', '1. a\n   1. &nbsp;\n']
+  ])('an empty item with nothing under it, %s, reads back as one', (_, text) => {
+    const { doc } = open(text)
+    let empty = 0
+    doc.descendants((node) => {
+      if (node.type.name === 'listItem' && node.firstChild!.content.size === 0) empty++
+    })
+    expect(empty).toBe(1)
+    expect(doc.textContent).not.toContain('&nbsp;')
+    expect(plain.serialize(doc.toJSON())).toBe(text.trimEnd())
+  })
+
+  it.each([
+    ['at the top, escaped as HTML', '- a\n- &amp;nbsp;\n'],
+    ['at the top, escaped with a backslash', '- a\n- \\&nbsp;\n'],
+    ['in a sub-list', '- a\n  - &amp;nbsp;\n'],
+    ['numbered, escaped as HTML', '1. a\n2. &amp;nbsp;\n'],
+    ['numbered, escaped with a backslash', '1. a\n2. \\&nbsp;\n']
+  ])('an item whose words are "&nbsp;", %s, keeps them', (_, text) => {
+    const { doc } = open(text)
+    expect(find(doc, '&nbsp;').from).toBeGreaterThan(0)
+    expect(doc.textContent).toBe('a&nbsp;')
+  })
+
+  it.each(['bulletList', 'orderedList'])('an item whose words are "&nbsp;" in a %s is written so that it reads back with them', (list) => {
+    const item = (words: string) => schema.nodes.listItem.create(null, paragraph(words))
+    const doc = schema.nodes.doc.create(null, schema.nodes[list].create(null, [item('a'), item('&nbsp;')]))
+    const written = plain.serialize(doc.toJSON())
+    expect(written).toContain('&amp;nbsp;')
+    expect(Node.fromJSON(schema, plain.parse(written)).eq(doc)).toBe(true)
+  })
+
+  it('an empty item with a sub-list, as the serializer writes it, reads back', () => {
+    const item = (...content: Node[]) => schema.nodes.listItem.create(null, content)
+    const list = (...items: Node[]) => schema.nodes.bulletList.create(null, items)
+    const doc = schema.nodes.doc.create(null, list(item(paragraph('a'), list(item(paragraph(''), list(item(paragraph('n'))))))))
+    const written = plain.serialize(doc.toJSON())
+    expect(written).not.toContain('&nbsp;')
+    expect(Node.fromJSON(schema, plain.parse(written)).eq(doc)).toBe(true)
   })
 })
 
