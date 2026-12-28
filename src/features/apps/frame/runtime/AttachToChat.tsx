@@ -26,7 +26,10 @@ import { cn } from '@/lib/utils'
 
 type Attach = (chat?: string) => void
 
-/** What the press does: start a session (no chat in progress), go to the chat on screen (the only one), else list them. */
+/**
+ * What the press does: start a session (no chat in progress), go to the chat on screen (the only one: the new session
+ * page on screen with no other chat in progress too), else list them.
+ */
 export type AttachChoice = { kind: 'new' } | { kind: 'onScreen'; chat: FrameChat } | { kind: 'list' }
 
 export function attachChoice(chats: readonly FrameChat[]): AttachChoice {
@@ -34,6 +37,9 @@ export function attachChoice(chats: readonly FrameChat[]): AttachChoice {
   if (chats.length === 1 && chats[0].onScreen) return { kind: 'onScreen', chat: chats[0] }
   return { kind: 'list' }
 }
+
+/** The list starts with "New session", unless the page on screen is itself a new session: then that page is the only one. */
+export const offersNewSession = (chats: readonly FrameChat[]): boolean => !chats.some((chat) => chat.onScreen && chat.draft)
 
 /** "Start a session with this issue": the item's `kind`, else "item". */
 export const startTooltip = (kind: string | undefined) => `Start a session with this ${kind?.trim().toLowerCase() || 'item'}`
@@ -55,16 +61,23 @@ export const STATUS_WORDS: Record<FrameChat['status'], string> = {
   idle: 'Idle'
 }
 
-/** "New session", then the chats in progress: dot, name, project in grey. `newKeys`: the key that sends to a new session. */
+/**
+ * "New session" (`offersNewSession`), then the chats in progress: dot, name, project in grey. `newKeys`: the key that
+ * sends to a new session.
+ */
 export function ChatChoices({ chats, onAttach, newKeys }: { chats: readonly FrameChat[]; onAttach: Attach; newKeys?: string }) {
   return (
     <>
-      <DropdownMenuItem onSelect={() => onAttach('new')}>
-        <PlusIcon />
-        New session
-        {newKeys && <DropdownMenuShortcut>{newKeys}</DropdownMenuShortcut>}
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
+      {offersNewSession(chats) && (
+        <>
+          <DropdownMenuItem onSelect={() => onAttach('new')}>
+            <PlusIcon />
+            New session
+            {newKeys && <DropdownMenuShortcut>{newKeys}</DropdownMenuShortcut>}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
       <DropdownMenuGroup>
         <DropdownMenuLabel>Chats in progress</DropdownMenuLabel>
         {chats.map((chat) => (

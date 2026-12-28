@@ -17,6 +17,10 @@ message (the composer: `src/renderer/src/chat/CLAUDE.md`).
   ‹kind›"); only the chat on screen: it goes there; else they list "New session" and the chats. `attachToChat` with no
   chat named and none on screen starts a session too (`attach` with `chat: 'new'`). Into a chat not on screen the page
   stays: the frame's toast "Attached" names it, its Open shows that chat (`openSession` with `chat`).
+- The new session page on screen (a draft, `FrameChat.draft`) is the first chat in progress, its item a pill of the
+  unsent message; not while that message is being sent. There the list leaves out its own "New session"
+  (`offersNewSession`): that page is the only one; with no other chat in progress the press goes straight to it. Ask
+  agent sends, so it never lists the page (its message is sent from its own box).
 - `startSession(item | null, { prompt, project, send })`: asks for the project, then opens its new session
   page with the pill then the app's words in the box, not sent; with `send` they go at once. Dismissed, it resolves
   to undefined.

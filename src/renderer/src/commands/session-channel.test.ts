@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionRequest } from '@/lib/workspace'
-import { createSessionChannel, requestTarget } from './session-channel'
+import { createSessionChannel, draftTakes, requestTarget } from './session-channel'
 
 const COMMIT: SessionRequest = { kind: 'commit' }
 const TAB: SessionRequest = { kind: 'show-tab', tab: 'changes' }
@@ -89,5 +89,35 @@ describe('session channel', () => {
     expect(requestTarget({ kind: 'show-chat', chatId: 'c2' as never })).toBe('chat-pane')
     expect(requestTarget({ kind: 'command', command: { type: 'toggle-terminal' } })).toBe('workspace')
     expect(requestTarget(COMMIT)).toBe('workspace')
+  })
+})
+
+describe('the new session page (a draft)', () => {
+  const FILES: SessionRequest = { kind: 'show-tab', tab: 'files' }
+  const opens: SessionRequest[] = [
+    { kind: 'open-view', value: 'app:linear:issues' },
+    { kind: 'open-site-view', id: 'tidemail' },
+    { kind: 'command', command: { type: 'show-browser' } }
+  ]
+  const files: SessionRequest[] = [FILES, { kind: 'command', command: { type: 'show-workspace-tab', tab: 'files' } }]
+  const later: SessionRequest[] = [
+    TAB,
+    COMMIT,
+    COMPOSE,
+    { kind: 'open-terminal' },
+    { kind: 'browser-tool', tool: 'screenshot' },
+    { kind: 'command', command: { type: 'toggle-terminal' } },
+    { kind: 'command', command: { type: 'show-workspace-tab', tab: 'notes' } },
+    { kind: 'chat', command: { type: 'new-chat' } }
+  ]
+
+  it('takes what opens there: the views, a site view, a new browser, and Files in the project folder', () => {
+    for (const request of [...opens, ...files]) expect(draftTakes(request, { separate: false })).toBe(true)
+  })
+
+  it('leaves Files for the first message while a separate copy is chosen, as every other request', () => {
+    for (const request of opens) expect(draftTakes(request, { separate: true })).toBe(true)
+    for (const request of files) expect(draftTakes(request, { separate: true })).toBe(false)
+    for (const request of later) expect(draftTakes(request, { separate: false })).toBe(false)
   })
 })

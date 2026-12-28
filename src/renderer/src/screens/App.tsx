@@ -20,7 +20,7 @@ import { CommandPalette } from '@/palette/CommandPalette'
 import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
-import { sessionChannel } from '@/commands/session-channel'
+import { draftTakes, sessionChannel } from '@/commands/session-channel'
 import { artifactFileRequest } from '@/lib/workspace'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
@@ -46,7 +46,7 @@ import { useLeaving } from './use-leaving'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft, putDraft } from '@/chat/chats'
 import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
-import { hasUnsent, unsent } from '@/sessions/unsent'
+import { hasUnsent, unsent, useUnsentSending } from '@/sessions/unsent'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
@@ -100,7 +100,8 @@ export function App() {
   // The session on screen: its meta and artifacts only, so a streamed item does not re-render the app.
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
-  // The new session page: its draft is on the session's screen, yet no command, view or note has a session there.
+  // The new session page: its draft is on the session's screen, yet no command or note has a session there; only what
+  // opens on the page reaches it (`post`), and Attach to chat (its chat is the one on screen).
   const drafting = screen.kind === 'session' && !!openMeta?.draft
   const onSession = screen.kind === 'session' && !drafting
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -265,9 +266,11 @@ export function App() {
   }
   useEffect(() => starter.connect(startPorts))
 
-  // "Attach to chat" in an app goes to the chat on screen when there is one.
+  // "Attach to chat" in an app goes to the chat on screen when there is one: the new session page's too (its unsent
+  // message), but not while that message is being sent.
+  const pageSending = useUnsentSending(drafting ? openMeta?.id : undefined)
   const chatOnScreenId =
-    onSession ? (openMeta?.activeChat ?? null) : null
+    screen.kind === 'session' && !pageSending ? (openMeta?.activeChat ?? null) : null
   useEffect(() => setChatOnScreen(chatOnScreenId), [chatOnScreenId])
   // Apps reach Renshi through these (features/apps, its runtime).
   useEffect(() => {
@@ -490,8 +493,9 @@ export function App() {
       forward: forwardToFind,
     },
     saveFile: saveOpenFile,
+    // The new session page takes what opens there (`draftTakes`); the rest comes with its first message.
     post: (request) => {
-      if (activeId && !drafting) sessionChannel.post(activeId, request)
+      if (activeId && (!drafting || (openMeta?.draft && draftTakes(request, openMeta.draft)))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,
@@ -759,6 +763,7 @@ export function App() {
         project={chipProject}
         projects={orderedProjects}
         active={onSession ? (openMeta ?? null) : null}
+        draft={drafting ? openMeta : null}
         focus={paletteFocus}
         page={palettePage}
         artifacts={openArtifacts}

@@ -468,13 +468,17 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
 
     /**
      * An app's item handed to a chat (Attach to chat): its pill at the end of the message. Into the chat given, else
-     * the one on screen, else a new session with it (the page stays: the app's toast offers Open). In the session on
-     * screen the chat is activated, the caret after the pill, so the user writes on.
+     * the one on screen, else a new session with it (the page stays: the app's toast offers Open). The new session page
+     * on screen is a chat too, its unsent message the one the pill goes in, but not while that message is being sent.
+     * In the session on screen the chat is activated, the caret after the pill, so the user writes on.
      */
     async attachObject(object, target) {
-      const chatId = target === 'new' ? undefined : (target ?? (ports.onSessionScreen() ? ports.openMeta()?.activeChat : undefined))
+      const screen = ports.onSessionScreen() ? ports.openMeta() : undefined
+      // The new session page is in no list of sessions; while its message is being sent it takes nothing.
+      const page = screen?.draft && !ports.unsent.sending(screen.id) ? screen : undefined
+      const chatId = target === 'new' ? undefined : (target ?? (screen?.draft ? page : screen)?.activeChat)
       if (!chatId) return void (await startFromApp([object]))
-      const session = ports.sessions().find((s) => s.chats.some((c) => c.id === chatId))
+      const session = [...ports.sessions(), ...(page ? [page] : [])].find((s) => s.chats.some((c) => c.id === chatId))
       const chatMeta = session?.chats.find((c) => c.id === chatId)
       if (!session || !chatMeta) return
       try {
