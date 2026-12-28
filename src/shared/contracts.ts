@@ -22,6 +22,8 @@ import { quotesContract } from '../features/quotes/shared'
 import { mcpServersContract } from '../features/mcp-servers/shared'
 import { tracingContract } from '../features/tracing/shared'
 import { interactiveResultsContract } from '../features/interactive-results/shared'
+import { codexPluginsContract } from '../features/codex-plugins/shared'
+import { chatgptSkillsContract } from '../features/skills/shared'
 import { attachablesContract } from './contracts/attachables'
 import { chatsContract } from './contracts/chats'
 import { projectsContract } from './contracts/projects'
@@ -66,7 +68,9 @@ export const CONTRACTS = {
   mcpServers: mcpServersContract,
   interactiveResults: interactiveResultsContract,
   vqaImport: vqaImportContract,
-  tracing: tracingContract
+  tracing: tracingContract,
+  codexPlugins: codexPluginsContract,
+  chatgptSkills: chatgptSkillsContract
 } as const
 
 /** `window.api`'s contract part: `window.api.downloads.cancel(…)`, `window.api.downloads.on(…)`. */

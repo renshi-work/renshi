@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Attachable } from '../../shared/attachables'
+import type { ProviderId } from '../../shared/core/agents'
 import type { ChatId } from '../../shared/core/ids'
 
 /** One of an app's servers as the chat's agent sees it (an app item's set names it: `ChatConnector`). */
@@ -25,6 +26,8 @@ export interface PromptContext {
   inlineImages: boolean
   /** The apps' servers the chat's agent has now (an app item's set says how to read the rest). */
   servers?: PromptServer[]
+  /** The agent the message goes to (a Codex plugin's tag is for Codex only); unknown: undefined. */
+  provider?: ProviderId
 }
 
 export interface MainKind<A> {

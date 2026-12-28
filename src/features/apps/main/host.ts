@@ -1,6 +1,6 @@
 import type { ServerSession, WriteRequest } from '@renshi/app-sdk'
 import type { ProviderId } from '../../../shared/core/agents'
-import type { StoredSkills } from '../../skills/shared'
+import type { SkillSettings, StoredSkills } from '../../skills/shared'
 import type { Project, ProjectSettings } from '../../../shared/core/projects'
 import { appHolder, appKey, settingValues, type AppAction, type AppsEvents, type AppSource, type AppsSettingsPart, type WriteOutcome } from '../shared'
 import { dataChanged } from './data/data'
@@ -37,8 +37,8 @@ export interface AppsHost {
   artifactFolder(sessionId: string, artifactId: string): string
   /** The ids of a session's folder artifacts (an app being built is one); none for a session that is not there. */
   folderArtifacts(sessionId: string): string[]
-  /** The user's own skills: one may replace an app's, or have the folder an app's would take. */
-  skills(): Pick<StoredSkills, 'skills'>
+  /** The user's own skills and the ChatGPT account's: one may replace an app's, or have the folder an app's would take. */
+  skills(): Pick<StoredSkills, 'skills'> & Partial<Pick<SkillSettings, 'chatgptSkills'>>
   /** A folder copied into a session's artifacts; the new artifact's id. */
   importArtifact(sessionId: string, from: string, name: string, title: string): string
   /** A session's context folder, which its agents read. */
