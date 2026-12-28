@@ -29,13 +29,24 @@ files:
   # node-pty's sources and build inputs; only lib/ and the compiled addon are loaded.
   - '!node_modules/node-pty/{src,deps,scripts,typings}/**'
   - '!node_modules/node-pty/binding.gyp'
+  # transcribe-cpp's source build script; koffi's C++ sources and headers (its addon is in @koromix/koffi-*).
+  - '!node_modules/transcribe-cpp/scripts/**'
+  - '!node_modules/koffi/{lib,vendor,doc}/**'
+  - '!node_modules/koffi/src/**/*.{cc,hh,h,cpp,inc,S,asm,def}'
 # Spawned or loaded from disk, so not from inside app.asar: node-pty's spawn-helper (macOS),
 # winpty-agent.exe / conpty (Windows) and the addon itself; the apps' server host, which a confined
-# child's --allow-fs-read must name as a real file (src/features/apps/main/server/process.ts).
+# child's --allow-fs-read must name as a real file (src/features/apps/main/server/process.ts); the
+# dictation host with transcribe-cpp, its native libraries and koffi (their FFI), which dlopen
+# needs as real files (src/features/dictation/main/engines/local/host-entry.ts).
 asarUnpack:
   - node_modules/node-pty/**
   - out/main/app-server-host.cjs
   - out/main/app-schema-host.cjs
+  - out/main/dictation-host.cjs
+  - node_modules/transcribe-cpp/**
+  - node_modules/@transcribe-cpp/**
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
 # The apps that come with Renshi (src/main/apps: includedAppsDir), read from disk at run time.
 extraResources:
   - from: resources/apps
@@ -54,7 +65,8 @@ extraResources:
 # workflows) and electron-builder compiles node-pty for Electron, for the arch of the machine.
 npmRebuild: false
 # Keeps only the node-pty prebuild of the platform/arch being packaged (the Windows ones alone
-# are ~58 MB of .node and .pdb files) and makes spawn-helper executable.
+# are ~58 MB of .node and .pdb files) and makes spawn-helper executable; the same for transcribe-cpp's
+# and koffi's native packages, fetching the packed arch's when the runner installed another's.
 afterPack: scripts/after-pack.cjs
 # Flipped in the packaged binary right after afterPack, before signing (resetAdHocDarwinSignature keeps an unsigned
 # arm64 build launchable). --inspect, --inspect-brk and SIGUSR1 do nothing, so no one relaunches Renshi with a debugger
@@ -82,7 +94,7 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: Pages you test in the built-in browser may ask for the microphone.
+    NSMicrophoneUsageDescription: Dictation turns what you say into text on this computer, and pages you test in the built-in browser may ask for the microphone.
     NSCameraUsageDescription: Pages you test in the built-in browser may ask for the camera.
 dmg:
   artifactName: Renshi-${arch}.${ext}
