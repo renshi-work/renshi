@@ -56,4 +56,13 @@ describe('attachableChats (what an app lists under "Chats in progress")', () => 
     expect(list[0].id).toBe('s13c')
     expect(list.at(-1)!.id).toBe('s10c')
   })
+
+  it('the new session page on screen first, marked as a draft: its chat is the unsent message', () => {
+    const page = session('d', 0, [chat('d1')], { title: 'New session', draft: { separate: false, git: true } })
+    const list = attachableChats([session('a', 1, [chat('a1')])], PROJECTS, 'd1' as ChatId, page)
+    expect(list.map((c) => [c.id, c.name, c.project, c.onScreen, c.draft])).toEqual([
+      ['d1', 'New session', 'Shop', true, true],
+      ['a1', 'Session a', 'Shop', false, undefined]
+    ])
+  })
 })

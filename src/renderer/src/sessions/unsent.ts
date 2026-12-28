@@ -116,3 +116,6 @@ export const hasUnsent = (project: string): boolean => !!unsent.of(project)
 
 /** Why a draft's session could not be created, while it still applies. */
 export const useUnsentError = (id: string): string | undefined => useStore(store, (list) => list.find((u) => u.id === id)?.error)
+
+/** That draft's first message is being sent: its page takes no item meanwhile (Attach to chat). */
+export const useUnsentSending = (id: string | undefined): boolean => useStore(store, (list) => !!id && !!list.find((u) => u.id === id)?.sending)

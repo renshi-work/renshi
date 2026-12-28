@@ -46,7 +46,7 @@ import { useLeaving } from './use-leaving'
 import { findHost, forwardToFind } from '../../../features/find/renderer'
 import { drafts, moveDraft, putDraft } from '@/chat/chats'
 import { useNewSessionDialog } from '@/sessions/NewSessionDialog'
-import { hasUnsent, unsent } from '@/sessions/unsent'
+import { hasUnsent, unsent, useUnsentSending } from '@/sessions/unsent'
 import { createSessionStarter, type StarterPorts } from '@/sessions/start'
 import { partsToDoc, textDoc } from '@/chat/composer/message-editor'
 import { errorMessage } from '@/lib/errors'
@@ -265,9 +265,11 @@ export function App() {
   }
   useEffect(() => starter.connect(startPorts))
 
-  // "Attach to chat" in an app goes to the chat on screen when there is one.
+  // "Attach to chat" in an app goes to the chat on screen when there is one: the new session page's too (its unsent
+  // message), but not while that message is being sent.
+  const pageSending = useUnsentSending(drafting ? openMeta?.id : undefined)
   const chatOnScreenId =
-    onSession ? (openMeta?.activeChat ?? null) : null
+    screen.kind === 'session' && !pageSending ? (openMeta?.activeChat ?? null) : null
   useEffect(() => setChatOnScreen(chatOnScreenId), [chatOnScreenId])
   // Apps reach Renshi through these (features/apps, its runtime).
   useEffect(() => {

@@ -892,6 +892,34 @@ describe('attachObject (Attach to chat)', () => {
     expect(await starter.attachObject(ITEM, 's9-c1' as ChatId)).toBeUndefined()
     expect(calls).toEqual([])
   })
+
+  it('the new session page on screen: into its unsent message, named or not, the caret after the pill', async () => {
+    const page = draftMeta('d1')
+    const { starter, calls } = setup({ sessions: [s1, s2], activeId: 'd1', onSessionScreen: true, openMeta: page })
+    expect(await starter.attachObject(ITEM)).toEqual({ session: 'd1', chat: 'd1-c1', name: 'New session', shown: true })
+    expect(await starter.attachObject(ITEM2, 'd1-c1' as ChatId)).toMatchObject({ chat: 'd1-c1', shown: true })
+    expect(calls).toEqual([
+      ['apps.attachItem', 'd1-c1', 'ENG-1'],
+      ['post', 'd1', { kind: 'focus-chat', chat: 'd1-c1' }],
+      ['apps.attachItem', 'd1-c1', 'ENG-2'],
+      ['post', 'd1', { kind: 'focus-chat', chat: 'd1-c1' }]
+    ])
+  })
+
+  it('a page whose message is being sent takes nothing: named, nothing happens; unnamed, a session starts with the item', async () => {
+    const sending = setup({ sessions: [s1], activeId: 'd1', onSessionScreen: true, openMeta: draftMeta('d1'), projects: [P1] })
+    sending.unsent('d1', '/p1', 'Fix it', { sending: true })
+    expect(await sending.starter.attachObject(ITEM, 'd1-c1' as ChatId)).toBeUndefined()
+    expect(sending.calls).toEqual([])
+    expect(await sending.starter.attachObject(ITEM)).toBeUndefined()
+    expect(sending.calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([['apps.attachItem', 'draft1-c1', 'ENG-1']])
+  })
+
+  it('a page left for another screen (Settings, an app full window) is no chat to attach to', async () => {
+    const { starter, calls } = setup({ sessions: [s1], activeId: 'd1', onSessionScreen: false, openMeta: draftMeta('d1') })
+    expect(await starter.attachObject(ITEM, 'd1-c1' as ChatId)).toBeUndefined()
+    expect(calls).toEqual([])
+  })
 })
 
 describe('showChat (Open on the "Attached" toast)', () => {
