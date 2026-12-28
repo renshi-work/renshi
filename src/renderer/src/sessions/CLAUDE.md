@@ -15,7 +15,8 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `openDraft(place, message?)`: the **new session page**, a draft of main's (`src/main/sessions/CLAUDE.md`): the one
   on screen, else the place's unsent message, else a new one on the starting defaults (`startingModel`, default
   permissions, `lastProjectProfile`). `message` (an app's items as pills, then its words) is written in the box, or sent
-  with `send`, never over words already there. Empty pages go when another opens.
+  with `send`, never over words already there. Empty pages go when another opens; one with a view or a browser open
+  is kept like one with words, so its browsers' sign-ins stay (`unsent.kept`).
 - `moveDraft(meta, project, beforeMove)`: the page's project picker. The message follows, its @ files as their paths
   (`pillsToText`), unless one already waits there: that one opens and this one stays.
 - `quickStart(place, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's

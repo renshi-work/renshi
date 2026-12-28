@@ -81,7 +81,10 @@ export interface StarterPorts {
     add(meta: SessionMeta): void
     /** The message a project keeps. */
     of(project: string): Unsent | undefined
+    /** Its box holds words. */
     written(id: string): boolean
+    /** Its box holds words, or its workspace something open (a view, a browser): never dropped as blank. */
+    kept(id: string): boolean
     sending(id: string): boolean
     blank(): string[]
     forget(id: string): void
@@ -219,7 +222,7 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
     const here = shown?.draft && shown.project === path && !ports.unsent.sending(shown.id) ? shown : undefined
     if (!message) {
       const kept = ports.unsent.of(path)
-      if (here && (ports.unsent.written(here.id) || !kept)) {
+      if (here && (ports.unsent.kept(here.id) || !kept)) {
         ports.post(here.id, { kind: 'show-chat', chatId: here.activeChat })
         return here.id
       }

@@ -31,7 +31,7 @@ describe('unsentOf', () => {
   it('keeps the latest failure first, then the page opened last; never an empty one or one being sent', () => {
     const of = (id: string, at: number, more = {}) => ({ id, chatId: chat(id), project: '/p1', at, ...more })
     const list = [of('old', 1), of('new', 2), of('empty', 9), of('sent', 10, { sending: true as const }), { ...of('other', 11), project: '/p2' }]
-    const written = (id: ChatId) => id !== chat('empty')
+    const written = (u: { chatId: ChatId }) => u.chatId !== chat('empty')
     expect(unsentOf(list, '/p1', written)?.id).toBe('new')
     expect(unsentOf([...list, of('failed', 0, { failed: 3 }), of('failed later', 0, { failed: 4 })], '/p1', written)?.id).toBe('failed later')
     expect(unsentOf(list, '/p3', written)).toBeUndefined()
@@ -103,4 +103,14 @@ it('a page moved to another project keeps its message; forgotten, its words go',
   expect(unsent.of('/p2')?.id).toBe('a')
   unsent.forget('a')
   expect(drafts.size).toBe(0)
+})
+
+it('a page with a view or a browser open is kept like one with words, its box empty', async () => {
+  const { dispatchPills } = await import('@/workspace/pills')
+  unsent.add(meta('b'))
+  expect(unsent.blank()).toEqual(['b'])
+  dispatchPills('b', { type: 'open', key: 'browser:b1' })
+  expect([unsent.blank(), unsent.kept('b'), unsent.written('b'), unsent.of('/p1')?.id]).toEqual([[], true, false, 'b'])
+  dispatchPills('b', { type: 'close', key: 'browser:b1' })
+  expect(unsent.blank()).toEqual(['b'])
 })
