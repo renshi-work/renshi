@@ -1,4 +1,5 @@
-import { CopyIcon, ExternalLinkIcon, FilePlusIcon, FolderOpenIcon, FolderPlusIcon, GitCompareIcon, PaperclipIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ClipboardPasteIcon, CopyIcon, ExternalLinkIcon, FilePlusIcon, FolderOpenIcon, FolderPlusIcon, GitCompareIcon, PaperclipIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { IS_WINDOWS } from '../../../shared/core/platform'
 import { OpenInItems, useCanOpenIn } from '../../open-in/renderer'
@@ -13,7 +14,8 @@ import {
 } from '@renshi/design/components/context-menu'
 import { SHOW_IN_FOLDER } from '@/lib/platform'
 import { shortcutLabel } from '@/lib/shortcuts'
-import { report } from '@/lib/report'
+import { ignore, report } from '@/lib/report'
+import { copiedFiles } from '../../files/renderer'
 import { isOpenableFile } from '../../files/shared'
 import { pathInFolder } from '@/workspace/list-tab'
 import { projectFilesClient } from './client'
@@ -31,7 +33,9 @@ export function FileMenu({
   onShowDiff,
   onRename,
   onDelete,
-  onCreate
+  onCreate,
+  onCopy,
+  onPaste
 }: {
   row: FileRow
   sessionId: string
@@ -46,6 +50,10 @@ export function FileMenu({
   onDelete: (path: string, folder: boolean) => void
   /** A folder's New file, New folder: made inside it. */
   onCreate: (parent: string, kind: 'file' | 'folder') => void
+  /** Copy: the file or folder on the system's clipboard. */
+  onCopy: (path: string) => void
+  /** A folder's Paste: the files copied elsewhere (absolute paths) copied inside it. */
+  onPaste: (folder: string, sources: string[]) => void
 }) {
   const { path, dir } = row.entry
   const canOpenIn = useCanOpenIn(dir)
@@ -56,7 +64,7 @@ export function FileMenu({
     <>
       {onDisk && dir && (
         <>
-          <NewEntryItems onCreate={(kind) => onCreate(path, kind)} />
+          <FolderItems onCreate={(kind) => onCreate(path, kind)} onPaste={(sources) => onPaste(path, sources)} />
           <ContextMenuSeparator />
         </>
       )}
@@ -80,6 +88,13 @@ export function FileMenu({
         </>
       )}
       <ContextMenuGroup>
+        {onDisk && (
+          <ContextMenuItem onSelect={() => onCopy(path)}>
+            <CopyIcon />
+            Copy
+            <ContextMenuShortcut>{shortcutLabel('mod+c')}</ContextMenuShortcut>
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onSelect={() => copy(absolute)}>
           <CopyIcon />
           Copy path
@@ -153,6 +168,38 @@ export function NewEntryItems({ onCreate }: { onCreate: (kind: 'file' | 'folder'
       <ContextMenuItem onSelect={() => onCreate('folder')}>
         <FolderPlusIcon />
         New folder
+      </ContextMenuItem>
+    </ContextMenuGroup>
+  )
+}
+
+/** A folder's own items, also the room under the rows': New file, New folder, then Paste. */
+export function FolderItems({ onCreate, onPaste }: { onCreate: (kind: 'file' | 'folder') => void; onPaste: (sources: string[]) => void }) {
+  return (
+    <>
+      <NewEntryItems onCreate={onCreate} />
+      <ContextMenuSeparator />
+      <PasteItem onPaste={onPaste} />
+    </>
+  )
+}
+
+/** Paste: the files copied in the file manager (or Copy), as main reads them when the menu opens; disabled while there are none. */
+function PasteItem({ onPaste }: { onPaste: (sources: string[]) => void }) {
+  const [paths, setPaths] = useState<string[]>([])
+  useEffect(() => {
+    let open = true
+    copiedFiles().then((files) => open && setPaths(files.flatMap((file) => ('path' in file ? [file.path] : []))), ignore)
+    return () => {
+      open = false
+    }
+  }, [])
+  return (
+    <ContextMenuGroup>
+      <ContextMenuItem disabled={!paths.length} onSelect={() => onPaste(paths)}>
+        <ClipboardPasteIcon />
+        Paste
+        <ContextMenuShortcut>{shortcutLabel('mod+v')}</ContextMenuShortcut>
       </ContextMenuItem>
     </ContextMenuGroup>
   )
