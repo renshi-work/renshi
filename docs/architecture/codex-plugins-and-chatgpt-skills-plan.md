@@ -50,10 +50,12 @@ Four cases, all covered:
 - Codex chats only (an agent set `PLUGIN_MENTIONS` in `features/agents/shared/agents.ts`, never `provider === 'codex'`).
 - The "@" menu gets a group **Plugins** from the same list as 1: icon, display name, short description.
 - A pick puts a pill in the message (kind `plugin-ref`, one-message like `file-ref`; `@/attachables` answers the
-  composer's and transcript's questions). Sending writes `[@<display name>](plugin://<name>@<marketplace>)` where the
-  pill is. The sent bubble shows the pill.
+  composer's and transcript's questions). The sent bubble shows the pill. Built: like every attachment, the words say
+  "[Attachment n: <name>]" and the tag `[@<display name>](plugin://<name>@<marketplace>)` is in its section at the end;
+  checked with `codex exec` 0.180: Codex adds the plugin's capabilities from there too.
 - The chat switched to another agent before sending: the pill stays and goes as its display name (the other agents
-  have no plugin mention), with a line under the box: "Plugins are for Codex: Claude Code gets the name only".
+  have no plugin mention), with a line under the box: "Plugins are for Codex: Claude Code gets the name only". Built:
+  its section tells that agent it does not have the plugin and should do the work with its own tools.
 - Where the group sits, what a bare "@" shows and the pill's look: the design (below).
 
 ## 3. The account's ChatGPT skills
@@ -113,6 +115,15 @@ After the design is agreed, in parallel on branches of `feature/codex-plugins-ch
 - **skills-settings**: the ChatGPT source in Settings → Skills (after chatgpt-skills-main's types).
 Then `pnpm check`, `pnpm build`, `pnpm try` through "/" and "@" on the fake agents, one real `codex exec` with a
 plugin tag and a ChatGPT skill, and the CLAUDE.md files updated.
+
+## Built beyond the plan
+
+- A remote plugin's icon is read from the package Codex cached (`.codex-plugin/plugin.json`, inside the package only):
+  Codex gives remote plugins a URL alone, never fetched.
+- The `config.toml` fallback names skills `<plugin>:<skill>` as Codex does and leaves out the browser plugins.
+- A ChatGPT skill's text is literal: `{{…}}` in it is not a Renshi parameter. Files that are not UTF-8 text (pictures,
+  PDFs) are left out of the copy.
+- The last account's copy is loaded at launch, so a chat started before Codex's first status look has the skills.
 
 ## Risks
 
