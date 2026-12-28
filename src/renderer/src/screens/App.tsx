@@ -20,7 +20,7 @@ import { CommandPalette } from '@/palette/CommandPalette'
 import { codeEditorHistory } from '@/components/code-editor/focused-history'
 import { readPaletteFocus, type PaletteFocus } from '@/palette/focus'
 import { dispatch, type CommandPorts } from '@/commands/dispatch'
-import { sessionChannel } from '@/commands/session-channel'
+import { draftTakes, sessionChannel } from '@/commands/session-channel'
 import { artifactFileRequest } from '@/lib/workspace'
 import type { ProjectAction } from '@/sidebar/ProjectMenuItems'
 import type { SessionAction } from '@/sidebar/SessionMenuItems'
@@ -100,7 +100,8 @@ export function App() {
   // The session on screen: its meta and artifacts only, so a streamed item does not re-render the app.
   const openMeta = useOpenMeta()
   const openArtifacts = useAgentArtifacts()
-  // The new session page: its draft is on the session's screen, yet no command, view or note has a session there.
+  // The new session page: its draft is on the session's screen, yet no command or note has a session there; only what
+  // opens on the page reaches it (`post`), and Attach to chat (its chat is the one on screen).
   const drafting = screen.kind === 'session' && !!openMeta?.draft
   const onSession = screen.kind === 'session' && !drafting
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -492,8 +493,9 @@ export function App() {
       forward: forwardToFind,
     },
     saveFile: saveOpenFile,
+    // The new session page takes what opens there (`draftTakes`); the rest comes with its first message.
     post: (request) => {
-      if (activeId && !drafting) sessionChannel.post(activeId, request)
+      if (activeId && (!drafting || (openMeta?.draft && draftTakes(request, openMeta.draft)))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,
@@ -761,6 +763,7 @@ export function App() {
         project={chipProject}
         projects={orderedProjects}
         active={onSession ? (openMeta ?? null) : null}
+        draft={drafting ? openMeta : null}
         focus={paletteFocus}
         page={palettePage}
         artifacts={openArtifacts}

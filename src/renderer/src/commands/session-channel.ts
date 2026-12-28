@@ -10,6 +10,26 @@ export function requestTarget(request: SessionRequest): RequestTarget {
   return request.kind === 'compose' || request.kind === 'chat' || request.kind === 'show-chat' || request.kind === 'focus-chat' ? 'chat-pane' : 'workspace'
 }
 
+/**
+ * What the new session page (a draft, docs/adr/0009) takes: what opens there, an app's view, a site view, a new browser
+ * and Files while it works in the project folder (`separate`: a separate copy is chosen). Its other requests come with
+ * the first message.
+ */
+export function draftTakes(request: SessionRequest, { separate }: { separate: boolean }): boolean {
+  switch (request.kind) {
+    case 'open-view':
+    case 'open-site-view':
+      return true
+    case 'show-tab':
+      return request.tab === 'files' && !separate
+    case 'command':
+      if (request.command.type === 'show-browser') return true
+      return request.command.type === 'show-workspace-tab' && request.command.tab === 'files' && !separate
+    default:
+      return false
+  }
+}
+
 export interface SessionChannel {
   /** Asks session `sessionId`'s screen to do something: at once when that part is mounted, else once it subscribes. */
   post(sessionId: string, request: SessionRequest): void

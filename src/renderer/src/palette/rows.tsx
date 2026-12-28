@@ -47,7 +47,7 @@ import { SETTINGS_PAGES, allSettingRows, pageLabel, rowPage } from '@/settings/p
 import { SessionStatusIcon } from '@/sidebar/SessionStatus'
 import { LaunchItemIcon } from '@/workspace/launch-item'
 import { LIST_TOGGLE_LABELS, type ListToggle } from '@/workspace/list-tab'
-import { launchItems } from '@/workspace/pills'
+import { launchFooter, launchItems, type LaunchDisabled, type LaunchItem } from '@/workspace/pills'
 import { AddSiteViewIcon, listedSiteViews } from '../../../features/browsers/renderer'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { SHORTCUT_COMMANDS, type PaletteState } from './commands'
@@ -65,6 +65,11 @@ export interface PaletteRow extends Rankable {
   named?: boolean
   /** Why it cannot run here ("Needs a Git repository"): greyed, this said in place of its keys, never picked. */
   unavailable?: string
+  /**
+   * A row of the new session page that comes with the first message (`launchItems`' reason): greyed like `unavailable`,
+   * no words of its own, its group's foot saying why once (`launchFooter`).
+   */
+  disabled?: LaunchDisabled
   command: PaletteCommand
 }
 
@@ -78,6 +83,8 @@ export interface RowSources {
   projects: Project[]
   /** The session on screen. */
   active: SessionMeta | null
+  /** The new session page on screen instead (its first message not sent): only what opens on it is listed. */
+  newPage?: SessionMeta | null
   artifacts: AgentArtifact[]
   openInApps: OpenInApp[]
   /** The workspace's tabs: those the session lacks, and those its + menu leaves out; the apps' views placed in it. */
@@ -136,12 +143,17 @@ const tabRow = (tab: WorkspaceTab): PaletteRow =>
     command: { type: 'show-workspace-tab', tab }
   })
 
-/** The Open group: what the workspace's + menu lists, in its order. */
-export function openRows({ unoffered, views, settings, active }: Pick<RowSources, 'unoffered' | 'views' | 'settings' | 'active'>): PaletteRow[] {
-  if (!active) return []
-  const runScript = settings.projects[active.project]?.runScript?.trim()
-  const siteViews = listedSiteViews(settings, active.project)
-  return launchItems({ unoffered, appViews: views, siteViews, withRun: !!runScript }).map((item): PaletteRow => {
+/**
+ * The Open group: what the workspace's + menu lists, in its order. On the new session page every row is there too, those
+ * that come with the first message `disabled`.
+ */
+export function openRows({ unoffered, views, settings, active, newPage }: Pick<RowSources, 'unoffered' | 'views' | 'settings' | 'active' | 'newPage'>): PaletteRow[] {
+  const session = active ?? newPage
+  if (!session) return []
+  const runScript = settings.projects[session.project]?.runScript?.trim()
+  const siteViews = listedSiteViews(settings, session.project)
+  const items = launchItems({ unoffered, appViews: views, siteViews, withRun: !!runScript, ...(session.draft && { draft: { separateCopy: session.draft.separate } }) })
+  const row = (item: LaunchItem<DynamicWorkspaceTab>): PaletteRow => {
     const icon = <LaunchItemIcon item={item} />
     switch (item.kind) {
       case 'new-browser':
@@ -166,7 +178,8 @@ export function openRows({ unoffered, views, settings, active }: Pick<RowSources
       case 'run':
         return commandRow({ id: 'cmd:run', area: 'terminal', label: `Run ${runScript}`, keywords: ['start', 'script'], keys: SHORTCUTS.run.keys, icon, command: SHORTCUTS.run.command })
     }
-  })
+  }
+  return items.map((item) => (item.disabled ? { ...row(item), disabled: item.disabled } : row(item)))
 }
 
 /** A site view's host, a word to find it by. */
@@ -197,8 +210,8 @@ function viewRow(view: DynamicWorkspaceTab, icon: ReactNode): PaletteRow {
 }
 
 /** The views placed in this session's project that its app cannot show here: found by name, greyed, saying why. */
-const unavailableViewRows = ({ active, views }: Pick<RowSources, 'active' | 'views'>): PaletteRow[] =>
-  active ? views.filter((view) => view.unavailable).map((view) => viewRow(view, view.icon())) : []
+const unavailableViewRows = ({ active, newPage, views }: Pick<RowSources, 'active' | 'newPage' | 'views'>): PaletteRow[] =>
+  active || newPage ? views.filter((view) => view.unavailable).map((view) => viewRow(view, view.icon())) : []
 
 /** A page's row ids: by its installation (a preview's by its app's name) and group, stable for the recent picks. */
 const pageRowId = (page: AppPlace, group: string, id: string) => `app-command:${page.installation ?? page.name}:${group}:${id}`
@@ -505,13 +518,23 @@ export interface RowGroup {
   rows: PaletteRow[]
   /** Shows each row's kind after its name: the group mixes them. */
   mixed?: true
+  /** Muted lines after its rows: why its `disabled` ones are greyed (`groupFooter`). */
+  footer?: string[]
+}
+
+/** A group's foot: why its rows of the new session page are greyed, said once (`launchFooter`); none without them. */
+export const groupFooter = (rows: readonly PaletteRow[]): string[] | undefined => {
+  const lines = launchFooter(rows)
+  return lines.length ? lines : undefined
 }
 
 const RECENT_SHOWN = 2
 
+const openGroup = (rows: PaletteRow[]): RowGroup => ({ id: 'open', heading: 'Open', rows, footer: groupFooter(rows) })
+
 /**
  * The list before anything is typed: what was picked last, who waits, then what the focus, the chat and the session
- * offer, or where to start. An app's page on screen: its groups first when the keyboard was there (or it is the
+ * offer, or where to start (on the new session page, after what opens there: `open`). An app's page on screen: its groups first when the keyboard was there (or it is the
  * screen), else after the chat's.
  */
 export function openingGroups(
@@ -522,7 +545,8 @@ export function openingGroups(
   const first = focus.area === 'app' || !active
   const byId = new Map(rows.map((r) => [r.id, r]))
   const pick = (...ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
-  const latest = pick(...recent).slice(0, RECENT_SHOWN)
+  // A pick that cannot open now (the new session page's greyed rows) is not offered again.
+  const latest = pick(...recent).filter((r) => !r.disabled).slice(0, RECENT_SHOWN)
   const firstTime = !latest.length && !rows.some((r) => r.kind === 'session')
   const groups: RowGroup[] = [
     ...(first ? own : []),
@@ -533,9 +557,13 @@ export function openingGroups(
           ...(focus.area === 'browser' ? [{ id: 'tab', heading: 'This tab', rows: pick('cmd:takeScreenshot', 'cmd:commentElement', 'cmd:reloadPage', 'cmd:findInPage') }] : []),
           { id: 'chat', heading: `Chat ${activeChat(active).slot}`, rows: pick('cmd:newChat', 'cmd:stopAgent') },
           ...(first ? [] : own),
-          { id: 'open', heading: 'Open', rows: open }
+          openGroup(open)
         ]
-      : [{ id: 'start', heading: 'Start', rows: pick('cmd:newSession', 'cmd:addProject', ...(firstTime ? ['page:shortcuts', 'cmd:settings'] : [])) }])
+      : [
+          // The new session page: what opens on it, its other rows greyed.
+          openGroup(open),
+          { id: 'start', heading: 'Start', rows: pick('cmd:newSession', 'cmd:addProject', ...(firstTime ? ['page:shortcuts', 'cmd:settings'] : [])) }
+        ])
   ]
   return groups.filter((g) => g.rows.length)
 }

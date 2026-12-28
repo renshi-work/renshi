@@ -19,6 +19,10 @@ What a command asks of the session's screen is a **Session request**
 `chat-pane` (SessionView, `requestTarget`); synchronous to a mounted subscriber, else held per session and target and
 delivered once when it subscribes, dropped when App leaves the session (`leave`, in `open` / `leaveSession`).
 
+On the new session page (a draft) App's `post` lets through only what opens there (`draftTakes`: an app's view, a site
+view, New browser, Files while no separate copy is chosen), the menu's and the palette's alike, to the draft's id; the
+rest comes with the first message.
+
 The menu's session commands (`CHAT_COMMANDS`, `WORKSPACE_COMMANDS`) are posted as they are, ungated (`{ kind: 'chat' }`,
 `{ kind: 'command' }`), and run there as they always did (the `forwardToFind` checks of ⌥⌘W and ⌥⌘L included);
 SessionView posts its own (Commit…, a ⌘-clicked link, a clicked attachment), and "Edit with the agent" posts its

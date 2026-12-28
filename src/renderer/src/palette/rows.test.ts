@@ -206,6 +206,47 @@ describe('the opening list', () => {
   })
 })
 
+describe('the new session page (a draft)', () => {
+  const page = (separate = false) =>
+    ({ ...session('d1', 'New session', '/code/renshi-web', [chat(1, 'Chat 1')], 95), draft: { separate, git: true } }) as SessionMeta
+  const onPage = (separate = false) => sources({ active: null, newPage: page(separate), unoffered: ['tests', 'batches'] })
+  const opens = (src: RowSources) => openRows(src).filter((r) => !r.disabled).map((r) => r.label)
+
+  it('lists every row of its + menu in that order, only what opens there plain, the rest greyed with no words of their own', () => {
+    const open = openRows(onPage())
+    expect(open.map((r) => r.label)).toEqual(openRows(sources({ unoffered: ['tests', 'batches'] })).map((r) => r.label))
+    expect(opens(onPage())).toEqual(['Open browser', 'Open Sales dashboard', 'Open Release checklist', 'Open files'])
+    expect(open.find((r) => r.label === 'Open terminal')).toMatchObject({ disabled: 'first-message' })
+    expect(open.every((r) => !r.unavailable)).toBe(true)
+  })
+
+  it('opens on that group, one muted line saying why the greyed rows are, then where to start', () => {
+    const src = onPage()
+    const groups = openingGroups(paletteRows(src), { open: openRows(src), recent: [], focus: CHAT, active: null })
+    expect(groups.map((g) => [g.heading, g.footer])).toEqual([
+      ['Needs you', undefined],
+      ['Open', ['Greyed items come with the first message']],
+      ['Start', undefined]
+    ])
+  })
+
+  it('with a separate copy chosen: Files greyed too, with its own line', () => {
+    const src = onPage(true)
+    expect(opens(src)).not.toContain('Open files')
+    expect(openRows(src).find((r) => r.label === 'Open files')?.disabled).toBe('separate-copy')
+    const groups = openingGroups(paletteRows(src), { open: openRows(src), recent: [], focus: CHAT, active: null })
+    expect(groups.find((g) => g.id === 'open')?.footer).toEqual(['Greyed items come with the first message', 'Files: in a separate copy, made when the message is sent'])
+  })
+
+  it('typed: its rows are found, the greyed ones too, and none of a session’s; a greyed pick is not offered again', () => {
+    const src = onPage()
+    expect(search('terminal', { src })[0]).toBe('Open terminal')
+    expect(search('new chat', { src })).not.toContain('New chat')
+    const groups = openingGroups(paletteRows(src), { open: openRows(src), recent: ['view:terminal', 'view:files'], focus: CHAT, active: null })
+    expect(groups.find((g) => g.id === 'recent')?.rows.map((r) => r.label)).toEqual(['Open files'])
+  })
+})
+
 describe("an app's page on screen", () => {
   it('opens on its groups, in its order, each row with its key, the last ending with its keyboard shortcuts', () => {
     const groups = pageGroups(mail)

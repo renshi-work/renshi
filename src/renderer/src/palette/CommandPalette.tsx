@@ -27,7 +27,7 @@ import { useDynamicWorkspaceTabs } from '@/workspace/tabs'
 import { focusArea, focusLabel, type PaletteFocus } from './focus'
 import { rankRows } from './rank'
 import { readRecent, recordPick } from './recent'
-import { messageRows, openRows, openingGroups, pageGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
+import { groupFooter, messageRows, openRows, openingGroups, pageGroups, paletteRows, type PaletteRow, type RowGroup } from './rows'
 
 const PLACEHOLDER = 'Search or run a command…'
 
@@ -39,6 +39,8 @@ interface PaletteProps {
   projects: Project[]
   /** The session on screen, if any. */
   active: SessionMeta | null
+  /** The new session page on screen instead (`SessionMeta.draft`): its Open group only, no session's rows. */
+  draft: SessionMeta | null
   /** Where the keyboard was when the palette opened. */
   focus: PaletteFocus
   /** The app's page on screen as it opened (its place in features/apps' command store), whose commands it lists. */
@@ -59,8 +61,10 @@ interface PaletteContext {
   parts: string[]
 }
 
-function usePaletteContext({ projects, active, focus }: PaletteProps, views: DynamicWorkspaceTab[], page: AppPlace | undefined): PaletteContext | null {
+function usePaletteContext({ projects, active, draft, focus }: PaletteProps, views: DynamicWorkspaceTab[], page: AppPlace | undefined): PaletteContext | null {
   const browsers = useOpenBrowsers()
+  // The new session page: its project › "New session", then the view in focus.
+  if (draft) return { project: draft.project, parts: [placeName(draft.project, projects), draft.title, ...(page ? [page.title || page.name] : [])] }
   if (!active) return page ? { app: page, parts: [page.name, ...(page.title ? [page.title] : [])] } : null
   const name = placeName(active.project, projects)
   const url = focus.area === 'browser' ? browsers?.[focus.id]?.url : undefined
@@ -72,7 +76,8 @@ function usePaletteContext({ projects, active, focus }: PaletteProps, views: Dyn
 /** ⌘K: one field, one list. It opens on what comes next; typing ranks everything it knows, the best first. */
 export function CommandPalette({ open, onOpenChange, ...props }: PaletteProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   // The apps' tabs of the session on screen: the context line names the one in focus, the list leaves out `unlisted` ones.
-  const views = useDynamicWorkspaceTabs(props.active?.id, props.active?.project)
+  const on = props.active ?? props.draft
+  const views = useDynamicWorkspaceTabs(on?.id, on?.project)
   const page = usePlaceCommands(props.page)
   const context = usePaletteContext(props, views, page)
   const afterClose = useRef<PaletteCommand | null>(null)
@@ -118,6 +123,7 @@ function PaletteBody({
   project,
   projects,
   active,
+  draft,
   focus,
   artifacts,
   views,
@@ -152,13 +158,14 @@ function PaletteBody({
   const sources = useMemo(() => {
     const chat = active && activeChat(active)
     const canDraft = !!active && !!chat && canDraftTestCases(settings, active.project) && draftsTestCases(chatProfile(settings, chat))
-    const tabs = offered?.sessionId === active?.id ? offered : null
+    const tabs = offered?.sessionId === (active ?? draft)?.id ? offered : null
     return {
       settings,
       sessions,
       chip: project,
       projects,
       active,
+      newPage: draft,
       artifacts: active ? artifacts : [],
       openInApps,
       absent: tabs?.absent ?? [],
@@ -173,14 +180,14 @@ function PaletteBody({
       feedback,
       page: place
     }
-  }, [settings, sessions, project, projects, active, artifacts, openInApps, offered, views, listToggle, browserShown, pageView, find, save, feedback, place])
+  }, [settings, sessions, project, projects, active, draft, artifacts, openInApps, offered, views, listToggle, browserShown, pageView, find, save, feedback, place])
   const rows = useMemo(() => paletteRows(sources), [sources])
 
   const text = query.trim()
   const groups = useMemo((): RowGroup[] => {
     if (!text) return openingGroups(rows, { open: openRows(sources), recent, focus, active, page: pageGroups(place) })
     const found = rankRows(rows, text, { recent, here: active || focus.area === 'app' ? focusArea(focus) : null })
-    if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true }]
+    if (found.length) return [{ id: 'found', heading: '', rows: found, mixed: true, footer: groupFooter(found) }]
     return [{ id: 'text', heading: `Use “${text}”`, rows: messageRows(text, active, projects) }]
   }, [text, rows, sources, recent, focus, active, projects, place])
 
@@ -220,9 +227,14 @@ function PaletteBody({
         {groups.map((group) => (
           <CommandGroup key={group.id} heading={group.heading || undefined}>
             {group.rows.map((row) => (
-              <CommandItem key={row.id} value={`${group.id} ${row.id}`} disabled={!!row.unavailable} onSelect={() => run(row, group)}>
+              <CommandItem key={row.id} value={`${group.id} ${row.id}`} disabled={!!row.unavailable || !!row.disabled} onSelect={() => run(row, group)}>
                 <PaletteRowContent row={row} detail={group.mixed || row.named} />
               </CommandItem>
+            ))}
+            {group.footer?.map((line) => (
+              <p key={line} className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                {line}
+              </p>
             ))}
           </CommandGroup>
         ))}
@@ -231,7 +243,10 @@ function PaletteBody({
   )
 }
 
-/** Its name, which gives way first when it is long, its grey words, then its key, never cut (or why it cannot run). */
+/**
+ * Its name, which gives way first when it is long, its grey words, then its key, never cut (or why it cannot run; a
+ * new session page's greyed row, none: its group's foot says it).
+ */
 function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean }) {
   return (
     <>
@@ -244,7 +259,7 @@ function PaletteRowContent({ row, detail }: { row: PaletteRow; detail?: boolean 
         </span>
       )}
       {row.unavailable && <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">{row.unavailable}</span>}
-      {row.keys && !row.unavailable && (
+      {row.keys && !row.unavailable && !row.disabled && (
         <CommandShortcut className="shrink-0 pl-2">
           <span aria-hidden>{shortcutLabel(row.keys)}</span>
           <span className="sr-only">{spokenShortcut(row.keys)}</span>
