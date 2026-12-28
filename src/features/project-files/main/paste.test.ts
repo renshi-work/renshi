@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { copyName, freeName, pasteEntries } from './paste'
+import { copyName, freeName, PasteError, pasteEntries } from './paste'
 
 describe('pasting files and folders into a session\'s folder', () => {
   let root: string
@@ -93,6 +93,19 @@ describe('pasting files and folders into a session\'s folder', () => {
     expect(lstatSync(join(cwd, 'notes-link')).isSymbolicLink()).toBe(true)
   })
 
+  it('leaves git\'s and Renshi\'s folders out of a pasted folder at any depth, and out of its count', async () => {
+    const repo = join(outside, 'repo')
+    for (const dir of ['.git/objects', 'src/.git', 'src/.renshi', '.context', 'src/.DS_Store']) mkdirSync(join(repo, dir), { recursive: true })
+    writeFileSync(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+    for (let i = 0; i < 10; i++) writeFileSync(join(repo, '.git', 'objects', `${i}`), 'x')
+    writeFileSync(join(repo, 'src', '.renshi', 'a.json'), '{}')
+    writeFileSync(join(repo, '.context', 'notes.md'), '')
+    writeFileSync(join(repo, 'src', 'a.ts'), 'export {}\n')
+    expect(await pasteEntries(cwd, '', [repo], { files: 1, bytes: 1000 })).toEqual(['repo'])
+    expect(readdirSync(join(cwd, 'repo'))).toEqual(['src'])
+    expect(readdirSync(join(cwd, 'repo', 'src'))).toEqual(['a.ts'])
+  })
+
   it('refuses more than the limits over the whole paste, copying nothing', async () => {
     const sources = [join(outside, 'notes.txt'), join(outside, 'assets')]
     await refused(pasteEntries(cwd, '', sources, { files: 2, bytes: 1000 }), 'That is more than 2 files or 0 MB.')
@@ -103,7 +116,10 @@ describe('pasting files and folders into a session\'s folder', () => {
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a source failing midway leaves no copy of its own, the ones before stay', async () => {
     writeFileSync(join(outside, 'assets', 'icons', 'secret.svg'), 'x', { mode: 0o000 })
-    await refused(pasteEntries(cwd, '', [join(outside, 'notes.txt'), join(outside, 'assets')]), 'Could not paste assets:')
+    const failed = await pasteEntries(cwd, '', [join(outside, 'notes.txt'), join(outside, 'assets')]).catch((err: unknown) => err)
+    expect(failed).toBeInstanceOf(PasteError)
+    expect((failed as PasteError).message).toMatch(/^Could not paste assets:/)
+    expect((failed as PasteError).made).toEqual(['notes.txt'])
     expect(existsSync(join(cwd, 'notes.txt'))).toBe(true)
     expect(existsSync(join(cwd, 'assets'))).toBe(false)
   })

@@ -6,6 +6,7 @@ import { realTarget } from '../../../main/platform'
 import type { WebGet } from '../../files/main'
 import { isOpenableFile } from '../../files/shared'
 import type { ProjectFilesCalls } from '../shared'
+import { PasteError } from './paste'
 import type { SessionProjectFiles } from './slice'
 import type { Track } from '../../../shared/core/telemetry-events'
 
@@ -61,10 +62,19 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
     },
     async paste(sessionId, folder, sources) {
       const files = deps.files(sessionId)
-      const made = await files.paste(folder, sources)
-      const folders = await Promise.all(made.map((rel) => files.isFolder(rel)))
-      deps.track('project_files_pasted', { count: made.length, folders: folders.some(Boolean) })
-      return made
+      const told = async (made: string[]) => {
+        const folders = await Promise.all(made.map((rel) => files.isFolder(rel)))
+        deps.track('project_files_pasted', { count: made.length, folders: folders.some(Boolean) })
+      }
+      try {
+        const made = await files.paste(folder, sources)
+        await told(made)
+        return made
+      } catch (err) {
+        // A failure after some sources were copied: those are pasted all the same.
+        if (err instanceof PasteError && err.made.length) await told(err.made)
+        throw err
+      }
     },
     async copy(sessionId, paths) {
       const files = deps.files(sessionId)

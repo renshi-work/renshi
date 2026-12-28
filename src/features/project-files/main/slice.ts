@@ -24,7 +24,7 @@ import { ProjectFileComments, type ProjectFileCommentsData } from './comments'
 import { isProtected } from './disk'
 import { createEntry, isFolder, renameEntry, trashEntry, type EntryKind } from './entries'
 import { ProjectFileEdits } from './edits'
-import { pasteEntries } from './paste'
+import { PasteError, pasteEntries } from './paste'
 import { listDir } from './list'
 import { findProjectFiles, projectFileLabel, searchProjectFiles } from './search'
 import { ProjectFileWatch } from './watch'
@@ -170,9 +170,15 @@ export class SessionProjectFiles {
   /** Copies files and folders from anywhere (absolute `sources`) into the folder `rel` (`pasteEntries`): the relative paths made. */
   async paste(rel: string, sources: readonly string[]): Promise<string[]> {
     this.check()
-    const made = await pasteEntries(this.host.cwd(), rel, sources)
-    if (made.length) this.host.edited()
-    return made
+    try {
+      const made = await pasteEntries(this.host.cwd(), rel, sources)
+      if (made.length) this.host.edited()
+      return made
+    } catch (err) {
+      // What was copied before a failure stays: the session holds it.
+      if (err instanceof PasteError && err.made.length) this.host.edited()
+      throw err
+    }
   }
 
   /** Whether `rel` is a folder now; false when it is not there. */

@@ -45,7 +45,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
 - `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch.
 - `main/entries.ts`: create (folders on the way), rename in its folder, trash only (never for good); `main/paste.ts`:
-  copies from anywhere, "name copy" on a clash, within uploads' limits, all or nothing. Each marks the session.
+  copies from anywhere, "name copy" on a clash, within uploads' limits, no nested `.git`. Each marks the session.
 - `addMedia`: a copy in `media/` beside the document (`src/features/files/CLAUDE.md`), never in `.git` or `.renshi`; one
   made marks the session (`edited`).
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through

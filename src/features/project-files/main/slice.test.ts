@@ -240,6 +240,21 @@ describe('a session\'s project files', () => {
     expect(edited).toHaveBeenCalledOnce()
   })
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('marks the session and tells telemetry when a paste fails after copying some', async () => {
+    const first = join(root, 'first.txt')
+    const locked = join(root, 'locked')
+    writeFileSync(first, 'f')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'secret.txt'), 's', { mode: 0o000 })
+    const track = vi.fn()
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, trash: async () => {}, writeClipboardFiles: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track })
+    await expect(handlers.paste('s1', '', [first, locked])).rejects.toThrow('Could not paste locked:')
+    expect(existsSync(join(cwd, 'first.txt'))).toBe(true)
+    expect(existsSync(join(cwd, 'locked'))).toBe(false)
+    expect(edited).toHaveBeenCalledOnce()
+    expect(track).toHaveBeenCalledWith('project_files_pasted', { count: 1, folders: false })
+  })
+
   it('copies files of the folder to the clipboard by their absolute paths, never one leaving it or gone', async () => {
     const writeClipboardFiles = vi.fn(async () => {})
     const track = vi.fn()

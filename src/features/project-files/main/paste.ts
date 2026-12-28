@@ -39,6 +39,23 @@ export async function freeName(dir: string, name: string, folder: boolean, from 
   }
 }
 
+/**
+ * Names left out of a pasted folder at any depth: git's (a `.git` would make it another repository, its files gone from
+ * the session's changes) and Renshi's own folders, which the Files tab does not show.
+ */
+export const leftOut = (name: string) => projectFileHidden(name) || name.toLowerCase() === '.context'
+
+/** A paste that failed after copying some of its sources: `made`, the relative paths those got, which stay. */
+export class PasteError extends Error {
+  constructor(
+    message: string,
+    readonly made: string[],
+    options?: ErrorOptions
+  ) {
+    super(message, options)
+  }
+}
+
 /** Adds up the files (anything not a folder, links included, never followed) and their bytes under `path`, stopping past `limits`. */
 async function addUp(path: string, info: Stats, total: { files: number; bytes: number }, limits: PasteLimits): Promise<boolean> {
   if (!info.isDirectory()) {
@@ -47,6 +64,7 @@ async function addUp(path: string, info: Stats, total: { files: number; bytes: n
     return total.files <= limits.files && total.bytes <= limits.bytes
   }
   for (const entry of await readdir(path)) {
+    if (leftOut(entry)) continue
     const child = join(path, entry)
     const childInfo = await lstatOf(child)
     if (childInfo && !(await addUp(child, childInfo, total, limits))) return false
@@ -60,7 +78,8 @@ const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024)).toLoca
  * Copies `sources` (absolute paths) into `folder` (relative to `cwd`, "" for the top): the relative paths made, in order.
  * Refused as a whole, nothing copied, for a destination outside the folder, not a folder or git's or Renshi's; a source
  * not there, with a name the Files tab would not show, a folder pasted inside itself; more than `limits` over all of
- * them. A source failing midway has its new copy removed; the ones done before stay.
+ * them. Inside a pasted folder, `leftOut` names are not copied. A source failing midway has its new copy removed; the ones
+ * done before stay, named by the `PasteError` thrown.
  */
 export async function pasteEntries(cwd: string, folder: string, sources: readonly string[], limits: PasteLimits = UPLOAD_LIMITS): Promise<string[]> {
   const dest = insideFolder(cwd, folder)
@@ -93,11 +112,24 @@ export async function pasteEntries(cwd: string, folder: string, sources: readonl
   }
 
   const made: string[] = []
-  for (const { source, name, info } of items) made.push(posix.join(folder, await copyOne(source, name, info, dest)))
+  for (const { source, name, info } of items) {
+    try {
+      made.push(posix.join(folder, await copyOne(source, name, info, dest)))
+    } catch (err) {
+      throw new PasteError(errorMessage(err), made, { cause: err })
+    }
+  }
   return made
 }
 
-const CP = { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true, preserveTimestamps: true } as const
+const CP = {
+  recursive: true,
+  errorOnExist: true,
+  force: false,
+  verbatimSymlinks: true,
+  preserveTimestamps: true,
+  filter: (source: string) => !leftOut(basename(source))
+} as const
 
 const taken = (err: unknown) => ['EEXIST', 'ERR_FS_CP_EEXIST'].includes((err as NodeJS.ErrnoException).code ?? '')
 
@@ -120,7 +152,7 @@ async function copyOne(source: string, name: string, info: Stats, dest: string):
     try {
       if (folder) {
         // Into the empty folder just made: what it holds, then its own mode and times.
-        for (const entry of await readdir(source)) await cp(join(source, entry), join(target, entry), CP)
+        for (const entry of await readdir(source)) if (!leftOut(entry)) await cp(join(source, entry), join(target, entry), CP)
         await chmod(target, info.mode & 0o7777)
         await utimes(target, info.atime, info.mtime)
       } else await cp(source, target, CP)
