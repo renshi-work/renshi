@@ -256,7 +256,8 @@ export function createModelStore(host: ModelStoreHost): ModelStore {
       }
       const target = file(pinnedOf(model))
       await rm(target + MARKER, { force: true })
-      await rm(target, { force: true })
+      // Retried: on Windows the file stays locked a moment after the dictation process that had it loaded stops.
+      await rm(target, { force: true, maxRetries: 5, retryDelay: 200 })
       await rm(target + PART, { force: true })
       set(model, { state: 'absent' })
     },
