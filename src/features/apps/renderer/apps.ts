@@ -83,7 +83,8 @@ export function keyRefusedLine(key: AppKeyDef, before: boolean, keys: AppKeyDef[
 /** "a Sentry token", "an API key": a key's label with its article, for "Needs a Sentry token". */
 export const keyWithArticle = (key: AppKeyDef) => {
   const label = key.label ?? key.name
-  return `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}`
+  // An initialism is read by its letters: "an MCP key", "an SSH key", "a URL".
+  return `${/^[aeiou]/i.test(label) || /^[FHLMNRSX][A-Z0-9]/.test(label) ? 'an' : 'a'} ${label}`
 }
 
 /**

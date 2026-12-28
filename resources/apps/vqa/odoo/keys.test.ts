@@ -44,8 +44,8 @@ describe('describeKeysWith', () => {
     const { fetch, asked } = odoo(SAAS_19_4, { status: 401 })
     expect(await describeKeysWith(fetch, { ODOO_SITE: 'https://acme.odoo.com' })).toEqual({
       show: ['ODOO_SITE', 'ODOO_API_KEY', 'ODOO_MCP_KEY'],
-      line: 'Odoo 19',
-      hints: { ODOO_API_KEY: 'Scope: RPC', ODOO_MCP_KEY: 'Scope: MCP' }
+      line: 'Odoo 19.4',
+      hints: { ODOO_API_KEY: 'Scope: RPC', ODOO_MCP_KEY: 'Optional · scope: MCP' }
     })
     // Asked whether it is there with no key at all.
     expect(asked.find((a) => a.url.endsWith('/mcp'))?.headers).not.toHaveProperty('Authorization')
@@ -53,7 +53,7 @@ describe('describeKeysWith', () => {
 
   it('before 19.4, the same key may serve both', async () => {
     const { fetch } = odoo([19, 0, 0, 'final', 0, ''], { status: 401 })
-    expect((await describeKeysWith(fetch, { ODOO_SITE: 'https://acme.odoo.com' })).hints).toEqual({ ODOO_MCP_KEY: 'Can be the same key' })
+    expect((await describeKeysWith(fetch, { ODOO_SITE: 'https://acme.odoo.com' })).hints).toEqual({ ODOO_MCP_KEY: 'Optional · can be the same key' })
   })
 
   it('leaves the MCP key out where there is no MCP server', async () => {

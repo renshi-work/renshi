@@ -60,7 +60,7 @@
         "service": "Odoo",
         "hosts": ["{{ODOO_SITE}}"],
         "optional": true,
-        "description": "For your agents' Odoo tools, through Odoo's MCP server: a second API key."
+        "description": "For your agents' Odoo tools, through Odoo's MCP server. Made like the API key, in Odoo's My Preferences › Security."
       }
     ],
     "pages": [

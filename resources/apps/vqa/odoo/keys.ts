@@ -97,7 +97,9 @@ export async function describeKeysWith(fetch: Fetch, values: Record<string, stri
   // The MCP key, where there is a server for it: optional, so a plan or a user without it still installs.
   const withMcp = (described: KeysDescription): KeysDescription => {
     if (!mcp) return described
-    const hints: Record<string, string> = scopedKeys(versionInfo) ? { ODOO_API_KEY: 'Scope: RPC', [MCP_KEY]: 'Scope: MCP' } : { [MCP_KEY]: 'Can be the same key' }
+    const hints: Record<string, string> = scopedKeys(versionInfo)
+      ? { ODOO_API_KEY: 'Scope: RPC', [MCP_KEY]: 'Optional · scope: MCP' }
+      : { [MCP_KEY]: 'Optional · can be the same key' }
     return { ...described, show: [...(described.show ?? ALL), MCP_KEY], hints: { ...described.hints, ...hints } }
   }
 
@@ -107,7 +109,9 @@ export async function describeKeysWith(fetch: Fetch, values: Record<string, stri
     const hint = 'Odoo 18 and earlier'
     return withMcp({ show: ALL, hints: { ODOO_LOGIN: hint, ODOO_DATABASE: hint }, ...database(site, databases) })
   }
-  const line = `Odoo ${major}`
+  // "Odoo 19.4" for a saas~19.4: its keys' scopes depend on it.
+  const minor = Array.isArray(versionInfo) && typeof versionInfo[1] === 'number' ? versionInfo[1] : 0
+  const line = `Odoo ${major}${minor ? `.${minor}` : ''}`
   if (generationOf(major) === 'json2') {
     const several = databases.length > 1
     return withMcp({ show: several ? ['ODOO_SITE', 'ODOO_DATABASE', 'ODOO_API_KEY'] : ['ODOO_SITE', 'ODOO_API_KEY'], line, ...(several && { choices: { ODOO_DATABASE: databases } }) })
