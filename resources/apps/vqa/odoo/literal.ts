@@ -4,7 +4,8 @@ import type { Domain } from './domain'
  * Odoo's domains as agents write them, for the tools' `search` and `read_group`: a Python literal, as Odoo's own MCP
  * server takes it (`[('state', '=', 'sale'), '|', ('a', '=', 1), ('b', '!=', False)]`), or JSON (`[["state","=","sale"]]`).
  * Read by a small parser, never evaluated: lists, tuples, strings in ' or ", numbers, True / False / None (and JSON's
- * true / false / null). A domain that does not parse is an error, never `[]` (which would match every record).
+ * true / false / null). A domain that does not parse is an error, never `[]` (which would match every record), and so is
+ * one that would not mean what it says once sent: a number JSON cannot carry (1e999) or an integer a double rounds.
  */
 
 export class DomainError extends Error {}
@@ -18,6 +19,8 @@ export function parseDomain(input: string | unknown[] | undefined): Domain {
   if (input === undefined) return []
   if ((typeof input === 'string' ? input : JSON.stringify(input)).length > MAX) throw new DomainError(`A domain is at most ${MAX} characters`)
   const value = typeof input === 'string' ? (input.trim() ? literal(input) : []) : input
+  // The text's numbers are checked as read; an array's were read by JSON already, 1e999 as Infinity.
+  if (typeof input !== 'string') exact(value)
   if (!Array.isArray(value)) throw new DomainError('A domain is a list of terms, such as [("state", "=", "sale")]')
   value.forEach((item, i) => {
     if (typeof item === 'string' && OPERATORS.has(item)) return
@@ -39,6 +42,15 @@ export function parseDomain(input: string | unknown[] | undefined): Domain {
     } else open++
   }
   return value as Domain
+}
+
+/** Odoo would get null for a number past a double, and another integer for one past 2^53. */
+function exact(value: unknown): void {
+  if (Array.isArray(value)) return value.forEach(exact)
+  if (typeof value !== 'number') return
+  if (!Number.isFinite(value)) throw new DomainError('A number of the domain is too large to send')
+  if (Number.isInteger(value) && !Number.isSafeInteger(value))
+    throw new DomainError(`${value} is past the integers a domain keeps exactly (${Number.MAX_SAFE_INTEGER}): it may have been rounded`)
 }
 
 /** One Python (or JSON) literal, the whole text. */
@@ -101,9 +113,14 @@ export function literal(text: string): unknown {
         continue
       }
       const e = text[at++]
-      const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"', '/': '/', b: '\b', f: '\f', '0': '\0' }
+      const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"', '/': '/', b: '\b', f: '\f' }
       if (e in simple) out += simple[e]
-      else if (e === 'u' || e === 'x') {
+      else if (e !== undefined && /[0-7]/.test(e)) {
+        // Python's octal escape, one to three digits: '\012' is a newline, '\0' NUL.
+        const digits = e + (/^[0-7]{0,2}/.exec(text.slice(at))?.[0] ?? '')
+        out += String.fromCharCode(parseInt(digits, 8))
+        at += digits.length - 1
+      } else if (e === 'u' || e === 'x') {
         const size = e === 'u' ? 4 : 2
         const hex = text.slice(at, at + size)
         if (!new RegExp(`^[0-9a-fA-F]{${size}}$`).test(hex)) fail(`a bad \\${e} escape`)
@@ -116,8 +133,14 @@ export function literal(text: string): unknown {
   function number(): number {
     const found = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/.exec(text.slice(at))?.[0]
     if (!found) return fail('a bad number')
+    const n = Number(found)
+    const integer = /^[-+]?\d+$/.test(found)
+    if (!Number.isFinite(n)) fail(`${found} is too large to send`)
+    if (integer && !Number.isSafeInteger(n)) fail(`${found} is past the integers a domain keeps exactly (${Number.MAX_SAFE_INTEGER})`)
+    // Python 3 refuses 012; Python 2 read it as octal 10.
+    if (integer && /^[-+]?0\d/.test(found) && /[1-9]/.test(found)) fail(`${found}: an integer does not start with 0`)
     at += found.length
-    return Number(found)
+    return n
   }
 
   const out = value()

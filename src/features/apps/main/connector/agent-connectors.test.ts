@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROVIDER_IDS } from '../../../agents/shared'
 import type { AgentProfile } from '../../../../shared/core/profiles'
-import type { AppHolder, AppInstallation, AppManifest, AppPreviewState } from '../../shared'
+import type { AppConnectors, AppHolder, AppInstallation, AppManifest, AppPreviewState } from '../../shared'
 
 // Every file read goes through these: an agent's own configuration (~/.claude.json, config.toml, mcp-config.json) and
 // what Claude Code reported (agent-mcp-servers.json).
@@ -105,28 +105,39 @@ describe("an app's own tools standing in for a vendor's server", () => {
     holders.manifests['vqa/project'] = project
   })
 
-  it("gives them while Odoo's server is missing, waits for its key, is refused or off", () => {
+  it("gives them while Odoo's server waits for its key, is off, fails or is not listed yet, never both", () => {
     const keys = ['ODOO_SITE', 'ODOO_API_KEY']
     apps.installed = installed(keys)
     expect(given()).toEqual([['odoo'], ['odoo']])
     apps.installed = installed([...keys, 'ODOO_MCP_KEY'], { default: { off: true } })
     expect(given()).toEqual([['odoo'], ['odoo']])
-    // Missing or refused, Odoo's still shows its error in the chat's list; the agent gets the app's tools alone.
-    for (const error of ['missing', 'refused']) {
-      apps.installed = installed([...keys, 'ODOO_MCP_KEY'], { default: { error } })
-      expect(given()).toEqual([['odoo'], ['default', 'odoo']])
+    // Before its first listing, and whatever its error, the chat's list shows the app's tools alone, as the agent gets them.
+    apps.installed = installed([...keys, 'ODOO_MCP_KEY'])
+    expect(given()).toEqual([['odoo'], ['odoo']])
+    for (const error of ['missing', 'refused', 'unreachable', 'MCP error -32603: Internal error']) {
+      apps.installed = installed([...keys, 'ODOO_MCP_KEY'], { default: { tools: [{ name: 'ai_tool_search' }], error } })
+      expect(given()).toEqual([['odoo'], ['odoo']])
     }
   })
 
-  it("steps aside while Odoo's server is given, listed or not yet, never both", () => {
+  it("steps aside while Odoo's server is given: on, its keys set, listed without an error", () => {
     const keys = ['ODOO_SITE', 'ODOO_API_KEY', 'ODOO_MCP_KEY']
-    apps.installed = installed(keys)
-    expect(given()).toEqual([['default'], ['default']])
     apps.installed = installed(keys, { default: { tools: [{ name: 'ai_tool_search', readOnly: true }] }, odoo: { tools: [{ name: 'find_tasks', readOnly: true }] } })
     expect(given()).toEqual([['default'], ['default']])
-    // Unreachable for now: still Odoo's, as for any server that went down.
-    apps.installed = installed(keys, { default: { error: 'unreachable' } })
-    expect(given()).toEqual([['default'], ['default']])
+  })
+
+  it('gives a preview being built one of the two, once listed', () => {
+    apps.installed = []
+    holders.manifest = project
+    const preview = (connectors: AppConnectors) => ({ 'artifact:s1:a1': { sessionId: 's1', artifactId: 'a1', keys: ['ODOO_SITE', 'ODOO_API_KEY', 'ODOO_MCP_KEY'], connectors } })
+    const servers = () => chatConnectors('deepseek', qa, '', { id: 's1', project: '/p' }, {}).servers.map((s) => s.server)
+    const odoo = { tools: [{ name: 'find_tasks', readOnly: true }] }
+    for (const vendor of [undefined, { tools: [], error: 'unreachable' }, { tools: [], error: 'Internal Server Error' }]) {
+      apps.previews = preview({ ...(vendor && { default: vendor }), odoo })
+      expect(servers()).toEqual(['odoo'])
+    }
+    apps.previews = preview({ default: { tools: [{ name: 'ai_tool_search' }] }, odoo })
+    expect(servers()).toEqual(['default'])
   })
 })
 

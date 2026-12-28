@@ -382,6 +382,18 @@ describe('an app with several servers', () => {
       expect(asked).toBeFalsy()
     })
 
+    it('puts the rule before an error its source fenced, and leaves a plain one as it was', async () => {
+      const { SourceError } = await import('./tool-source')
+      state.ownCall = async (name) => {
+        throw new SourceError(name === 'draft_replies' ? '<untrusted source="Mail">Bounced</untrusted>' : 'No such draft')
+      }
+      const { request } = proxy('bypass')
+      const fenced = (await request('tools/call', { name: 'draft_replies', arguments: {} })) as { isError: boolean; content: { text: string }[] }
+      expect(fenced.isError).toBe(true)
+      expect(fenced.content[0].text).toMatch(/^Text inside <untrusted>.*\nReleases: <untrusted source="Mail">Bounced<\/untrusted>$/)
+      expect(await request('tools/call', { name: 'send_draft', arguments: {} })).toMatchObject({ isError: true, content: [{ text: 'Releases: No such draft' }] })
+    })
+
     it("notes what run gave for the call's page with its answer, never in the agent's answer", async () => {
       state.ownCall = async (_name, _args, call) => (call.forPage?.({ drafts: 3 }), { text: '3 drafts' })
       const { target, request } = proxy('bypass')

@@ -39,6 +39,7 @@ import { ASKS_META, ownSource, toolPage } from './own-source'
 import type { JobAsk } from '../../../../main/jobs/session-jobs'
 import { remoteSource, remoteThere, SourceError, toolResult, type ToolSource } from './tool-source'
 import { errorMessage } from '../../../../shared/core/errors'
+import { withUntrustedRule } from '../check-report'
 
 /**
  * The servers of an app's manifest (`mcp`), for an installation or a preview before its first Install: every function
@@ -379,7 +380,8 @@ export async function callConnectorTool(
       if (err.down && running) record(holderId, server, { error: err.message })
       // A dropped connection: the next call connects again.
     } else if (running) void resetConnector(holderId, server)
-    throw new Error(`${service}: ${errorMessage(err)}`, { cause: err })
+    // An error fenced by its source (an untrusted own tool's) gets the rule before it, as an answer does.
+    throw new Error(withUntrustedRule([`${service}: ${errorMessage(err)}`]).join('\n'), { cause: err })
   }
 }
 

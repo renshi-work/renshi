@@ -311,8 +311,8 @@ async function appSetupLines(target: AppToolsContext, source: AppSource, signal:
       const other = `\`mcp.${def.insteadOf}\``
       lines.push(
         standingAside(manifest, after, name)
-          ? `${server}: stands aside, as ${other} is given (on, its keys set, found): the chats get that one's tools, not these.`
-          : `${server}: in use, standing in for ${other} (off, missing, refused or waiting for a key): the chats get these tools, not that one's.`
+          ? `${server}: stands aside, as ${other} is given (on, its keys set, listed): the chats get that one's tools, not these.`
+          : `${server}: in use, standing in for ${other}, not connected (off, an error, not listed yet or waiting for a key): the chats get these tools, not that one's.`
       )
     }
   }

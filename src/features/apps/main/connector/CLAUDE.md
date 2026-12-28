@@ -20,7 +20,7 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   `../server/CLAUDE.md`), listed from the build (`appToolListing`); a call is the chat's (`agentCall`): `asks: 'command'`
   asks for the project's code through `ToolCall.approveJob` (Allow: unasked), never per call. `checkedAnswer` keeps only the app's files (`existingAppFile`); `files` and
   `open` reach the chat's row (`ChatApps.answered`, taken by `Chat.ended`; served by `appToolFile`), never the agent.
-- `connector.ts`: the sources at work, by holder and server (one down or reset touches no other). Tools are listed at
+- `connector.ts`: the sources at work, by holder and server (one down touches no other). Tools are listed at
   install, 6 s after launch (`refreshConnectors`), on a key change and when a vendor's listing is 10 min old, never for a
   server off or missing a key (`serverKeys`).
 - What is kept: `AppInstallation.connectors` by server name (`AppConnectorState`: tools without schemas, `readOnly` from
@@ -28,7 +28,7 @@ agents for the holder: a vendor's (`AppConnectorDef`, url + headers with `{{KEY}
   older Renshi, is read only without `connectors` (`savedConnectors`), always written (`connectorsToSave`).
 - `connectorServer`: the agent's proxy (ToolServer route `app/<holder>/<server>/<name>`, checked by
   `connectorRefusal`; any profile but "No profile"). Off tools are not listed; Ask ones go through `ChatApps.approveTool`
-  (the AskCard; none in Full access). A server down: one notice (`ChatApps.connectorDown`).
+  (none in Full access). A server down: one notice (`ChatApps.connectorDown`).
 - After a call that worked, `noteCall` tells the window (`AppsHost.connectorUsed`): `wrote` (not `readOnlyHint`: the
   pages refresh) and `links`, the app's items the answer names (`item-links.ts`: 200 KB read, 50 links, by `pages`).
   Installations only; never logged.
@@ -56,7 +56,7 @@ part cut to 8 at least; `check_app` names a longer tool (`toolNameMax`). People 
 - `connectorUse`, per server: an agent without its own uses the app's; with one, the user's pick (`app.connector.agent`),
   its own by default. `chatConnectors` gives each runner the servers, the agent's own duplicate off in that process
   only (Claude `disallowedTools`, Codex `enabled=false`, Copilot `tools: []`); an own server with `insteadOf`
-  only while that vendor's is not given (off, missing, refused, a key lacking: `standingAside`), never both.
+  only while that vendor's is not given (`serverGiven`: on, its keys, listed without error), never both (`chatApps` too).
 - The briefing's Other tools names each server, with its `about` quoted as the app's words (`connectorBriefing`; an own
   server's as "the tools of" the app, `inApp`). `always` loads its tools up front: Claude `alwaysLoad`, Copilot
   `deferTools: 'never'`; Codex (one switch, for every server) and DeepSeek have none per server. While an
@@ -78,6 +78,6 @@ part cut to 8 at least; `check_app` names a longer tool (`toolNameMax`). People 
   in the chat (`AppResult`) with what `run` gave (`ToolCall.forPage`). `visibility` is `_meta.ui.visibility`
   (`forAgent`; the child checks too). `asks: 'always'` asks each call, in Full access too, never "for this chat".
   `ToolContext.asked`: a card answered for that call (no earlier Allow for this chat or routine's). An
-  `untrusted` answer is fenced (`withUntrustedRule`), as when the listing failed. `ChatApps.contextNote`: the
+  `untrusted` tool's answer or error is fenced (`withUntrustedRule`), as when the listing failed. `ChatApps.contextNote`: the
   pages' `chat.setContext` for the next message (5 newest calls, "as of" their time, fenced); only those told,
   put back if it failed.

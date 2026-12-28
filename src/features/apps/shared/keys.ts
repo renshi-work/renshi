@@ -29,19 +29,21 @@ export function serverKeys(server: AppServerDef, defs: AppKeyDef[] = []): AppKey
 }
 
 /**
- * Whether a holder gives the agents one of its app's servers, as far as its state says: on, found at its address, its key
- * not refused, every key it names entered. One not listed yet counts as given.
+ * Whether a holder gives the agents one of its app's servers, as far as its state says: on, every key it names entered,
+ * and listed without an error. Not listed yet, or failing in any way (missing, refused, unreachable, its own message), it
+ * is not.
  */
 export function serverGiven(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): boolean {
   const def = appServer(manifest, name)
   const state = connectorOf(found, name)
-  if (!def || state?.off || state?.error === 'missing' || state?.error === 'refused') return false
+  if (!def || !state?.tools || state.off || state.error) return false
   return serverKeys(def, manifest?.keys).every((key) => found?.keys?.includes(key.name))
 }
 
 /**
- * The vendor's server an own server stands in for (`AppOwnServerDef.insteadOf`) when that one is given: the chats then
- * leave the own one out. Undefined while the own one is in use, or for any other server.
+ * The vendor's server an own server stands in for (`AppOwnServerDef.insteadOf`) when that one is given (`serverGiven`):
+ * the chats then leave the own one out. Undefined while the own one is in use (before the vendor's first listing, and
+ * whenever it fails), or for any other server.
  */
 export function standingAside(manifest: Pick<AppManifest, 'keys' | 'mcp'> | undefined, found: Pick<AppHolder, 'keys' | 'connectors'> | undefined, name: string): string | undefined {
   const def = appServer(manifest, name)

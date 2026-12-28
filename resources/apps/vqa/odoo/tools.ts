@@ -15,6 +15,8 @@ import { OdooError, SETTABLE_STATES, STATES, type DeadlineBucket, type Filters, 
  *   get_fields, search, read_group. Never a domain evaluated, never one that does not parse read as `[]`.
  * - Project: find_tasks, read_task, and the writes create_task, update_task, post_message, log_time (no delete, no
  *   write of any other record). Reads never ask; writes ask the user each time.
+ * - What Odoo's people wrote (names, labels, text) reaches the agent only from an `untrusted` tool, which Renshi fences;
+ *   the writes' errors name records by their ids (create_task and log_time are not fenced).
  */
 
 const MINUTE = 60_000
@@ -25,6 +27,8 @@ const GROUP_LIMIT = 100
 const GROUP_MAX = 500
 /** A text value longer than this is cut (an html field, a long note). */
 const TEXT_MAX = 2000
+/** search's answer stays within this many characters of JSON: 200 records of many long fields would be megabytes. */
+const ANSWER_MAX = 100_000
 /** A selection shows this many of its values. */
 const SELECTION_SHOWN = 15
 
@@ -55,11 +59,11 @@ const guarded = <T>(work: () => Promise<T>): Promise<T> => work().catch(told)
 const cell = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()
 const yes = (value: unknown) => (value ? 'true' : 'false')
 
-/** "Showing records 1-50 of 312. Call again with offset=50 for more." when more remain. */
-function pagination(what: string, offset: number, shown: number, total?: number): string | undefined {
+/** "Showing records 1-50 of 312. Call again with offset=50 for more." when more remain; `why` after the count. */
+function pagination(what: string, offset: number, shown: number, total?: number, why?: string): string | undefined {
   const end = offset + shown
   if (total === undefined ? shown === 0 : end >= total) return undefined
-  return `Showing ${what} ${offset + 1}-${end}${total === undefined ? '' : ` of ${total}`}. Call again with offset=${end} for more.`
+  return `Showing ${what} ${offset + 1}-${end}${total === undefined ? '' : ` of ${total}`}${why ? ` (${why})` : ''}. Call again with offset=${end} for more.`
 }
 
 /** The few closest of `names` to a name that is not one of them. */
@@ -209,6 +213,8 @@ export function toolsOf(odoo: () => Tasks) {
     description: "A model's fields: name, label, type (with the related model, a selection's values), whether search may sort and read_group group by it, and whether it is read-only.",
     input: fieldsInput,
     readOnly: true,
+    // Labels, help and a selection's labels are what an Odoo administrator wrote (Studio, translations).
+    untrusted: true,
     run: ({ model_name, include_description }) =>
       guarded(async () => {
         const fields = await fieldsOf(model_name)
@@ -244,7 +250,8 @@ export function toolsOf(odoo: () => Tasks) {
         const domain = parseDomain(input.domain)
         const fields = await fieldsOf(input.model_name)
         const wanted = input.fields?.length ? [...new Set(input.fields)] : ['display_name']
-        const unknown = wanted.filter((f) => !(f in fields))
+        // Every model has an id and a name to show, whether its fields_get lists them or not.
+        const unknown = wanted.filter((f) => !(f in fields) && f !== 'id' && f !== 'display_name')
         if (unknown.length)
           throw new Error(
             unknown
@@ -259,8 +266,22 @@ export function toolsOf(odoo: () => Tasks) {
         const rows: Record<string, unknown>[] = await ask(input.model_name, 'search_read', { domain, fields: wanted, offset, limit, ...(input.order && { order: input.order }) })
         // Fewer than asked: the count is known without asking it.
         const total = rows.length < limit && (rows.length > 0 || offset === 0) ? offset + rows.length : Number(await ask(input.model_name, 'search_count', { domain })) || 0
-        const more = pagination('records', offset, rows.length, total)
-        return { records: rows.map((r) => shown(r, fields)), total_count: total, ...(more && { pagination: more }) }
+        // As many records as the answer holds, the next ones from the next offset.
+        const records: Record<string, unknown>[] = []
+        let size = 0
+        for (const row of rows) {
+          const record = shown(row, fields)
+          const length = JSON.stringify(record).length + 1
+          if (size + length > ANSWER_MAX - 1000) {
+            if (!records.length) throw new Error(`One record of ${input.model_name} with these fields is ${length} characters, more than an answer holds (${ANSWER_MAX}): ask fewer fields`)
+            break
+          }
+          records.push(record)
+          size += length
+        }
+        const cut = records.length < rows.length ? `as many as one answer holds; fewer fields bring more at a time` : undefined
+        const more = pagination('records', offset, records.length, total, cut)
+        return { records, total_count: total, ...(more && { pagination: more }) }
       }),
     forAgent: (r) => ({ text: JSON.stringify(r) })
   })
@@ -308,19 +329,33 @@ export function toolsOf(odoo: () => Tasks) {
           groups = rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k === '__count' || !k.startsWith('__'))))
         } else {
           if (having.length) throw new Error('Odoo before 19 groups without having: ask for the groups, ordered, and keep those you need')
-          // 17 and 18: read_group, its aggregates named by their field; lazy=false groups by every field and counts in __count.
+          // 17 and 18: read_group names 'amount_total:sum' by its field alone, so with 'amount_total:max' both would be one
+          // value. Each goes as 'name:func(field)' under a name of its own, and comes back by it; lazy=false groups by
+          // every field and counts in __count.
+          const names = new Map<string, string>()
+          const taken = new Set(['__count', ...groupby, ...groupby.map((g) => g.split(':')[0])])
+          for (const a of aggregates) {
+            if (a === '__count' || names.has(a)) continue
+            const [field, func] = a.split(':')
+            // read_group reads a name of letters, digits and _ only: 'partner_id.x:sum' would total partner_id.
+            if (!/^\w+$/.test(field)) throw new Error(`Odoo before 19 totals a model's own fields, not "${field}": group by it, or total it on its model`)
+            let name = `${field}_${func}`
+            for (let n = 2; taken.has(name); n++) name = `${field}_${func}_${n}`
+            taken.add(name)
+            names.set(a, name)
+          }
           const rows: Record<string, unknown>[] = await ask(input.model_name, 'read_group', {
             domain,
-            fields: aggregates.filter((a) => a !== '__count'),
+            fields: [...names].map(([a, name]) => `${name}:${a.split(':')[1]}(${a.split(':')[0]})`),
             groupby,
             offset,
             limit,
             lazy: false,
-            ...(input.order && { orderby: input.order.replace(/([\w.]+):(sum|avg|min|max|count|count_distinct|bool_and|bool_or|array_agg)\b/g, '$1') })
+            ...(input.order && {
+              orderby: input.order.replace(/([\w.]+):(sum|avg|min|max|count|count_distinct|bool_and|bool_or|array_agg)\b/g, (whole, field: string) => names.get(whole) ?? field)
+            })
           })
-          groups = rows.map((r) =>
-            Object.fromEntries([...groupby.map((g) => [g, r[g]]), ...aggregates.map((a) => [a, a === '__count' ? r.__count : r[a.split(':')[0]]])])
-          )
+          groups = rows.map((r) => Object.fromEntries([...groupby.map((g) => [g, r[g]]), ...aggregates.map((a) => [a, a === '__count' ? r.__count : r[names.get(a)!]])]))
         }
         const more = groups.length === limit ? pagination('groups', offset, groups.length) : undefined
         return { groups, ...(more && { pagination: more }) }
@@ -434,6 +469,8 @@ export function toolsOf(odoo: () => Tasks) {
     title: 'Create a task',
     description: 'Create an Odoo task in a project, assigned to the user unless assignees say otherwise.',
     input: createInput,
+    // Its errors may quote Odoo's words: stage names, what Odoo said.
+    untrusted: true,
     run: (input) =>
       guarded(async () => {
         const tasks = odoo()
@@ -443,7 +480,13 @@ export function toolsOf(odoo: () => Tasks) {
           const name = input.project.trim().toLowerCase()
           const projects = await tasks.projects()
           const found = projects.filter((p) => p.name.toLowerCase() === name)
-          if (found.length !== 1) throw new Error(`${found.length ? 'Several projects are' : 'No project is'} called "${input.project}": name it by id (${projects.slice(0, 30).map((p) => `${p.name} (${p.id})`).join(', ')})`)
+          // By ids: create_task's errors are not fenced, and a project's name is someone's words (search project.project gives them).
+          if (found.length !== 1)
+            throw new Error(
+              found.length
+                ? `Several projects are called "${input.project}" (${found.map((p) => p.id).join(', ')}): name one by its id`
+                : `No project is called "${input.project}": name it by its id (search project.project for the projects and their ids)`
+            )
           projectId = found[0].id
         }
         const id = await tasks.createWith(projectId, { title: input.title, description: input.description, stage: input.stage, priority: input.priority, deadline: input.deadline, assignees: input.assignees, tags: input.tags })
@@ -471,6 +514,8 @@ export function toolsOf(odoo: () => Tasks) {
     title: 'Update a task',
     description: "Change an Odoo task's title, description, stage, state, priority, deadline, assignees or tags. Only the fields given change.",
     input: updateInput,
+    // Its errors may quote Odoo's words: stage names, what Odoo said.
+    untrusted: true,
     run: ({ id, add_tags, remove_tags, state, ...rest }) =>
       guarded(async () => {
         const change: TaskChange = { ...rest, ...(state && { state: state as TaskChange['state'] }), addTags: add_tags, removeTags: remove_tags }
@@ -490,6 +535,8 @@ export function toolsOf(odoo: () => Tasks) {
     title: 'Post on a task',
     description: "Post on an Odoo task's chatter: a note for the team (the default), or a message emailed to its followers.",
     input: postInput,
+    // It names the people mentioned, whose names are their own words (a portal customer writes theirs).
+    untrusted: true,
     run: ({ id, text, as = 'note', mentions = [] }) =>
       guarded(async () => {
         const tasks = odoo()
@@ -504,12 +551,17 @@ export function toolsOf(odoo: () => Tasks) {
           const found = await tasks.mentionable(id, m)
           const exact = found.filter((p) => p.name.toLowerCase() === m.trim().toLowerCase())
           const pick = exact.length === 1 ? exact : found
-          if (pick.length !== 1) throw new Error(pick.length ? `Several people match "${m}": ${pick.map((p) => `${p.name} (${p.id})`).join(', ')}` : `No one to mention matches "${m}"`)
+          // By ids, as the writes' errors: search res.partner with them gives their names.
+          if (pick.length !== 1)
+            throw new Error(pick.length ? `Several people match "${m}" (partners ${pick.map((p) => p.id).join(', ')}): mention one by its partner id` : `No one to mention matches "${m}"`)
           named.push(pick[0])
         }
         // As the app's own box: a note naming someone outside the company would email them.
         const outside = as === 'note' ? named.filter((p) => p.external) : []
-        if (outside.length) throw new Error(`${outside.map((p) => p.name).join(', ')} ${outside.length === 1 ? 'is' : 'are'} outside the company: a note mentioning them would email them. Post a message, or leave them out.`)
+        if (outside.length)
+          throw new Error(
+            `${outside.length === 1 ? 'Partner' : 'Partners'} ${outside.map((p) => p.id).join(', ')} ${outside.length === 1 ? 'is' : 'are'} outside the company: a note mentioning them would email them. Post a message, or leave them out.`
+          )
         const messageId = await tasks.comment(id, { text, as, mentions: named.map((p) => p.id) })
         return written(id, `Posted a ${as} on task #${id} (message ${messageId}${named.length ? `, mentioning ${named.map((p) => p.name).join(', ')}` : ''}).`)
       }),
@@ -526,13 +578,15 @@ export function toolsOf(odoo: () => Tasks) {
     title: 'Log time',
     description: "Log time spent on an Odoo task under the user's name (a timesheet line), where its project tracks time.",
     input: timeInput,
+    // Its errors may quote Odoo's words: stage names, what Odoo said.
+    untrusted: true,
     run: ({ id, hours, date, description }) =>
       guarded(async () => {
         const tasks = odoo()
         if (!('allow_timesheets' in (await tasks.taskFields()))) throw new Error('This Odoo has no Timesheets: time cannot be logged')
         const [task] = await ask('project.task', 'read', { ids: [id], fields: ['allow_timesheets', 'project_id'] })
         if (!task) throw new Error(`No task #${id}`)
-        if (!task.allow_timesheets) throw new Error(`Project ${task.project_id?.[1] ?? ''} does not track time`.replace('  ', ' '))
+        if (!task.allow_timesheets) throw new Error(Array.isArray(task.project_id) ? `Project ${task.project_id[0]} of task #${id} does not track time` : `Task #${id} has no project: time is logged in a project's`)
         const line = await tasks.logTime(id, { hours, date, description: description ?? '' })
         return written(id, `Logged ${hours} h on task #${id}${date ? ` for ${date}` : ''} (line ${line}).`)
       }),

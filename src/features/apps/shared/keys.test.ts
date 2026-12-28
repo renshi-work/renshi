@@ -73,16 +73,19 @@ describe('standingAside', () => {
   }
   const keys = ['ODOO_API_KEY', 'ODOO_MCP_KEY']
 
-  it("names the vendor's server while it is given, listed or not yet", () => {
-    expect(standingAside(manifest, { keys }, 'odoo')).toBe('default')
-    expect(standingAside(manifest, { keys, connectors: { default: { error: 'unreachable' } } }, 'odoo')).toBe('default')
-    expect(standingAside(manifest, { keys }, 'other')).toBeUndefined()
-    expect(standingAside(manifest, { keys }, 'default')).toBeUndefined()
+  const listed = { tools: [{ name: 'search_read' }] }
+
+  it("names the vendor's server while it is given: on, its keys set, listed without an error", () => {
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'odoo')).toBe('default')
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'other')).toBeUndefined()
+    expect(standingAside(manifest, { keys, connectors: { default: listed } }, 'default')).toBeUndefined()
   })
 
-  it('is undefined while that one is off, missing, refused or waiting for a key', () => {
-    for (const state of [{ off: true as const }, { error: 'missing' }, { error: 'refused' }]) expect(standingAside(manifest, { keys, connectors: { default: state } }, 'odoo')).toBeUndefined()
-    expect(standingAside(manifest, { keys: ['ODOO_API_KEY'] }, 'odoo')).toBeUndefined()
+  it('is undefined while that one is off, failing, not listed yet or waiting for a key', () => {
+    const states = [{ ...listed, off: true as const }, ...['missing', 'refused', 'unreachable', 'MCP error -32603: Internal error'].map((error) => ({ ...listed, error })), {}]
+    for (const state of states) expect(standingAside(manifest, { keys, connectors: { default: state } }, 'odoo')).toBeUndefined()
+    expect(standingAside(manifest, { keys }, 'odoo')).toBeUndefined()
+    expect(standingAside(manifest, { keys: ['ODOO_API_KEY'], connectors: { default: listed } }, 'odoo')).toBeUndefined()
     expect(serverGiven(manifest, { keys }, 'nope')).toBe(false)
   })
 })

@@ -25,7 +25,7 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
   takes `ODOO_MCP_KEY`, optional: from saas~19.4 a key has one scope, RPC for the API, MCP for `/mcp` (`scopedKeys`).
   `describeKeys` shows it where `/mcp` answers, with each key's scope; `checkKeys` tries it there.
 - Odoo's own tools (server `odoo`, `insteadOf: "default"`): the agents get them while Odoo's MCP server is not given
-  (before 19.4, no MCP key). `tools.ts` (`mcp/odoo.ts` exports them): Odoo's reads, short-named (`initial_context`,
+  (`serverGiven`: before 19.4, no MCP key, off, an error, not listed yet). `tools.ts` (`mcp/odoo.ts` exports them): Odoo's reads, short-named (`initial_context`,
   `get_models`, `get_fields`, `search`, `read_group`: `formatted_read_group` from 19), project tools (`find_tasks`,
   `read_task`; writes ask: `create_task`, `update_task`, `post_message`, `log_time`). Domains are read by `literal.ts`,
   never evaluated. `instance.ts` holds the one client server.ts and the tools share.

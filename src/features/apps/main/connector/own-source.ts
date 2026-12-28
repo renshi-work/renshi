@@ -125,6 +125,11 @@ export function ownSource(holderId: string, server: string): ToolSource {
     async call(name, args, { sessionId, chatId, signal, approveJob, person, asked, forPage }) {
       let raw: unknown
       let listed: ListedTool | undefined
+      // Someone else's words (an email): fenced, so the agent reads them as data. A tool the listing no longer says (it
+      // failed, or changed meanwhile) may be one: fenced too. Its errors as well (a bounce's text): `callConnectorTool`
+      // puts the rule before them.
+      const fenced = () => !listed || !!listed.untrusted
+      const fence = (text: string) => (fenced() ? untrusted(holderName(holderId), text) : text)
       try {
         listed = (await ownTools.listing(source).catch(() => undefined))?.[server]?.tools.find((t) => t.name === name)
         const chat = { id: chatId, sessionId, approveJob: (_tool: string, ask: JobAsk, on: AbortSignal) => approveJob(ask, on) }
@@ -133,15 +138,12 @@ export function ownSource(holderId: string, server: string): ToolSource {
         if ('answer' in outcome && 'data' in outcome) forPage?.(outcome.data)
       } catch (err) {
         // The tool's own failure (a refused input, what `run` threw), or a program that stopped: the next call starts it again.
-        throw new SourceError(errorMessage(err))
+        throw new SourceError(fence(errorMessage(err)))
       }
       const roots = appFileRoots({ source, sessionId })
       const { answer, person: extras } = checkedAnswer(raw, (path) => existingAppFile(roots, path))
       if (extras.files || extras.open) person?.(extras)
-      // Someone else's words (an email): fenced, with the rule before it, so the agent reads them as data. A tool the
-      // listing no longer says (it failed, or changed meanwhile) may be one: fenced too.
-      if (!listed || listed.untrusted) return { ...answer, text: withUntrustedRule([untrusted(holderName(holderId), answer.text)]).join('\n') }
-      return answer
+      return fenced() ? { ...answer, text: withUntrustedRule([fence(answer.text)]).join('\n') } : answer
     },
     close: () => {}
   }

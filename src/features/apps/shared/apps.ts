@@ -197,7 +197,7 @@ export interface AppOwnServerDef extends AppServerBase {
   always?: boolean
   /**
    * A vendor's server of the same manifest (one with `url`) these tools stand in for: the chats get them only while that
-   * one is not given (off, missing, refused or waiting for a key), never both (`standingAside`).
+   * one is not given (off, an error, not listed yet or waiting for a key), never both (`serverGiven`, `standingAside`).
    */
   insteadOf?: string
 }
