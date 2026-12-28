@@ -38,11 +38,15 @@ const NO_BREAK_SPACE = ' '
  */
 const EMPTY_ITEM_TEXT = '&nbsp;'
 
-/** A list item as read: a first paragraph that is only TipTap's `&nbsp;` is the empty one it stands for. */
-function emptiedItem(item: JSONContent): JSONContent {
+/**
+ * A list item as read: one whose first line, in the file, is only TipTap's `&nbsp;` is the empty one it stands for.
+ * The source line, not the text read: an item saying "&nbsp;" is written `&amp;nbsp;` or `\&nbsp;`, read as the same text.
+ */
+function emptiedItem(item: JSONContent, raw: string | undefined): JSONContent {
+  const line = raw?.split('\n')[0].replace(/^\s*\S+/, '').trim()
   const [first, ...rest] = item.content ?? []
   const only = first?.type === 'paragraph' && first.content?.length === 1 ? first.content[0] : null
-  if (only?.type !== 'text' || only.text !== EMPTY_ITEM_TEXT) return item
+  if (line !== EMPTY_ITEM_TEXT || only?.type !== 'text' || only.text !== EMPTY_ITEM_TEXT) return item
   return { ...item, content: [{ ...first, content: [] }, ...rest] }
 }
 
@@ -54,7 +58,7 @@ function emptiedItem(item: JSONContent): JSONContent {
 const MarkdownListItem = ListItem.extend({
   parseMarkdown(token, helpers) {
     const item = this.parent!(token, helpers)
-    return Array.isArray(item) ? item : emptiedItem(item)
+    return Array.isArray(item) ? item : emptiedItem(item, token.raw)
   },
   renderMarkdown(node, helpers, context) {
     const written = this.parent!(node, helpers, context)
@@ -74,9 +78,10 @@ const MarkdownOrderedList = OrderedList.extend({
   parseMarkdown(token, helpers) {
     const list = this.parent!(token, helpers)
     if (Array.isArray(list)) return list
-    list.content = (list.content ?? []).map((item) => {
+    list.content = (list.content ?? []).map((item, index) => {
       if (item.type !== 'listItem') return item
-      return emptiedItem(item.content?.[0]?.type === 'paragraph' ? item : { ...item, content: [{ type: 'paragraph' }, ...(item.content ?? [])] })
+      const filled = item.content?.[0]?.type === 'paragraph' ? item : { ...item, content: [{ type: 'paragraph' }, ...(item.content ?? [])] }
+      return emptiedItem(filled, token.items?.[index]?.raw)
     })
     return list
   }

@@ -280,6 +280,26 @@ describe('a first item nested by Tab, under an empty item', () => {
     expect(plain.serialize(doc.toJSON())).toBe(text.trimEnd())
   })
 
+  it.each([
+    ['at the top, escaped as HTML', '- a\n- &amp;nbsp;\n'],
+    ['at the top, escaped with a backslash', '- a\n- \\&nbsp;\n'],
+    ['in a sub-list', '- a\n  - &amp;nbsp;\n'],
+    ['numbered, escaped as HTML', '1. a\n2. &amp;nbsp;\n'],
+    ['numbered, escaped with a backslash', '1. a\n2. \\&nbsp;\n']
+  ])('an item whose words are "&nbsp;", %s, keeps them', (_, text) => {
+    const { doc } = open(text)
+    expect(find(doc, '&nbsp;').from).toBeGreaterThan(0)
+    expect(doc.textContent).toBe('a&nbsp;')
+  })
+
+  it.each(['bulletList', 'orderedList'])('an item whose words are "&nbsp;" in a %s is written so that it reads back with them', (list) => {
+    const item = (words: string) => schema.nodes.listItem.create(null, paragraph(words))
+    const doc = schema.nodes.doc.create(null, schema.nodes[list].create(null, [item('a'), item('&nbsp;')]))
+    const written = plain.serialize(doc.toJSON())
+    expect(written).toContain('&amp;nbsp;')
+    expect(Node.fromJSON(schema, plain.parse(written)).eq(doc)).toBe(true)
+  })
+
   it('an empty item with a sub-list, as the serializer writes it, reads back', () => {
     const item = (...content: Node[]) => schema.nodes.listItem.create(null, content)
     const list = (...items: Node[]) => schema.nodes.bulletList.create(null, items)
