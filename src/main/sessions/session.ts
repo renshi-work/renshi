@@ -324,6 +324,7 @@ export class Session {
       data,
       events: manager.events.projectFiles,
       unsavedDir: join(sessionDataDir(data.meta.id), 'unsaved'),
+      draft: () => !!this.meta.draft,
       edited: () => {
         if (this.meta.filesEdited) return
         this.meta.filesEdited = true

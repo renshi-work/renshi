@@ -24,6 +24,7 @@ const SEARCH_MS = 80
 /**
  * The Files list: its header (the search field, + for a new file or folder, Collapse all, where the list sits) over the session's folder as a tree,
  * or, while something is searched, the files found as a flat list. The folders open stay so while another tab shows.
+ * Without `onCreate`, `onRename` and `onDelete` it is read-only: no +, and no New, Rename or Delete in the menus.
  */
 export function FileList({
   stacked,
@@ -52,9 +53,9 @@ export function FileList({
   /** A row to give the keyboard to once it is listed. */
   focus: FocusRequest | null
   onSelect: (path: string) => void
-  onRename: (path: string, folder: boolean) => void
-  onDelete: (path: string, folder: boolean) => void
-  onCreate: (parent: string, kind: 'file' | 'folder') => void
+  onRename?: (path: string, folder: boolean) => void
+  onDelete?: (path: string, folder: boolean) => void
+  onCreate?: (parent: string, kind: 'file' | 'folder') => void
   sessionId: string
   chatId: ChatId
   cwd: string
@@ -92,8 +93,8 @@ export function FileList({
   // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const { onCreate } = menu
-  const createHere = (kind: 'file' | 'folder') => onCreate(createFolder(rows, focusKey, selected), kind)
-  const blankMenu = searching ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
+  const createHere = (kind: 'file' | 'folder') => onCreate?.(createFolder(rows, focusKey, selected), kind)
+  const blankMenu = searching || !onCreate ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -127,28 +128,30 @@ export function FileList({
             </InputGroupAddon>
           )}
         </InputGroup>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
-                  <PlusIcon className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">New file or folder</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onSelect={() => createHere('file')}>
-              <FilePlusIcon />
-              New file
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => createHere('folder')}>
-              <FolderPlusIcon />
-              New folder
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {onCreate && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
+                    <PlusIcon className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">New file or folder</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onSelect={() => createHere('file')}>
+                <FilePlusIcon />
+                New file
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => createHere('folder')}>
+                <FolderPlusIcon />
+                New folder
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

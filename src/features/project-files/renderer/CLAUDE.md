@@ -4,6 +4,14 @@
 (`src/features/files/CLAUDE.md`). Under 500 px the list fills the tab. `FilesTabContext` adds the session folder's git
 `status`, polled by the core.
 
+## Before the first message
+
+On the new session page (`SessionMeta.draft`, docs/adr/0009) the tab shows the folder the draft starts from, read-only:
+`FileList`, `FileTree` and `FileMenu` get no `onCreate`, `onRename`, `onDelete` (no +, no New, Rename or Delete, F2
+and Delete do nothing), the page no Rename, Delete or media, and `FilePage`'s `readOnly` badge says "Read-only until the
+first message". Main refuses the writes too (`ProjectFilesHost.draft`). Sent, the same tab becomes writable. A
+separate copy chosen closes the pill (`src/renderer/src/sessions/use-draft-place.tsx`).
+
 ## The list
 
 - `FileList`: the search field, Collapse all, the layout menu, over `FileTree`. The tree lists the session's folder one

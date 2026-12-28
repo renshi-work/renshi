@@ -46,6 +46,8 @@ export interface ProjectFilesHost {
   readonly events: Emitter<ProjectFilesEvents>
   /** Where the copies of unsaved edits go: in the app's own data, removed with the session. */
   readonly unsavedDir: string
+  /** The session's first message is not sent (a draft, docs/adr/0009): its folder is only looked at, never written. */
+  draft?(): boolean
   /** The user saved a file of the folder: the session is no longer one where nothing happened. */
   edited(): void
   /** Saves the session's file (without telling the renderer: `commentsChanged` does). */
@@ -125,6 +127,7 @@ export class SessionProjectFiles {
 
   /** The user's edit of a file read at `base` (null: it was deleted); nothing is written over someone else's change. */
   async write(rel: string, text: string, base: string | null): Promise<ProjectFileWriteResult> {
+    this.writable()
     const result = await this.edits.write(rel, text, base)
     if (result.ok) this.host.edited()
     return result
@@ -171,15 +174,24 @@ export class SessionProjectFiles {
     return isFolder(this.host.cwd(), rel)
   }
 
-  /** Nothing is made or changed once the session is closed or its folder gone (that would make the folder again). */
+  /**
+   * Nothing is made or changed before the first message (the Files tab is read-only then), nor once the session is
+   * closed or its folder gone (that would make the folder again).
+   */
   private check() {
+    this.writable()
     if (this.disposed) throw new Error('This session is closed.')
     if (!existsSync(this.host.cwd())) throw new Error('The folder this session works in is no longer there.')
   }
 
+  /** Refused while the session is a draft: its folder is the project's, written only once the first message is sent. */
+  private writable() {
+    if (this.host.draft?.()) throw new Error('Files are read-only until the first message.')
+  }
+
   keepUnsaved(rel: string, edits: Omit<UnsavedEdits, 'path'> | null) {
-    // The session is gone, its copies with it: nothing is put back.
-    if (!this.disposed) this.unsaved.keep(rel, edits)
+    // The session is gone, its copies with it: nothing is put back. A draft has none to keep: nothing is edited there.
+    if (!this.disposed && !this.host.draft?.()) this.unsaved.keep(rel, edits)
   }
 
   /** The files open in the window: `fileChanged` is told for these until the next call, or the session goes. */

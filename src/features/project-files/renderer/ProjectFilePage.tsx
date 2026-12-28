@@ -19,7 +19,10 @@ import { openFileLink } from './file-links'
 import { filesKey, sessionFiles, useMediaVersion } from './session-files'
 import { listFoldersAgain } from './use-folders'
 
-/** A file of the session's folder on the shared page (features/files `FilePage`): saved with ⌘S, with its comments. Keyed by its path. */
+/**
+ * A file of the session's folder on the shared page (features/files `FilePage`): saved with ⌘S, with its comments. Keyed
+ * by its path. `readOnly` (the reason, in the header): nothing typed, added, renamed or deleted.
+ */
 export function ProjectFilePage({
   sessionId,
   chatId,
@@ -39,7 +42,8 @@ export function ProjectFilePage({
   focusText,
   onRename,
   onDelete,
-  onClose
+  onClose,
+  readOnly
 }: {
   sessionId: string
   chatId: ChatId
@@ -65,10 +69,12 @@ export function ProjectFilePage({
   editing: NameEditing | null
   /** Just made: the caret goes in it. */
   focusText?: boolean
-  onRename: () => void
-  onDelete: () => void
+  /** Left out with `onDelete`: a read-only page has neither. */
+  onRename?: () => void
+  onDelete?: () => void
   /** It was deleted, and the user closed it. */
   onClose: () => void
+  readOnly?: string
 }) {
   const [failed, setFailed] = useState('')
   const run = (action: Promise<unknown>) => {
@@ -118,7 +124,7 @@ export function ProjectFilePage({
         attached: !!attachedRef,
         onAttach: () => run(attachedRef ? attachablesClient.attach(chatId, attachedRef, false) : client.attach(chatId, absolute)),
         menu: [
-          ...(deleted ? [] : [[{ icon: PencilIcon, label: 'Rename', keys: 'f2', onSelect: onRename }]]),
+          ...(deleted || !onRename ? [] : [[{ icon: PencilIcon, label: 'Rename', keys: 'f2', onSelect: onRename }]]),
           [
             { icon: CopyIcon, label: 'Copy path', onSelect: () => copy(absolute) },
             { icon: CopyIcon, label: 'Copy relative path', onSelect: () => copy(IS_WINDOWS ? path.replaceAll('/', '\\') : path) }
@@ -143,17 +149,21 @@ export function ProjectFilePage({
             }] : []),
             { icon: FolderOpenIcon, label: SHOW_IN_FOLDER, onSelect: reveal }
           ],
-          ...(deleted ? [] : [[{ icon: Trash2Icon, label: 'Delete', keys: 'delete', destructive: true, onSelect: onDelete }]])
+          ...(deleted || !onDelete ? [] : [[{ icon: Trash2Icon, label: 'Delete', keys: 'delete', destructive: true, onSelect: onDelete }]])
         ]
       }}
       // Deleted: no address, so it says so.
       mediaUrl={version === null ? '' : projectFileUrl(sessionId, path, version)}
       documentMedia={useCallback((src: string) => documentMediaSrc(path, src, (at) => projectFileUrl(sessionId, at)), [sessionId, path])}
-      addMedia={async (added) => {
-        const copy = await client.addMedia(sessionId, path, added)
-        listFoldersAgain()
-        return copy
-      }}
+      addMedia={
+        readOnly
+          ? undefined
+          : async (added) => {
+              const copy = await client.addMedia(sessionId, path, added)
+              listFoldersAgain()
+              return copy
+            }
+      }
       onOpenFile={(href) => void openFileLink({ sessionId, cwd, from: folder, href, show: onOpen })}
       comments={{
         list,
@@ -172,6 +182,7 @@ export function ProjectFilePage({
       onClose={onClose}
       filesKey={filesKey(sessionId)}
       error={failed}
+      readOnly={readOnly}
     />
   )
 }
