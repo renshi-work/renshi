@@ -1,6 +1,6 @@
 import { Extension, type Editor } from '@tiptap/react'
-import { closeHistory } from '@tiptap/pm/history'
-import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
+import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { AddedMedia, MediaToAdd } from '../../../features/files/shared'
 import { errorMessage } from '@/lib/errors'
@@ -181,15 +181,11 @@ export const pastingGate =
   (src) =>
     pasting.has(src.trim()) ? ADDING_SRC : resolveSrc(src)
 
-let lastToken = 0
-/** The address a pasted picture whose bytes are not in a file of its own is written with until its copy is there. */
-const pastingToken = () => `renshi-pasting:${++lastToken}`
-
 /**
  * Copies the pictures a paste just put in (`pastedPictures`), a few at once, each shown in its place once copied (no
  * step of undo of its own). One of the web that fails stays a link, which offers it again; any other is taken out.
  */
-async function keepPasted(view: EditorView, owner: NoteMedia, { adding, lost }: PastedPictures, linked: WebMedia[], pasting: Set<string>, redraw: () => void, resolveSrc: ResolveSrc) {
+async function keepPasted(view: EditorView, owner: NoteMedia, { adding, lost }: PastedPictures, linked: WebMedia[], pasting: Set<string>, copied: Map<string, string>, redraw: () => void, resolveSrc: ResolveSrc) {
   owner.onBrought({ web: [], lost, adding: adding.length })
   const refused: string[] = []
   const failed = new Set<string>()
@@ -199,6 +195,7 @@ async function keepPasted(view: EditorView, owner: NoteMedia, { adding, lost }: 
       if (view.isDestroyed) return
       try {
         const copy = (await owner.add(media)).src
+        copied.set(src, copy)
         whenEditable(view, () => {
           const tr = swapPictureTr(view.state, src, copy)
           pasting.delete(src)
@@ -279,6 +276,8 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
 
   addProseMirrorPlugins() {
     const { media, resolveSrc, pasting } = this.options
+    /** The copies made of a paste's pictures, by the address they were pasted with: an undo then a redo brings that back. */
+    const copied = new Map<string, string>()
     const editor = this.editor as Editor | undefined
     /** Media waiting for an address are drawn again: a web picture not copied shows as a link. */
     const redraw = () => editor && showFoundMedia(editor)
@@ -301,7 +300,7 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
       queueMicrotask(() => {
         if (view.isDestroyed) return forget(pictures)
         const web = broughtMedia(before, webMedia(view.state.doc, resolveSrc))
-        if (pictures && (pictures.adding.length || pictures.lost)) void keepPasted(view, owner, pictures, web, pasting, redraw, resolveSrc)
+        if (pictures && (pictures.adding.length || pictures.lost)) void keepPasted(view, owner, pictures, web, pasting, copied, redraw, resolveSrc)
         else if (web.length || lost) owner.onBrought({ web, lost })
       })
     }
@@ -310,6 +309,13 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
       new Plugin<readonly Adding[]>({
         key: addingKey,
         state: { init: () => [], apply: (tr, adding) => followAdding(adding, tr) },
+        // Undone then redone, a paste's pictures are written with the addresses they were pasted with: their copies instead.
+        appendTransaction: (trs, _, state) => {
+          if (!copied.size || !trs.some((tr) => tr.docChanged && isHistoryTransaction(tr))) return null
+          let tr: Transaction | null = null
+          for (const [from, to] of copied) if (!pasting.has(from)) tr = swapPictureTr(state, from, to, tr ?? undefined) ?? tr
+          return tr
+        },
         props: {
           decorations: addingDecorations,
           transformPastedHTML: (html) => {
@@ -317,7 +323,7 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
             if (!owner) return html
             if (!owner.keepsPasted) return withoutLost(html)
             forget(takePending())
-            pending = pastedPictures(html, pastingToken)
+            pending = pastedPictures(html)
             for (const { src } of pending.adding) pasting.add(src)
             return pending.html
           },

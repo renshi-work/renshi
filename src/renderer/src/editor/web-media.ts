@@ -99,9 +99,8 @@ export function webPictureSources(doc: PmNode): string[] {
  * Every picture written `from` written `to` instead (a web picture once kept by the owner, or replaced by a file), its
  * source text anew; not a step of undo of its own (undoing the paste takes it out). Null when none is.
  */
-export function swapPictureTr(state: EditorState, from: string, to: string): Transaction | null {
-  const tr = state.tr
-  state.doc.descendants((node, pos) => {
+export function swapPictureTr(state: EditorState, from: string, to: string, tr: Transaction = state.tr): Transaction | null {
+  tr.doc.descendants((node, pos) => {
     if (node.type.name === 'image' && ((node.attrs.src as string | null) ?? '').trim() === from) tr.setNodeMarkup(pos, null, { ...node.attrs, src: to, raw: null }, node.marks)
   })
   return tr.docChanged ? tr.setMeta('addToHistory', false) : null

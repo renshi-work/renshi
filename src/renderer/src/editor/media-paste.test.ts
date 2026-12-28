@@ -2,7 +2,7 @@ import '@/test-window-api'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSchema, type Editor } from '@tiptap/react'
 import { MarkdownManager } from '@tiptap/markdown'
-import { history, undo, undoDepth } from '@tiptap/pm/history'
+import { history, redo, undo, undoDepth } from '@tiptap/pm/history'
 import { Node } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
 import { addingKey } from './media-insert'
@@ -259,8 +259,10 @@ describe("the pictures of a paste's markup, kept by the owner (`keepsPasted`: do
     const page = open('One')
     const { read, handled } = page.pasteHtml(EMAIL)
     expect(handled).toBe(false)
-    expect(read).not.toMatch(/cid:|blob:|t\.io|base64/)
+    expect(read).not.toMatch(/cid:|blob:|t\.io/)
     expect(page.shown()).toEqual([ADDING_SRC, ADDING_SRC, ADDING_SRC, ADDING_SRC])
+    // Meanwhile the document writes each at its own address: what is saved then names no placeholder.
+    expect(page.images()).toEqual([`data:image/png;base64,${PNG}`, 'file:///tmp/clip_image001.png', 'https://x.io/a.png', 'https://x.io/b.png'])
     await settled()
     expect(brought).toHaveBeenLastCalledWith({ web: [], lost: 2, adding: 4 })
     expect(answers.map((a) => a.name)).toEqual(['', '/tmp/clip_image001.png', 'https://x.io/a.png', 'https://x.io/b.png'])
@@ -292,6 +294,29 @@ describe("the pictures of a paste's markup, kept by the owner (`keepsPasted`: do
       lost: 2,
       refused: ['The pasted file is not a picture, video or sound.', 'clip_image001.png is no longer there.', 'x.io answered 403.']
     })
+  })
+
+  it('undone then redone, show their copies again', async () => {
+    const page = open('One')
+    page.pasteHtml(`<img src="data:image/png;base64,${PNG}"><img src="file:///tmp/a.png">`)
+    await settled()
+    answers[0].give('media/Screenshot.png')
+    answers[1].give('media/a.png')
+    await settled()
+    expect(page.images()).toEqual(['media/Screenshot.png', 'media/a.png'])
+    undo(page.at.state, (tr) => page.at.dispatch(tr))
+    expect(page.images()).toEqual([])
+    redo(page.at.state, (tr) => page.at.dispatch(tr))
+    expect(page.images()).toEqual(['media/Screenshot.png', 'media/a.png'])
+  })
+
+  it('an http picture is not downloaded by itself: it stays a link, offered to be saved', async () => {
+    const page = open('One')
+    page.pasteHtml('<img src="http://x.io/a.png">')
+    expect(page.shown()).toEqual([''])
+    await settled()
+    expect(answers).toEqual([])
+    expect(brought).toHaveBeenCalledExactlyOnceWith({ web: [expect.objectContaining({ href: 'http://x.io/a.png' })], lost: 0 })
   })
 
   it('wait for a page that became read-only', async () => {

@@ -17,15 +17,15 @@ app uses `FileHeader` alone.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
 - `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
   cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`), on the first of its `differences`.
-- The header's path gives way from the left, behind a "…" that lists the folders dropped (`path-room.ts`), then the name
-  in its middle (`MiddleText`); a tooltip has it whole.
+- The header's path gives way from the left, behind a "…" listing the folders dropped (`path-room.ts`), then the name
+  in its middle (`MiddleText`).
 - The editor on screen is the page's `ViewHandle`. A choice made outside the text (Save, the strip, Discard) gives the focus
   back to it; `useSteadyText` scrolls the text by as much as a strip moved it and keeps the caret in view; after Keep both
   the first place that changed comes into view (`showsChange`).
-- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit like any other, which undo takes back. `PageHeaderProps.leading` is the place of "Show the list".
-- File › Save works while a file saved by hand shows (`registerSaveHost`).
-- A document's links to files open through `onOpenFile`; `linkedPaths` says which files one may mean.
-- `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message being written.
+- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit undo takes back. `PageHeaderProps.leading` is the place of "Show the list".
+- File › Save works for a file saved by hand (`registerSaveHost`).
+- A document's links to files open through `onOpenFile`; `linkedPaths`: which files one may mean.
+- `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message.
 
 ## The text: `open-files.ts`
 
@@ -86,8 +86,9 @@ right beside, what is protected).
 - The type comes from the first bytes (`mediaTypeOf`), never from a name or a server; refusals are the sentences shown.
 - A file whose real path is in the root is used where it is. Any other is written to a temp file, then linked under the
   first free name (`safeMediaName`, "-2"…): nothing is replaced, the same bytes under one of those names are used again.
-- The target's real path stays in the root, which is never made. `making` tells the owner before a file appears.
+- The target's real path stays in the root, never made. `making` tells the owner before a file appears.
 - Downloads go through links' `webGet`, at most 100 MB and 60 s; a message names the site, never the address.
+- `pasted` (a paste's markup): files from a temp folder, addresses public https only.
 
 ## Comments on a file
 

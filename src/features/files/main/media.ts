@@ -1,10 +1,12 @@
 import { createHash, randomBytes, type Hash } from 'node:crypto'
 import { constants, createReadStream, createWriteStream } from 'node:fs'
 import { copyFile, link, lstat, mkdir, open, readdir, realpath, rm, rmdir, stat } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { containedPath, isInside, realTarget } from '../../../main/platform'
 import { isWebUrl } from '../../../shared/core/links'
+import { isPrivateHost } from '../../links/main'
 import { mediaKind, servedMediaType } from '../../../shared/core/media'
 import { fileExtension, screenshotName, type AddedMedia, type MediaToAdd } from '../shared'
 import { safeMediaName } from './media-name'
@@ -63,18 +65,48 @@ export async function addMedia(home: MediaHome, media: MediaToAdd, get: WebGet, 
     if (!/\.(md|markdown)$/i.test(home.document)) throw new Error('Pictures, videos and sounds are added to markdown documents only.')
     home.check?.()
     if ('path' in media) {
+      if (media.pasted) await checkPastedPath(media.path)
       const { source, real } = await fromDisk(media.path)
+      if (media.pasted) await checkPastedPath(real)
       const there = await addressInside(home, real)
       if (there) return { src: there, made: false }
       if (source.size > MEDIA_MAX_BYTES) throw new Error(tooLarge(shownName(source.name)))
       return await place(home, source)
     }
+    if ('url' in media && media.pasted) checkPastedUrl(media.url)
     // Refused before the wait, not after it.
     if ('url' in media) await placeFor(home)
     return await place(home, 'url' in media ? await fromWeb(media.url, get, downloadMs) : fromBytes(media))
   } catch (error) {
     throw inWords(error)
   }
+}
+
+// ---- what a paste's markup names -----------------------------------------------
+
+/** The folders where Word, Outlook and browsers leave the pictures of a copy: the OS's temp folder, Office's on macOS. */
+async function pasteFolders(): Promise<string[]> {
+  const office = join(homedir(), 'Library', 'Group Containers')
+  const groups = (await readdir(office).catch(() => [] as string[])).filter((name) => name.endsWith('.Office')).map((name) => join(office, name, 'TemporaryItems'))
+  const folders = [tmpdir(), ...groups]
+  return Promise.all(folders.map((folder) => realpath(folder).catch(() => folder)))
+}
+
+/**
+ * A path a paste's markup gave (`file:`): only a file of this computer in a temp folder. Asked before anything is opened
+ * (a network path would have Windows connect to that host), then again for where it really is.
+ */
+async function checkPastedPath(path: string): Promise<void> {
+  const refused = new Error(`${shownName(basename(path))} is not a picture Renshi can take from a paste: copy it by itself.`)
+  // A network path (`\\server\share`, `//server/share`, `\\?\UNC\…`), or a doubled separator after a drive.
+  if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || /^[a-z]:[\\/]{2}/i.test(path) || path.includes('\0')) throw refused
+  if (!(await pasteFolders()).some((folder) => isInside(folder, resolve(path)))) throw refused
+}
+
+/** An address a paste's markup gave: downloaded by itself only from a public https site; any other is saved on a click. */
+function checkPastedUrl(address: string): void {
+  const url = URL.canParse(address) ? new URL(address) : null
+  if (!url || url.protocol !== 'https:' || isPrivateHost(url.hostname)) throw new Error(`${url?.hostname || 'This address'} is not a public https site, so its picture was not downloaded.`)
 }
 
 const tooLarge = (subject: string) => `${subject} is larger than 100 MB.`

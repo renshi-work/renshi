@@ -7,7 +7,7 @@ import { attributes } from './markdown-media'
  * (`NoteMedia.keepsPasted`): those whose bytes can be had are copied, the others are counted. Pure: media-paste.ts drives it.
  */
 
-/** A picture the paste brings that the owner copies: the address the markup now writes it with, and what it is copied from. */
+/** A picture the paste brings that the owner copies: its address as the document writes it meanwhile, and what it is copied from. */
 export interface PastedPicture {
   src: string
   media: MediaToAdd
@@ -24,6 +24,8 @@ export interface PastedPictures {
 
 const IMG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
 const SRC = /(\ssrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i
+/** What MarkdownImage keeps of another page's `data:` picture while its copy is being made (it drops any other). */
+export const PASTING_ATTRIBUTE = 'data-renshi-pasting'
 const SRCSET = /\ssrcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i
 
 /** Pages put a tiny one where a picture has yet to load: nothing the user misses. */
@@ -72,7 +74,8 @@ export function picturePath(src: string): string | null {
   } catch {
     return null
   }
-  if (/[\0]/.test(path)) return null
+  // Another computer's after all (`file:////server/share`, backslashes): never a path to open.
+  if (path.includes('\0') || path.includes('\\') || /^\/{2}/.test(path) || /^\/[a-z]:\/{2}/i.test(path)) return null
   const extension = /\.([a-z\d]+)$/i.exec(path)?.[1].toLowerCase()
   if (!extension || !Object.hasOwn(SERVED_MEDIA.image, extension)) return null
   // "/C:/Users/…" on Windows.
@@ -85,13 +88,21 @@ const nameFor = (alt: string, extension: string) => {
   return stem ? `${stem}.${extension}` : undefined
 }
 
+const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+
 /**
- * The markup with each picture to copy written `token()` (its bytes stay out of the text) or at its web address, the
- * hidden ones left out, those that can never show taken out and counted. A picture of this editor's own stays as it is.
+ * The markup with each picture to copy at its own address (a `data:` one without spaces, so the document writes it as it
+ * is named here), the hidden ones left out, those that can never show taken out and counted. Only a public https
+ * picture is downloaded (main checks it again); an http one stays a link, saved on a click. A picture of this editor's
+ * own stays as it is.
  */
-export function pastedPictures(html: string, token: () => string): PastedPictures {
+export function pastedPictures(html: string): PastedPictures {
   const adding: PastedPicture[] = []
-  const web = new Set<string>()
+  const named = new Set<string>()
+  const add = (picture: PastedPicture) => {
+    if (!named.has(picture.src)) adding.push(picture)
+    named.add(picture.src)
+  }
   let lost = 0
   // What is taken out is marked first: a paragraph left with nothing else goes too.
   const GONE = '\uE000'
@@ -100,26 +111,24 @@ export function pastedPictures(html: string, token: () => string): PastedPicture
     if (found.has('data-renshi-media')) return tag
     const src = (found.get('src') ?? '').trim()
     if (isTrackingPixel(found)) return GONE
-    const writeAs = (to: string) => tag.replace(SRCSET, '').replace(SRC, (_, start: string) => `${start}"${to}"`)
-    if (/^https?:\/\//i.test(src)) {
-      if (!web.has(src)) adding.push({ src, media: { url: src }, web: true })
-      web.add(src)
-      return tag.replace(SRCSET, '')
+    const writeAs = (to: string, mark = '') => tag.replace(SRCSET, '').replace(SRC, (_, start: string) => `${mark}${start}"${escaped(to)}"`)
+    if (/^https:\/\//i.test(src)) {
+      add({ src, media: { url: src, pasted: true }, web: true })
+      return writeAs(src)
     }
     if (/^data:/i.test(src)) {
       if (isSpacer(src)) return GONE
       const bytes = dataBytes(src)
       if (!bytes) return (lost++, GONE)
-      const to = token()
-      adding.push({ src: to, media: { name: nameFor(found.get('alt') ?? '', bytes.extension), data: bytes.data }, web: false })
-      return writeAs(to)
+      const to = src.replace(/\s+/g, '')
+      add({ src: to, media: { name: nameFor(found.get('alt') ?? '', bytes.extension), data: bytes.data }, web: false })
+      return writeAs(to, ` ${PASTING_ATTRIBUTE}`)
     }
     if (/^file:/i.test(src)) {
       const path = picturePath(src)
       if (!path) return (lost++, GONE)
-      const to = token()
-      adding.push({ src: to, media: { path }, web: false })
-      return writeAs(to)
+      add({ src, media: { path, pasted: true }, web: false })
+      return writeAs(src)
     }
     if (/^(?:blob|cid):/i.test(src)) return (lost++, GONE)
     return tag

@@ -59,8 +59,8 @@ Core, `@/editor`; for Notes, markdown artifacts and apps' `RichTextEditor` (`src
 - `media` (`NoteMedia`; documents, an app's `pictures`) takes pasted, dropped and picked (`addMediaAtCaret`) files:
   `media-paste.ts` has the owner copy each, a placeholder holding its place (`media-insert.ts`), then inserts them in
   one step of undo, not while read-only (`settleMedia`). `web-media.ts`: web addresses, swapped for `saveWebMedia`'s copies.
-- `keepsPasted` (documents): a paste's `<img>` are copied at once (`pasted-pictures.ts`: `data:`, local `file:`, web;
-  no tracking pixel; `blob:`/`cid:` counted), "Adding…" (`pastingGate`) till swapped; failed web ones stay links.
+- `keepsPasted` (documents): a paste's `<img>` are copied at once (`pasted-pictures.ts`: `data:`, temp `file:`, https;
+  no tracker; `blob:`/`cid:` counted), "Adding…" (`pastingGate`) till swapped; failed web ones stay links.
 - Saving keeps them: `markdown-media.ts` reads `<img>`, `<picture>`, `<video>` and `<audio>` in markdown, and a node keeps its source text (`raw`), written back as it was, its line breaks
   made spaces unless it is alone in a paragraph that can hold them (`keepsLines`: not in a heading, a link, a table
   cell, beside text). Other media HTML is written from a short list of attributes (`mediaToHtml`). A copy carries its source in `data-renshi-media`. Spaces in a row in an address

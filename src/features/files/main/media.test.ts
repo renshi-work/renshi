@@ -73,6 +73,28 @@ describe('addMedia', () => {
     expect(readdirSync(dir)).toEqual(['project'])
   })
 
+  describe("what a paste's markup names (`pasted`)", () => {
+    const refusal = (media: MediaToAdd) => add(media, vi.fn<WebGet>(async () => new Response(PNG('web')))).then(() => '', (error: Error) => error.message)
+
+    it('a file only from a temp folder, never a network path, and nothing is opened before', async () => {
+      expect((await add({ path: file('msohtmlclip1/01/clip_image001.png'), pasted: true })).src).toBe('media/clip_image001.png')
+      for (const path of ['//server/share/a.png', '\\\\server\\share\\a.png', '\\\\?\\UNC\\server\\a.png', 'C://server/a.png', join(process.cwd(), 'a.png'), 'relative/a.png']) {
+        expect(await refusal({ path, pasted: true })).toMatch(/is not a picture Renshi can take from a paste: copy it by itself\.$/)
+      }
+      // Given by the user (a file pasted or dropped), the same file is taken wherever it is.
+      expect(await refusal({ path: join(process.cwd(), 'a.png') })).toBe('a.png is no longer there.')
+    })
+
+    it('an address only of a public https site; any other is saved on a click', async () => {
+      expect(await refusal({ url: 'https://cdn.example.com/a.png', pasted: true })).toBe('')
+      expect(await refusal({ url: 'http://example.com/a.png', pasted: true })).toBe('example.com is not a public https site, so its picture was not downloaded.')
+      for (const url of ['https://localhost/a.png', 'https://192.168.1.1/a.png', 'https://[::1]/a.png', 'https://printer.local/a.png', 'https://169.254.169.254/a.png']) {
+        expect(await refusal({ url, pasted: true })).toMatch(/is not a public https site/)
+      }
+      expect(await refusal({ url: 'http://192.168.1.1/a.png' })).toBe('')
+    })
+  })
+
   it("keeps a phone's sound a sound", async () => {
     const mp4 = Buffer.from('\0\0\0\x10ftypmp42\0\0\0\0', 'latin1')
     expect((await add({ name: 'memo.m4a', data: mp4 })).src).toBe('media/memo.m4a')
