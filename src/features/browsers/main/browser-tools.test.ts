@@ -174,6 +174,21 @@ describe('the files the browser tools give a page', () => {
     const { workspace, outputDir } = folders()
     expect(browserCallArgs('browser_file_upload', {}, outputDir, workspace)).toEqual({ args: {} })
   })
+
+  it('check a route\'s body file the same way', () => {
+    const { workspace, outputDir } = folders()
+    writeFileSync(join(outputDir, 'body.json'), '{}')
+    const route = { pattern: '**/api/*', status: 200 }
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: '/etc/hosts' }, outputDir, workspace)).toEqual(refusal('/etc/hosts', outputDir))
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: '../x.json' }, outputDir, workspace)).toEqual(refusal('../x.json', outputDir))
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: join(outputDir, 'body.json') }, outputDir, workspace)).toEqual({
+      args: { ...route, bodyFile: join(outputDir, 'body.json') }
+    })
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: '.renshi/captures/shot.png' }, outputDir, workspace)).toEqual({
+      args: { ...route, bodyFile: join(workspace, '.renshi', 'captures', 'shot.png') }
+    })
+    expect(browserCallArgs('browser_route', { ...route, body: '{}' }, outputDir, workspace)).toEqual({ args: { ...route, body: '{}' } })
+  })
 })
 
 describe('the browser tools bridge', () => {
