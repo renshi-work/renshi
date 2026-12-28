@@ -82,7 +82,7 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: Pages you test in the built-in browser may ask for the microphone.
+    NSMicrophoneUsageDescription: Renshi uses the microphone when you dictate into a chat, and for pages you test in the built-in browser that ask for it.
     NSCameraUsageDescription: Pages you test in the built-in browser may ask for the camera.
 dmg:
   artifactName: Renshi-${arch}.${ext}
