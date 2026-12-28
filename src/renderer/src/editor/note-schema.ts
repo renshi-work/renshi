@@ -1,7 +1,7 @@
 import { Extension, type Extensions } from '@tiptap/react'
 import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { DOMParser, type ParseOptions } from '@tiptap/pm/model'
@@ -26,6 +26,40 @@ const MarkdownCodeBlock = CodeBlock.extend({
     const code = node.content ? helpers.renderChildren(node.content) : ''
     const fence = '`'.repeat(Math.max(3, ...(code.match(/`{3,}/g) ?? []).map((run) => run.length + 1)))
     return `${fence}${(node.attrs?.language as string | null) ?? ''}\n${code}\n${fence}`
+  }
+})
+
+/** U+00A0: written after an empty item's marker, it reads back as an empty item, where a bare marker does not. */
+const NO_BREAK_SPACE = '\u00a0'
+
+/**
+ * An item whose first line is empty and holds a sub-list (Tab on a list's first item makes one) stays so in a markdown
+ * file: TipTap wrote `- ` at the top (read back as a paragraph "- ") and `- &nbsp;` in a sub-list (read back as the
+ * words "&nbsp;"). The marker followed by a no-break space reads back as the empty item, in both.
+ */
+const MarkdownListItem = ListItem.extend({
+  renderMarkdown(node, helpers, context) {
+    const written = this.parent!(node, helpers, context)
+    const [first, ...rest] = node.content ?? []
+    if (first?.type !== 'paragraph' || first.content?.length || !rest.length) return written
+    const end = written.indexOf('\n')
+    const line = end < 0 ? written : written.slice(0, end)
+    return `${line.replace(/\s*(&nbsp;)?\s*$/, '')} ${NO_BREAK_SPACE}${end < 0 ? '' : written.slice(end)}`
+  }
+})
+
+/**
+ * A numbered item whose first line is empty keeps its empty paragraph when read: TipTap's numbered list dropped it
+ * (an item must start with one), leaving the item's sub-list in its place.
+ */
+const MarkdownOrderedList = OrderedList.extend({
+  parseMarkdown(token, helpers) {
+    const list = this.parent!(token, helpers)
+    if (Array.isArray(list)) return list
+    for (const item of list.content ?? []) {
+      if (item.type === 'listItem' && item.content?.[0]?.type !== 'paragraph') item.content = [{ type: 'paragraph' }, ...(item.content ?? [])]
+    }
+    return list
   }
 })
 
@@ -76,10 +110,14 @@ export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?:
       // All of markdown's, though the "/" menu and the shortcuts shown offer three.
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: false,
+      listItem: false,
+      orderedList: false,
       dropcursor: { width: 2, class: 'note-dropcursor' },
       // Nothing is written after an email's signature.
       ...(mode === 'mail' && { trailingNode: { notAfter: ['paragraph', 'signatureBlock'] } })
     }),
+    MarkdownListItem,
+    MarkdownOrderedList,
     MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
     mode === 'signature' ? SignatureParagraph : MarkdownParagraph,
     ...(mode === 'signature' ? signatureBlocks() : []),
