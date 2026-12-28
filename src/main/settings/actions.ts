@@ -10,6 +10,7 @@ import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
 import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
+import { dictationSet } from '../../features/dictation/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
 import {
   addSiteView,
@@ -72,6 +73,7 @@ const HANDLERS: Handlers = {
   'tracing.set': (s, a) => tracingSet(s, a.patch),
   'tracing.destination': (s, a) => tracingDestination(s, a.tool, a.destination),
   'tracing.project': (s, a) => tracingProject(s, a.project, a.traced) as Partial<Settings>,
+  'dictation.set': (s, a) => dictationSet(s, a.patch),
   'agent-connection': (s, a) => agentConnectionPatch(s, a.provider, a.method, a.values),
   'agent-models': (s, a) => agentModelsPatch(s, a.provider, a.method, a.models),
   'default-permissions': (_s, a) => defaultPermissionsPatch(a.mode),
