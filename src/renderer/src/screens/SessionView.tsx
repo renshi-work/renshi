@@ -132,8 +132,8 @@ interface SessionViewProps {
   onSettings: (page: SettingsPageId, target?: string) => void
   /** Another environment or folder while nothing was sent in the session (`sessionMovable`); resolves once done or refused. */
   onReconfigure: (change: SessionPlaceChange) => Promise<void>
-  /** A draft's other project; `beforeMove` runs when its message goes there. */
-  onMoveDraft: (project: Project, beforeMove: () => void) => Promise<void>
+  /** A draft's other project; `beforeMove` runs when its message goes there. True once it moved. */
+  onMoveDraft: (project: Project, beforeMove: () => void) => Promise<boolean>
 }
 
 function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: SessionViewProps & { meta: SessionMeta }) {

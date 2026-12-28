@@ -8,6 +8,7 @@ import { AppViewPlaceMenuItems } from './AppViewPlaceMenuItems'
 import { viewPill } from '../pages/app-pages'
 import { openPills, removedViews, watchRemovedViews } from './removed-views'
 import { RemovedView } from './RemovedView'
+import { isLeaving, onLeavingChange } from './draft-move'
 
 let version = 0
 
@@ -25,7 +26,7 @@ export const appViewTabs: DynamicWorkspaceTabs = {
       version++
       listener()
     }
-    const offs = [onAppsChange(changed), renshiProjects.subscribe(changed)]
+    const offs = [onAppsChange(changed), renshiProjects.subscribe(changed), onLeavingChange(changed)]
     return () => offs.forEach((off) => off())
   },
   version: () => version,
@@ -44,16 +45,19 @@ export const appViewTabs: DynamicWorkspaceTabs = {
         rename: () => startRenaming(view.id),
         panel: () => <AppViewHost installation={installation} view={view} session={{ id: sessionId, project }} named={false} />
       })),
-      ...removedViews(settings, session, openPills(sessionId)).map(({ installation, view }) => ({
-        value: viewPill(view.id),
-        name: view.name,
-        app: installation.name,
-        unlisted: true,
-        icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
-        label: () => <span className="max-w-32 truncate">{view.name}</span>,
-        menu: () => null,
-        panel: () => <RemovedView installation={installation} view={view} project={project} />
-      })),
+      // A view leaving the new session page as it moves is not removed: its pill closes once the move went through.
+      ...removedViews(settings, session, openPills(sessionId))
+        .filter(({ view }) => !isLeaving(sessionId, view.id))
+        .map(({ installation, view }) => ({
+          value: viewPill(view.id),
+          name: view.name,
+          app: installation.name,
+          unlisted: true,
+          icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
+          label: () => <span className="max-w-32 truncate">{view.name}</span>,
+          menu: () => null,
+          panel: () => <RemovedView installation={installation} view={view} project={project} />
+        })),
       ...unavailableViews(settings, session).map(({ installation, view, why }) => ({
         value: `app:off:${view.id}`,
         name: view.name,

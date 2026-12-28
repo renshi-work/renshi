@@ -300,7 +300,7 @@ describe('moveDraft (the project under the message box)', () => {
     const t = setup()
     t.unsent('here', '/p1', 'Hello')
     const before = vi.fn()
-    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, before)).toBe(true)
     expect(before).toHaveBeenCalledOnce()
     expect(t.calls).toEqual([['sessions.moveDraft', 'here', '/p2']])
     expect(t.ports.unsent.of('/p2')?.id).toBe('here')
@@ -312,7 +312,7 @@ describe('moveDraft (the project under the message box)', () => {
     t.unsent('here', '/p1', 'Hello')
     t.unsent('there', '/p2', 'Other')
     const before = vi.fn()
-    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, before)).toBe(false)
     expect(before).not.toHaveBeenCalled()
     expect(t.calls).toEqual([['open', 'there']])
     expect([t.ports.unsent.of('/p1')?.id, t.ports.unsent.of('/p2')?.id]).toEqual(['here', 'there'])
@@ -322,12 +322,12 @@ describe('moveDraft (the project under the message box)', () => {
   it('the same project: nothing; refused: the error dialog, the message where it was', async () => {
     const t = setup()
     t.unsent('here', '/p1', 'Hello')
-    await t.starter.moveDraft(draftMeta('here'), P1, () => {})
+    expect(await t.starter.moveDraft(draftMeta('here'), P1, () => {})).toBe(false)
     expect(t.calls).toEqual([])
     t.ports.clients.sessions.moveDraft = async () => {
       throw new Error('That folder is gone')
     }
-    await t.starter.moveDraft(draftMeta('here'), P2, () => {})
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, () => {})).toBe(false)
     expect(t.calls).toEqual([['placeError', 'That folder is gone']])
     expect(t.ports.unsent.of('/p1')?.id).toBe('here')
   })

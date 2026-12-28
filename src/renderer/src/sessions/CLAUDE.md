@@ -20,7 +20,7 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `moveDraft(meta, project, beforeMove)`: the page's project picker. The message follows, its @ files as their paths
   (`pillsToText`), unless one already waits there: that one opens and this one stays, with its views and browsers.
   `SessionView` asks first through `useDraftPlace` (`use-draft-place.tsx`): the open views that project does not show
-  (the apps' `MoveDraftDialog`), closed in `beforeMove`; a separate copy chosen closes Files.
+  (the apps' `MoveDraftDialog`), closed once main moved it (`viewsLeave`, true from `moveDraft`); a separate copy chosen closes Files.
 - `quickStart(place, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's
   folder before any message.
 - `startSession(request)`: the setup session: `sessions.create` with its first message, then opens it.

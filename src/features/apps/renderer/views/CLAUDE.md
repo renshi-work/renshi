@@ -24,7 +24,8 @@ Actions `app.view.save` / `app.view.remove` / `app.view.order` (main's `settings
 - The new session page moving to another project (`MoveDraftDialog`, asked by core's `useDraftPlace`): the open views
   not in its sessions (`leavingViews` in `draft-move.ts`, with why: placed elsewhere, or an app made for Git), each with
   "Add to ‹project›" (`toggledProjects`, as `ProjectsMenu`); Cancel stays. Moving closes those still not in
-  (`closeViewsLeaving`) as the message goes, so none shows `RemovedView`; the browsers stay.
+  once main moved the page (`viewsLeave`), none showing `RemovedView` meanwhile; a refused move keeps them. The
+  browsers stay. While "Add to ‹project›" saves, its row shows it and Move waits; "Added" only once saved, an error in the row.
 - `PlaceField` (Add view, Install) and `ProjectsMenu` (also the Views tab's rows) offer only what the manifest allows: no
   choice of place when there is one, a project without Git saying so when the app is made for Git, and tickable.
 - A slot is a view's id in the sidebar, `<view>@<session>` in a session (`viewSlot`), or an app page's id (`pages/CLAUDE.md`): `app-views.ts` keeps, per slot, its history

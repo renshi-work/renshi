@@ -63,7 +63,32 @@ export function moveWords({ project, views, closing, browsers }: {
 export const openViewsLeaving = (sessionId: string, project: Project, projects: readonly Project[]): LeavingView[] =>
   leavingViews(readSettings(), readPills(sessionId).order, { project: project.path, known: project, manifest: appManifest }, projects)
 
-/** Closes their pills as the page moves to `project`: shown there, they would say they were removed (`RemovedView`). */
-export function closeViewsLeaving(sessionId: string, project: Project, projects: readonly Project[]) {
-  for (const { view } of openViewsLeaving(sessionId, project, projects)) dispatchPills(sessionId, { type: 'close', key: viewPill(view.id) })
+/** The views leaving each page while main moves it (`viewsLeave`), by session: their tab shows no `RemovedView` meanwhile. */
+const leaving = new Map<string, ReadonlySet<string>>()
+const leavingListeners = new Set<() => void>()
+const leavingChanged = () => leavingListeners.forEach((listener) => listener())
+
+/** The view is leaving the page as it moves: its tab is not told it was removed. */
+export const isLeaving = (sessionId: string, viewId: string): boolean => !!leaving.get(sessionId)?.has(viewId)
+
+/** Hears `viewsLeave` begin and end. */
+export function onLeavingChange(listener: () => void): () => void {
+  leavingListeners.add(listener)
+  return () => leavingListeners.delete(listener)
+}
+
+/**
+ * The page is about to move to `project`: the views its sessions do not show are leaving. Until `done`, none shows
+ * `RemovedView` (the move may come first); `done(true)`, the move went through: their pills close. `done(false)`: it
+ * did not, and they stay open, as the project they are in.
+ */
+export function viewsLeave(sessionId: string, project: Project, projects: readonly Project[]): (moved: boolean) => void {
+  const ids = openViewsLeaving(sessionId, project, projects).map(({ view }) => view.id)
+  leaving.set(sessionId, new Set(ids))
+  leavingChanged()
+  return (moved) => {
+    if (moved) for (const id of ids) dispatchPills(sessionId, { type: 'close', key: viewPill(id) })
+    leaving.delete(sessionId)
+    leavingChanged()
+  }
 }

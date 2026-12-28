@@ -107,8 +107,8 @@ export interface StarterPorts {
 export interface SessionStarter {
   /** The pencil, ⌘N, the palette: asks for the project when there are several, `current` (a Project.path or `NO_PROJECT`) first. */
   newSession(options?: { current?: string; text?: string }): Promise<void>
-  /** Another project for the new session page on screen; `beforeMove` runs when its message goes there. */
-  moveDraft(meta: SessionMeta, project: Project, beforeMove: () => void): Promise<void>
+  /** Another project for the new session page on screen; `beforeMove` runs when its message goes there. True once it moved. */
+  moveDraft(meta: SessionMeta, project: Project, beforeMove: () => void): Promise<boolean>
   /** `path`: a Project.path or `NO_PROJECT`. */
   newSessionIn(path: string): void
   /** The new session page of `place`; the session it opened, if any. */
@@ -380,14 +380,19 @@ export function createSessionStarter(initial?: StarterPorts): SessionStarter {
 
     /** The message follows to the new project, unless one already waits there: that one opens, this one stays. */
     async moveDraft(meta, project, beforeMove) {
-      if (project.path === meta.project) return
+      if (project.path === meta.project) return false
       const kept = ports.unsent.of(project.path)
-      if (kept) return ports.open(kept.id)
+      if (kept) {
+        await ports.open(kept.id)
+        return false
+      }
       beforeMove()
       try {
         ports.unsent.add(await ports.clients.sessions.moveDraft(meta.id, project.path))
+        return true
       } catch (err) {
         ports.placeError(errorMessage(err))
+        return false
       }
     },
 
