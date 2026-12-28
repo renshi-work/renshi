@@ -21,10 +21,9 @@ export type ListShape = 'single' | ListLayout | 'hidden'
 export type ListTarget = 'items' | 'files'
 
 /** What the shortcut and the palette do to that list. */
-export type ListToggle = 'side' | 'hide' | 'show'
+export type ListToggle = 'hide' | 'show'
 
 export const LIST_TOGGLE_LABELS: Record<ListToggle, string> = {
-  side: 'List on the side',
   hide: 'Hide the list',
   show: 'Show the list'
 }
@@ -47,7 +46,7 @@ export const hasItemList = (items: Pick<TreeItem, 'folder'>[]) => items.length >
 /**
  * What a list tab shows: a lone item that is not a folder on its own (no list), else the saved choice, except that a
  * narrow workspace (under `STACKED_BELOW`) always gets the list, which stacks there. `toggle`: the list can be hidden,
- * so it carries its layout menu.
+ * so it carries its hide button.
  */
 export function listLayout({ saved, narrow, items }: { saved: ListChoice; narrow: boolean; items: Pick<TreeItem, 'folder'>[] }): {
   shape: ListShape

@@ -4,7 +4,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from 'lucide-react'
 import { appendColumn, appendRow, cellAt, moveColumn, moveRow, selectColumn, selectRow, tableCommand, type TableMode } from './note-table'
 import { NoteTableMenu, runTableOp, type GripTarget } from './NoteTableMenu'
-import { clipToFrame, dropSlot, endInSight, segmentAt, type Segment } from './table-geometry'
+import { clipToFrame, dropSlot, endInSight, nearBox, segmentAt, type Segment } from './table-geometry'
 import { cn } from '@/lib/utils'
 
 /** How far the pointer may stray from a table and still count as on it (its grips and bars sit outside it). */
@@ -99,32 +99,43 @@ export function NoteTableControls({
     }
   }, [editor])
 
+  // The pointer is followed in the whole window, not only in the container: the add-column bar sits past the
+  // container's right edge (and in a compact editor the add-row bar past its bottom), so leaving the container must
+  // not drop the table. Moves away from any table change nothing, so they render nothing.
+  const hovered = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      setPointer({ x: e.clientX, y: e.clientY })
-      const wrapper = (e.target as Element).closest?.('.tableWrapper')
-      if (wrapper instanceof HTMLElement && container.contains(wrapper)) return setHover(wrapper)
-      setHover((current) => {
-        if (!current?.isConnected) return null
-        const r = current.getBoundingClientRect()
-        const near = e.clientX > r.left - NEAR && e.clientX < r.right + NEAR && e.clientY > r.top - NEAR && e.clientY < r.bottom + NEAR
-        return near ? current : null
-      })
+    const doc = container.ownerDocument
+    const set = (next: HTMLElement | null, at: { x: number; y: number } | null) => {
+      if (!next && !hovered.current) return
+      hovered.current = next
+      setHover(next)
+      setPointer(next ? at : null)
     }
-    const onLeave = () => {
-      setHover(null)
-      setPointer(null)
+    const onMove = (e: PointerEvent) => {
+      const wrapper = (e.target as Element).closest?.('.tableWrapper')
+      const current = hovered.current
+      const next =
+        wrapper instanceof HTMLElement && container.contains(wrapper)
+          ? wrapper
+          : current?.isConnected && nearBox(current.getBoundingClientRect(), e.clientX, e.clientY, NEAR)
+            ? current
+            : null
+      set(next, { x: e.clientX, y: e.clientY })
+    }
+    // Out of the window: `relatedTarget` is null.
+    const onOut = (e: MouseEvent) => {
+      if (!e.relatedTarget) set(null, null)
     }
     // A table wider than the page scrolls on its own; the page scrolls the overlay along with the text.
     const observer = new ResizeObserver(remeasure)
     observer.observe(container)
-    container.addEventListener('pointermove', onMove)
-    container.addEventListener('pointerleave', onLeave)
+    doc.addEventListener('pointermove', onMove)
+    doc.addEventListener('mouseout', onOut)
     container.addEventListener('scroll', remeasure, true)
     return () => {
       observer.disconnect()
-      container.removeEventListener('pointermove', onMove)
-      container.removeEventListener('pointerleave', onLeave)
+      doc.removeEventListener('pointermove', onMove)
+      doc.removeEventListener('mouseout', onOut)
       container.removeEventListener('scroll', remeasure, true)
     }
   }, [container])
@@ -169,9 +180,8 @@ export function NoteTableControls({
 
   const axisOf = (kind: GripTarget['kind'], e: { clientX: number; clientY: number }) => (kind === 'row' ? e.clientY - base.top : e.clientX - base.left)
   const insideTable = (e: { clientX: number; clientY: number }) => {
-    const x = e.clientX - base.left
-    const y = e.clientY - base.top
-    return x > shown.start - NEAR && x < shown.start + shown.size + NEAR && y > layout.table.y.start - NEAR && y < layout.table.y.start + layout.table.y.size + NEAR
+    const box = { left: shown.start, right: shown.start + shown.size, top: layout.table.y.start, bottom: layout.table.y.start + layout.table.y.size }
+    return nearBox(box, e.clientX - base.left, e.clientY - base.top, NEAR)
   }
 
   const gripHandlers = (target: GripTarget) => ({

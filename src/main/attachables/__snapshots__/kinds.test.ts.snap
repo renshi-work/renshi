@@ -17,6 +17,7 @@ exports[`main Attachable kinds > main files 1`] = `
   "ref-file": "/repo/.renshi/artifacts/shop-app/src/app.tsx",
   "reply": "/nowhere/quotes/reply",
   "shot": "/nowhere/screenshots/shot",
+  "sowhat": "/nowhere/plugin-refs/sowhat",
   "src": "/repo/src/pay.ts",
   "src-commented": "/repo/src/refund.ts",
   "src-dir": "/repo/src",
@@ -181,6 +182,9 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
+  "sowhat": "# Attachment 2 · Plugin SoWhatSsistant
+
+The user tagged the Codex plugin [@SoWhatSsistant](plugin://sowhatssistant@workspace): prefer its skills and apps for this message.",
   "src": "# Attachment 2 · File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
   "src-commented": "# Attachment 2 · File of the project: src/refund.ts
@@ -373,6 +377,9 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
+  "sowhat": "# Plugin SoWhatSsistant
+
+The user tagged the Codex plugin [@SoWhatSsistant](plugin://sowhatssistant@workspace): prefer its skills and apps for this message.",
   "src": "# File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
   "src-commented": "# File of the project: src/refund.ts
@@ -565,6 +572,9 @@ The user took a screenshot in the embedded browser and marked it up (1 box, 2 ar
 - The boxes, arrows, drawings, numbers, highlights and notes on it are the user's: they point at what the message is about.
 - The blurred areas are hidden on purpose: never ask what they contain.
 - Machine-readable copy: /nowhere/screenshots/shot/screenshot.json",
+  "sowhat": "# Plugin SoWhatSsistant
+
+The user tagged the Codex plugin [@SoWhatSsistant](plugin://sowhatssistant@workspace): prefer its skills and apps for this message.",
   "src": "# File of the project: src/pay.ts
 The user points at the project's file src/pay.ts (1.2 KB): /repo/src/pay.ts. Open it from that path; it may have changed since you last read it.",
   "src-commented": "# File of the project: src/refund.ts

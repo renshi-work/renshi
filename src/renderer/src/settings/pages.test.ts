@@ -74,6 +74,7 @@ describe('Settings page registry', () => {
       'environment#env',
       'profiles#profiles',
       'skills#skills',
+      'skills#chatgpt-skills',
       'tracing#tracing-enabled',
       'tracing#tracing-tool',
       'tracing#tracing-connection',

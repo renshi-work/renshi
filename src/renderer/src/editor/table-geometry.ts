@@ -38,3 +38,15 @@ export function clipToFrame(segment: Segment, frame: Segment, grip: number): num
 
 /** The add-column bar shows only when the table's end is in sight (not scrolled off to the right). */
 export const endInSight = (table: Segment, frame: Segment) => table.start + table.size <= frame.start + frame.size + 1
+
+/** A box's edges, in any one set of coordinates. */
+export interface Box {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Whether (x, y) is inside `box` or less than `margin` away from it (a table's grips and bars sit just outside it). */
+export const nearBox = (box: Box, x: number, y: number, margin: number) =>
+  x > box.left - margin && x < box.right + margin && y > box.top - margin && y < box.bottom + margin

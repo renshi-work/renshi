@@ -73,8 +73,8 @@ The right side of a session, shared by its chats: `WorkspacePanel` (what the pil
   Terminal (`src/features/terminal/CLAUDE.md`). A feature's tab that cannot open in this session (`unavailable`: a view in
   "All projects" of an app made for Git, a project without Git) is only the palette's greyed row. The launcher and the + menu leave out a tab its `offered` holds back (Captures
   and Downloads until they hold one, Changes outside git: `unofferedWorkspaceTabs`); its shortcut, the palette and an
-  open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. Where a list sits is
-  its own header's menu, never the bar's (`list-tab/CLAUDE.md`).
+  open pill still reach it. Each tab's rules are in its feature's CLAUDE.md. A list hides from
+  a button in its own header, never the bar (`list-tab/CLAUDE.md`).
 
 ## The Context tab
 

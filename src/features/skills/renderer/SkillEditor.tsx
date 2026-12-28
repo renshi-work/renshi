@@ -39,7 +39,7 @@ export function SkillEditor({
   onBack: () => void
 }) {
   const settings = useSettings()
-  const [draft, setDraft] = useState<AppSkill>(() => skill ?? { name: '', description: '', body: '', ...from, id, builtin: undefined, app: undefined })
+  const [draft, setDraft] = useState<AppSkill>(() => skill ?? { name: '', description: '', body: '', ...from, id, builtin: undefined, app: undefined, chatgpt: undefined })
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const edit = (patch: Partial<AppSkill>) => setDraft((d) => ({ ...d, ...patch }))

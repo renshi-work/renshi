@@ -155,11 +155,62 @@ export function caretRect(rects: readonly Box[], backward: boolean): DOMRect | n
   return { ...rect, toJSON: () => rect }
 }
 
+/**
+ * The caret of a selection measured on its words: the selected part of the last text it holds (the first when selected
+ * upward), controls and blank text left out. A whole message selected (a triple-click, a drag past its end) ends in
+ * the next block and spans the message's action row, whose full-width box would otherwise be taken for its last line.
+ * Walks from the caret's end only: it runs on every position update. Null when no word of the range is laid out.
+ */
+function wordsCaret(range: Range, backward: boolean): DOMRect | null {
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  const step = () => (backward ? walker.nextNode() : walker.previousNode())
+  let node = textAt(walker, backward ? range.startContainer : range.endContainer, backward ? range.startOffset : range.endOffset, backward)
+  for (; node && range.intersectsNode(node); node = step()) {
+    if (!(node instanceof Text) || node.parentElement?.closest(SKIP)) continue
+    let start = node === range.startContainer ? range.startOffset : 0
+    let end = node === range.endContainer ? range.endOffset : node.length
+    while (start < end && /\s/.test(node.data[start])) start++
+    while (end > start && /\s/.test(node.data[end - 1])) end--
+    if (start === end) continue
+    const words = document.createRange()
+    words.setStart(node, start)
+    words.setEnd(node, end)
+    const caret = caretRect([...words.getClientRects()], backward)
+    if (caret) return caret
+  }
+  return null
+}
+
+/**
+ * The first text node to look at from a boundary, toward the inside of the range: the boundary's own text, else the
+ * text just before it (at the range's end) or just after it (at its start). Leaves `walker` on it.
+ */
+function textAt(walker: TreeWalker, container: Node, offset: number, forward: boolean): Node | null {
+  if (container instanceof Text) return (walker.currentNode = container)
+  const child = container.childNodes[offset]
+  if (child) {
+    if (forward && child instanceof Text) return (walker.currentNode = child)
+    walker.currentNode = child
+    return forward ? walker.nextNode() : walker.previousNode()
+  }
+  // At the container's end: from its last descendant.
+  let last: Node = container
+  while (last.lastChild) last = last.lastChild
+  if (!forward && last instanceof Text) return (walker.currentNode = last)
+  walker.currentNode = last
+  return forward ? walker.nextNode() : walker.previousNode()
+}
+
 /** A Radix `virtualRef` at a selection's caret, measured again on every position update (the transcript scrolls). */
 export function caretRef(selection: Pick<TranscriptSelection, 'range' | 'backward'> | null | undefined) {
   if (!selection) return null
   const { range, backward } = selection
-  return { current: { getBoundingClientRect: () => caretRect([...range.getClientRects()], backward) ?? range.getBoundingClientRect() } }
+  return {
+    current: {
+      getBoundingClientRect: () =>
+        wordsCaret(range, backward) ?? caretRect([...range.getClientRects()], backward) ?? range.getBoundingClientRect()
+    }
+  }
 }
 
 // ---- revealing a quoted item -------------------------------------------------

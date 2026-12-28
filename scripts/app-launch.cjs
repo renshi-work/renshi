@@ -21,11 +21,14 @@ function throwawayData(name, settings = {}) {
   return { data, project, remove: () => fs.rmSync(data, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
-/** The built app (pnpm build first) on that data folder; No-project sessions' folders inside it, never in the real home. */
-function launchApp(data, env = process.env) {
+/**
+ * The built app (pnpm build first) on that data folder; No-project sessions' folders inside it, never in the real home.
+ * `switches`: Chromium's, such as `--force-device-scale-factor=2`.
+ */
+function launchApp(data, env = process.env, switches = []) {
   if (!fs.existsSync(path.join(ROOT, 'out', 'main', 'index.js'))) throw new Error('No build in out/: run pnpm build first.')
   const noProject = env.RENSHI_NO_PROJECT_DIR || path.join(data, 'no-project')
-  return _electron.launch({ cwd: ROOT, args: ['.', `--user-data-dir=${data}`], env: { ...env, RENSHI_NO_PROJECT_DIR: noProject } })
+  return _electron.launch({ cwd: ROOT, args: [...switches, '.', `--user-data-dir=${data}`], env: { ...env, RENSHI_NO_PROJECT_DIR: noProject } })
 }
 
 /**
@@ -135,11 +138,11 @@ function spawnDetached(command, args, options = {}) {
 }
 
 /**
- * On Linux without a DISPLAY, an Xvfb of our own (a free display, a screen of `width`×`height`): `{ display, stop }`,
- * else `{ display: process.env.DISPLAY, stop() {} }`.
+ * On Linux without a DISPLAY, an Xvfb of our own (a free display, a screen of `width`×`height`): `{ display, own: true,
+ * stop }`, else `{ display: process.env.DISPLAY, own: false, stop() {} }`.
  */
 async function ensureDisplay(width = 1440, height = 900) {
-  if (!IS_LINUX || process.env.DISPLAY) return { display: process.env.DISPLAY, stop() {} }
+  if (!IS_LINUX || process.env.DISPLAY) return { display: process.env.DISPLAY, own: false, stop() {} }
   const xvfb = spawnDetached('Xvfb', ['-displayfd', '1', '-screen', '0', `${width}x${height}x24`, '-nolisten', 'tcp'], { stdio: ['ignore', 'pipe', 'ignore'] })
   let quit
   const display = await new Promise((resolve, reject) => {
@@ -155,7 +158,7 @@ async function ensureDisplay(width = 1440, height = 900) {
     })
   }).catch((e) => { killGroup(xvfb); throw e })
   xvfb.off('exit', quit)
-  return { display, stop: () => killGroup(xvfb) }
+  return { display, own: true, stop: () => killGroup(xvfb) }
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref())

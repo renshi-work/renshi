@@ -10,6 +10,7 @@ import {
   SKILL_NAME,
   SKILLS_PLUGIN,
   allSkills,
+  isReadOnlySkill,
   replacedSkill,
   skillAppliesTo,
   skillEnabled,
@@ -37,8 +38,8 @@ export interface SkillChange {
   action: SkillAction
 }
 
-/** Whose a skill is, in words. */
-const originOf = (skill: AppSkill) => (skill.app ? `${skill.app.name}'s` : 'built-in')
+/** Whose a read-only skill is, in words. */
+const originOf = (skill: AppSkill) => (skill.app ? `${skill.app.name}'s` : skill.chatgpt ? "ChatGPT's" : 'built-in')
 
 /** What the skill tools need from the chat whose agent calls them (core's settings server gives it, main/tools/settings-server). */
 export interface SkillToolsHost {
@@ -69,7 +70,7 @@ const skillFields = {
   body: z.string().describe('Markdown instructions. {{name}} placeholders take a value per project (set_skill_values).'),
   projects: z.enum(['this', 'all']).describe('"this" = only this session\'s project, "all" = every project'),
   parameters: z.array(parameter).describe("The placeholders' descriptions and defaults")
-} satisfies Record<Exclude<keyof AppSkill, 'id' | 'builtin' | 'app' | 'files'>, z.ZodType>
+} satisfies Record<Exclude<keyof AppSkill, 'id' | 'builtin' | 'app' | 'files' | 'chatgpt'>, z.ZodType>
 
 /**
  * The skill library (Settings → Skills) for the agent: reading every skill as the user sees it
@@ -122,14 +123,14 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
 
   tool(
     'list_skills',
-    "List Renshi's skills (Settings → Skills), the ones switched off and those of other projects included: name, whose it is (the user's, built-in or an app's), on or off, which projects, parameters with this project's values, and a settings link each. These are Renshi skills, not files in .claude/skills.",
+    "List Renshi's skills (Settings → Skills), the ones switched off and those of other projects included: name, whose it is (the user's, built-in, the ChatGPT account's or an app's), on or off, which projects, parameters with this project's values, and a settings link each. These are Renshi skills, not files in .claude/skills.",
     {},
     async () => {
       const settings = getSettings()
       const lines = ['# Skills', '']
       for (const skill of allSkills(settings)) {
         const replaced = replacedSkill(settings, skill)
-        const kind = skill.builtin || skill.app ? originOf(skill) : replaced ? `yours, replacing ${replaced.app ? `${originOf(replaced)} own` : 'the built-in one'}` : 'yours'
+        const kind = isReadOnlySkill(skill) ? originOf(skill) : replaced ? `yours, replacing ${replaced.builtin ? 'the built-in one' : `${originOf(replaced)} own`}` : 'yours'
         const on = skillEnabled(settings, skill) ? 'on' : 'OFF'
         const here = skillAppliesTo(skill, project) ? '' : ' (not in this project)'
         lines.push(`- **${skill.name}** (${kind}, ${on}, ${scopeLabel(skill)}${here}): ${skill.description}`, `  Settings: ${settingsLink({ kind: 'skill', id: skill.id })}`)
@@ -157,7 +158,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
       return text(
         [
           `# ${skill.name}`,
-          `- ${skill.builtin || skill.app ? `${skill.app ? `The app ${skill.app.name}'s` : 'Built-in'} (read-only: edit_skill makes the user's copy, which replaces it)` : 'The user\'s skill'}; ${skillEnabled(settings, skill) ? 'on' : 'switched off'}; ${scopeLabel(skill)}`,
+          `- ${isReadOnlySkill(skill) ? `${skill.app ? `The app ${skill.app.name}'s` : skill.chatgpt ? "The ChatGPT account's" : 'Built-in'} (read-only: edit_skill makes the user's copy, which replaces it)` : 'The user\'s skill'}; ${skillEnabled(settings, skill) ? 'on' : 'switched off'}; ${scopeLabel(skill)}`,
           `- Description: ${skill.description}`,
           ...skillParameters(skill).map(
             (p) => `- Parameter {{${p.name}}}${p.description ? `: ${p.description}` : ''}${p.default ? ` (default "${p.default}")` : ''}; this project: ${values[p.name]?.trim() ? `"${values[p.name]}"` : 'no value'}`
@@ -179,7 +180,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     { ...skillFields, name: skillFields.name.regex(OWN_SKILL_NAME, 'a new skill has no app before its name'), projects: skillFields.projects.optional().describe('Default "this"'), parameters: skillFields.parameters.optional() },
     async ({ name, description, body, projects = noProject ? 'all' : 'this', parameters }) => {
       const settings = getSettings()
-      if (allSkills(settings).some((s) => s.name === name)) throw new Error(`There is already a skill named "${name}": change it with edit_skill (a built-in or an app's one gets your copy).`)
+      if (allSkills(settings).some((s) => s.name === name)) throw new Error(`There is already a skill named "${name}": change it with edit_skill (a built-in, ChatGPT's or an app's one gets your copy).`)
       const skill: AppSkill = { id: randomUUID(), name, description, body, projects: projectsFor(projects, undefined), parameters }
       checkParameters(skill)
       await write({
@@ -195,7 +196,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
 
   tool(
     'edit_skill',
-    "Change a skill: its description, instructions (targeted `edits`, or a whole new `body`), name, projects or parameters. Read it first with read_skill. Editing a built-in or an app's skill saves the user's copy under the same name, with its files, which replaces it (deleting the copy in Settings brings the original back). The user approves the change first.",
+    "Change a skill: its description, instructions (targeted `edits`, or a whole new `body`), name, projects or parameters. Read it first with read_skill. Editing a built-in, ChatGPT's or an app's skill saves the user's copy under the same name, with its files, which replaces it (deleting the copy in Settings brings the original back). The user approves the change first.",
     {
       name: z.string().describe('The skill to change, by its current name'),
       edits: z
@@ -218,7 +219,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
         if (count !== 1) throw new Error(`An edit's old text is found ${count} times in the instructions; it must be found exactly once. Quote more of the surrounding text.`)
         nextBody = nextBody.replace(edit.old, () => edit.new)
       }
-      const copy = !!current.builtin || !!current.app
+      const copy = isReadOnlySkill(current)
       const skill: AppSkill = {
         id: copy ? randomUUID() : current.id,
         name: newName ?? current.name,
@@ -228,7 +229,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
         parameters: parameters ?? current.parameters,
         files: current.files
       }
-      if (copy && skill.name !== current.name) throw new Error('A copy of a built-in or an app’s skill keeps its name (that is how it replaces it); rename it in Settings if you want both.')
+      if (copy && skill.name !== current.name) throw new Error('A copy of a built-in, ChatGPT’s or an app’s skill keeps its name (that is how it replaces it); rename it in Settings if you want both.')
       checkParameters(skill)
       const what = [
         newName && newName !== current.name && `rename it to ${newName}`,
@@ -248,7 +249,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
       await write({
         tool: 'edit_skill',
         scope: 'app',
-        change: copy ? `Customize ${current.app ? originOf(current) : 'the built-in'} skill ${current.name} (your copy replaces it): ${what.join(', ')}` : `Edit the skill ${current.name}: ${what.join(', ')}`,
+        change: copy ? `Customize ${current.builtin ? 'the built-in' : originOf(current)} skill ${current.name} (your copy replaces it): ${what.join(', ')}` : `Edit the skill ${current.name}: ${what.join(', ')}`,
         detail: detail || undefined,
         action: { type: 'skill.save', skill }
       })
@@ -258,7 +259,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
 
   tool(
     'set_skill_enabled',
-    "Switch a skill on or off for every project (built-in and apps' ones too). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
+    "Switch a skill on or off for every project (built-in, ChatGPT's and apps' ones too). A switched-off skill stays in Settings and can be switched back on. The user approves the change first.",
     { name: z.string(), enabled: z.boolean() },
     async ({ name, enabled }) => {
       const skill = find(name)
@@ -275,7 +276,7 @@ export function registerSkillTools(server: McpServer, host: SkillToolsHost) {
     async ({ name, values }) => {
       refuseNoProject()
       const skill = find(name)
-      const known = skillPlaceholders(skill.body)
+      const known = skillParameters(skill).map((p) => p.name)
       const unknown = Object.keys(values).filter((k) => !known.includes(k))
       if (unknown.length) throw new Error(`${skill.name} has no placeholder ${unknown.map((u) => `{{${u}}}`).join(', ')}. Placeholders: ${known.map((k) => `{{${k}}}`).join(', ') || 'none'}.`)
       const change = `Values of the skill ${skill.name} in this project: ${Object.entries(values)

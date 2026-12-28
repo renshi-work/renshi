@@ -23,7 +23,7 @@ export function contextSkills(settings: SkillSettings, project: string, provider
 export function skillsBriefing(provider: ProviderId, skills: ContextSkill[], dir: string): string {
   if (!SKILLS_IN_BRIEFING[provider] || !skills.length) return ''
   return `\n# Project skills
-The user has these skills for this project: their own, Renshi's and their apps'. A skill is a folder with a SKILL.md of instructions. When a request matches a skill's description, or the user mentions it as ${COMMAND_PREFIX[provider]}name, read its SKILL.md (and any file it points to) before acting, then follow it:
+The user has these skills for this project: their own, Renshi's, their ChatGPT account's and their apps'. A skill is a folder with a SKILL.md of instructions. When a request matches a skill's description, or the user mentions it as ${COMMAND_PREFIX[provider]}name, read its SKILL.md (and any file it points to) before acting, then follow it:
 ${skills.map((s) => `- ${s.name}: ${s.description} (${join(dir, skillFolder(s.name), 'SKILL.md')})`).join('\n')}
 `
 }

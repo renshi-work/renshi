@@ -1,6 +1,6 @@
 import '../test-window-api'
 import { describe, expect, it, vi } from 'vitest'
-import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, TextSelectIcon, VideoIcon } from 'lucide-react'
+import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, TextSelectIcon, VideoIcon, PlugIcon } from 'lucide-react'
 import {
   attachableKindIcon,
   attachableKindLabel,
@@ -53,6 +53,7 @@ describe('renderer Attachable kinds', () => {
       upload: FileUpIcon,
       'upload-ref': FileUpIcon,
       'file-ref': FileCodeIcon,
+      'plugin-ref': PlugIcon,
       'app-item': AppWindowIcon,
       quote: TextQuoteIcon
     }
@@ -110,9 +111,9 @@ describe('renderer kind questions (K1)', () => {
     mocked.readSettings.mockReturnValue({ ...DEFAULT_SETTINGS, apps: [testing('It did not build.')] })
     expect(openAction(batch, ctx)).toBe('reveal')
     expect([attachableTabLabel(batch), attachableTabLabel(cases)]).toEqual(['Test Results', 'Test Cases'])
-    // Testing cannot be in a project that is no repository: there it is as if not installed.
+    // A project that is no Git repository has Testing too: down there, the tabs of before stand in as well.
     mocked.readProjects.mockReturnValueOnce([{ path: '/repo', git: false }])
-    expect(typeof openAction(batch, ctx)).toBe('function')
+    expect(openAction(batch, ctx)).toBe('reveal')
   })
   it('open: an app item opens in its app, a tab of the session its chip is in', () => {
     const issue = ALL.find((a) => a.id === 'issue') as Extract<Attachable, { kind: 'app-item' }>
@@ -145,6 +146,15 @@ describe('renderer kind questions (K1)', () => {
     const action = openAction({ ...issue, installation: undefined }, { sent: false, sessionId: 's1', project: '/repo', openExternal: (url) => urls.push(url) })
     if (typeof action === 'function') action()
     expect(urls).toEqual(['https://linear.app/acme/issue/ACM-142'])
+  })
+  it('open: a plugin\'s pill has no tab to show it in, so a click does nothing', () => {
+    const sowhat = ALL.find((a) => a.kind === 'plugin-ref')!
+    const urls: string[] = []
+    const action = openAction(sowhat, { sent: true, sessionId: 's1', project: '/repo', openExternal: (url) => urls.push(url) })
+    expect(typeof action).toBe('function')
+    ;(action as () => void)()
+    expect(urls).toEqual([])
+    expect([paperclipGroup(sowhat, []), paperclipGroup(sowhat, [sowhat.id]), mentionGroup(sowhat)]).toEqual([null, null, null])
   })
   it('inline text', () => expect(eachAll(hasInlineText)).toMatchSnapshot())
   it('refers to', () => expect(eachAll((a) => refersTo(a) ?? null)).toMatchSnapshot())

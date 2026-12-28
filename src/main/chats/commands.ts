@@ -3,7 +3,8 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { COMMAND_PREFIX, skillCommandName } from '../../features/agents/shared'
-import { deepseekHome, type ReportedCommand } from '../../features/agents/main'
+import { deepseekHome, OPENAI_BROWSER_PLUGINS, type ReportedCommand } from '../../features/agents/main'
+import { codexHomeOf, installedCodexPlugins } from '../../features/codex-plugins/main'
 import { parseFrontMatter } from '../../features/skills/main'
 import { projectSkills, skillFolder, SKILLS_PLUGIN, type SkillSettings } from '../../features/skills/shared'
 import type { AgentCommand, ProviderId } from '../../shared/core/agents'
@@ -17,9 +18,11 @@ import type { AgentCommand, ProviderId } from '../../shared/core/agents'
  * Called by sending "/name args".
  *
  * Codex: skills in `$CODEX_HOME/skills` (including the bundled `.system` ones),
- * `~/.agents/skills`, the project's `.agents/skills` / `.codex/skills`, and enabled
- * plugins. Called by mentioning "$name" in the message. (`codex exec` has no slash
- * commands, and its custom prompts only expand in the interactive TUI.)
+ * `~/.agents/skills`, the project's `.agents/skills` / `.codex/skills`, and the plugins
+ * Codex has switched on (its own list, `installedCodexPlugins`; those installed from
+ * ChatGPT too), each skill as `<plugin>:<skill>` with the plugin's name and icon. Called by
+ * mentioning "$name" in the message. (`codex exec` has no slash commands, and its custom
+ * prompts only expand in the interactive TUI.)
  *
  * Copilot: skills in the project's `.github/skills`, `.claude/skills` / `.agents/skills`, the
  * user's `$COPILOT_HOME/skills` (`~/.copilot`) and `~/.agents/skills`, and installed plugins
@@ -226,22 +229,40 @@ async function claudeCommands(cwd: string, project: string, env: Record<string, 
 
 // ---- Codex -----------------------------------------------------------------
 
-/** The newest version folder of each enabled plugin in `$CODEX_HOME/plugins/cache/<marketplace>/<plugin>/<version>`. */
-async function codexPlugins(codexHome: string): Promise<Found[]> {
+/**
+ * The plugins of `$CODEX_HOME/config.toml` turned on, each in the newest version folder of
+ * `plugins/cache/<marketplace>/<plugin>/<version>`: when Codex's own list cannot be read (an older Codex). It misses
+ * the plugins installed from ChatGPT, which config.toml does not name.
+ */
+async function configPlugins(codexHome: string): Promise<Found[]> {
   const config = (await readText(join(codexHome, 'config.toml'))) ?? ''
   const found: Found[] = []
   for (const m of config.matchAll(/^\[plugins\."([^"@]+)@([^"]+)"\]([^[]*)/gm)) {
-    if (!/^\s*enabled\s*=\s*true/m.test(m[3])) continue
+    if (!/^\s*enabled\s*=\s*true/m.test(m[3]) || OPENAI_BROWSER_PLUGINS.includes(`${m[1]}@${m[2]}`)) continue
     const versions = await subdirs(join(codexHome, 'plugins', 'cache', m[2], m[1]))
     const dated = await Promise.all(versions.map(async (v) => ({ v, t: (await stat(v).catch(() => null))?.mtimeMs ?? 0 })))
     const latest = dated.sort((a, b) => b.t - a.t)[0]?.v
-    if (latest) found.push(...(await scanSkills(join(latest, 'skills'), 'plugin')))
+    if (latest) found.push(...(await scanSkills(join(latest, 'skills'), 'plugin', `${m[1]}:`)))
   }
   return found
 }
 
+/** The skills of the plugins Codex has switched on, named `<plugin>:<skill>` as Codex names them, with the plugin's name and icon. */
+async function codexPlugins(env: Record<string, string>): Promise<Found[]> {
+  const listed = await installedCodexPlugins(env)
+  if (listed.status === 'unreadable') return configPlugins(codexHomeOf(env))
+  const lists = await Promise.all(
+    listed.plugins.map(async ({ plugin, skillsDir }) => {
+      if (!skillsDir) return []
+      const app = { name: plugin.displayName, ...(plugin.icon && { icon: plugin.icon }) }
+      return (await scanSkills(skillsDir, 'plugin', `${plugin.name}:`)).map((skill) => ({ ...skill, app }))
+    })
+  )
+  return lists.flat()
+}
+
 async function codexCommands(cwd: string, env: Record<string, string>): Promise<Found[]> {
-  const codexHome = env.CODEX_HOME || join(homedir(), '.codex')
+  const codexHome = codexHomeOf(env)
   const lists = await Promise.all([
     ...projectDirs(cwd).flatMap((dir) => [
       scanSkills(join(dir, '.agents', 'skills'), 'project'),
@@ -249,7 +270,7 @@ async function codexCommands(cwd: string, env: Record<string, string>): Promise<
     ]),
     scanSkills(join(codexHome, 'skills'), 'user'),
     scanSkills(join(homedir(), '.agents', 'skills'), 'user'),
-    codexPlugins(codexHome)
+    codexPlugins(env)
   ])
   return lists.flat()
 }
