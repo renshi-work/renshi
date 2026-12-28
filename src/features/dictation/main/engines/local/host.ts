@@ -217,11 +217,18 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
     d.rec.scoreAll(true)
     dropSession()
     const texts: string[] = []
-    for (const piece of finalPieces(d.rec)) {
+    const pieces = finalPieces(d.rec)
+    for (const piece of pieces) {
       if (current !== d) return ''
       texts.push(...(await transcribe(d, d.rec.slice(piece.start, piece.end))))
     }
-    return joinTexts(texts)
+    const accurate = joinTexts(texts)
+    if (accurate) return accurate
+    // The accurate pass heard nothing where the live phrases heard words (seen twice on Canary, cause unknown): those
+    // words, rather than "No speech heard". Logged for finding the cause, never the words.
+    const live = joinTexts([...d.texts, d.tail])
+    if (live) log(`the accurate pass was empty over ${pieces.length} piece(s), ${(d.rec.length / SAMPLE_RATE).toFixed(1)} s: the live text kept`)
+    return live
   }
 
   function stop(d: Dictation | undefined) {

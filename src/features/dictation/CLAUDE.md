@@ -58,7 +58,8 @@ The mic, its widget and popovers, the tentative words, Enter while listening, �
   bundled by electron.vite.config.ts) as a `utilityProcess`, from `app.asar.unpacked`; messages: `protocol.ts`. The
   model stays loaded until 5 idle minutes. Live text: Silero scores each 32 ms frame, a half-second pause closes a
   phrase, transcribed alone; the open phrase is previewed each second (`audio.ts`, `host.ts`). `finish` is one pass
-  over the whole recording, cut at the best pauses into pieces of at most 30 s. First load on Apple Silicon: ~5 s.
+  over the whole recording, cut at the best pauses into pieces of at most 30 s (empty while the live words were not:
+  those, logged). First load on Apple Silicon: ~5 s.
 - Packaging: transcribe-cpp, `@transcribe-cpp/*`, koffi and `@koromix/*` are unpacked; `scripts/native-packages.cjs`
   keeps the packed arch's and fetches it when the runner has another's. No Windows arm64 build exists: the engine
   fails there with `engine-failed`. Windows needs the Visual C++ 2015–2022 redistributable ≥ 14.40 (older ones crash

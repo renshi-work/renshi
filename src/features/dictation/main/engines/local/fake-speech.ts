@@ -11,6 +11,8 @@ export interface FakeSpeech extends SpeechLib {
   loads: string[]
   /** Makes the next ASR runs fail. */
   failRuns: boolean
+  /** Makes the next ASR runs hear nothing (''). */
+  blankRuns: boolean
   disposed: string[]
 }
 
@@ -31,6 +33,7 @@ export function fakeSpeech(): FakeSpeech {
     runs: [],
     loads: [],
     failRuns: false,
+    blankRuns: false,
     disposed: [],
     async loadAsr(path) {
       fake.loads.push(path)
@@ -44,6 +47,7 @@ export function fakeSpeech(): FakeSpeech {
             opts?.signal?.throwIfAborted()
             if (fake.failRuns) throw new Error('compute failed')
             fake.runs.push({ seconds: pcm.length / SAMPLE_RATE, language: opts?.language })
+            if (fake.blankRuns) return { text: '' }
             const words: number[] = []
             for (let i = 0; i < pcm.length; i++) {
               const v = pcm[i]

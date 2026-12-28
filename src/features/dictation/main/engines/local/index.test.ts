@@ -88,6 +88,22 @@ describe('createLocalEngine', () => {
     expect(speech.runs.at(-1)!.seconds).toBeGreaterThan(2)
   })
 
+  it('an empty accurate pass after live words keeps the live words, and logs it without them', async () => {
+    const speech = fakeSpeech()
+    const { spawn } = inProcess(speech)
+    const logs: string[] = []
+    const local = engine({ store: store({ [MODEL]: '/models/m.gguf' }), spawn, log: (m) => logs.push(m) })
+    const partials: string[] = []
+    const session = await local.start(MODEL, { onPartial: (t) => partials.push(t) })
+    const pcm = speak(-0.2, 1, 2, -0.8, 3, -0.8)
+    for (let i = 0; i < pcm.length; i += 1600) session.feed(pcm.slice(i, i + 1600))
+    await vi.waitFor(() => expect(partials.at(-1)).toBe('w1 w2 w3'))
+    speech.blankRuns = true
+    expect(await session.finish()).toBe('w1 w2 w3')
+    await vi.waitFor(() => expect(logs.some((m) => m.includes('accurate pass was empty'))).toBe(true))
+    expect(logs.some((m) => m.includes('w1'))).toBe(false)
+  })
+
   it("keeps the model loaded for the next dictation and returns '' when nothing was heard", async () => {
     const speech = fakeSpeech()
     const { spawn, spawned } = inProcess(speech)
