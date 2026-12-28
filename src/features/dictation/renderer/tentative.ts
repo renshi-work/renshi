@@ -62,7 +62,8 @@ function decorations(state: EditorState): DecorationSet | null {
   const found: Decoration[] = []
   const { anchor, text, landed } = value
   if (anchor && text) {
-    const { lead, trail } = spacing(around(state.doc, anchor).before, around(state.doc, anchor).after)
+    const { before, after } = around(state.doc, anchor)
+    const { lead, trail } = spacing(before, after)
     const words = `${lead}${text}${trail}`
     // What the words will replace, as typing would: hidden until they land (shown again if dictation is cancelled).
     if (anchor.from < anchor.to) found.push(Decoration.inline(anchor.from, anchor.to, { class: 'dictation-replaced' }))
