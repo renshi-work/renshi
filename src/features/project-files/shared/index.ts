@@ -52,6 +52,8 @@ export interface ProjectFilesCalls extends PageCommentCalls {
    * gone, a name the Files tab would not show, a folder pasted inside itself, more than 5,000 files or 500 MB.
    */
   paste(sessionId: string, folder: string, sources: string[]): Promise<string[]>
+  /** Puts files and folders of the session's folder on the system's clipboard, for the file manager to paste; each must be there. */
+  copy(sessionId: string, paths: string[]): Promise<void>
   /** Moves a file or folder to the system's trash (the Recycle Bin on Windows); rejects with its refusal, never deletes for good. */
   trash(sessionId: string, path: string): Promise<void>
   /** Keeps a copy of a file's unsaved edits until the next call for it; null once they are saved or dropped. Nothing in the project changes. */
@@ -99,6 +101,7 @@ export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFil
     rename: 'invoke',
     trash: 'invoke',
     paste: 'invoke',
+    copy: 'invoke',
     keepUnsaved: 'invoke',
     unsaved: 'invoke',
     watch: 'invoke',

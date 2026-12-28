@@ -13,6 +13,7 @@ export * from './json-file'
 export { AGENT_PACKAGES } from './update-command'
 export * from './keychain'
 export * from './locked'
+export * from './clipboard'
 export * from './paths'
 export * from './versions'
 

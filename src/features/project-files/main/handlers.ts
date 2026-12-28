@@ -1,5 +1,5 @@
-import { statSync } from 'node:fs'
-import { extname } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
+import { basename, extname } from 'node:path'
 import type { Handlers } from '../../../shared/ipc-contract'
 import type { ChatId } from '../../../shared/core/ids'
 import { realTarget } from '../../../main/platform'
@@ -27,6 +27,8 @@ export interface ProjectFilesHandlersDeps {
   captureTarget(chatId: ChatId | null): 'on_screen' | 'other' | 'new'
   /** Moves a file or folder to the system's trash (Electron's `shell.trashItem`). */
   trash(path: string): Promise<void>
+  /** Puts files and folders (absolute paths) on the system's clipboard for the file manager (features/uploads' `writeClipboardFiles`). */
+  writeClipboardFiles(paths: readonly string[]): Promise<void>
   track: Track
 }
 
@@ -63,6 +65,14 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
       const folders = await Promise.all(made.map((rel) => files.isFolder(rel)))
       deps.track('project_files_pasted', { count: made.length, folders: folders.some(Boolean) })
       return made
+    },
+    async copy(sessionId, paths) {
+      const files = deps.files(sessionId)
+      if (!paths.length) return
+      const absolute = paths.map((rel) => files.path(rel))
+      for (const path of absolute) if (!existsSync(path)) throw new Error(`${basename(path)} is no longer there.`)
+      await deps.writeClipboardFiles(absolute)
+      deps.track('project_files_copied', { folder: absolute.some((path) => statSync(path, { throwIfNoEntry: false })?.isDirectory()) })
     },
     async keepUnsaved(sessionId, path, edits) {
       deps.files(sessionId).keepUnsaved(path, edits)

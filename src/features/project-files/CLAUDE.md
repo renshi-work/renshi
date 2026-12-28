@@ -71,7 +71,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
   `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `find(sessionId, query)`, and by `(sessionId, path)` `list`, `read`, `open`, `reveal`,
-  `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `paste`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
+  `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `paste`, `copy`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
   then `PageCommentCalls` (paths relative to the session's folder, refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
   (`ProjectFilesLedger`; `folder`: where a new ref's `ref.json` goes), the

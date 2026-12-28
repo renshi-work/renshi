@@ -135,6 +135,8 @@ interface MainEvents {
   project_file_trashed: { folder: boolean }
   /** Files and folders pasted into the Files tab: how many at the top, whether a folder was among them. */
   project_files_pasted: { count: number; folders: boolean }
+  /** A file or folder of the Files tab put on the system's clipboard. */
+  project_files_copied: { folder: boolean }
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }
