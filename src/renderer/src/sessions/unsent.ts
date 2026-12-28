@@ -10,6 +10,7 @@ import { errorMessage } from '@/lib/errors'
 import { showError } from '@/lib/report'
 import { createStore, useStore } from '@/lib/store'
 import { readOpenSession } from '@/store/sessions/hooks'
+import { readPills } from '@/workspace/pills'
 
 /**
  * The draft sessions (main's `SessionDrafts`) this window opened: each the page of a first message not sent yet. Their
@@ -31,10 +32,13 @@ export interface Unsent {
   error?: string
 }
 
-/** The message a project keeps: the latest failed one first, then the one opened last. `written`: its box holds something. */
-export function unsentOf(list: readonly Unsent[], project: string, written: (chatId: ChatId) => boolean): Unsent | undefined {
+/**
+ * The message a project keeps: the latest failed one first, then the one opened last. `kept`: its box holds something,
+ * or its workspace (a view, a browser).
+ */
+export function unsentOf(list: readonly Unsent[], project: string, kept: (u: Unsent) => boolean): Unsent | undefined {
   return list
-    .filter((u) => u.project === project && !u.sending && written(u.chatId))
+    .filter((u) => u.project === project && !u.sending && kept(u))
     .sort((a, b) => (b.failed ?? 0) - (a.failed ?? 0) || b.at - a.at)[0]
 }
 
@@ -63,6 +67,8 @@ const change = (id: string, next: (u: Unsent) => Unsent) =>
   })
 const find = (id: string) => store.get().find((u) => u.id === id)
 const written = (chatId: ChatId) => drafts.has(chatId)
+// A page with a view or a browser open is kept like one with words: its browsers' sign-ins are not lost.
+const kept = (u: Unsent) => written(u.chatId) || readPills(u.id).order.length > 0
 
 export const unsent = {
   /** A draft opened, or moved to another project. */
@@ -71,13 +77,19 @@ export const unsent = {
   },
   has: (id: string) => !!find(id),
   sending: (id: string) => !!find(id)?.sending,
+  /** Its box holds words. */
   written: (id: string) => {
     const u = find(id)
     return !!u && written(u.chatId)
   },
-  of: (project: string) => unsentOf(store.get(), project, written),
-  /** Nothing is written in these: dropped when another page opens. */
-  blank: () => store.get().filter((u) => !u.sending && !written(u.chatId)).map((u) => u.id),
+  /** Its box holds words, or its workspace something open. */
+  kept: (id: string) => {
+    const u = find(id)
+    return !!u && kept(u)
+  },
+  of: (project: string) => unsentOf(store.get(), project, kept),
+  /** Nothing is written in these, nothing open: dropped when another page opens. */
+  blank: () => store.get().filter((u) => !u.sending && !kept(u)).map((u) => u.id),
   /** It is a session now; its box keeps what is typed for the next message. */
   created(id: string) {
     store.set((list) => (find(id) ? list.filter((u) => u.id !== id) : list))

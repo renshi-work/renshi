@@ -4,6 +4,7 @@ import type { WorkspaceTab } from '../../../shared/core/workspace'
 import {
   INITIAL_PILLS,
   dispatchPills,
+  draftPillDisabled,
   launchFooter,
   launchItems,
   launcherGap,
@@ -325,6 +326,16 @@ describe('launchItems', () => {
       const items = (separateCopy: boolean) => launchItems({ unoffered: [], appViews, draft: { separateCopy } })
       expect(launchFooter(items(false))).toEqual(['Greyed items come with the first message'])
       expect(launchFooter(items(true))).toEqual(['Greyed items come with the first message', 'Files: in a separate copy, made when the message is sent'])
+    })
+    it('a pill opened another way (a shortcut, a request) is refused as its row is greyed', () => {
+      const disabled = (key: Parameters<typeof draftPillDisabled>[0], separateCopy = false) => draftPillDisabled(key, { separateCopy }, (k) => k === 'app:testing')
+      expect(disabled('browser:b1')).toBeUndefined()
+      expect(disabled('app:linear')).toBeUndefined()
+      expect(disabled('app:testing')).toBe('first-message')
+      expect(disabled('tab:files')).toBeUndefined()
+      expect(disabled('tab:files', true)).toBe('separate-copy')
+      expect(disabled('tab:changes')).toBe('first-message')
+      expect(disabled('terminal')).toBe('first-message')
     })
   })
 })

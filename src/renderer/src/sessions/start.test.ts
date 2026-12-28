@@ -66,6 +66,9 @@ function setup(state: State = {}) {
       calls.push([name, ...args])
     }
   const drafts = new Map<ChatId, DraftDoc>()
+  // The pages with a view or a browser open in their workspace.
+  const opened = new Set<string>()
+  const kept = (u: Unsent) => drafts.has(u.chatId) || opened.has(u.id)
   let list: Unsent[] = []
   let created = 0
   let drafted = 0
@@ -113,10 +116,11 @@ function setup(state: State = {}) {
     },
     unsent: {
       add: (m) => void (list = [...list.filter((u) => u.id !== m.id), { id: m.id, chatId: m.activeChat, project: m.project, at: list.length + 1 }]),
-      of: (path) => unsentOf(list, path, (id) => drafts.has(id)),
+      of: (path) => unsentOf(list, path, kept),
       written: (id) => drafts.has(`${id}-c1` as ChatId),
+      kept: (id) => drafts.has(`${id}-c1` as ChatId) || opened.has(id),
       sending: (id) => !!list.find((u) => u.id === id)?.sending,
-      blank: () => list.filter((u) => !u.sending && !drafts.has(u.chatId)).map((u) => u.id),
+      blank: () => list.filter((u) => !u.sending && !kept(u)).map((u) => u.id),
       send: async (...args) => {
         record('unsent.send')(...args)
         return true
@@ -179,7 +183,7 @@ function setup(state: State = {}) {
     list = list.map((u) => (u.id === id ? { ...u, ...more } : u))
     if (words) drafts.set(`${id}-c1` as ChatId, { text: words })
   }
-  return { starter, ports, calls, drafts, state, unsent, list: () => list.map((u) => u.id) }
+  return { starter, ports, calls, drafts, opened, state, unsent, list: () => list.map((u) => u.id) }
 }
 
 /** What a blank session started in `path` asks main for. */
@@ -365,6 +369,31 @@ describe('openDraft (the new session page)', () => {
       ['sessions.discardDraft', 'here']
     ])
     expect(left.list()).toEqual(['draft1'])
+  })
+
+  it('a page with a view or a browser open is kept like one with words: never dropped, its project\'s message', async () => {
+    const t = setup({ onSessionScreen: false, openMeta: draftMeta('here') })
+    t.unsent('here', '/p1')
+    t.opened.add('here')
+    await t.starter.openDraft(P2)
+    expect(names(t.calls)).not.toContain('sessions.discardDraft')
+    expect(t.list()).toEqual(['here', 'draft1'])
+    await t.starter.openDraft(P1)
+    expect(t.calls.at(-1)).toEqual(['open', 'here'])
+    const shown = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    shown.unsent('here', '/p1')
+    shown.unsent('older', '/p1', 'Words', { at: 0, failed: 1 })
+    shown.opened.add('here')
+    await shown.starter.openDraft(P1)
+    expect(shown.calls).toEqual([['post', 'here', { kind: 'show-chat', chatId: 'here-c1' }]])
+  })
+
+  it('an app\'s message goes in a page with only a view open', async () => {
+    const t = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    t.unsent('here', '/p1')
+    t.opened.add('here')
+    expect(await t.starter.openDraft(P1, { prompt: 'Hello' })).toBe('here')
+    expect(t.drafts.get('here-c1' as ChatId)).toEqual({ text: 'Hello' })
   })
 
   it('a message goes in the empty page on screen, never over words already written', async () => {

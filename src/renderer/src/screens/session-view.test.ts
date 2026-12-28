@@ -34,12 +34,12 @@ describe('SessionView', () => {
     expect(html).toContain('workspace: Linear')
   })
 
-  it('a draft (the new session page) has its chat and no workspace', () => {
+  it('a draft (the new session page) has its chat and the same workspace, no New chat', () => {
     meta.draft = { separate: true, git: true }
     const html = renderToStaticMarkup(createElement(SessionView, { onSettings: () => undefined, onMoveDraft: async () => {}, onReconfigure: () => Promise.resolve() }))
     delete meta.draft
     expect(html).toContain('chat: Linear')
-    expect(html).not.toContain('workspace:')
+    expect(html).toContain('workspace: Linear')
     expect(html).not.toContain('New chat')
   })
 })

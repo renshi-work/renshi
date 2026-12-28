@@ -70,6 +70,14 @@ describe('workspace tab registry', () => {
     expect(unofferedWorkspaceTabs({ ...session([]), git: true })).toEqual(['captures', 'downloads', 'uploads', 'tests', 'batches'])
   })
 
+  it('on a draft leaves out only what its place lacks: the empty tabs show, greyed', () => {
+    const { unofferedWorkspaceTabs } = registry
+    const draft = (git: boolean, projectTests = false) => unofferedWorkspaceTabs({ ...session([], false, undefined, { draft: true, projectTests }), git })
+    expect(draft(true)).toEqual(['tests', 'batches'])
+    expect(draft(false)).toEqual(['tests', 'batches', 'changes'])
+    expect(draft(true, true)).toEqual([])
+  })
+
   it('selects a revealed item in the tabs that list items, and what to open inside a folder in Artifacts and Uploads', () => {
     const select = (tab: (typeof WORKSPACE_TABS)[number], item: RevealItem) => registry.workspaceTabEntry(tab).select?.(item)
     expect(select('downloads', { id: 'd' })).toEqual({ selected: 'd' })
