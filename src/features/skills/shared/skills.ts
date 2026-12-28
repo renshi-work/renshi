@@ -27,6 +27,13 @@ export const skillPrefix = (name: string): string | undefined => (name.includes(
 export const appSkillId = (holderId: string, skill: string) => `app:${holderId}:${skill}`
 export const isAppSkillId = (id: string) => /^app:.+:[^:]+$/.test(id)
 
+/** A ChatGPT skill in `disabledSkills` and `skillValues`: ChatGPT's own id, so a rename there keeps the choices. */
+export const chatgptSkillId = (id: string) => `chatgpt:${id}`
+export const isChatgptSkillId = (id: string) => /^chatgpt:.+$/.test(id)
+
+/** Built-in, an app's or ChatGPT's: read-only, never stored; a user's skill of the same name replaces it. */
+export const isReadOnlySkill = (skill: AppSkill) => !!(skill.builtin || skill.app || skill.chatgpt)
+
 /** `{{name}}` in a skill's body. Dotted names (`{{env.X}}`) are not parameters. */
 const PLACEHOLDER = /\{\{\s*([A-Za-z_][\w-]*)\s*\}\}/g
 
@@ -56,44 +63,48 @@ export function skillAppliesTo(skill: AppSkill, project: string): boolean {
   return !skill.projects?.length || skill.projects.includes(project)
 }
 
-type Skills = Pick<SkillSettings, 'skills' | 'appSkills'>
+/** The skills the helpers read; the window's settings may lack the ChatGPT ones (none then). */
+type Skills = Pick<SkillSettings, 'skills' | 'appSkills'> & Partial<Pick<SkillSettings, 'chatgptSkills'>>
 
-/** The user's, Renshi's and the apps' skills that get their folder, by folder: the first to ask for one keeps it. */
-function skillsByFolder({ skills, appSkills }: Skills): Map<string, AppSkill> {
-  const own = skills ?? []
+/** The read-only skills, in their order: Renshi's, the ChatGPT account's, the apps'. */
+const givenSkills = ({ appSkills, chatgptSkills }: Omit<Skills, 'skills'>) => [...BUILTIN_SKILLS, ...(chatgptSkills ?? []), ...appSkills]
+
+/** The user's, Renshi's, ChatGPT's and the apps' skills that get their folder, by folder: the first to ask for one keeps it. */
+function skillsByFolder(settings: Skills): Map<string, AppSkill> {
+  const own = settings.skills ?? []
   const found = new Map(own.map((s) => [skillFolder(s.name), s]))
-  for (const skill of [...BUILTIN_SKILLS, ...appSkills]) if (!found.has(skillFolder(skill.name))) found.set(skillFolder(skill.name), skill)
+  for (const skill of givenSkills(settings)) if (!found.has(skillFolder(skill.name))) found.set(skillFolder(skill.name), skill)
   return found
 }
 
 /**
- * Every skill: the user's, then the built-in and the installed apps' ones no user skill of the same name replaces. An
- * app's skill whose folder is another skill's is left out (`skillClash` says whose).
+ * Every skill: the user's, then the built-in, the ChatGPT account's and the installed apps' ones no user skill of the
+ * same name replaces. One whose folder is another skill's is left out (`skillClash` says whose).
  */
 export function allSkills(settings: Skills): AppSkill[] {
   const kept = skillsByFolder(settings)
-  return [...(settings.skills ?? []), ...[...BUILTIN_SKILLS, ...settings.appSkills].filter((s) => kept.get(skillFolder(s.name)) === s)]
+  return [...(settings.skills ?? []), ...givenSkills(settings).filter((s) => kept.get(skillFolder(s.name)) === s)]
 }
 
-/** The user skill with the same name as a built-in or an app's one, which replaces it. */
+/** The user skill with the same name as a built-in, ChatGPT's or an app's one, which replaces it. */
 export const replacingSkill = (settings: Pick<SkillSettings, 'skills'>, skill: AppSkill) =>
-  skill.builtin || skill.app ? settings.skills?.find((s) => s.name === skill.name) : undefined
+  isReadOnlySkill(skill) ? settings.skills?.find((s) => s.name === skill.name) : undefined
 
-/** The built-in or app skill a user's one replaces (the one it is a copy of). */
-export const replacedSkill = ({ appSkills }: Pick<SkillSettings, 'appSkills'>, skill: AppSkill): AppSkill | undefined =>
-  skill.builtin || skill.app ? undefined : [...BUILTIN_SKILLS, ...appSkills].find((s) => s.name === skill.name)
+/** The built-in, ChatGPT or app skill a user's one replaces (the one it is a copy of). */
+export const replacedSkill = (settings: Omit<Skills, 'skills'>, skill: AppSkill): AppSkill | undefined =>
+  isReadOnlySkill(skill) ? undefined : givenSkills(settings).find((s) => s.name === skill.name)
 
-/** The other skill that has an app's skill's folder, so that this one is left out: its name is the same with a hyphen for the colon, or another app's. */
+/** The other skill that has a ChatGPT or an app's skill's folder, so that this one is left out: its name is the same with a hyphen for the colon, or another's. */
 export function skillClash(settings: Skills, skill: AppSkill): AppSkill | undefined {
   const holds = skillsByFolder(settings).get(skillFolder(skill.name))
   return holds && holds.id !== skill.id && replacingSkill(settings, skill)?.id !== holds.id ? holds : undefined
 }
 
-/** Why an app's skill is left out, in words; undefined when it is not. */
+/** Why a ChatGPT or an app's skill is left out, in words; undefined when it is not. */
 export function skillClashReason(settings: Skills, skill: AppSkill): string | undefined {
   const other = skillClash(settings, skill)
   if (!other) return undefined
-  const whose = other.builtin ? "Renshi's own" : other.app ? `${other.app.name}'s` : 'your'
+  const whose = other.builtin ? "Renshi's own" : other.chatgpt ? "ChatGPT's" : other.app ? `${other.app.name}'s` : 'your'
   return `Left out: the agents would take it for ${whose} ${other.name}, which was there first.`
 }
 

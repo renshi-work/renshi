@@ -7,7 +7,7 @@ export { configSecrets, PLAIN_SETTINGS, SECRET_NAME, type ReportedCommand, type 
 export { plusUsage } from './usage'
 export { agentCatalogs, awaitCatalog, refreshCatalog, startAgentCatalogs } from './catalog'
 export { CATALOG_PROBES } from './catalog/probes'
-export { startCodexWorkspaces } from './codex-workspaces/workspaces'
+export { codexChatgptSignIn, onCodexSignIn, refreshCodexSignIn, startCodexWorkspaces } from './codex-workspaces/workspaces'
 export { METHOD_NOT_FOUND, openChatCodexAppServer, type CodexAppServer } from './codex-workspaces/app-server'
 export { OPENAI_BROWSER_PLUGINS } from './codex'
 export { agentsHandlers } from './handlers'

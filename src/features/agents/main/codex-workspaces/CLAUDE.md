@@ -19,3 +19,6 @@ session's workspace (GLOSSARY.md): say "Codex workspace" where both could be mea
 - `openChatCodexAppServer` starts one with a chat's env (its `CODEX_HOME`, its PATH) for another feature's read: Codex's
   plugins (`src/features/codex-plugins/CLAUDE.md`).
 - Tests run `main/testing/fake-codex.mjs`, a scripted app-server.
+- `codexChatgptSignIn` gives features/skills' ChatGPT skills the tokens of `account.ts` (`codexChatgptTokens`) while Codex
+  is usable on its own sign-in, `onCodexSignIn` each look at its status; `refreshCodexSignIn` has Codex refresh an
+  expired token (`account/read` with `refreshToken`), which Codex writes. Tokens are never logged.
