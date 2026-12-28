@@ -307,8 +307,11 @@ export class SessionDrafts {
         chat.upsert({ ...row, input: { name: worktree.branch }, status: 'done', output: output.join('\n') })
       }
       await draft.uploads.copied()
-      // A file its browsers are downloading goes with it once it is in (the message box says so meanwhile).
+      // A file its browsers are downloading goes with it once it is in, or cancelled (the message box says so meanwhile).
       await draft.downloads.settled()
+      // The copy a stop would bring back holds the downloads as they ended, not as they were at Send.
+      message.attachables = draft.attachables.list
+      keepMessage()
       const cwd = copy?.cwd ?? meta.cwd
       const legacyFiles = filesFolders(cwd).legacy || undefined
       target = filesDir({ ...meta, cwd, legacyFiles })

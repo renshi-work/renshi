@@ -5,8 +5,8 @@ The bottom of each `Chat` (`../Chat.tsx`): what sits above the message box, the 
 
 ## Above the message box
 
-In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, `HandOffCard`, `SendWaitRow` (draft Send
-waits for downloads), then `QueueTray` in the card. None takes the keyboard from a message typed.
+In order: `ApprovalElsewherePill`, `BackgroundStrip`, `AskCard`, `HandOffCard`, `SendWaitRow` (Send
+waiting for downloads, Cancel download), then `QueueTray`. None takes the keyboard from typing.
 
 ## Under the box
 

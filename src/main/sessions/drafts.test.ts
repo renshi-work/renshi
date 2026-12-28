@@ -919,6 +919,39 @@ describe("a draft's browsers", () => {
     expect(existsSync(staged(d.id))).toBe(false)
   })
 
+  it('a download cancelled while Send waits lets it go on; the copy kept for a stop holds the download as it ended', async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    d.download('invoice.pdf')
+    const [download] = d.session.downloads.list()
+    // Read as the files are copied in: what the next launch would bring back from here.
+    let kept: { attachables: { id: string; state?: string }[] } | undefined
+    const seed = d.session.seedTests.bind(d.session)
+    vi.spyOn(d.session, 'seedTests').mockImplementation((configs) => {
+      kept = JSON.parse(readFileSync(join(staged(d.id), 'message.json'), 'utf8'))
+      return seed(configs)
+    })
+    const sending = d.chat.send([{ text: 'Check the invoice' }], BOX)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+    // The message box's Cancel download (downloads.cancel).
+    d.session.downloads.cancel(download.id)
+    await sending
+
+    expect(d.manager.list()).toMatchObject([{ id: d.id }])
+    expect(d.session.downloads.list()).toMatchObject([{ id: download.id, state: 'cancelled' }])
+    expect(kept?.attachables.find((a) => a.id === download.id)).toMatchObject({ state: 'cancelled' })
+  })
+
+  it('one given to its chat before Send: the first message tells the agent, as in a session', async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    d.session.browsers.setDriver(d.browser.id, d.chatId)
+    await d.chat.send([{ text: 'Read the inbox' }], BOX)
+    expect(runners).toHaveLength(1)
+    expect(runners[0].sent[0].text).toContain('The user gave you the browser <untrusted source="browser name">Tidemail</untrusted>: your browser tools now act on it.\n\nRead the inbox')
+  })
+
   it("a clip's record has the session's paths once the first message makes it", async () => {
     const app = project('app')
     const d = await withBrowser(app)

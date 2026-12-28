@@ -960,7 +960,7 @@ function ChatView({
             ofRoutine={!!routine}
           />
           <HandOffCard browsers={session.browsers} chatId={chat.id} />
-          {waiting && <SendWaitRow wait={waiting} />}
+          {waiting && <SendWaitRow sessionId={session.id} wait={waiting} />}
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">

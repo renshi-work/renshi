@@ -38,16 +38,15 @@ Tools' images: beside `chats/` (`tool-images.ts`).
 ## Draft sessions
 
 - A session is made by its first message (docs/adr/0009). Until then "New session" holds a **draft session**: a real
-  `Session` (`meta.draft`) in memory, in `SessionDrafts` (`drafts.ts`), off the manager's list; nothing is written
-  in its project. Attachments wait in `<userData>/session-drafts/`.
+  `Session` (`meta.draft`) in memory, in `SessionDrafts` (`drafts.ts`), unlisted; nothing is written in its project. Attachments wait in `<userData>/session-drafts/`.
 - `SessionDrafts.place` (the first `Chat.send`): the branch and copy (the turn's "New branch" row), the files moved in
   and their paths rewritten, saved, listed, the setup script started; same ids. A failure undoes it all and gives the
-  message back; so does the next launch when the app stopped meanwhile (`recover`).
+  message back; so does the next launch after a stop (`recover`).
 - `SessionDrafts.move` (project) and `SessionDrafts.reconfigure` (environment, `draft.copy`) change choices and the
   browsers' HTTP sign-ins.
 - Its browsers stay at `place`. Send stops their recordings (renderer) and waits for their downloads
-  (`SessionDownloads.settled`) before copying; `settle` rewrites each folder's record (`RECORDS`), then the slices'
-  `placed` (downloads.md). `discard`: `SessionBrowsers.discard`, the window told nothing.
+  (`SessionDownloads.settled`, or Cancel download), saves the message again, then copies; `settle` rewrites each
+  folder's record (`RECORDS`), then the slices' `placed` (downloads.md). `discard`: `SessionBrowsers.discard`, silently.
 
 ## Blank sessions
 

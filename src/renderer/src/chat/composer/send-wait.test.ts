@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Download } from '../../../../features/downloads/shared'
 import type { BrowserId } from '../../../../shared/core/ids'
-import { sendWait, waitAmount } from './send-wait'
+import { sendWait } from './send-wait'
 
 const MB = 1024 * 1024
 const download = (over: Partial<Download>): Download => ({
@@ -23,19 +23,21 @@ const download = (over: Partial<Download>): Download => ({
 const names = (id: BrowserId) => (id === 'b1' ? 'Tidemail' : undefined)
 
 describe("a draft's Send waiting for its downloads", () => {
-  it("names the browser and counts in the total's unit", () => {
-    expect(sendWait([download({})], names)).toEqual({ text: 'Send waits for Tidemail’s download', amount: '1.2 of 4.0 MB', value: 30 })
-    expect(waitAmount(900 * 1024, 4 * MB)).toBe('0.9 of 4.0 MB')
-    expect(waitAmount(512, 2048)).toBe('0.5 of 2.0 KB')
+  it('names the browser, how far it is, and which download Cancel download stops', () => {
+    expect(sendWait([download({})], names)).toEqual({ text: 'Send waits for Tidemail’s download', bytes: { receivedBytes: 1.2 * MB, totalBytes: 4 * MB }, downloads: ['d1'] })
   })
 
   it('waits for nothing once each one ended', () => {
     expect(sendWait([download({ state: 'completed' }), download({ state: 'interrupted' })], names)).toBeNull()
   })
 
-  it('counts several together, and a size unknown leaves the bar without a value', () => {
-    expect(sendWait([download({}), download({ id: 'd2', browser: 'b2' as BrowserId })], names)).toMatchObject({ text: 'Send waits for 2 downloads', amount: '2.4 of 8.0 MB' })
-    expect(sendWait([download({ totalBytes: 0 })], names)).toMatchObject({ amount: '1.2 MB', value: null })
+  it('counts several together, and one size unknown leaves the whole unknown', () => {
+    expect(sendWait([download({}), download({ id: 'd2', browser: 'b2' as BrowserId })], names)).toMatchObject({
+      text: 'Send waits for 2 downloads',
+      bytes: { receivedBytes: 2.4 * MB, totalBytes: 8 * MB },
+      downloads: ['d1', 'd2']
+    })
+    expect(sendWait([download({ totalBytes: 0 }), download({ id: 'd2' })], names)?.bytes).toEqual({ receivedBytes: 2.4 * MB, totalBytes: 0 })
   })
 
   it('a browser closed since, or a download from before browsers were named, waits as "a download"', () => {
