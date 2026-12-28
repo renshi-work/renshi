@@ -11,7 +11,7 @@ const { listCommands } = await import('./commands')
 const root = mkdtempSync(join(tmpdir(), 'renshi-commands-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-const skill = (name: string, rest: Partial<AppSkill> = {}): AppSkill => ({ id: name, name, description: `About ${name}`, body: '', projects: [], parameters: [], ...rest })
+const skill = (name: string, rest: Partial<AppSkill> = {}): AppSkill => ({ id: name, name, description: `About ${name}`, body: '', parameters: [], ...rest })
 const settings: SkillSettings = {
   skills: [skill('log-in')],
   disabledSkills: [],

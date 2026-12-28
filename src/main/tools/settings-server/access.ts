@@ -92,6 +92,7 @@ export const SETTINGS_ACCESS = {
   env: tools('declare_variable'),
   skills: tools('create_skill', 'edit_skill'),
   disabledSkills: tools('set_skill_enabled'),
+  skillProjects: tools('create_skill', 'edit_skill', 'set_skill_enabled'),
   /** Field by field: PROJECT_ACCESS. */
   projects: tools('set_environment', 'declare_variable', 'set_setup_script', 'set_project_instructions'),
   // Git
@@ -244,7 +245,6 @@ export const SKILL_ACCESS = {
   name: tools('create_skill', 'edit_skill'),
   description: tools('create_skill', 'edit_skill'),
   body: tools('create_skill', 'edit_skill'),
-  projects: tools('create_skill', 'edit_skill'),
   parameters: tools('create_skill', 'edit_skill'),
   builtin: { internal: 'Set on the skills shipped with the app.' },
   app: { internal: 'Set on the skills an app brings.' },

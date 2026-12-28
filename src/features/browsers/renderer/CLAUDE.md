@@ -83,14 +83,15 @@ The toolbar's pinned icons and puzzle, the adding rows, an identity's Extensions
 
 Settings → Browser (`browserSettingsPage`, page id `browser`; the old id `downloads` resolves to it): the app's
 identities, each opening `IdentitySettings`, an identity's one editor (rename in place, its Description, its
-Projects: a switch per project, `IdentityProjects`, hidden with no project; language, time zone, appearance,
+Projects: core's `ProjectScopeControl` without All projects, `IdentityProjects`, hidden with no project; language, time zone, appearance,
 bookmarks, Clear sign-ins, Clear history, Delete), where links open and the Private browsers' bookmarks.
 
 `OpenLinksIn` is the row; `link-browsers.tsx` gives the links of a chat and of the workspace their browsers
 (`LinkBrowsersContext`, `src/features/links/CLAUDE.md`).
 
 Project settings → Browser
-(`ProjectBrowserIdentities`): the identities given to the project, read only, each with its extensions and what agents
-meet of each (6c), each row opening its page, and "Manage identities…"; then its views (`ProjectSiteViews`), each with
+(`ProjectBrowserIdentities`): every identity with a switch for this project (`identity.use` / `identity.remove`), the
+given ones first with their extensions and what agents meet of each (6c), the others dimmed; a name opens its page;
+"Manage identities…"; then its views (`ProjectSiteViews`), each with
 Rename and Remove. `NewIdentityForm` is the workspace menu's quick create (it gives the new identity to the project).
 `ClearIdentityDialog` names every project a clear signs out.

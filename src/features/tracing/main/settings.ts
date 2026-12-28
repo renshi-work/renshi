@@ -1,10 +1,37 @@
 import { isNoProject } from '../../../shared/core/no-project'
+import { withAll, withProject, type ProjectScope } from '../../../shared/core/project-scope'
 import { isHeaderName, isTracingTool, webAddress, type TracingDestination, type TracingSettings, type TracingSettingsPart, type TracingToolId } from '../shared'
 
 /** The `tracing.*` settings actions' rules, dispatched by core's `applySettingsAction` (shared/types.ts). */
 
-/** Send traces, the tool, contents, All / Selected projects. */
-export function tracingSet(settings: TracingSettingsPart, patch: Partial<Pick<TracingSettings, 'enabled' | 'tool' | 'includeContents' | 'scope'>>): Partial<TracingSettingsPart> {
+/** Tracing's projects as the shared rule sees them: the scope, and the projects switched on. */
+const scopeOf = (settings: TracingSettingsPart): ProjectScope => ({
+  all: settings.tracing.scope === 'all',
+  projects: Object.entries(settings.projects)
+    .filter(([, p]) => p.traced === true)
+    .map(([path]) => path)
+})
+
+/** A scope back into tracing's storage: `tracing.scope`, and `traced` on each project switched on (off unset). */
+function fromScope(settings: TracingSettingsPart, scope: ProjectScope, tracing = settings.tracing): Partial<TracingSettingsPart> {
+  const projects = { ...settings.projects }
+  const on = new Set(scope.projects)
+  for (const path of new Set([...Object.keys(projects), ...on])) {
+    if (on.has(path) === (projects[path]?.traced === true)) continue
+    projects[path] = { ...projects[path], traced: on.has(path) || undefined }
+  }
+  return { tracing: { ...tracing, scope: scope.all ? 'all' : 'selected' }, projects }
+}
+
+/**
+ * Send traces, the tool, contents, All / Selected projects. Selected with no project switched on selects every one of
+ * `current` (the projects there are), so the choice changes nothing at first.
+ */
+export function tracingSet(
+  settings: TracingSettingsPart,
+  patch: Partial<Pick<TracingSettings, 'enabled' | 'tool' | 'includeContents' | 'scope'>>,
+  current: string[] = []
+): Partial<TracingSettingsPart> {
   const next = { ...settings.tracing }
   if (patch.enabled !== undefined) next.enabled = patch.enabled === true
   if (patch.includeContents !== undefined) next.includeContents = patch.includeContents === true
@@ -14,6 +41,7 @@ export function tracingSet(settings: TracingSettingsPart, patch: Partial<Pick<Tr
   }
   if (patch.scope !== undefined) {
     if (patch.scope !== 'all' && patch.scope !== 'selected') throw new Error('Projects are "all" or "selected".')
+    if (patch.scope === 'selected' && settings.tracing.scope === 'all') return fromScope(settings, withAll(scopeOf(settings), false, current), next)
     next.scope = patch.scope
   }
   return { tracing: next }
@@ -45,9 +73,10 @@ export function tracingDestination(settings: TracingSettingsPart, tool: TracingT
   return { tracing: { ...settings.tracing, tools: { ...settings.tracing.tools, [tool]: next } } }
 }
 
-/** A project's own switch (Selected projects). */
-export function tracingProject(settings: TracingSettingsPart, project: string, traced: boolean): Partial<TracingSettingsPart> {
+/** A project's own switch, live under All projects too: off there goes to Selected with every other one of `current`. */
+export function tracingProject(settings: TracingSettingsPart, project: string, traced: boolean, current: string[] = []): Partial<TracingSettingsPart> {
   if (isNoProject(project)) throw new Error('No project follows All projects.')
   if (!project) throw new Error('Which project?')
+  if (settings.tracing.scope === 'all') return traced ? {} : fromScope(settings, withProject(scopeOf(settings), project, false, current))
   return { projects: { ...settings.projects, [project]: { ...settings.projects[project], traced: traced || undefined } } }
 }

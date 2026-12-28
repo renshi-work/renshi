@@ -41,6 +41,7 @@ vi.mock('../../../features/notifications/main', async () => await import('../../
 
 const projects = new Map<string, { name: string; path: string; git: boolean }>()
 const { registerSettingsTools } = await import('./index')
+;(await import('../../settings')).setProjectList(() => [...projects.keys()])
 configureApps({ settings: () => store.settings, projects: () => [...projects.values()], sessions: () => [], ownPorts: () => [], folderArtifacts: () => [], skills: () => ({ skills: [] }) } as unknown as AppsHost)
 
 const PROJECT = '/work/shop'
@@ -100,7 +101,8 @@ describe('a session in No project', () => {
     expect((await h.call('get_settings')).isError).toBe(false)
     const created = await h.call('create_skill', { name: 'tidy', description: 'Tidy', body: 'Tidy up.' })
     expect(created.text).toContain('all projects')
-    expect(store.settings.skills.find((s) => s.name === 'tidy')?.projects).toBeUndefined()
+    const tidy = store.settings.skills.find((s) => s.name === 'tidy')
+    expect(tidy && store.settings.skillProjects[tidy.id]).toBeUndefined()
     const scoped = await h.call('create_skill', { name: 'mine', description: 'Mine', body: 'Mine.', projects: 'this' })
     expect(scoped).toMatchObject({ isError: true, text: expect.stringContaining('no project') })
     expect((await h.call('set_skill_values', { name: 'tidy', values: {} })).isError).toBe(true)
@@ -108,6 +110,55 @@ describe('a session in No project', () => {
     expect((await h.call('set_bookmark', { browser: 'private', name: 'Docs', url: 'https://docs.test' })).isError).toBe(false)
     expect(store.settings.privateBookmarks?.map((b) => b.name)).toEqual(['Docs'])
     expect(store.settings.projects[NO_PROJECT]).toBeUndefined()
+  })
+})
+
+describe('a skill in this project', () => {
+  const OTHER = '/work/blog'
+  const scope = () => store.settings.skillProjects['builtin:write-skill']
+
+  it('switches a skill off here only, the other projects keeping it, and on again', async () => {
+    projects.set(OTHER, { name: 'Blog', path: OTHER, git: true })
+    const h = await harness()
+    const off = await h.call('set_skill_enabled', { name: 'write-skill', enabled: false, projects: 'this' })
+    expect(off.isError).toBe(false)
+    expect(off.text).toContain('in this project')
+    expect(scope()).toEqual({ all: false, projects: [OTHER] })
+    expect(store.settings.disabledSkills).toEqual([])
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: true, projects: 'this' })
+    expect(scope()).toEqual({ all: false, projects: [OTHER, PROJECT] })
+  })
+
+  it('asks even in a Full access chat when the skill leaves All projects, not once it has', async () => {
+    projects.set(OTHER, { name: 'Blog', path: OTHER, git: true })
+    const h = await harness({ permissionMode: 'bypass' })
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: false, projects: 'this' })
+    expect(h.approve).toHaveBeenCalledOnce()
+    expect(h.approve.mock.calls[0][1]).toMatchObject({ change: expect.stringContaining('leaves All projects') })
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: true, projects: 'this' })
+    expect(h.approve).toHaveBeenCalledOnce()
+  })
+
+  it('is the skill’s own switch by default', async () => {
+    const h = await harness()
+    await h.call('set_skill_enabled', { name: 'write-skill', enabled: false })
+    expect(store.settings.disabledSkills).toEqual(['builtin:write-skill'])
+    expect(scope()).toBeUndefined()
+  })
+
+  it('refuses this project in No project', async () => {
+    const h = await harness({ project: NO_PROJECT, worktree: false })
+    expect(await h.call('set_skill_enabled', { name: 'write-skill', enabled: false, projects: 'this' })).toMatchObject({ isError: true, text: expect.stringContaining('no project') })
+  })
+
+  it('creates a skill for this project, and edit_skill gives it every project again', async () => {
+    const h = await harness()
+    await h.call('create_skill', { name: 'tidy', description: 'Tidy', body: 'Tidy up.' })
+    const tidy = store.settings.skills.find((s) => s.name === 'tidy')!
+    expect(store.settings.skillProjects[tidy.id]).toEqual({ all: false, projects: [PROJECT] })
+    const edited = await h.call('edit_skill', { name: 'tidy', projects: 'all' })
+    expect(edited.text).toContain('all projects')
+    expect(store.settings.skillProjects[tidy.id]).toEqual({ all: true, projects: [PROJECT] })
   })
 })
 

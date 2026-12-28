@@ -40,6 +40,12 @@ describe('setupSessionRequest', () => {
     const request = setupSessionRequest(project, claude, settings({ disabledSkills: ['builtin:set-up-project'] }))
     expect(request.prompt).toBe('Set up this project in Renshi.')
   })
+
+  it('asks in words when the skill is on Selected projects that leave this one out (a project added later)', () => {
+    const request = setupSessionRequest(project, claude, settings({ skillProjects: { 'builtin:set-up-project': { all: false, projects: ['/other'] } } }))
+    expect(request.prompt).toBe('Set up this project in Renshi.')
+    expect(setupSessionRequest(project, claude, settings({ skillProjects: { 'builtin:set-up-project': { all: false, projects: [project.path] } } })).prompt).toContain('/renshi:set-up-project')
+  })
 })
 
 describe('projectLocation', () => {

@@ -11,6 +11,6 @@
  *   is then editable by the agent with nothing more to write.
  */
 export { getSettings, onSettingsChange, resetSettings, settingsFile, ensureSettingsFile } from './store'
-export { applySettingsAction, settingsPatch } from './actions'
+export { applySettingsAction, setProjectList, settingsPatch } from './actions'
 export { agentEnv, sessionSignIns, sessionVariableList, sessionVariables, type ResolvedSignIn } from './session'
 export { PREFERENCES, isPreferenceKey, showPreference, type Preference, type PreferenceKey } from './preferences'

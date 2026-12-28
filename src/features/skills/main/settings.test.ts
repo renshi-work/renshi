@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { AppSkill, SkillSettings } from '../shared'
-import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from './settings'
+import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillProject, skillScope, skillValues } from './settings'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.', ...over })
 const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], ...over })
 
 describe('skill actions', () => {
   it('saves a new skill trimmed, without the built-in flag or empty lists', () => {
-    const patch = saveSkill(settings(), skill({ name: ' log-in ', description: ' Log in ', builtin: true, projects: ['/p', '/p'], parameters: [] }))
-    expect(patch.skills).toEqual([{ id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.', projects: ['/p'] }])
+    const patch = saveSkill(settings(), skill({ name: ' log-in ', description: ' Log in ', builtin: true, parameters: [] }), { all: false, projects: ['/p', '/p'] })
+    expect(patch.skills).toEqual([{ id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.' }])
+    expect(patch.skillProjects).toEqual({ own: { all: false, projects: ['/p'] } })
+  })
+
+  it('keeps an edited skill’s projects unless given, and All keeps the last selection', () => {
+    const s = settings({ skills: [skill()], skillProjects: { own: { all: false, projects: ['/p'] } } })
+    expect(saveSkill(s, skill({ body: 'New.' })).skillProjects).toBeUndefined()
+    expect(saveSkill(s, skill(), { all: true, projects: [] }).skillProjects).toEqual({ own: { all: true, projects: ['/p'] } })
   })
 
   it('replaces an edited skill in place', () => {
@@ -46,6 +53,43 @@ describe('skill actions', () => {
     expect(gone.disabledSkills).toEqual(['own'])
     expect(gone.projects?.['/p']?.skillValues).toBeUndefined()
     expect(moveAppSkills(s, 'i2')).toEqual({})
+  })
+
+  it("an app's skill's projects follow its first Install, and go with the app", () => {
+    const scope = { all: false, projects: ['/p'] }
+    const s = settings({ skillProjects: { 'app:artifact:s:a:set-up': scope, own: scope } })
+    const moved = moveAppSkills(s, 'artifact:s:a', 'i1')
+    expect(moved.skillProjects).toEqual({ 'app:i1:set-up': scope, own: scope })
+    expect(moveAppSkills({ ...s, ...moved }, 'i1').skillProjects).toEqual({ own: scope })
+  })
+
+  it('deletes a skill’s projects with it', () => {
+    const s = settings({ skills: [skill()], skillProjects: { own: { all: false, projects: ['/p'] }, other: { all: true, projects: [] } } })
+    expect(deleteSkill(s, 'own').skillProjects).toEqual({ other: { all: true, projects: [] } })
+  })
+
+  describe('a skill’s projects', () => {
+    const current = ['/p', '/q', '/r']
+
+    it('selects every project the first time, and brings the last selection back', () => {
+      const first = skillScope(settings(), 'builtin:write-skill', false, current).skillProjects
+      expect(first).toEqual({ 'builtin:write-skill': { all: false, projects: current } })
+      const kept = settings({ skillProjects: { 'builtin:write-skill': { all: true, projects: ['/q'] } } })
+      expect(skillScope(kept, 'builtin:write-skill', false, current).skillProjects?.['builtin:write-skill']).toEqual({ all: false, projects: ['/q'] })
+    })
+
+    it('off for one project under All keeps every other one, on adds it back', () => {
+      const off = skillProject(settings(), 'app:i1:set-up', '/q', false, current).skillProjects
+      expect(off).toEqual({ 'app:i1:set-up': { all: false, projects: ['/p', '/r'] } })
+      expect(skillProject(settings({ skillProjects: off }), 'app:i1:set-up', '/q', true, current).skillProjects?.['app:i1:set-up']).toEqual({ all: false, projects: ['/p', '/r', '/q'] })
+    })
+
+    it('refuses an unknown skill, No project and no project', () => {
+      expect(() => skillScope(settings(), 'nope', true, current)).toThrow(/No such skill/)
+      expect(() => skillProject(settings(), 'nope', '/p', true, current)).toThrow(/No such skill/)
+      expect(() => skillProject(settings(), 'builtin:write-skill', 'no-project', false, current)).toThrow(/No project/)
+      expect(() => skillProject(settings(), 'builtin:write-skill', '', false, current)).toThrow(/Which project/)
+    })
   })
 
   it("a user skill may take a built-in's name (it replaces it)", () => {

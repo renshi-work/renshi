@@ -41,7 +41,7 @@ import { callFromPage, pageClosed, toolFromPage } from './page-calls'
 import { testsRunEvent } from './testing'
 import type { SessionAppItems } from './session-items'
 import { appDir, discardDownload, downloadDir } from './sharing/folders'
-import { appSkills, installNameProblem, sourceSkills } from './skills'
+import { appProjects, appSkills, installNameProblem, sourceSkills } from './skills'
 import { watchPreviewNotifications } from './notification-sources'
 import { appFrameUrl, rememberBuild } from './frames'
 import { setShownPage } from './shown-page'
@@ -101,6 +101,7 @@ export function appsHandlers(host: AppsHandlersHost): Handlers<AppsCalls> {
     createInstallation: (appId, options) => createInstallation(appId, options),
     nameProblem: async (appId, name, staged) => installNameProblem(name, staged ? downloadDir(appId, staged) : appDir(appId)) ?? null,
     skills: async () => appSkills(undefined, { icons: true }),
+    appProjects: async () => appProjects(),
     sourceSkills: async (source) => sourceSkills(source),
     edit: (installationId, sessionId) => editAppInSession(installationId, sessionId),
     copy: (appId) => copyApp(appId),

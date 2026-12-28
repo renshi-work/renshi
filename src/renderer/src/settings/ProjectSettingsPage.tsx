@@ -12,7 +12,7 @@ import { DraftInput } from '@/settings/DraftInput'
 import { DraftTextarea } from '@/settings/DraftTextarea'
 import { ProjectBrowserIdentities, ProjectSiteViews } from '../../../features/browsers/renderer'
 import { ProjectEnvironments } from '@/settings/ProjectEnvironments'
-import { ProjectSkills } from '../../../features/skills/renderer'
+import { ProjectSkills, useMissingSkillValues } from '../../../features/skills/renderer'
 import { ProjectTracingTab } from '../../../features/tracing/renderer'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingRows } from '@/settings/SettingsPage'
@@ -28,12 +28,12 @@ import { cn } from '@/lib/utils'
 import { projectsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 
-type ProjectTab = 'project' | 'variables' | 'browser' | 'tracing'
+type ProjectTab = 'project' | 'variables' | 'skills' | 'browser' | 'tracing'
 
 /**
  * Where a settings link lands: `var:<NAME>:<scope>` opens that cell of the Variables tab,
- * `tab:variables` and `project-env` (settings search) the tab, `tab:browser` and the `project-identities` rows
- * the Browser tab, `tab:tracing` and the `project-tracing` rows the Tracing tab, any other row the Project tab.
+ * `tab:variables` and `project-env` (settings search) the tab, `tab:skills` and `project-skills` the Skills tab,
+ * `tab:browser` and the `project-identities` rows the Browser tab, `tab:tracing` and the `project-tracing` rows the Tracing tab, any other row the Project tab.
  */
 function parseTarget(id: string, nonce: number): { tab: ProjectTab; focus?: VariableFocus } {
   if (id.startsWith('var:')) {
@@ -43,6 +43,7 @@ function parseTarget(id: string, nonce: number): { tab: ProjectTab; focus?: Vari
     const scope = (colon === -1 ? 'project' : rest.slice(colon + 1)) as VariableScope
     return { tab: 'variables', focus: { key, scope, nonce } }
   }
+  if (id === 'tab:skills' || id === 'project-skills') return { tab: 'skills' }
   if (id === 'tab:browser' || id.startsWith('project-identities')) return { tab: 'browser' }
   if (id === 'tab:tracing' || id.startsWith('project-tracing')) return { tab: 'tracing' }
   return { tab: id === 'tab:variables' || id === 'project-env' ? 'variables' : 'project' }
@@ -81,6 +82,7 @@ export function ProjectSettingsPage({
     setTab('variables')
     setFocus({ key, scope: envScope(environmentId), nonce: Date.now() })
   }
+  const missingSkills = useMissingSkillValues(cwd, project)
   const missing = variableTable(settings, cwd).filter((r) => Object.values(r.cells).some((c) => c.state === 'missing')).length
   /** What an environment's sessions get, for the HTTP sign-in pickers: each name at its narrowest scope. */
   const variablesFor = (environmentId: string): AvailableVariable[] => {
@@ -134,6 +136,10 @@ export function ProjectSettingsPage({
             Variables
             {missing > 0 && <Badge variant="warning">{missing}</Badge>}
           </TabsTrigger>
+          <TabsTrigger value="skills">
+            Skills
+            {missingSkills > 0 && <Badge variant="warning">{missingSkills}</Badge>}
+          </TabsTrigger>
           <TabsTrigger value="browser">Browser</TabsTrigger>
           <TabsTrigger value="tracing">Tracing</TabsTrigger>
         </TabsList>
@@ -155,6 +161,9 @@ export function ProjectSettingsPage({
             </SettingRow>
           </SettingRows>
         </TabsContent>
+        <TabsContent value="skills">
+          <ProjectSkills cwd={cwd} name={info?.name ?? projectName(cwd)} project={project} onManage={() => onNavigate('skills')} />
+        </TabsContent>
         <TabsContent value="variables">
           <VariablesGrid cwd={cwd} focus={focus} />
         </TabsContent>
@@ -175,14 +184,6 @@ export function ProjectSettingsPage({
                 onOpenVariable={openVariable}
                 onOpenVariables={() => setTab('variables')}
               />
-            </SettingRow>
-            <SettingRow
-              id="project-skills"
-              stacked
-              label="Skills"
-              description="Skills from Settings → Skills that this project’s sessions get. Fill in the values their placeholders take here, for example the admin account of this app; a skill with a value missing is still loaded, but the agent is told to ask for it."
-            >
-              <ProjectSkills cwd={cwd} project={project} onManage={() => onNavigate('skills')} />
             </SettingRow>
             <SettingRow
               id="project-app-repo"

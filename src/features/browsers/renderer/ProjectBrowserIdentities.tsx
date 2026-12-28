@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { BanIcon, BotIcon, ChevronRightIcon, GlobeIcon, PowerIcon } from 'lucide-react'
+import { BanIcon, BotIcon, GlobeIcon, PowerIcon } from 'lucide-react'
 import { BrowserKindMark } from './BrowserKindMark'
-import { identityLastUsed, projectIdentities } from './identities'
+import { identityLastUsed, projectIdentities, unusedIdentities } from './identities'
 import { Button } from '@renshi/design/components/button'
-import { useSettings } from '@/hooks/use-settings'
+import { Switch } from '@renshi/design/components/switch'
+import { saveSettings, useSettings } from '@/hooks/use-settings'
 import { ignore } from '@/lib/report'
 import { cn } from '@/lib/utils'
 import type { BrowserIdentity } from '../shared'
@@ -11,35 +12,42 @@ import { projectExtensions, type extensionAgentWords } from '../shared/extension
 import { browserExtensionsClient } from './client'
 import { ExtensionIcon } from './extensions/ExtensionIcon'
 
-/** The list's columns: name, last used, chevron. */
-const ROW = 'grid h-12 grid-cols-[minmax(0,1fr)_8rem_1rem] items-center gap-4 px-4 text-sm'
+/** The list's columns: name, last used, switch. */
+const ROW = 'grid h-12 grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-4 px-4 text-sm'
 
 const WORD_ICONS = { 'Agents can use it': BotIcon, 'Hidden from agents': BanIcon, Off: PowerIcon } satisfies Record<ReturnType<typeof extensionAgentWords>, unknown>
 
 /**
- * The browser identities given to a project (its Browser tab), read only: each identity with its extensions by name
- * and what this project's agents meet of each ("Agents can use it", "Hidden from agents", "Off": 6c). A row opens the
- * identity's page in Settings → Browser, where all of it is changed; "Manage identities…" opens that page's list.
+ * Every browser identity on a project's Browser tab, with a switch for this project: the given ones first, in the
+ * project's order, with their extensions by name and what this project's agents meet of each ("Agents can use it",
+ * "Hidden from agents", "Off": 6c); then the others, dimmed. On gives it (last), off takes it away. A name opens the
+ * identity's page in Settings → Browser; "Manage identities…" opens that page's list.
  */
 export function ProjectBrowserIdentities({ cwd, onOpen }: { cwd: string; onOpen: (identity?: string) => void }) {
-  const rows = projectIdentities(useSettings(), cwd)
+  const settings = useSettings()
+  const rows = [...projectIdentities(settings, cwd).map(({ identity }) => ({ identity, given: true })), ...unusedIdentities(settings, cwd).map((identity) => ({ identity, given: false }))]
+  const give = (identity: BrowserIdentity, on: boolean) => saveSettings({ type: on ? 'identity.use' : 'identity.remove', project: cwd, id: identity.id })
   return (
     <>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No identities</p>
       ) : (
-        <div className="flex flex-col gap-3">
-          {rows.map(({ identity }) => (
-            <div key={identity.id} className="flex flex-col overflow-hidden rounded-lg border bg-card">
-              <button type="button" className={`${ROW} text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/50`} onClick={() => onOpen(identity.id)}>
-                <span className="flex min-w-0 items-center gap-2.5 font-medium">
+        <div className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card">
+          {rows.map(({ identity, given }) => (
+            <div key={identity.id} className="flex flex-col">
+              <div className={cn(ROW, !given && 'opacity-60')}>
+                <button
+                  type="button"
+                  className="flex min-w-0 items-center gap-2.5 rounded-md text-left font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={() => onOpen(identity.id)}
+                >
                   <BrowserKindMark kind="identity" />
                   <span className="truncate">{identity.name}</span>
-                </span>
+                </button>
                 <span className="truncate text-muted-foreground">{identityLastUsed(identity)}</span>
-                <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-              </button>
-              <IdentityExtensionList identity={identity} />
+                <Switch aria-label={`${identity.name} in this project`} checked={given} onCheckedChange={(on) => give(identity, on)} />
+              </div>
+              {given && <IdentityExtensionList identity={identity} />}
             </div>
           ))}
         </div>

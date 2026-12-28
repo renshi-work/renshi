@@ -7,7 +7,7 @@ import { editSignIn, forgetProject, projectAvatarPatch, projectFields, projectPi
 import { declareProjectVariable, deleteProjectVariable, editVariable, importProjectVariables, removeVariable, setVariable } from './variables'
 import { executablePatch, feedbackEmailPatch, onboardedPatch, userNamePatch } from './general'
 import { defaultProfilePatch, deleteProfile, saveProfile } from './profiles'
-import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from '../../features/skills/main'
+import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillProject, skillScope, skillValues } from '../../features/skills/main'
 import { notificationAlerts, removeNotificationView, saveNotificationView } from '../../features/notifications/main'
 import { tracingDestination, tracingProject, tracingSet } from '../../features/tracing/main'
 import { agentConnectionPatch, agentModelsPatch, defaultPermissionsPatch, loadoutPatch } from '../../features/agents/main'
@@ -33,13 +33,25 @@ import {
 } from '../../features/browsers/main'
 import { getSettings, writeSettings } from './store'
 
+/**
+ * The projects there are, in the project list's order: what a first "Selected projects" or a switch off under All keeps.
+ * Given by the composition root (`setProjectList`): the project list reads the settings, so they never import it.
+ */
+let projectPaths: () => string[] = () => []
+
+export function setProjectList(list: () => string[]) {
+  projectPaths = list
+}
+
 type Handlers = { [T in SettingsAction['type']]: (settings: Settings, action: Extract<SettingsAction, { type: T }>) => Partial<Settings> }
 
 /** Every action's rules. A new action type has to be handled here (or the build fails). */
 const HANDLERS: Handlers = {
   preference: (_s, a) => preferencePatch(a.key, a.value),
   loadout: (s, a) => loadoutPatch(s, a.loadout),
-  'skill.save': (s, a) => saveSkill(s, a.skill),
+  'skill.save': (s, a) => saveSkill(s, a.skill, a.projects),
+  'skill.scope': (s, a) => skillScope(s, a.id, a.all, projectPaths()),
+  'skill.project': (s, a) => skillProject(s, a.id, a.project, a.on, projectPaths()),
   'skill.delete': (s, a) => deleteSkill(s, a.id),
   'skill.enable': (s, a) => enableSkill(s, a.id, a.enabled),
   'skill.values': (s, a) => skillValues(s, a.id, a.project, a.values),
@@ -69,9 +81,9 @@ const HANDLERS: Handlers = {
   'notification.alerts': (s, a) => notificationAlerts(s, a.app, a.kind, a.patch),
   'notification.view.save': (s, a) => saveNotificationView(s, a.view),
   'notification.view.remove': (s, a) => removeNotificationView(s, a.id),
-  'tracing.set': (s, a) => tracingSet(s, a.patch),
+  'tracing.set': (s, a) => tracingSet(s, a.patch, projectPaths()),
   'tracing.destination': (s, a) => tracingDestination(s, a.tool, a.destination),
-  'tracing.project': (s, a) => tracingProject(s, a.project, a.traced) as Partial<Settings>,
+  'tracing.project': (s, a) => tracingProject(s, a.project, a.traced, projectPaths()) as Partial<Settings>,
   'agent-connection': (s, a) => agentConnectionPatch(s, a.provider, a.method, a.values),
   'agent-models': (s, a) => agentModelsPatch(s, a.provider, a.method, a.models),
   'default-permissions': (_s, a) => defaultPermissionsPatch(a.mode),

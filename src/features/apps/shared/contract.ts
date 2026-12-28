@@ -122,6 +122,8 @@ export interface AppsCalls {
   nameProblem(appId: string, name: string, staged?: string): Promise<string | null>
   /** The skills the installed apps bring, with their logos, the first to come first (Settings → Skills). */
   skills(): Promise<AppSkill[]>
+  /** The projects each installation's skills are in, by its id: all for most apps, those with its views for one living in sessions only. */
+  appProjects(): Promise<Record<string, string[]>>
   /** An app's skills for its Skills tab: an installation's, or a preview's. */
   sourceSkills(source: AppSource): Promise<SourceSkills>
   /**
@@ -252,6 +254,7 @@ export const appsContract = defineContract<AppsCalls, AppsEvents>('apps', {
     createInstallation: 'invoke',
     nameProblem: 'invoke',
     skills: 'invoke',
+    appProjects: 'invoke',
     sourceSkills: 'invoke',
     edit: 'invoke',
     copy: 'invoke',

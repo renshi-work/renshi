@@ -45,8 +45,24 @@ export function settingsFromFile(file: Record<string, unknown>, lastUse: Identit
     autoPermissionDefault: true,
     defaultProfile: typeof stored.defaultProfile === 'string' && stored.defaultProfile ? stored.defaultProfile : DEFAULT_SETTINGS.defaultProfile,
     projects: identities.projects,
-    skills: (stored.skills ?? DEFAULT_SETTINGS.skills).map((s) => ({ ...s, description: renameLegacyText(s.description), body: renameLegacyToolNames(renameLegacyText(s.body)) }))
+    ...migrateSkillProjects(stored)
   }
+}
+
+/**
+ * A user skill's projects were its own `projects` (empty: every project); every skill's are now in `skillProjects`.
+ * A list moves there as Selected projects, and the field goes, so a migrated file stays as it is.
+ */
+function migrateSkillProjects(stored: Partial<Settings>): Pick<Settings, 'skills' | 'skillProjects'> {
+  const skillProjects = { ...(stored.skillProjects ?? {}) }
+  const skills = (stored.skills ?? DEFAULT_SETTINGS.skills).map((skill) => {
+    const { projects, ...s } = skill as typeof skill & { projects?: unknown }
+    if (Array.isArray(projects) && projects.length && !skillProjects[s.id]) {
+      skillProjects[s.id] = { all: false, projects: [...new Set(projects.filter((p): p is string => typeof p === 'string' && !!p))] }
+    }
+    return { ...s, description: renameLegacyText(s.description), body: renameLegacyToolNames(renameLegacyText(s.body)) }
+  })
+  return { skills, skillProjects }
 }
 
 const OLD_GENERAL_DESCRIPTION = 'A coding assistant for the project, without the browser or test reporting.'

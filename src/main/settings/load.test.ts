@@ -96,6 +96,11 @@ describe('settingsFromFile', () => {
       expect(settings.skills[0]!.body).toBe('Call set_project_instructions, then read $RENSHI_APP_URL.')
     })
 
+    it('moves a skill’s projects to every skill’s, the same projects selected, and every project for the others', () => {
+      expect(settings.skills.map((s) => 'projects' in s)).toEqual([false, false])
+      expect(settings.skillProjects).toEqual({ 'skill-2': { all: false, projects: ['/work/shop', '/work/blog'] } })
+    })
+
     it('moves views from the Inbox to the sidebar, after the ones already there', () => {
       expect(settings.apps[0]!.views.map((v) => [v.id, v.place])).toEqual([
         ['view-side', 'sidebar'],
