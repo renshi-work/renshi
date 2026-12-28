@@ -13,7 +13,7 @@ import { NewAppRepositoryFields, type NewAppRepository } from './NewAppRepositor
 import { SharedAppLink, type SharedApp } from './SharedAppLink'
 import { ShareProblem } from './ShareProblem'
 import { GithubNotReady } from './GithubNotReady'
-import { afterRecheck, needsRecheck, notReadyView, problemView, type ShareAction, type ShareOwnersState } from './share-lines'
+import { afterRecheck, fixPrompt, needsRecheck, notReadyView, problemView, type ShareAction, type ShareOwnersState } from './share-lines'
 import { useAppRepositories, useApps } from '../use-apps'
 import { useProjects } from '@/hooks/use-projects'
 import { renshiSessions } from '../runtime/app-runtime'
@@ -243,7 +243,7 @@ function ShareContent({
       case 'fix':
         if (problem.problem !== 'refused' || !problem.fix || !onFix) return
         onClose()
-        return onFix(`Sharing ${name} was refused: ${problem.fix} Fix it so the app can be shared.`)
+        return onFix(fixPrompt('share', name, problem.fix))
     }
   }
 

@@ -15,7 +15,7 @@ import { appsClient } from '../client'
 import { chatsClient, projectsClient, settingsClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 import { ShareProblem } from './ShareProblem'
-import { problemView, type ShareAction } from './share-lines'
+import { fixPrompt, problemView, type ShareAction } from './share-lines'
 
 interface PublishProps {
   app: AppListing
@@ -135,12 +135,12 @@ function PublishForm({
       onClose()
     })
   const canPublish = !!text.trim() && !busy
-  const fixPrompt = problem?.problem === 'refused' && problem.fix ? `Publishing ${app.manifest.name} was refused: ${problem.fix} Fix it so the app can be published.` : ''
+  const agentPrompt = problem?.problem === 'refused' && problem.fix ? fixPrompt('publish', app.manifest.name, problem.fix) : ''
   const act = (action: Exclude<ShareAction, 'copy'>) => {
     switch (action) {
       case 'fix':
         return run(async () => {
-          await chatsClient.send(chatId, fixPrompt, 'share_dialog')
+          await chatsClient.send(chatId, agentPrompt, 'share_dialog')
           onClose()
         })
       case 'install-git':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppShareOwners } from '../../shared'
-import { afterRecheck, needsRecheck, notReadyView, problemView } from './share-lines'
+import { afterRecheck, fixPrompt, needsRecheck, notReadyView, problemView } from './share-lines'
 
 const owners: AppShareOwners = { login: 'maya-chen', owners: ['maya-chen', 'Acme'], owner: 'maya-chen' }
 const access = (more: object) => ({ ok: false as const, problem: 'access' as const, name: 'acme/renshi-apps', github: true, ...more })
@@ -138,5 +138,14 @@ describe('reading the account again', () => {
     expect(afterRecheck(owners, owners, { problem: 'offline' })).toEqual({ fill: false, clear: true })
     expect(afterRecheck(owners, offline, { problem: 'offline' })).toEqual({ fill: false, clear: false })
     expect(afterRecheck(offline, owners, null)).toEqual({ fill: true, clear: false })
+  })
+})
+
+describe('fixPrompt', () => {
+  it('hands the refusal to the agent, the ask after a list on its own line', () => {
+    expect(fixPrompt('share', 'Odoo Helpdesk', 'src/server/odoo.ts contains the value of ODOO_API_KEY.')).toBe(
+      'Sharing Odoo Helpdesk was refused: src/server/odoo.ts contains the value of ODOO_API_KEY. Fix it so the app can be shared.'
+    )
+    expect(fixPrompt('publish', 'X', 'Its skills need fixing:\n- a')).toBe('Publishing X was refused: Its skills need fixing:\n- a\nFix it so the app can be published.')
   })
 })

@@ -115,3 +115,9 @@ export function afterRecheck(before: ShareOwnersState, after: AppShareOwners | A
   const back = error?.problem === 'offline' && !('problem' in after && after.problem === 'offline')
   return { fill, clear: !!error && ((!!now && now !== was) || back) }
 }
+
+/** What "Fix with the agent" sends: the refusal, then the ask (on a line of its own after a list). */
+export function fixPrompt(verb: 'share' | 'publish', name: string, fix: string): string {
+  const [doing, done] = verb === 'share' ? ['Sharing', 'shared'] : ['Publishing', 'published']
+  return `${doing} ${name} was refused: ${fix.trim()}${fix.includes('\n') ? '\n' : ' '}Fix it so the app can be ${done}.`
+}
