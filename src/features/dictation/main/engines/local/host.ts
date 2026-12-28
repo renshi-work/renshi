@@ -14,10 +14,12 @@ export interface AsrModel {
   createSession(opts?: { nThreads?: number }): AsrSession
   readonly capabilities: { languages: string[] }
   readonly backend: string
+  /** `pnc`: punctuation and capitals can be turned off (Canary). */
+  supports(feature: 'pnc'): boolean
   dispose(): void
 }
 export interface AsrSession {
-  run(pcm: Float32Array, opts?: { language?: string; signal?: AbortSignal }): Promise<{ text: string }>
+  run(pcm: Float32Array, opts?: { language?: string; signal?: AbortSignal; pnc?: 'off' }): Promise<{ text: string }>
   dispose(): void
 }
 /** And of a Silero VAD model. */
@@ -42,6 +44,14 @@ export interface SpeechLib {
 const PREVIEW_EVERY = SAMPLE_RATE
 /** Under this, a piece the model refuses as too long is not split further. */
 const MIN_SPLIT = 4_000
+/** The silence put before and after a clip the model heard nothing in, for its second try. */
+const RETRY_SILENCE = SAMPLE_RATE / 2
+
+const withSilence = (pcm: Float32Array) => {
+  const out = new Float32Array(pcm.length + 2 * RETRY_SILENCE)
+  out.set(pcm, RETRY_SILENCE)
+  return out
+}
 
 interface Dictation {
   session: number
@@ -124,10 +134,24 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
     return offered.includes(base) ? base : undefined
   }
 
+  /**
+   * One clip's text. Every clip given holds speech (Silero's, or every frame without it), so an empty answer is tried
+   * again: Canary 180M Flash ends at once on some clips that open on speech in noise (8 of 21 dictations on a laptop's
+   * microphone, live phrases and accurate pass alike) and hears the same clip with silence around it, or else with
+   * punctuation and capitals off.
+   */
+  async function hear(d: Dictation, pcm: Float32Array, signal?: AbortSignal): Promise<string> {
+    const session = asrSession()
+    const { text } = await session.run(pcm, { language: d.language, signal })
+    if (text.trim()) return text
+    const again = (await session.run(withSilence(pcm), { language: d.language, signal })).text
+    if (again.trim() || !asr?.model.supports('pnc')) return again
+    return (await session.run(pcm, { language: d.language, signal, pnc: 'off' })).text
+  }
+
   async function transcribe(d: Dictation, pcm: Float32Array, signal?: AbortSignal): Promise<string[]> {
     try {
-      const { text } = await asrSession().run(pcm, { language: d.language, signal })
-      return [text]
+      return [await hear(d, pcm, signal)]
     } catch (err) {
       dropSession()
       if (!tooLong(err) || pcm.length <= MIN_SPLIT) throw err
@@ -224,8 +248,8 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
     }
     const accurate = joinTexts(texts)
     if (accurate) return accurate
-    // The accurate pass heard nothing where the live phrases heard words (seen twice on Canary, cause unknown): those
-    // words, rather than "No speech heard". Logged for finding the cause, never the words.
+    // The accurate pass heard nothing where the live phrases heard words (`hear` tries each clip three ways): those
+    // words, rather than "No speech heard". Logged, never the words.
     const live = joinTexts([...d.texts, d.tail])
     if (live) log(`the accurate pass was empty over ${pieces.length} piece(s), ${(d.rec.length / SAMPLE_RATE).toFixed(1)} s: the live text kept`)
     return live

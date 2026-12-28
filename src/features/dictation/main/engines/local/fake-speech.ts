@@ -7,12 +7,16 @@ import type { AsrModel, SpeechLib, VadModel } from './host'
  * a word, 0.05 when silent.
  */
 export interface FakeSpeech extends SpeechLib {
-  runs: { seconds: number; language?: string }[]
+  runs: { seconds: number; language?: string; pnc?: 'off' }[]
   loads: string[]
   /** Makes the next ASR runs fail. */
   failRuns: boolean
   /** Makes the next ASR runs hear nothing (''). */
   blankRuns: boolean
+  /** When set, a run hears nothing unless this says it does: Canary 180M Flash's empty answers on some clips. */
+  hears?: (pcm: Float32Array, opts: { pnc?: 'off' } | undefined) => boolean
+  /** The model turns punctuation and capitals off on request (`supports('pnc')`). Default true. */
+  pnc: boolean
   disposed: string[]
 }
 
@@ -34,6 +38,7 @@ export function fakeSpeech(): FakeSpeech {
     loads: [],
     failRuns: false,
     blankRuns: false,
+    pnc: true,
     disposed: [],
     async loadAsr(path) {
       fake.loads.push(path)
@@ -41,13 +46,14 @@ export function fakeSpeech(): FakeSpeech {
       const model: AsrModel = {
         backend: 'FAKE',
         capabilities: { languages: ['en', 'fr'] },
+        supports: (feature) => feature === 'pnc' && fake.pnc,
         createSession: () => ({
           async run(pcm, opts) {
             await new Promise((r) => setTimeout(r, 1))
             opts?.signal?.throwIfAborted()
             if (fake.failRuns) throw new Error('compute failed')
-            fake.runs.push({ seconds: pcm.length / SAMPLE_RATE, language: opts?.language })
-            if (fake.blankRuns) return { text: '' }
+            fake.runs.push({ seconds: pcm.length / SAMPLE_RATE, language: opts?.language, pnc: opts?.pnc })
+            if (fake.blankRuns || (fake.hears && !fake.hears(pcm, opts))) return { text: '' }
             const words: number[] = []
             for (let i = 0; i < pcm.length; i++) {
               const v = pcm[i]
