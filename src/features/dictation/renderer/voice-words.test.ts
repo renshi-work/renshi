@@ -33,7 +33,10 @@ describe('the Language row', () => {
     expect(row.options.map((o) => o.label)).toEqual(['System language · French (Belgium)', 'French (Belgium)', 'French (France)', 'Dutch', 'English'])
     expect(row.value).toBe('auto')
     expect(languageRow('apple', 'nl-NL', apple).value).toBe('nl-NL')
-    expect(languageRow('apple', 'fr', apple).value).toBe('auto')
+    // A bare language, picked for a model: the system's locale when it is of that language, else its first.
+    expect(languageRow('apple', 'fr', apple).value).toBe('fr-BE')
+    expect(languageRow('apple', 'nl', apple).value).toBe('nl-NL')
+    expect(languageRow('apple', 'ja', apple).value).toBe('auto')
   })
 
   it('a model that detects leads with Detect automatically', () => {

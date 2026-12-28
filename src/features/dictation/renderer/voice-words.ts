@@ -1,4 +1,4 @@
-import { detectsLanguage, engineLanguages, speechModel, type DictationEngineId, type ModelStatus, type SpeechModel } from '../shared'
+import { appleLocaleFor, detectsLanguage, engineLanguages, speechModel, type DictationEngineId, type ModelStatus, type SpeechModel } from '../shared'
 
 /**
  * The words of Settings → Voice, plain functions (tested in Node). Language names are English, the language of the
@@ -83,7 +83,8 @@ export function languageRow(
       return own || label(a).localeCompare(label(b))
     })
     const options = [{ value: AUTO, label: system ? `System language · ${languageName(system)}` : 'System language' }, ...sorted.map((value) => ({ value, label: label(value) }))]
-    return { options, value: offered.includes(language) ? language : AUTO }
+    // A bare language (picked for a model: `fr`) shows the locale it listens in.
+    return { options, value: (language !== AUTO && appleLocaleFor(language, offered, apple.systemLocale)) || AUTO }
   }
   const options = offered.map((value) => ({ value, label: languageName(value) }))
   if (offered.length === 1) return { options, value: offered[0], disabledReason: `This model only understands ${languageName(offered[0])}.` }

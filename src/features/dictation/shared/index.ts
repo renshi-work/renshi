@@ -6,6 +6,7 @@ export {
   SPEECH_MODELS,
   SPEECH_MODEL_IDS,
   VAD_FILE,
+  appleLocaleFor,
   defaultEngine,
   detectsLanguage,
   dictationError,

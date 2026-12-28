@@ -7,7 +7,7 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
 ## Seams
 
 - `shared/`: the types (`types.ts`), the pinned model catalog and the language rules (`catalog.ts`: `SPEECH_MODELS`,
-  `VAD_FILE`, `defaultEngine`, `engineLanguages`, `effectiveLanguage`, `normalizeDictation`), the IPC contract
+  `VAD_FILE`, `defaultEngine`, `engineLanguages`, `effectiveLanguage` (Apple Speech takes `fr` in a locale of it: `appleLocaleFor`), `normalizeDictation`), the IPC contract
   `dictationContract` (`window.api.dictation`, `contract.ts`). `Settings.dictation` is `DictationSettings`, changed by
   the `dictation.set` action (`main/settings.ts`).
 - `main/engine.ts`: what the orchestrator knows of the engines: `LocalEngine` (transcribe-cpp in a utility process on

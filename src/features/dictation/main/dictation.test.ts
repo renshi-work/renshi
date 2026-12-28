@@ -148,6 +148,11 @@ describe('createDictation: a dictation', () => {
     t.setSettings({ language: 'en-US' })
     await t.dictation.start('d2')
     expect(t.starts[1].options.language).toBe('en-US')
+    await t.dictation.finish('d2')
+    // A bare language, picked for a model: one of its locales, the system's region first.
+    t.setSettings({ language: 'fr' })
+    await t.dictation.start('d3')
+    expect(t.starts[2].options.language).toBe('fr-BE')
   })
 
   it('runs a ready model with its language: undefined to detect, the one language of a one-language model', async () => {

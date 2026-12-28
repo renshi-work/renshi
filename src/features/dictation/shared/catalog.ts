@@ -106,15 +106,31 @@ export function engineLanguages(engine: DictationEngineId, appleLocales: string[
 /** Whether the engine can find the language itself ("Detect automatically" first). Apple Speech cannot: `auto` is the system language. */
 export const detectsLanguage = (engine: DictationEngineId) => engine !== 'apple' && speechModel(engine).detectsLanguage
 
+const localeBase = (code: string) => code.split(/[-_]/)[0].toLowerCase()
+
+/**
+ * Apple Speech's locale for a language picked (a model's `fr`, or a locale): the one offered (any case, `_` or `-`),
+ * else one of its language: the system's when it is of that language (`fr` → `fr-BE`), else the first. Undefined when
+ * Apple Speech has none.
+ */
+export function appleLocaleFor(language: string, locales: string[], systemLocale?: string): string | undefined {
+  const canonical = (code: string) => code.replace(/_/g, '-').toLowerCase()
+  const exact = locales.find((l) => canonical(l) === canonical(language))
+  if (exact) return exact
+  const same = locales.filter((l) => localeBase(l) === localeBase(language))
+  return systemLocale && same.includes(systemLocale) ? systemLocale : same[0]
+}
+
 /**
  * The language the engine is given: `undefined` = detect (a model that detects) or the system locale (Apple Speech);
- * a single-language model gets its one language; a value it does not offer counts as `auto`.
+ * a single-language model gets its one language; Apple Speech takes a bare language in one of its locales
+ * (`appleLocaleFor`); a value the engine does not offer counts as `auto`.
  */
 export function effectiveLanguage(engine: DictationEngineId, language: string, appleLocales: string[], systemLocale?: string): string | undefined {
+  if (engine === 'apple') return (language !== 'auto' && appleLocaleFor(language, appleLocales, systemLocale)) || (systemLocale ?? appleLocales[0])
   const offered = engineLanguages(engine, appleLocales)
-  if (engine !== 'apple' && offered.length === 1) return offered[0]
+  if (offered.length === 1) return offered[0]
   if (language !== 'auto' && offered.includes(language)) return language
-  if (engine === 'apple') return systemLocale ?? offered[0]
   return detectsLanguage(engine) ? undefined : offered[0]
 }
 
