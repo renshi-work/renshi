@@ -2,11 +2,12 @@ import '@/test-window-api'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSchema, type Editor } from '@tiptap/react'
 import { MarkdownManager } from '@tiptap/markdown'
-import { history, undo, undoDepth } from '@tiptap/pm/history'
+import { history, redo, undo, undoDepth } from '@tiptap/pm/history'
 import { Node } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
 import { addingKey } from './media-insert'
-import { addingDecorations, addingMedia, addMediaAtCaret, lostPictures, MediaPaste, saveWebMedia, settleMedia, withoutLost, type GivenMedia, type NoteMedia } from './media-paste'
+import { addingDecorations, addingMedia, addMediaAtCaret, lostPictures, MediaPaste, pastingGate, saveWebMedia, settleMedia, withoutLost, type GivenMedia, type NoteMedia } from './media-paste'
+import { ADDING_SRC } from './media-view'
 import { noteBlocks } from './note-schema'
 
 const extensions = noteBlocks('markdown')
@@ -24,7 +25,8 @@ let given: GivenMedia[] | null
 
 /** An editor without its page: the plugin as TipTap makes it, and a view that keeps the state. */
 function open(text: string) {
-  const [plugin] = MediaPaste.config.addProseMirrorPlugins!.call({ options: { media: () => owner, resolveSrc: gate } } as never) as Plugin[]
+  const pasting = new Set<string>()
+  const [plugin] = MediaPaste.config.addProseMirrorPlugins!.call({ options: { media: () => owner, resolveSrc: pastingGate(pasting, gate), pasting }, editor: {} } as never) as Plugin[]
   const changes: string[] = []
   const view = {
     state: EditorState.create({ doc: parse(text), plugins: [history(), plugin] }),
@@ -41,13 +43,33 @@ function open(text: string) {
     posAtCoords: () => ({ pos: 1 })
   }
   view.state = view.state.apply(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
-  const props = plugin.props as unknown as Record<'handlePaste' | 'handleDrop', (view: unknown, event: unknown, slice?: unknown, moved?: boolean) => boolean> & { handleDOMEvents: Record<string, (view: unknown, e: object) => boolean> }
+  const props = plugin.props as unknown as Record<'handlePaste' | 'handleDrop', (view: unknown, event: unknown, slice?: unknown, moved?: boolean) => boolean> & {
+    handleDOMEvents: Record<string, (view: unknown, e: object) => boolean>
+    transformPastedHTML: (html: string) => string
+  }
   const clipboard = (html = '') => ({ getData: (type: string) => (type === 'text/html' ? html : '') })
   return {
     view: view as never,
     at: view,
     changes,
     paste: (html?: string) => props.handlePaste(view, { clipboardData: clipboard(html) }),
+    /** A paste of markup as ProseMirror makes it: the markup read, the paste handled, then its pictures put in the text. */
+    pasteHtml: (html: string) => {
+      const read = props.transformPastedHTML(html)
+      const handled = props.handlePaste(view, { clipboardData: clipboard(html) })
+      for (const [, src] of read.matchAll(/<img\b[^>]*\ssrc="([^"]*)"/g)) {
+        const node = view.state.schema.nodes.image.create({ src: src.replace(/&amp;/g, '&') })
+        view.dispatch(view.state.tr.insert(view.state.doc.content.size - 1, node))
+      }
+      return { read, handled }
+    },
+    /** What the gate shows for each picture. */
+    shown: () => {
+      const all: string[] = []
+      view.state.doc.descendants((n) => void (n.type.name === 'image' && all.push(pastingGate(pasting, gate)(n.attrs.src as string))))
+      return all
+    },
+    pasting,
     drop: (moved = false) => props.handleDrop(view, { dataTransfer: clipboard(), clientX: 0, clientY: 0 }, null, moved),
     key: (type: 'keydown' | 'keyup', e: object) => props.handleDOMEvents[type](view, e),
     images: () => {
@@ -224,6 +246,109 @@ describe('what is left to ProseMirror', () => {
   })
 })
 
+describe("the pictures of a paste's markup, kept by the owner (`keepsPasted`: documents)", () => {
+  const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, ...Array.from({ length: 300 }, () => 0)))
+  const EMAIL = `<p>Hello<img src="data:image/png;base64,${PNG}"><img src="file:///tmp/clip_image001.png"><img src="https://x.io/a.png"><img src="https://x.io/b.png"><img src="cid:image002.png"><img src="blob:https://outlook.office.com/9"><img src="https://t.io/open.gif" width="1" height="1"></p>`
+
+  beforeEach(() => {
+    given = null
+    owner!.keepsPasted = true
+  })
+
+  it('show "Adding…" while each is copied, then the copy; those that never come are counted', async () => {
+    const page = open('One')
+    const { read, handled } = page.pasteHtml(EMAIL)
+    expect(handled).toBe(false)
+    expect(read).not.toMatch(/cid:|blob:|t\.io/)
+    expect(page.shown()).toEqual([ADDING_SRC, ADDING_SRC, ADDING_SRC, ADDING_SRC])
+    // Meanwhile the document writes each at its own address: what is saved then names no placeholder.
+    expect(page.images()).toEqual([`data:image/png;base64,${PNG}`, 'file:///tmp/clip_image001.png', 'https://x.io/a.png', 'https://x.io/b.png'])
+    await settled()
+    expect(brought).toHaveBeenLastCalledWith({ web: [], lost: 2, adding: 4 })
+    expect(answers.map((a) => a.name)).toEqual(['', '/tmp/clip_image001.png', 'https://x.io/a.png', 'https://x.io/b.png'])
+    answers[0].give('media/Screenshot.png')
+    answers[1].give('media/clip_image001.png')
+    answers[2].give('media/a.png')
+    answers[3].give('media/b.png')
+    await settled()
+    expect(page.images()).toEqual(['media/Screenshot.png', 'media/clip_image001.png', 'media/a.png', 'media/b.png'])
+    expect(page.pasting.size).toBe(0)
+    expect(brought).toHaveBeenLastCalledWith({ web: [], lost: 2, refused: [] })
+    // The copies are not steps of undo of their own: undoing the paste takes them out.
+    expect(undoDepth(page.at.state)).toBe(1)
+  })
+
+  it('one of the web that fails stays a link, offered again; any other is taken out; both say why', async () => {
+    const page = open('One')
+    page.pasteHtml(EMAIL)
+    await settled()
+    answers[0].refuse('The pasted file is not a picture, video or sound.')
+    answers[1].refuse('clip_image001.png is no longer there.')
+    answers[2].refuse('x.io answered 403.')
+    answers[3].give('media/b.png')
+    await settled()
+    expect(page.images()).toEqual(['https://x.io/a.png', 'media/b.png'])
+    expect(page.shown()).toEqual(['', 'app://media/b.png'])
+    expect(brought).toHaveBeenLastCalledWith({
+      web: [expect.objectContaining({ href: 'https://x.io/a.png' })],
+      lost: 2,
+      refused: ['The pasted file is not a picture, video or sound.', 'clip_image001.png is no longer there.', 'x.io answered 403.']
+    })
+  })
+
+  it('undone then redone, show their copies again', async () => {
+    const page = open('One')
+    page.pasteHtml(`<img src="data:image/png;base64,${PNG}"><img src="file:///tmp/a.png">`)
+    await settled()
+    answers[0].give('media/Screenshot.png')
+    answers[1].give('media/a.png')
+    await settled()
+    expect(page.images()).toEqual(['media/Screenshot.png', 'media/a.png'])
+    undo(page.at.state, (tr) => page.at.dispatch(tr))
+    expect(page.images()).toEqual([])
+    redo(page.at.state, (tr) => page.at.dispatch(tr))
+    expect(page.images()).toEqual(['media/Screenshot.png', 'media/a.png'])
+  })
+
+  it('an http picture is not downloaded by itself: it stays a link, offered to be saved', async () => {
+    const page = open('One')
+    page.pasteHtml('<img src="http://x.io/a.png">')
+    expect(page.shown()).toEqual([''])
+    await settled()
+    expect(answers).toEqual([])
+    expect(brought).toHaveBeenCalledExactlyOnceWith({ web: [expect.objectContaining({ href: 'http://x.io/a.png' })], lost: 0 })
+  })
+
+  it('wait for a page that became read-only', async () => {
+    const page = open('One')
+    page.pasteHtml('<img src="https://x.io/a.png">')
+    await settled()
+    page.at.editable = false
+    answers[0].give('media/a.png')
+    await settled()
+    expect(page.shown()).toEqual([ADDING_SRC])
+    page.at.editable = true
+    settleMedia(page.view)
+    expect(page.images()).toEqual(['media/a.png'])
+  })
+
+  it('a paste that turns out to be of files forgets them', async () => {
+    given = [file('a.png')]
+    const page = open('One')
+    page.pasteHtml('<img src="https://x.io/a.png">')
+    expect(page.pasting.size).toBe(0)
+    await settled()
+    expect(answers.map((a) => a.name)).toEqual(['/a.png'])
+  })
+
+  it('a paste of words only says nothing', async () => {
+    const page = open('One')
+    page.pasteHtml('<b>words</b>')
+    await settled()
+    expect(brought).not.toHaveBeenCalled()
+  })
+})
+
 describe('pictures of the web', () => {
   it('are told of once they are in, with those that can never show', async () => {
     given = null
@@ -242,7 +367,7 @@ describe('pictures of the web', () => {
     expect(brought).not.toHaveBeenCalled()
   })
 
-  it('pictures without an address of their own are left out, except ours and spacers in the count', () => {
+  it('without `keepsPasted` (an app\'s editor), pictures without an address of their own are left out, except ours and spacers in the count', () => {
     const big = `data:image/png;base64,${'A'.repeat(400)}`
     const html = `<p><img src="${big}"><img alt="a > b" src='blob:https://x.io/1'><img src="file:///C:/image001.png"><IMG SRC=cid:2><img src="data:image/gif;base64,R0lGODlh"><img src="https://x.io/a.png"><img src="${big}" data-renshi-media="<img src=a.png>"></p>`
     expect(withoutLost(html)).toBe(`<p><img src="https://x.io/a.png"><img src="${big}" data-renshi-media="<img src=a.png>"></p>`)
