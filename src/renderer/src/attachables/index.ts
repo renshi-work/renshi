@@ -7,6 +7,7 @@ import { downloadRendererKind } from '../../../features/downloads/renderer'
 import { testBatchRendererKind, testCasesRendererKind } from '../../../features/tests/renderer'
 import { uploadRefRendererKind, uploadRendererKind } from '../../../features/uploads/renderer'
 import { fileRefRendererKind } from '../../../features/project-files/renderer'
+import { pluginRefRendererKind } from '../../../features/codex-plugins/renderer'
 import { isKnownKind, type Attachable, type AttachableKind } from '../../../shared/attachables'
 import type { SessionData } from '../../../shared/core/sessions'
 import type { MentionGroup } from '@/chat/composer/use-mentions'
@@ -32,6 +33,7 @@ export const KINDS = {
   upload: uploadRendererKind,
   'upload-ref': uploadRefRendererKind,
   'file-ref': fileRefRendererKind,
+  'plugin-ref': pluginRefRendererKind,
   'app-item': appItemRendererKind,
   quote: quoteRendererKind
 } satisfies { [K in AttachableKind]: RendererKind<Extract<Attachable, { kind: K }>> }

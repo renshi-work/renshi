@@ -8,6 +8,7 @@ import { isKnownKind, type Attachable, type AttachableKind } from '../../shared/
 import { uploadKind, uploadRefKind } from '../../features/uploads/main'
 import { testBatchKind, testCasesKind } from '../../features/tests/main'
 import { fileRefKind } from '../../features/project-files/main'
+import { pluginRefKind } from '../../features/codex-plugins/main'
 import { artifactRefKind } from '../../features/agent-artifacts/main'
 import { annotationKind, clipKind, recordingKind, screenshotKind } from '../../features/captures/main'
 import { attachableDir } from '../sessions/files'
@@ -28,6 +29,7 @@ export const MAIN_KINDS = {
   upload: uploadKind,
   'upload-ref': uploadRefKind,
   'file-ref': fileRefKind,
+  'plugin-ref': pluginRefKind,
   'app-item': appItemKind,
   quote: quoteKind
 } satisfies { [K in AttachableKind]: MainKind<Extract<Attachable, { kind: K }>> }

@@ -1,6 +1,6 @@
 import '../test-window-api'
 import { describe, expect, it, vi } from 'vitest'
-import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, TextSelectIcon, VideoIcon } from 'lucide-react'
+import { AppWindowIcon, DownloadIcon, FileCodeIcon, FileTextIcon, FileUpIcon, FlaskConicalIcon, ImageIcon, ListChecksIcon, MessageSquareTextIcon, TextQuoteIcon, TextSelectIcon, VideoIcon, PlugIcon } from 'lucide-react'
 import {
   attachableKindIcon,
   attachableKindLabel,
@@ -53,6 +53,7 @@ describe('renderer Attachable kinds', () => {
       upload: FileUpIcon,
       'upload-ref': FileUpIcon,
       'file-ref': FileCodeIcon,
+      'plugin-ref': PlugIcon,
       'app-item': AppWindowIcon,
       quote: TextQuoteIcon
     }

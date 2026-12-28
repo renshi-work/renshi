@@ -12,7 +12,7 @@ describe('shared Attachable kinds', () => {
   it('page urls', () => expect(each(attachablePageUrl)).toMatchSnapshot())
   it('problems', () => expect(each(attachableProblems)).toMatchSnapshot())
   it('single-use kinds: those swept once taken off unsent', () => {
-    expect(kinds((k) => SHARED_KINDS[k].singleUse)).toEqual(['app-item', 'artifact-ref', 'file-ref', 'quote', 'test-cases', 'upload', 'upload-ref'])
+    expect(kinds((k) => SHARED_KINDS[k].singleUse)).toEqual(['app-item', 'artifact-ref', 'file-ref', 'plugin-ref', 'quote', 'test-cases', 'upload', 'upload-ref'])
     expect(FIXTURES.filter(isSingleUse).map((a) => a.kind)).not.toContain('download')
   })
   it('chat-bound kinds: a pasted copy elsewhere is words (not uploads, not project files)', () => {
