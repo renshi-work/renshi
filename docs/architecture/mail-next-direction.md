@@ -30,7 +30,7 @@ this file is the written half.
 
 ## What others do (research, 2026-12-17)
 
-- **MCP Apps** (SEP-1865, ext-apps 2.x, same wire as the 1.7.5 we host) is the standard: ChatGPT (the Apps SDK is now
+- **MCP Apps** (SEP-1865, ext-apps 2.x, the version we host) is the standard: ChatGPT (the Apps SDK is now
   "legacy, use MCP Apps"), Claude, VS Code, Goose. What we need from it: a tool names a `ui://` page; the page calls
   tools hidden from the model (`visibility: ["app"]`), so **a click is the approval**; `ui/message` (a follow-up
   turn); `ui/update-model-context` (what the page shows, without a message); app-registered tools (the agent acts on an

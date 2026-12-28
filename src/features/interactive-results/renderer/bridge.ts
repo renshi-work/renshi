@@ -6,9 +6,9 @@ import type { PageRequests } from './requests'
 import { FrameTransport, type FrameTransportOptions } from './transport'
 
 /**
- * The one file that knows `@modelcontextprotocol/ext-apps` (pinned: version 2 wants another MCP SDK): MCP Apps' host
- * side for one page. It is given no MCP client, so it forwards nothing by itself, and what is not set here (sampling, the
- * agent's context, downloads, another display mode) is answered with a refusal.
+ * The one file that knows `@modelcontextprotocol/ext-apps` (pinned; version 2 runs on MCP SDK 2's client and core): MCP
+ * Apps' host side for one page. It is given no MCP client, so it forwards nothing by itself, and what is not set here
+ * (sampling, the agent's context, downloads, another display mode) is answered with a refusal.
  */
 
 export type PageContext = McpUiHostContext
