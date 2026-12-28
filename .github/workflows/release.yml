@@ -132,6 +132,15 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Dictation's Apple Speech helper needs the macOS 26 SDK (scripts/build-apple-speech.mjs): Xcode 26.
+      - name: Xcode 26 (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ "$(xcrun --sdk macosx --show-sdk-version | cut -d. -f1)" -lt 26 ]; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          fi
+          xcrun --sdk macosx --show-sdk-version
 
       - name: Build
         run: pnpm build
@@ -151,6 +160,8 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # Fails here, clearly, rather than in after-pack, when the helper could not be built.
+          node scripts/build-apple-speech.mjs --required
           flags=()
           if [ -z "$CSC_LINK" ]; then
             echo "::warning::No Developer ID certificate: ad-hoc signed build, auto-update will not work on it"
