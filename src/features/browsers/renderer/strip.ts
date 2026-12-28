@@ -1,6 +1,6 @@
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { FindCommand } from '../../find/shared'
-import type { BrowserTool, WorkspaceCommand, WorkspaceRequest } from '@/lib/workspace'
+import type { BrowserCommand, BrowserRequest, BrowserTool } from '@/lib/workspace'
 import type { BrowserState } from '../shared'
 
 /**
@@ -43,22 +43,6 @@ export type BrowserEffect =
 
 type Target = { id: BrowserId; state: BrowserState | null }
 
-/** The browser commands of the menu (`WORKSPACE_COMMANDS`): they act on the browser on screen, else the picked one. */
-export type BrowserCommand = Exclude<WorkspaceCommand, { type: 'show-workspace-tab' | 'toggle-list-layout' | 'toggle-terminal' | 'run' }>
-
-const BROWSER_COMMANDS: readonly BrowserCommand['type'][] = [
-  'show-browser',
-  'new-browser-tab',
-  'toggle-devtools',
-  'close-browser-tab',
-  'cycle-browser-tab',
-  'print-page',
-  'browser-history',
-  'focus-address',
-  'bookmark-page',
-  'browser-full-screen'
-]
-export const isBrowserCommand = (command: WorkspaceCommand): command is BrowserCommand => (BROWSER_COMMANDS as readonly string[]).includes(command.type)
 
 /**
  * A browser shortcut: Open browser, and the page ones, which open the browser first (⌘T, DevTools) or only act on one
@@ -106,37 +90,6 @@ export function browserCommandEffect(command: BrowserCommand, { shown, picked }:
   }
 }
 
-/** The session requests about browsers (the palette, a tool's shortcut, a ⌘-clicked link). */
-export type BrowserRequest = Extract<
-  WorkspaceRequest,
-  {
-    kind:
-      | 'show-browser'
-      | 'reload-browser'
-      | 'find-in-page'
-      | 'print-page'
-      | 'browser-history'
-      | 'bookmark-page'
-      | 'add-site-view'
-      | 'open-site-view'
-      | 'browser-tool'
-      | 'browser-full-screen'
-  }
->
-
-const BROWSER_REQUESTS: readonly BrowserRequest['kind'][] = [
-  'show-browser',
-  'reload-browser',
-  'find-in-page',
-  'print-page',
-  'browser-history',
-  'bookmark-page',
-  'add-site-view',
-  'open-site-view',
-  'browser-tool',
-  'browser-full-screen'
-]
-export const isBrowserRequest = (request: WorkspaceRequest): request is BrowserRequest => (BROWSER_REQUESTS as readonly string[]).includes(request.kind)
 
 /**
  * A browser request: `show-browser` shows its browser (a link adds a tab on its URL); the palette's (and a tool's

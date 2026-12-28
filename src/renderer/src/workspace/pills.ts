@@ -208,8 +208,47 @@ export function launcherGap(
   return narrow.rail ? 'rail' : null
 }
 
-/** A row of the launcher and of the + menu. */
-export type LaunchItem<V> =
+/**
+ * Why a row of the new session page (a draft) cannot open yet: it comes with the first message, or (Files) the
+ * separate copy chosen is made only when the message is sent.
+ */
+export type LaunchDisabled = 'first-message' | 'separate-copy'
+
+/** The new session page (docs/adr/0009) as what opens on it reads it: `separateCopy` when it will work in a separate copy. */
+export interface DraftWorkspace {
+  separateCopy: boolean
+}
+
+/** A draft's `DraftWorkspace`, from its meta's `draft`. */
+export const draftWorkspace = (draft: { separate: boolean }): DraftWorkspace => ({ separateCopy: draft.separate })
+
+/**
+ * What asks to open on a draft: a browser (New browser, a site view, one of its browsers, a browser command), an app's
+ * view (`needsSession`: one that waits for its session), a fixed tab, or the Terminal (Run too).
+ */
+export type DraftOpening = { kind: 'browser' } | { kind: 'view'; needsSession?: boolean } | { kind: 'tab'; tab: WorkspaceTab } | { kind: 'terminal' }
+
+/**
+ * What opens on the new session page, the one rule the launcher's and the + menu's rows (`launchItems`), its pills
+ * (`draftPillDisabled`) and App's requests (`draftTakes`) read: its browsers, the views but an app's that waits for its
+ * session, and Files while no separate copy is chosen. Undefined: it opens; else why not.
+ */
+export function draftDisabled(opening: DraftOpening, draft: DraftWorkspace): LaunchDisabled | undefined {
+  switch (opening.kind) {
+    case 'browser':
+      return undefined
+    case 'view':
+      return opening.needsSession ? 'first-message' : undefined
+    case 'tab':
+      if (opening.tab !== 'files') return 'first-message'
+      return draft.separateCopy ? 'separate-copy' : undefined
+    case 'terminal':
+      return 'first-message'
+  }
+}
+
+/** A row of the launcher and of the + menu; `disabled`: drawn greyed, never launched (only on a draft). */
+export type LaunchItem<V> = (
   | { kind: 'new-browser' }
   | { kind: 'tab'; tab: WorkspaceTab; key: PillKey }
   | { kind: 'app'; view: V; key: PillKey }
@@ -217,6 +256,7 @@ export type LaunchItem<V> =
   | { kind: 'site-view'; view: SiteView }
   | { kind: 'terminal' }
   | { kind: 'run' }
+) & { disabled?: LaunchDisabled }
 
 /** The fixed tab the apps' views come before in the launcher and the + menu: they sit where the test tabs are, after Uploads. */
 const VIEWS_BEFORE: WorkspaceTab = 'files'
@@ -225,19 +265,23 @@ const VIEWS_BEFORE: WorkspaceTab = 'files'
  * What the workspace can open, in the launcher's and the + menu's fixed order: New browser, the fixed tabs offered (all
  * but `unoffered`: those the session lacks or that hold nothing yet) with the apps' views among them, before Files (a tab
  * that is only ever open, `unlisted`, or that cannot open here, `unavailable`, left out), then the project's site views,
- * Terminal, and Run when `withRun` (the + menu).
+ * Terminal, and Run when `withRun` (the + menu). For a `draft` every row is still listed, but only the views (an
+ * app's needing its session aside), New browser and Files (not with a separate copy) open: the others are `disabled`.
  */
-export function launchItems<V extends { value: string; unlisted?: boolean; unavailable?: string }>({
+export function launchItems<V extends { value: string; unlisted?: boolean; unavailable?: string; needsSession?: boolean }>({
   unoffered,
   appViews,
   siteViews = [],
-  withRun = false
+  withRun = false,
+  draft
 }: {
   unoffered: readonly WorkspaceTab[]
   appViews: readonly V[]
   /** The project's site views to list (browsers' `listedSiteViews`), in order. */
   siteViews?: readonly SiteView[]
   withRun?: boolean
+  /** The new session page's (docs/adr/0009). */
+  draft?: DraftWorkspace
 }): LaunchItem<V>[] {
   const tabs = WORKSPACE_TABS.filter((tab) => !unoffered.includes(tab)).map((tab): LaunchItem<V> => ({ kind: 'tab', tab, key: tabPill(tab) }))
   const views = [
@@ -247,13 +291,64 @@ export function launchItems<V extends { value: string; unlisted?: boolean; unava
   const after = WORKSPACE_TABS.indexOf(VIEWS_BEFORE)
   const at = tabs.findIndex((item) => item.kind === 'tab' && WORKSPACE_TABS.indexOf(item.tab) >= after)
   const place = at === -1 ? tabs.length : at
-  return [
+  const items: LaunchItem<V>[] = [
     { kind: 'new-browser' },
     ...tabs.slice(0, place),
     ...views,
     ...tabs.slice(place),
     { kind: 'terminal' },
     ...(withRun ? [{ kind: 'run' } as const] : [])
+  ]
+  if (!draft) return items
+  return items.map((item) => {
+    const disabled = disabledInDraft(item, draft)
+    return disabled ? { ...item, disabled } : item
+  })
+}
+
+/** Why a row cannot open on a draft, or undefined when it can (`draftDisabled`). */
+function disabledInDraft<V extends { needsSession?: boolean }>(item: LaunchItem<V>, draft: DraftWorkspace): LaunchDisabled | undefined {
+  switch (item.kind) {
+    case 'new-browser':
+    case 'site-view':
+      return draftDisabled({ kind: 'browser' }, draft)
+    case 'app':
+      return draftDisabled({ kind: 'view', needsSession: item.view.needsSession }, draft)
+    case 'tab':
+      return draftDisabled({ kind: 'tab', tab: item.tab }, draft)
+    case 'terminal':
+    case 'run':
+      return draftDisabled({ kind: 'terminal' }, draft)
+  }
+}
+
+/**
+ * Why a pill cannot open on a draft, or undefined when it can (`draftDisabled`), for whatever opens a pill there (a
+ * shortcut, a request, a capture's link). `needsSession`: an app's view that waits for its session.
+ */
+export function draftPillDisabled(key: PillKey, draft: DraftWorkspace, needsSession: (key: PillKey) => boolean): LaunchDisabled | undefined {
+  const target = pillTarget(key)
+  switch (target.kind) {
+    case 'browser':
+      return draftDisabled({ kind: 'browser' }, draft)
+    case 'app':
+      return draftDisabled({ kind: 'view', needsSession: needsSession(key) }, draft)
+    case 'tab':
+      return draftDisabled({ kind: 'tab', tab: target.tab }, draft)
+    case 'terminal':
+      return draftDisabled({ kind: 'terminal' }, draft)
+  }
+}
+
+/**
+ * The muted lines at the foot of the launcher, the + menu and the palette over these rows: why the greyed ones are,
+ * said once. None when nothing is disabled.
+ */
+export function launchFooter(items: readonly { disabled?: LaunchDisabled }[]): string[] {
+  if (!items.some((item) => item.disabled)) return []
+  return [
+    'Greyed items come with the first message',
+    ...(items.some((item) => item.disabled === 'separate-copy') ? ['Files: in a separate copy, made when the message is sent'] : [])
   ]
 }
 

@@ -83,6 +83,16 @@ export const WORKSPACE_TAB_LIST: WorkspaceTabEntry<CoreTabContext>[] = WORKSPACE
 export const absentWorkspaceTabs = (session: TabSession): WorkspaceTab[] =>
   WORKSPACE_TAB_LIST.filter((entry) => entry.available && !entry.available(session)).map((entry) => entry.id)
 
-/** The tabs the launcher and the + menu leave out, in launcher order: those the session lacks, and those `offered` holds back. */
+/** The tabs held back only while they hold nothing: on the new session page (a draft) they show, greyed, so nothing is hidden. */
+const EMPTY_UNTIL_USED: readonly WorkspaceTab[] = ['captures', 'downloads', 'uploads']
+
+/**
+ * The tabs the launcher and the + menu leave out, in launcher order: those the session lacks, and those `offered` holds
+ * back. On a draft only what its place lacks (Changes outside git, the test tabs outside Playwright projects).
+ */
 export const unofferedWorkspaceTabs = (session: OfferedSession): WorkspaceTab[] =>
-  WORKSPACE_TAB_LIST.filter((entry) => (entry.available && !entry.available(session)) || (entry.offered && !entry.offered(session))).map((entry) => entry.id)
+  WORKSPACE_TAB_LIST.filter(
+    (entry) =>
+      !(session.data.meta.draft && EMPTY_UNTIL_USED.includes(entry.id)) &&
+      ((entry.available && !entry.available(session)) || (entry.offered && !entry.offered(session)))
+  ).map((entry) => entry.id)

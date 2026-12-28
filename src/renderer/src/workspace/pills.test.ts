@@ -4,6 +4,8 @@ import type { WorkspaceTab } from '../../../shared/core/workspace'
 import {
   INITIAL_PILLS,
   dispatchPills,
+  draftPillDisabled,
+  launchFooter,
   launchItems,
   launcherGap,
   launcherShows,
@@ -285,6 +287,56 @@ describe('launchItems', () => {
     const items = launchItems({ unoffered: [], appViews: [], withRun: true })
     expect(items.slice(-2).map((i) => i.kind)).toEqual(['terminal', 'run'])
     expect(items.filter((i) => i.kind === 'tab')).toHaveLength(10)
+  })
+
+  describe('on a draft', () => {
+    const tidemail = { id: 'v1', identity: 'work', url: 'https://tidemail.example/', name: 'Tidemail' }
+    const appViews = [{ value: 'app:linear' }, { value: 'app:testing', needsSession: true }]
+    const row = (i: ReturnType<typeof launchItems<{ value: string }>>[number]) => (i.kind === 'tab' || i.kind === 'app' ? i.key : i.kind === 'site-view' ? `site:${i.view.name}` : i.kind)
+    const rows = (separateCopy: boolean) =>
+      launchItems({ unoffered: ['tests', 'batches'], appViews, siteViews: [tidemail], withRun: true, draft: { separateCopy } }).map((i) => [row(i), i.disabled ?? 'open'])
+
+    it('lists every row; only the views, New browser and Files open, an app needing its session aside', () => {
+      expect(rows(false)).toEqual([
+        ['new-browser', 'open'],
+        ['tab:artifacts', 'first-message'],
+        ['tab:captures', 'first-message'],
+        ['tab:downloads', 'first-message'],
+        ['tab:uploads', 'first-message'],
+        ['app:linear', 'open'],
+        ['app:testing', 'first-message'],
+        ['site:Tidemail', 'open'],
+        ['tab:files', 'open'],
+        ['tab:changes', 'first-message'],
+        ['tab:notes', 'first-message'],
+        ['tab:context', 'first-message'],
+        ['terminal', 'first-message'],
+        ['run', 'first-message']
+      ])
+    })
+    it('greys Files while a separate copy is chosen, saying why', () => {
+      expect(rows(true).find(([key]) => key === 'tab:files')).toEqual(['tab:files', 'separate-copy'])
+    })
+    it('a session has nothing disabled, and no field for it', () => {
+      const items = launchItems({ unoffered: [], appViews, siteViews: [tidemail], withRun: true })
+      expect(items.some((i) => 'disabled' in i)).toBe(false)
+      expect(launchFooter(items)).toEqual([])
+    })
+    it('the footer says why once, and adds the separate copy for Files', () => {
+      const items = (separateCopy: boolean) => launchItems({ unoffered: [], appViews, draft: { separateCopy } })
+      expect(launchFooter(items(false))).toEqual(['Greyed items come with the first message'])
+      expect(launchFooter(items(true))).toEqual(['Greyed items come with the first message', 'Files: in a separate copy, made when the message is sent'])
+    })
+    it('a pill opened another way (a shortcut, a request) is refused as its row is greyed', () => {
+      const disabled = (key: Parameters<typeof draftPillDisabled>[0], separateCopy = false) => draftPillDisabled(key, { separateCopy }, (k) => k === 'app:testing')
+      expect(disabled('browser:b1')).toBeUndefined()
+      expect(disabled('app:linear')).toBeUndefined()
+      expect(disabled('app:testing')).toBe('first-message')
+      expect(disabled('tab:files')).toBeUndefined()
+      expect(disabled('tab:files', true)).toBe('separate-copy')
+      expect(disabled('tab:changes')).toBe('first-message')
+      expect(disabled('terminal')).toBe('first-message')
+    })
   })
 })
 

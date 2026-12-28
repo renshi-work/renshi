@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { MessagePart } from '../../../shared/core/transcript'
 import type { SentVia } from '../../../shared/core/telemetry'
@@ -10,6 +10,8 @@ import { errorMessage } from '@/lib/errors'
 import { showError } from '@/lib/report'
 import { createStore, useStore } from '@/lib/store'
 import { readOpenSession } from '@/store/sessions/hooks'
+import { readPills } from '@/workspace/pills'
+import { stopRecording } from '../../../features/captures/renderer'
 
 /**
  * The draft sessions (main's `SessionDrafts`) this window opened: each the page of a first message not sent yet. Their
@@ -31,10 +33,13 @@ export interface Unsent {
   error?: string
 }
 
-/** The message a project keeps: the latest failed one first, then the one opened last. `written`: its box holds something. */
-export function unsentOf(list: readonly Unsent[], project: string, written: (chatId: ChatId) => boolean): Unsent | undefined {
+/**
+ * The message a project keeps: the latest failed one first, then the one opened last. `kept`: its box holds something,
+ * or its workspace (a view, a browser).
+ */
+export function unsentOf(list: readonly Unsent[], project: string, kept: (u: Unsent) => boolean): Unsent | undefined {
   return list
-    .filter((u) => u.project === project && !u.sending && written(u.chatId))
+    .filter((u) => u.project === project && !u.sending && kept(u))
     .sort((a, b) => (b.failed ?? 0) - (a.failed ?? 0) || b.at - a.at)[0]
 }
 
@@ -63,6 +68,10 @@ const change = (id: string, next: (u: Unsent) => Unsent) =>
   })
 const find = (id: string) => store.get().find((u) => u.id === id)
 const written = (chatId: ChatId) => drafts.has(chatId)
+// A page with a view or a browser open is kept like one with words: its browsers' sign-ins are not lost. Files alone
+// (the project folder, read-only) holds nothing of its own.
+const holds = (key: string) => key.startsWith('app:') || key.startsWith('browser:')
+const kept = (u: Unsent) => written(u.chatId) || readPills(u.id).order.some(holds)
 
 export const unsent = {
   /** A draft opened, or moved to another project. */
@@ -71,13 +80,19 @@ export const unsent = {
   },
   has: (id: string) => !!find(id),
   sending: (id: string) => !!find(id)?.sending,
+  /** Its box holds words. */
   written: (id: string) => {
     const u = find(id)
     return !!u && written(u.chatId)
   },
-  of: (project: string) => unsentOf(store.get(), project, written),
-  /** Nothing is written in these: dropped when another page opens. */
-  blank: () => store.get().filter((u) => !u.sending && !written(u.chatId)).map((u) => u.id),
+  /** Its box holds words, or its workspace something open. */
+  kept: (id: string) => {
+    const u = find(id)
+    return !!u && kept(u)
+  },
+  of: (project: string) => unsentOf(store.get(), project, kept),
+  /** Nothing is written in these, nothing open: dropped when another page opens. */
+  blank: () => store.get().filter((u) => !u.sending && !kept(u)).map((u) => u.id),
   /** It is a session now; its box keeps what is typed for the next message. */
   created(id: string) {
     store.set((list) => (find(id) ? list.filter((u) => u.id !== id) : list))
@@ -95,10 +110,12 @@ export const unsent = {
    * Sends a draft's first message, which creates its session (`doc`: the same message, as written). When that fails the
    * message is back in its box, before what was typed since, whatever is on screen: above the box if it is there, else in
    * a toast. Never rejects. `via`: what the person pressed (`message_sent`'s `sent_via`: the message box, an app's button).
+   * None of a draft's browsers is driven yet: a recording in any of them stops first, and goes with the message.
    */
   async send({ id, chatId, name }: { id: string; chatId: ChatId; name?: string }, doc: JSONContent, parts: MessagePart[], via: SentVia): Promise<boolean> {
     change(id, (u) => ({ ...u, sending: true, error: undefined }))
     try {
+      for (const browserId of recording(id)) await stopRecording(browserId)
       await chatsClient.send(chatId, parts, via)
       unsent.created(id)
       return true
@@ -111,8 +128,18 @@ export const unsent = {
   }
 }
 
+/** The draft's browsers being recorded, when it is the session on screen (whose browsers' states are loaded). */
+function recording(id: string): BrowserId[] {
+  const open = readOpenSession()
+  if (open?.meta.id !== id) return []
+  return (open.meta.browsers ?? []).filter((b) => open.browsers?.[b.id]?.recording).map((b) => b.id)
+}
+
 /** A project holds an unsent message ("Draft" in the lists of projects). */
 export const hasUnsent = (project: string): boolean => !!unsent.of(project)
 
 /** Why a draft's session could not be created, while it still applies. */
 export const useUnsentError = (id: string): string | undefined => useStore(store, (list) => list.find((u) => u.id === id)?.error)
+
+/** That draft's first message is being sent: its page takes no item meanwhile (Attach to chat). */
+export const useUnsentSending = (id: string | undefined): boolean => useStore(store, (list) => !!id && !!list.find((u) => u.id === id)?.sending)

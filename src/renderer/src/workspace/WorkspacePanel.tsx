@@ -57,6 +57,8 @@ import { OpenInBrowserContext } from '@/workspace/open-in-browser'
 import {
   TERMINAL_PILL,
   browserPill,
+  draftPillDisabled,
+  type DraftWorkspace,
   launchItems,
   launcherShows,
   launcherShowsNames,
@@ -92,6 +94,10 @@ const keptSelections = new Map<string, Partial<Record<WorkspaceTab, TabSelection
  * Test Cases and Test Results in Playwright projects), an app's view or the Terminal (the session's shells). It renders the pills into the session bar (`pillsSlot`) and, with none and the workspace hidden, the launcher into the
  * chat pane (`launcherSlot`); it stays mounted while the workspace is hidden. The browser shortcuts act on the browser
  * on screen.
+ *
+ * On the new session page (a draft, `SessionMeta.draft`) only its browsers, the views and Files (no separate copy
+ * chosen) open: every other row is greyed and nothing else opens its pill, no shell starts. Its first message makes the
+ * session in place: the same panel, its pills kept, leaves draft mode.
  */
 export function WorkspacePanel(props: Omit<WorkspacePanelProps, 'meta'>) {
   // The session on screen (store/sessions): its parts the workspace reads, never its transcripts (`useWorkspaceKeys`),
@@ -162,7 +168,6 @@ function OpenWorkspacePanel({
   // What the session has open (its pills), and whether the workspace shows.
   const [pills, dispatch] = useWorkspacePills(meta.id)
   const offScreen = pills.hidden
-  const open = useCallback((key: PillKey) => dispatch({ type: 'open', key }), [dispatch])
   const target = pills.shown ? pillTarget(pills.shown) : null
   // The project's environments with a URL, the session's own first: the browsers' suggestions, bar and new-tab page.
   const projectSettings = settings.projects[meta.project]
@@ -176,6 +181,17 @@ function OpenWorkspacePanel({
   // apps' pages open in this one).
   const extraTabs = useDynamicWorkspaceTabs(meta.id, meta.project)
   const shownExtra = (target?.kind === 'app' && extraTabs.find((t) => t.value === target.value)) || null
+  // The new session page: what waits for the first message opens no pill, whatever asks (`draftPillDisabled`).
+  const isDraft = !!meta.draft
+  const separateCopy = !!meta.draft?.separate
+  const draft = useMemo((): DraftWorkspace | undefined => (isDraft ? { separateCopy } : undefined), [isDraft, separateCopy])
+  const open = useCallback(
+    (key: PillKey) => {
+      if (draft && draftPillDisabled(key, draft, (k) => !!extraTabs.find((t) => t.value === k)?.needsSession)) return
+      dispatch({ type: 'open', key })
+    },
+    [dispatch, draft, extraTabs]
+  )
   // What each tab has selected (and opened inside a folder item), kept while another tab or session shows.
   const [selections, setSelections] = useState<Partial<Record<WorkspaceTab, TabSelection>>>(() => keptSelections.get(meta.id) ?? {})
   useEffect(() => void keptSelections.set(meta.id, selections), [meta.id, selections])
@@ -274,8 +290,9 @@ function OpenWorkspacePanel({
     )
     report(created, 'Could not start a terminal')
   }
-  /** ⌘J off screen, Run, Terminal in the launcher or the + menu: the Terminal pill, shown, with a shell. */
+  /** ⌘J off screen, Run, Terminal in the launcher or the + menu: the Terminal pill, shown, with a shell. None on a draft. */
   const openTerminal = (command?: string) => {
+    if (draft) return
     open(TERMINAL_PILL)
     if (command || !shells) return startShell(command)
     setTerminalFocus((n) => n + 1)
@@ -292,15 +309,17 @@ function OpenWorkspacePanel({
   // The Uploads tab's list, for its layout.
   const uploads = useSentUploads(artifacts)
   // A recording saved (Stop, or a message sent while recording) or a clip added from a page puts the Captures pill in
-  // the bar, not shown: it says where it went. The first count seen of a session is not new.
+  // the bar, not shown: it says where it went. The first count seen of a session is not new. Not on a draft, whose
+  // Captures waits for the first message.
   const recordings = artifacts.filter((a) => isRecording(a) || isClip(a)).length
   const recordingsSeen = useRef(new Map<string, number>())
   useEffect(() => {
-    if (recordingsRose(recordingsSeen.current, meta.id, recordings)) dispatch({ type: 'add', key: tabPill('captures') })
-  }, [dispatch, meta.id, recordings])
+    if (recordingsRose(recordingsSeen.current, meta.id, recordings) && !isDraft) dispatch({ type: 'add', key: tabPill('captures') })
+  }, [dispatch, meta.id, recordings, isDraft])
   // The tabs this session does not have (each tab's `available`), and what the launcher and the + menu leave out:
   // those and the tabs holding nothing yet (each tab's `offered`). Each the same array while it stays the same.
-  const git = status === undefined ? undefined : status !== null
+  // A draft's folder is the project's until its message is sent (no status is polled): Changes is left out outside git.
+  const git = isDraft ? !!project?.git : status === undefined ? undefined : status !== null
   const absentKey = absentWorkspaceTabs({ data, project, apps: settings.apps }).join(' ')
   const unofferedKey = unofferedWorkspaceTabs({ data, project, git, apps: settings.apps }).join(' ')
   const absent = useMemo(() => (absentKey ? (absentKey.split(' ') as WorkspaceTab[]) : []), [absentKey])
@@ -333,8 +352,10 @@ function OpenWorkspacePanel({
     // In the browser's full screen it gets its pill but does not take the screen.
     if (seen !== before) dispatch({ type: 'agentOpened', keys: opened, seen, hold: !!readFullScreen() })
   }, [dispatch, meta.id, sessionBrowsers, artifactCount])
-  // Edits a crash or a reload left unsaved are back: their tab gets its pill, not shown.
+  // Edits a crash or a reload left unsaved are back: their tab gets its pill, not shown. A draft has none: its session's
+  // are looked at once its message made it.
   useEffect(() => {
+    if (isDraft) return
     void tellRestored(sessionFiles(meta.id), {
       add: () => dispatch({ type: 'add', key: tabPill('files') }),
       show: (path) => sessionChannel.post(meta.id, { kind: 'open-file', path })
@@ -343,7 +364,7 @@ function OpenWorkspacePanel({
       add: () => dispatch({ type: 'add', key: tabPill('artifacts') }),
       show: (id) => sessionChannel.post(meta.id, artifactFileRequest(id))
     })
-  }, [dispatch, meta.id])
+  }, [dispatch, meta.id, isDraft])
   // Where the list of Artifacts and Uploads sits (one choice for both): a lone item has none, under 500 px it is the strip.
   const savedList = useListChoice()
   const layout = listLayout({ saved: savedList, narrow, items: agentArtifacts.map((a) => ({ folder: a.type === 'folder' })) })
@@ -402,6 +423,7 @@ function OpenWorkspacePanel({
       case 'toggle-list-layout':
         return toggleLayout()
       case 'commit':
+        if (draft) return
         showTab('changes')
         return setCommitFocus((n) => n + 1)
       case 'open-artifact':
@@ -477,10 +499,12 @@ function OpenWorkspacePanel({
   }, [tabsValue, offScreen])
 
   // The launcher (no pills) and the + menu: the same list, the + menu with Run when the project has a run command. The
-  // project's site views sit with the apps' views; each click opens a new browser on one.
+  // project's site views sit with the apps' views; each click opens a new browser on one. On a draft the rows that wait
+  // for the first message are greyed (`disabled`) and open nothing.
   const siteViews = listedSiteViews(settings, meta.project)
-  const items = launchItems({ unoffered, appViews: extraTabs, siteViews })
+  const items = launchItems({ unoffered, appViews: extraTabs, siteViews, draft })
   const launch = (item: WorkspaceLaunchItem) => {
+    if (item.disabled) return
     switch (item.kind) {
       case 'new-browser':
         return
@@ -516,7 +540,7 @@ function OpenWorkspacePanel({
           browsers={browsers}
           chatBadges={chatsShareBrowsers(meta)}
           views={extraTabs}
-          items={launchItems({ unoffered, appViews: extraTabs, siteViews, withRun: !!runScript })}
+          items={launchItems({ unoffered, appViews: extraTabs, siteViews, withRun: !!runScript, draft })}
           runScript={runScript}
           changes={changed}
           onLaunch={launch}
@@ -528,6 +552,7 @@ function OpenWorkspacePanel({
       )}
     {launcherSlot &&
       launcherShows(pills) &&
+      items.length > 0 &&
       createPortal(
         <WorkspaceLauncher
           items={items}

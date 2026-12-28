@@ -1,11 +1,11 @@
-import { chatTargetName } from '../../../shared/chats'
+import { activeChat, chatTargetName } from '../../../shared/chats'
 import type { ChatId } from '../../../shared/core/ids'
 import type { Project } from '../../../shared/core/projects'
 import type { ChatMeta, SessionMeta } from '../../../shared/core/sessions'
 import { useProjects } from '@/hooks/use-projects'
 import { chatLook } from '@/lib/session-card'
 import { placeName } from '@/lib/sessions'
-import { useSessionList } from '@/store/sessions/hooks'
+import { useOpenMeta, useSessionList } from '@/store/sessions/hooks'
 
 const MAX = 12
 
@@ -23,6 +23,8 @@ export interface AttachableChat {
   status: ChatProgress
   /** The chat on screen: an attach with no chat named goes there. */
   onScreen: boolean
+  /** It is the new session page's (a draft's): its item goes in the unsent message, and no other "New session" is offered. */
+  draft?: true
 }
 
 const PROGRESS = {
@@ -37,24 +39,37 @@ const PROGRESS = {
 
 /**
  * The open chats of the sessions in progress (settled ones left out, but for the chat on screen), the one on screen first, then the latest sessions
- * first, at most 12: "Guest checkout › Reproduce the bug" with several in a session.
+ * first, at most 12: "Guest checkout › Reproduce the bug" with several in a session. `page`: the new session page on
+ * screen (in no list of sessions), its chat first.
  */
-export function attachableChats(sessions: SessionMeta[], projects: Pick<Project, 'path' | 'name'>[], onScreen: ChatId | null = null): AttachableChat[] {
+export function attachableChats(
+  sessions: SessionMeta[],
+  projects: Pick<Project, 'path' | 'name'>[],
+  onScreen: ChatId | null = null,
+  page?: SessionMeta
+): AttachableChat[] {
   const chat = (s: SessionMeta, c: ChatMeta): AttachableChat => ({
     id: c.id,
     name: chatTargetName(s, c),
     session: s.id,
     project: placeName(s.project, projects),
     status: PROGRESS[chatLook(c)],
-    onScreen: c.id === onScreen
+    onScreen: c.id === onScreen,
+    ...(s.draft && { draft: true })
   })
   const all = [...sessions]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .flatMap((s) => s.chats.filter((c) => !c.closedAt && (!s.settledAt || c.id === onScreen)).map((c) => chat(s, c)))
-  return [...all.filter((c) => c.onScreen), ...all.filter((c) => !c.onScreen)].slice(0, MAX)
+  const first = page?.draft ? [chat(page, activeChat(page))] : []
+  return [...first, ...all.filter((c) => c.onScreen), ...all.filter((c) => !c.onScreen)].slice(0, MAX)
 }
 
-/** `attachableChats` of Renshi's sessions now; `onScreen`: the chat on screen, if any. */
+/**
+ * `attachableChats` of Renshi's sessions now; `onScreen`: the chat on screen, if any, which may be the new session
+ * page's (App leaves it out while its message is being sent).
+ */
 export function useAttachableChats(onScreen: ChatId | null = null): AttachableChat[] {
-  return attachableChats(useSessionList(), useProjects(), onScreen)
+  const open = useOpenMeta()
+  const page = open?.draft && open.activeChat === onScreen ? open : undefined
+  return attachableChats(useSessionList(), useProjects(), onScreen, page)
 }

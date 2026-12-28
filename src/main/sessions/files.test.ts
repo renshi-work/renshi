@@ -111,6 +111,7 @@ describe('serveSessionFile', () => {
   async function getProject(url: string, headers: Record<string, string> = {}) {
     const files = new SessionProjectFiles({
       sessionId: 's1',
+      draft: () => false,
       attachables: { list: () => [], add: () => {}, changed: () => {}, attachedTo: () => [], folder: () => root },
       cwd,
       appRepository: () => undefined,

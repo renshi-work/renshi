@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { GlobeIcon, PanelRightIcon, PlusIcon, Settings2Icon, SquareTerminalIcon, XIcon } from 'lucide-react'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
@@ -29,7 +29,7 @@ import { WORKSPACE_PILL_DRAG_TYPE } from '@/lib/workspace'
 import { AllTabsMenu, type TabFace } from '@/workspace/AllTabsMenu'
 import { LaunchItemIcon, launchItemKey, launchItemKeys, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
 import { SiteViewMenuItem } from '@/workspace/SiteViewMenuItem'
-import { pillTarget, type PillKey, type PillsAction, type PillsState } from '@/workspace/pills'
+import { launchFooter, pillTarget, type PillKey, type PillsAction, type PillsState } from '@/workspace/pills'
 import { useRowOverflow } from '@/workspace/row-overflow'
 import type { DynamicWorkspaceTab } from '@/workspace/tab-entry'
 import { WORKSPACE_TAB_ICONS } from '@/workspace/tabs'
@@ -47,7 +47,8 @@ const bringIntoView = (pill: Element | null | undefined) => pill?.scrollIntoView
  * none is selected. A `tablist`: ←/→ (Home/End) move the focus, ↵ or Space shows, Delete closes, F2 renames a browser or
  * a view. A press shows a pill (the shown one stays), × closes a pill (a browser: closes it, asked first while an agent
  * acts in it). The row scrolls sideways, fading on the sides that have more; after it, outside the scroller, All tabs
- * while it overflows (`AllTabsMenu`) and the +, the launcher's list as a menu (with Run). The toggle that hides or
+ * while it overflows (`AllTabsMenu`) and the +, the launcher's list as a menu (with Run; on a draft its greyed rows reached
+ * by the keyboard but opening nothing, and why at its foot). The toggle that hides or
  * shows the workspace (`WorkspaceToggle`) goes to `toggleSlot`, at the bar's far right. Nothing while the workspace is
  * hidden with no pills.
  */
@@ -72,7 +73,7 @@ export function WorkspacePills({
   chatBadges: boolean
   /** The tabs features add: the apps' views the session can show, the apps' pages open in it. */
   views: DynamicWorkspaceTab[]
-  /** The + menu's rows (`launchItems` with Run). */
+  /** The + menu's rows (`launchItems` with Run; on a draft, greyed ones among them). */
   items: WorkspaceLaunchItem[]
   /** The project's run command (Run's label). */
   runScript?: string
@@ -98,6 +99,9 @@ export function WorkspacePills({
   const overflow = useRowOverflow(row, hidden ? 0 : ALL_TABS_WIDTH)
   const { over, dragProps } = useReorderDrag<PillKey>(WORKSPACE_PILL_DRAG_TYPE, (key, target, side) => dispatch({ type: 'reorder', key, target, side }))
   const { naming, setNaming, onNewIdentity, onCloseAutoFocus } = useNewIdentityNaming()
+  // Why the + menu's greyed rows are, said once at its foot; their rows point at it.
+  const footer = launchFooter(items)
+  const footerId = useId()
 
   const pillElement = (key: PillKey) => list.current?.querySelector<HTMLElement>(`[data-workspace-pill="${CSS.escape(key)}"]`)
   /** How a tab looks on its pill (`active`: the one shown) and in All tabs; null while nothing is known of it. */
@@ -301,16 +305,33 @@ export function WorkspacePills({
                       )
                     }
                     const keys = launchItemKeys(item)
+                    // Greyed, not Radix's `disabled`: the arrows still reach it, and it says it is unavailable.
                     return (
-                      <DropdownMenuItem key={launchItemKey(item)} onSelect={() => onLaunch(item)}>
+                      <DropdownMenuItem
+                        key={launchItemKey(item)}
+                        aria-disabled={item.disabled ? true : undefined}
+                        aria-describedby={item.disabled ? footerId : undefined}
+                        data-disabled={item.disabled ? '' : undefined}
+                        onSelect={(e) => (item.disabled ? e.preventDefault() : onLaunch(item))}
+                      >
                         <LaunchItemIcon item={item} />
                         <span className="truncate">{label}</span>
-                        {keys && <DropdownMenuShortcut>{shortcutLabel(keys)}</DropdownMenuShortcut>}
+                        {keys && !item.disabled && <DropdownMenuShortcut>{shortcutLabel(keys)}</DropdownMenuShortcut>}
                       </DropdownMenuItem>
                     )
                   })}
                 </DropdownMenuGroup>
               ))}
+              {footer.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <div id={footerId} className="flex flex-col gap-0.5 px-1.5 py-1 text-xs text-muted-foreground">
+                    {footer.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </NewIdentityPopover>

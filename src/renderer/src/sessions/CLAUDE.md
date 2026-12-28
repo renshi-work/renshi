@@ -15,9 +15,12 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `openDraft(place, message?)`: the **new session page**, a draft of main's (`src/main/sessions/CLAUDE.md`): the one
   on screen, else the place's unsent message, else a new one on the starting defaults (`startingModel`, default
   permissions, `lastProjectProfile`). `message` (an app's items as pills, then its words) is written in the box, or sent
-  with `send`, never over words already there. Empty pages go when another opens.
+  with `send`, never over words already there. Empty pages go when another opens; one with a view or a browser open
+  is kept like one with words, so its browsers' sign-ins stay (`unsent.kept`).
 - `moveDraft(meta, project, beforeMove)`: the page's project picker. The message follows, its @ files as their paths
-  (`pillsToText`), unless one already waits there: that one opens and this one stays.
+  (`pillsToText`), unless one already waits there: that one opens and this one stays, with its views and browsers.
+  `SessionView` asks first through `useDraftPlace` (`use-draft-place.tsx`): the open views that project does not show
+  (the apps' `MoveDraftDialog`), closed once main moved it (`viewsLeave`, true from `moveDraft`); a separate copy chosen closes Files.
 - `quickStart(place, message?)`: main's `sessions.quickStart`, for `editApp` only, which writes in the session's
   folder before any message.
 - `startSession(request)`: the setup session: `sessions.create` with its first message, then opens it.
@@ -34,7 +37,8 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 - `editApp(installation, prompt?)`: "Edit with the agent": the same place and chip rule, a blank session with the prompt drafted, the app's latest
   version as a folder artifact there (`apps.edit`), renamed "Edit ‹app›", opened, then an `open-artifact` Session
   request posted to it (`commands/CLAUDE.md`). A failure is a toast.
-- `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen; `'new'`, or neither,
+- `attachObject(object, chat?)`: Attach to chat: into the chat given, else the one on screen (the new session page's
+  too: the pill goes in its unsent message, but not while that is being sent); `'new'`, or neither,
   is `startFromApp`. In the session on screen the chat is activated; elsewhere nothing moves, and it answers the chat
   (`AttachedChat`) for the app's "Attached" toast, whose Open is `showChat(chat)`: its session opens on it.
 - `retry(project, retry)`: Try again on the error screen (`NewSessionRetry`): the page or the blank start again with its
@@ -43,7 +47,8 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 ## The message not sent yet
 
 `unsent.ts`: which project each draft is for, and how its Send went; the words are in `drafts` (`chat/chats.ts`).
-`unsent.send` gives a failed first message back to its box, before what was typed since, with the reason above it
+`unsent.send` (the message box and an app's button) first stops a recording in the page's browsers, so it goes with
+the message; a failed first message is given back to its box, before what was typed since, with the reason above it
 (`useUnsentError`) or in a toast when the user is elsewhere. Each project keeps one message (`unsentOf`: the last failed,
 else the last opened; "Draft" in the lists). `App` asks main for those that came back (`sessions.drafts()`).
 

@@ -25,6 +25,7 @@ const SEARCH_MS = 80
 /**
  * The Files list: its header (the search field, + for a new file or folder, Collapse all, where the list sits) over the session's folder as a tree,
  * or, while something is searched, the files found as a flat list. The folders open stay so while another tab shows.
+ * Without `onCreate`, `onRename` and `onDelete` it is read-only: no +, and no New, Rename or Delete in the menus.
  */
 export function FileList({
   stacked,
@@ -53,13 +54,13 @@ export function FileList({
   /** A row to give the keyboard to once it is listed. */
   focus: FocusRequest | null
   onSelect: (path: string) => void
-  onRename: (path: string, folder: boolean) => void
-  onDelete: (path: string, folder: boolean) => void
-  onCreate: (parent: string, kind: 'file' | 'folder') => void
+  onRename?: (path: string, folder: boolean) => void
+  onDelete?: (path: string, folder: boolean) => void
+  onCreate?: (parent: string, kind: 'file' | 'folder') => void
   /** Copy (a row's menu, Mod+C on a row): the file or folder on the system's clipboard. */
   onCopy: (path: string) => void
-  /** Paste (a menu, Mod+V): files copied elsewhere (absolute paths) copied into `folder`. */
-  onPaste: (folder: string, sources: string[]) => void
+  /** Paste (a menu, Mod+V): files copied elsewhere (absolute paths) copied into `folder`. Left out with New: read-only. */
+  onPaste?: (folder: string, sources: string[]) => void
   sessionId: string
   chatId: ChatId
   cwd: string
@@ -97,8 +98,8 @@ export function FileList({
   // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const { onCreate, onCopy, onPaste } = menu
-  const createHere = (kind: 'file' | 'folder') => onCreate(createFolder(rows, focusKey, selected), kind)
-  const blankMenu = searching ? undefined : <FolderItems onCreate={(kind) => onCreate('', kind)} onPaste={(sources) => onPaste('', sources)} />
+  const createHere = (kind: 'file' | 'folder') => onCreate?.(createFolder(rows, focusKey, selected), kind)
+  const blankMenu = searching || !onCreate || !onPaste ? undefined : <FolderItems onCreate={(kind) => onCreate('', kind)} onPaste={(sources) => onPaste('', sources)} />
 
   /** The row an event happened on, unless it was in a text field (the search, a name typed): those keep their own copy and paste. */
   const rowOf = (target: EventTarget): FileRow | null | undefined => {
@@ -115,7 +116,7 @@ export function FileList({
   }
   const pasteHere = (e: ClipboardEvent<HTMLDivElement>) => {
     const row = rowOf(e.target)
-    if (row === undefined || searching || editing || draft) return
+    if (!onPaste || row === undefined || searching || editing || draft) return
     const given = pastedFiles(e.clipboardData)
     if (!given) return
     e.preventDefault()
@@ -159,28 +160,30 @@ export function FileList({
             </InputGroupAddon>
           )}
         </InputGroup>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
-                  <PlusIcon className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">New file or folder</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem onSelect={() => createHere('file')}>
-              <FilePlusIcon />
-              New file
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => createHere('folder')}>
-              <FolderPlusIcon />
-              New folder
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {onCreate && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="quiet" size="icon-sm" className="w-6.5" aria-label="New file or folder" disabled={searching}>
+                    <PlusIcon className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">New file or folder</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onSelect={() => createHere('file')}>
+                <FilePlusIcon />
+                New file
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => createHere('folder')}>
+                <FolderPlusIcon />
+                New folder
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

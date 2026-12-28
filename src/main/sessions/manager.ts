@@ -172,7 +172,8 @@ export class SessionManager {
     private hooks: SessionManagerHooks
   ) {
     this.browsers = new WindowBrowsers(win, {
-      sessions: () => [...this.sessions.values()].map((s) => ({ id: s.meta.id, browsers: s.browsers })),
+      // A draft's browsers too: a site view or New browser opens before the first message.
+      sessions: () => this.withDrafts().map((s) => ({ id: s.meta.id, browsers: s.browsers })),
       activeSessionId: () => this.activeId,
       emitState: (sessionId, browserId, state) => this.events.browsers.state({ sessionId, browserId, state }),
       menuChanged: () => this.updateMenu(),
@@ -195,7 +196,7 @@ export class SessionManager {
     this.drafts.recover()
     const offSettings = onSettingsChange((settings) => {
       this.updateKeepAwake()
-      for (const session of this.sessions.values()) {
+      for (const session of this.withDrafts()) {
         session.browsers.syncSignIns()
         session.browsers.syncPageSettings()
       }
@@ -253,7 +254,7 @@ export class SessionManager {
     const before = this.lastSettings
     this.lastSettings = settings
     const url = (of: { url?: string } | undefined) => of?.url?.trim() || undefined
-    for (const session of [...this.sessions.values(), ...this.drafts.all()]) {
+    for (const session of this.withDrafts()) {
       const { project, environment, startUrl } = session.meta
       const was = findEnvironment(before.projects[project], environment?.id)
       const is = settings.projects[project] && findEnvironment(settings.projects[project], environment?.id)
@@ -307,9 +308,9 @@ export class SessionManager {
     this.updateMenu()
   }
 
-  /** The open session a browser belongs to. */
+  /** The open session, or draft, a browser belongs to. */
   browserSession(id: BrowserId): Session | undefined {
-    for (const session of this.sessions.values()) if (session.browsers.has(id)) return session
+    for (const session of this.withDrafts()) if (session.browsers.has(id)) return session
     return undefined
   }
 
@@ -323,14 +324,14 @@ export class SessionManager {
       browser.tabs.open(url)
       return browser.id
     }
-    const session = this.activeId ? this.sessions.get(this.activeId) : undefined
+    const session = this.activeId ? (this.sessions.get(this.activeId) ?? this.drafts.get(this.activeId)) : undefined
     if (!session) throw new Error('Open a session to use a browser on this identity.')
     return session.browsers.openPage(url, { kind: 'identity', identity }).id
   }
 
   /** The browser a page belongs to (the store's tab where "Add to Chrome" was pressed), or null. */
   browserOf(wc: WebContents): BrowserId | null {
-    for (const session of this.sessions.values()) for (const browser of session.browsers.list()) if (browser.owns(wc)) return browser.id
+    for (const session of this.withDrafts()) for (const browser of session.browsers.list()) if (browser.owns(wc)) return browser.id
     return null
   }
 
@@ -470,9 +471,14 @@ export class SessionManager {
     return this.sessions.get(id)
   }
 
-  /** A session, or a draft: only for what the message box of a new session needs (its uploads, its ledger). */
+  /** A session, or a draft: only for what the new session page needs (its uploads, ledger, browsers, downloads, files). */
   sessionOrDraft(id: string): Session {
     return this.drafts.get(id) ?? this.require(id)
+  }
+
+  /** The open sessions, then the drafts. */
+  private withDrafts(): Session[] {
+    return [...this.sessions.values(), ...this.drafts.all()]
   }
 
   private require(id: string): Session {
@@ -791,7 +797,7 @@ export class SessionManager {
 
   /** One clipboard for the app: a copy anywhere releases what the last one held (`Attachables.release`). */
   releaseClipboards() {
-    for (const session of [...this.sessions.values(), ...this.drafts.all()]) session.attachables.release()
+    for (const session of this.withDrafts()) session.attachables.release()
   }
 
   contextFolder = (id: string) => contextDir(this.require(id).meta)

@@ -3,7 +3,7 @@ import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { registerFindHost, type FindCommand } from '../../find/renderer'
 import { useSettings } from '@/hooks/use-settings'
 import { errorMessage } from '@/lib/errors'
-import type { BrowserTool, WorkspaceRequest } from '@/lib/workspace'
+import { isBrowserCommand, isBrowserRequest, type BrowserTool, type WorkspaceRequest } from '@/lib/workspace'
 import { PRIVATE_BOOKMARKS, type BrowserKind, type BrowserState, type ExtensionId, type SessionBrowser, type SiteView } from '../shared'
 import type { AddressFocus, BrowserPanel } from './BrowserPanel'
 import type { PanelExtensions } from './extensions/ToolbarExtensions'
@@ -24,8 +24,6 @@ import {
   browserCommandEffect,
   browserFindEffect,
   browserRequestEffect,
-  isBrowserCommand,
-  isBrowserRequest,
   pickBrowser,
   type BrowserEffect
 } from './strip'
