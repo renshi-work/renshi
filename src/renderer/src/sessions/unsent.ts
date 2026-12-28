@@ -68,8 +68,10 @@ const change = (id: string, next: (u: Unsent) => Unsent) =>
   })
 const find = (id: string) => store.get().find((u) => u.id === id)
 const written = (chatId: ChatId) => drafts.has(chatId)
-// A page with a view or a browser open is kept like one with words: its browsers' sign-ins are not lost.
-const kept = (u: Unsent) => written(u.chatId) || readPills(u.id).order.length > 0
+// A page with a view or a browser open is kept like one with words: its browsers' sign-ins are not lost. Files alone
+// (the project folder, read-only) holds nothing of its own.
+const holds = (key: string) => key.startsWith('app:') || key.startsWith('browser:')
+const kept = (u: Unsent) => written(u.chatId) || readPills(u.id).order.some(holds)
 
 export const unsent = {
   /** A draft opened, or moved to another project. */

@@ -131,12 +131,16 @@ it('a page moved to another project keeps its message; forgotten, its words go',
   expect(drafts.size).toBe(0)
 })
 
-it('a page with a view or a browser open is kept like one with words, its box empty', async () => {
+it('a page with a view or a browser open is kept like one with words, its box empty; Files alone is not', async () => {
   const { dispatchPills } = await import('@/workspace/pills')
   unsent.add(meta('b'))
   expect(unsent.blank()).toEqual(['b'])
-  dispatchPills('b', { type: 'open', key: 'browser:b1' })
-  expect([unsent.blank(), unsent.kept('b'), unsent.written('b'), unsent.of('/p1')?.id]).toEqual([[], true, false, 'b'])
-  dispatchPills('b', { type: 'close', key: 'browser:b1' })
-  expect(unsent.blank()).toEqual(['b'])
+  dispatchPills('b', { type: 'open', key: 'tab:files' })
+  expect([unsent.blank(), unsent.kept('b')]).toEqual([['b'], false])
+  for (const key of ['browser:b1', 'app:linear:issues'] as const) {
+    dispatchPills('b', { type: 'open', key })
+    expect([unsent.blank(), unsent.kept('b'), unsent.written('b'), unsent.of('/p1')?.id]).toEqual([[], true, false, 'b'])
+    dispatchPills('b', { type: 'close', key })
+    expect(unsent.blank()).toEqual(['b'])
+  }
 })
