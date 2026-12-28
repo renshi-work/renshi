@@ -181,7 +181,12 @@ async function newestInstall(name: string): Promise<string | undefined> {
   if (all.length < 2) return all[0]
   const versions = await Promise.all(
     all.map(async (path) => {
-      const s = spawnable(path, ['--version'])
+      let s: Spawnable
+      try {
+        s = spawnable(path, ['--version'])
+      } catch {
+        return undefined // a shim cmd.exe cannot run safely (a quote, ^ or % in its path): as one that does not answer
+      }
       const { ok, out } = await new Promise<{ ok: boolean; out: string }>((done) => {
         execFile(s.command, s.args, { timeout: 10_000, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: s.windowsVerbatimArguments }, (err, stdout) =>
           done({ ok: !err, out: stdout ?? '' })
