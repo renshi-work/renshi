@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { AppWindowIcon, ArrowUpIcon, ListEndIcon, SquareIcon, XIcon } from 'lucide-react'
+import { AppWindowIcon, ArrowUpIcon, InfoIcon, ListEndIcon, SquareIcon, XIcon } from 'lucide-react'
 import { BACKGROUND_STOP, connectionModel, MODELS_FROM_CHATS, resolvedDefaults, SUBAGENT_STOP, type ModelValue } from '../../../features/agents/shared'
 import type { AgentArtifact, ArtifactComment } from '../../../features/agent-artifacts/shared'
 import type { ProjectFileComment } from '../../../features/project-files/shared'
@@ -13,6 +13,9 @@ import type { UploadItem } from '../../../features/uploads/shared'
 import { itemTitle, uploadsClient, useLeftOutNotice } from '../../../features/uploads/renderer'
 import { isFileRef } from '../../../features/project-files/shared'
 import { projectFilesClient } from '../../../features/project-files/renderer'
+import { isPluginRef } from '../../../features/codex-plugins/shared'
+import { codexPluginsClient, pluginsElsewhereLine, useCodexPlugins } from '../../../features/codex-plugins/renderer'
+import { mentionQuery } from '../../../shared/core/mentions'
 import { Button } from '@renshi/design/components/button'
 import {
   MessageScroller,
@@ -684,6 +687,7 @@ function ChatView({
     })
   ]
   // ---- @ mentions ----------------------------------------------------------------
+  const pluginRefs = attached.filter(isPluginRef)
   const pickMention = (item: MentionItem, length: number) => {
     const editor = editorRef.current
     if (!editor) return
@@ -696,21 +700,37 @@ function ChatView({
       void place([item.title], async () => [await projectFilesClient.attach(chat.id, file.path)], at)
       return
     }
+    if (item.kind === 'plugin') {
+      const { plugin } = item
+      // Already in the message: no second pill, as for a session item.
+      const ref = pluginRefs.find((a) => a.plugin.id === plugin.id)
+      if (ref && pillIds(editor.state.doc).includes(ref.id)) editor.commands.focus()
+      else void place([item.title], async () => [await codexPluginsClient.attach(chat.id, plugin.id)], at)
+      return
+    }
     const [type, id] = [item.key.slice(0, item.key.indexOf(':')), item.key.slice(item.key.indexOf(':') + 1)]
     if (type === 'agent') attachAgent(id, true, at)
     else if (pillIds(editor.state.doc).includes(id)) editor.commands.focus()
     else placeArtifact(id, at)
   }
+  // The chat's Codex plugins (Codex chats only), read again as the "@" menu opens.
+  const atQuery = field.focused && !slash.open ? mentionQuery(field.text, field.caret) : null
+  const codexPlugins = useCodexPlugins(chat.id, chat.provider, !!atQuery)
   const mentions = useMentions({
     scope,
     text: field.text,
     caret: field.caret,
     focused: field.focused && !slash.open,
     candidates: mentionCandidates,
+    plugins: codexPlugins?.status === 'ready' ? codexPlugins.plugins : undefined,
+    pluginsInMessage: new Set(pluginRefs.map((a) => a.plugin.id)),
     search: (query) => projectFilesClient.search(chat.id, query),
     onPick: pickMention,
     onQuery: (query, length) => editorRef.current && replaceBeforeCaret(editorRef.current, length, `@${query}`)
   })
+  // Reading Codex's plugins, or they could not be read: one line in the group, not for a folder's list ("@src/").
+  const pluginsNote = codexPlugins && codexPlugins.status !== 'ready' && !atQuery?.query.trim().endsWith('/') ? codexPlugins.status : null
+  const elsewhereLine = pluginsElsewhereLine(chat.provider, pluginRefs)
 
   const pills: AttachmentPillContextValue = {
     sessionId: session.id,
@@ -934,11 +954,12 @@ function ChatView({
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">
-            {mentions.open && (mentions.items.length > 0 || mentions.loading) && (
+            {mentions.open && (mentions.items.length > 0 || mentions.loading || !!pluginsNote) && (
               <MentionMenu
                 items={mentions.items}
                 active={mentions.active}
                 loading={mentions.loading}
+                pluginsNote={pluginsNote}
                 icon={(item) =>
                   item.key.startsWith('agent:') ? (
                     <AttachableIcon kind="artifact-ref" className="text-muted-foreground" />
@@ -1120,6 +1141,13 @@ function ChatView({
                 </div>
               </div>
             </div>
+            {/* A plugin's pill in a chat whose agent cannot call plugins: what that agent gets. */}
+            {elsewhereLine && (
+              <p className="mt-1.5 flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                <InfoIcon aria-hidden className="size-3.5 shrink-0" />
+                <span className="truncate">{elsewhereLine}</span>
+              </p>
+            )}
             {/* Under the card, at its width: the session's place and where its branch stands. */}
             {placeLine({ disabled: running, pending: placePending, onPendingChange: setPlacePending, filesToText, focusMessage: focusComposer })}
           </div>

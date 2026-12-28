@@ -1,1 +1,5 @@
 export { pluginRefRendererKind } from './kind'
+export { codexPluginsClient } from './client'
+export { PluginIcon } from './PluginIcon'
+export { pluginsElsewhereLine } from './plugins-elsewhere'
+export { useCodexPlugins, type CodexPluginsState } from './use-codex-plugins'

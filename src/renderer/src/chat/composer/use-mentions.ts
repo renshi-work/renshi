@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
+import type { CodexPlugin } from '../../../../features/codex-plugins/shared'
 import type { FileMatch } from '../../../../features/project-files/shared'
 import { mentionQuery, mentionRank } from '../../../../shared/core/mentions'
 
 /** The @ menu's groups, in the order they show. */
-export const MENTION_GROUPS = ['Artifacts', 'Captures', 'Uploads', 'Downloads', 'Tests', 'Files'] as const
+export const MENTION_GROUPS = ['Plugins', 'Artifacts', 'Captures', 'Uploads', 'Downloads', 'Tests', 'Files'] as const
 export type MentionGroup = (typeof MENTION_GROUPS)[number]
+/** The groups of the session's own things (a kind's `mention`). */
+export type SessionMentionGroup = Exclude<MentionGroup, 'Plugins' | 'Files'>
 
 /** Something of the session the @ menu offers. */
 export interface MentionCandidate {
   key: string
-  group: Exclude<MentionGroup, 'Files'>
+  group: SessionMentionGroup
   title: string
   /** One muted fact: what it is, or where. */
   fact: string
@@ -19,10 +22,13 @@ export interface MentionCandidate {
   attached?: boolean
 }
 
-/** A row of the menu: a session item, or a project file or folder. */
-export type MentionItem = ({ kind: 'item' } & MentionCandidate) | { kind: 'file'; key: string; group: 'Files'; title: string; fact: string; file: FileMatch }
+/** A row of the menu: a Codex plugin, a session item, or a project file or folder. */
+export type MentionItem =
+  | { kind: 'plugin'; key: string; group: 'Plugins'; title: string; fact: string; plugin: CodexPlugin; attached?: boolean }
+  | ({ kind: 'item' } & MentionCandidate)
+  | { kind: 'file'; key: string; group: 'Files'; title: string; fact: string; file: FileMatch }
 
-/** Rows: the session's newest with a bare "@"; with a query, up to 3 per group, then up to 8 files. */
+/** Rows: every plugin, then the session's newest with a bare "@"; with a query, up to 3 per group, then up to 8 files. */
 const NEWEST = 6
 const PER_GROUP = 3
 
@@ -30,8 +36,50 @@ const baseName = (path: string) => path.split('/').pop() || path
 const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
 /**
+ * The menu's rows for `query` (what follows "@"), in group order: the chat's Codex `plugins` (all of them with a bare
+ * "@", else the 3 best by display name and name), the session's `candidates` (its newest, else the 3 best of each
+ * group), then the project `files` found for a query. A folder's query ("src/") lists only its files.
+ * `inMessage`: the plugin ids already in the message.
+ */
+export function mentionItems(
+  query: string,
+  { candidates, plugins = [], inMessage, files }: { candidates: readonly MentionCandidate[]; plugins?: readonly CodexPlugin[]; inMessage?: ReadonlySet<string>; files?: readonly FileMatch[] | null }
+): MentionItem[] {
+  const q = query.trim()
+  const items: MentionItem[] = []
+  const plugin = (p: CodexPlugin): MentionItem => ({ kind: 'plugin', key: `plugin:${p.id}`, group: 'Plugins', title: p.displayName, fact: p.description ?? '', plugin: p, attached: inMessage?.has(p.id) })
+  if (!q) {
+    items.push(...plugins.map(plugin))
+    for (const c of [...candidates].sort((a, b) => b.at - a.at).slice(0, NEWEST)) items.push({ kind: 'item', ...c })
+  } else if (!q.endsWith('/')) {
+    plugins
+      .map((p, i) => ({ p, i, rank: mentionRank(p.displayName, p.name, q) }))
+      .filter(({ rank }) => rank >= 0)
+      .sort((a, b) => a.rank - b.rank || a.i - b.i)
+      .slice(0, PER_GROUP)
+      .forEach(({ p }) => items.push(plugin(p)))
+    for (const group of MENTION_GROUPS) {
+      if (group === 'Plugins' || group === 'Files') continue
+      candidates
+        .filter((c) => c.group === group)
+        .map((c) => ({ c, rank: mentionRank(c.title, c.title, q) }))
+        .filter(({ rank }) => rank >= 0)
+        .sort((a, b) => a.rank - b.rank || b.c.at - a.c.at)
+        .slice(0, PER_GROUP)
+        .forEach(({ c }) => items.push({ kind: 'item', ...c }))
+    }
+  }
+  if (q && files) {
+    for (const file of files) {
+      items.push({ kind: 'file', key: `file:${file.path}`, group: 'Files', title: baseName(file.file), fact: parentOf(file.file), file })
+    }
+  }
+  return items
+}
+
+/**
  * The composer's @ menu: open while the caret ends an "@word" that starts a word, listing what can be attached
- * (`candidates`, the session's) and the project's files (`search`, asked of main as the query changes). The field keeps
+ * (`plugins`, the chat's Codex plugins; `candidates`, the session's) and the project's files (`search`, asked of main as the query changes). The field keeps
  * focus; its keys go through `onKeyDown` first. `onPick` gets the row and the length of "@query" to replace;
  * `onQuery` the query to write instead of "@query": a folder whose contents to list ("@src/", → or the row's arrow),
  * or, with ←, where that came from.
@@ -42,6 +90,8 @@ export function useMentions({
   caret,
   focused,
   candidates,
+  plugins,
+  pluginsInMessage,
   search,
   onPick,
   onQuery
@@ -51,6 +101,10 @@ export function useMentions({
   caret: number
   focused: boolean
   candidates: MentionCandidate[]
+  /** The chat's Codex plugins, once read (none: no Plugins rows). */
+  plugins?: readonly CodexPlugin[]
+  /** The ids of the plugins already in the message. */
+  pluginsInMessage?: ReadonlySet<string>
   search: (query: string) => Promise<FileMatch[]>
   onPick: (item: MentionItem, length: number) => void
   onQuery: (query: string, length: number) => void
@@ -86,30 +140,8 @@ export function useMentions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, query, scope])
 
-  const items: MentionItem[] = []
-  if (open) {
-    const q = query.trim()
-    if (!q) {
-      for (const c of [...candidates].sort((a, b) => b.at - a.at).slice(0, NEWEST)) items.push({ kind: 'item', ...c })
-    } else if (!q.endsWith('/')) {
-      for (const group of MENTION_GROUPS) {
-        if (group === 'Files') continue
-        candidates
-          .filter((c) => c.group === group)
-          .map((c) => ({ c, rank: mentionRank(c.title, c.title, q) }))
-          .filter(({ rank }) => rank >= 0)
-          .sort((a, b) => a.rank - b.rank || b.c.at - a.c.at)
-          .slice(0, PER_GROUP)
-          .forEach(({ c }) => items.push({ kind: 'item', ...c }))
-      }
-    }
-    // The last answer stays up while the next one comes, so the list does not flicker.
-    if (q && files) {
-      for (const file of files.list) {
-        items.push({ kind: 'file', key: `file:${file.path}`, group: 'Files', title: baseName(file.file), fact: parentOf(file.file), file })
-      }
-    }
-  }
+  // The last answer for files stays up while the next one comes, so the list does not flicker.
+  const items = open ? mentionItems(query, { candidates, plugins, inMessage: pluginsInMessage, files: files?.list }) : []
   const keyed = nav.query === query && nav.key ? items.findIndex((i) => i.key === nav.key) : -1
   const active = keyed !== -1 ? keyed : nav.query === query ? Math.min(nav.index, Math.max(items.length - 1, 0)) : 0
   const length = query.length + 1

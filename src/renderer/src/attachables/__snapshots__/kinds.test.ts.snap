@@ -226,8 +226,8 @@ exports[`renderer kind questions (K1) > open 1`] = `
     "unsent": "reveal",
   },
   "sowhat": {
-    "sent": "reveal",
-    "unsent": "reveal",
+    "sent": "thunk",
+    "unsent": "thunk",
   },
   "src": {
     "sent": "reveal",

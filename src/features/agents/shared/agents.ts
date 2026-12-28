@@ -76,6 +76,9 @@ export const SKILLS_IN_BRIEFING: Record<ProviderId, boolean> = { claude: false, 
 /** Agents whose sign-in can belong to several workspaces the user switches between, each with its own models: Codex (ChatGPT's). */
 export const ACCOUNT_WORKSPACES: Record<ProviderId, boolean> = { claude: false, codex: true, copilot: false, deepseek: false }
 
+/** Agents whose message can call a plugin with its tag (`[@name](plugin://id)`), so the "@" menu lists their plugins: Codex. */
+export const PLUGIN_MENTIONS: ReadonlySet<ProviderId> = new Set(['codex'])
+
 /** What goes before a command's name in a message: Claude's, Copilot's and DeepSeek's "/", Codex's "$" (a mention). */
 export const COMMAND_PREFIX: Record<ProviderId, '/' | '$'> = { claude: '/', codex: '$', copilot: '/', deepseek: '/' }
 

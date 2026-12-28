@@ -147,6 +147,15 @@ describe('renderer kind questions (K1)', () => {
     if (typeof action === 'function') action()
     expect(urls).toEqual(['https://linear.app/acme/issue/ACM-142'])
   })
+  it('open: a plugin\'s pill has no tab to show it in, so a click does nothing', () => {
+    const sowhat = ALL.find((a) => a.kind === 'plugin-ref')!
+    const urls: string[] = []
+    const action = openAction(sowhat, { sent: true, sessionId: 's1', project: '/repo', openExternal: (url) => urls.push(url) })
+    expect(typeof action).toBe('function')
+    ;(action as () => void)()
+    expect(urls).toEqual([])
+    expect([paperclipGroup(sowhat, []), paperclipGroup(sowhat, [sowhat.id]), mentionGroup(sowhat)]).toEqual([null, null, null])
+  })
   it('inline text', () => expect(eachAll(hasInlineText)).toMatchSnapshot())
   it('refers to', () => expect(eachAll((a) => refersTo(a) ?? null)).toMatchSnapshot())
   it('whole refs', () => expect([...wholeRefs(ALL)]).toMatchSnapshot())

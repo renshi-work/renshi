@@ -7,7 +7,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { SessionData } from '../../../shared/core/sessions'
 import type { WorkspaceTab } from '../../../shared/core/workspace'
-import type { MentionGroup } from '@/chat/composer/use-mentions'
+import type { SessionMentionGroup } from '@/chat/composer/use-mentions'
 import type { RevealItem } from '@/workspace/tab-entry'
 
 export interface RendererKind<A> {
@@ -23,7 +23,7 @@ export interface RendererKind<A> {
   /** Where a click on its pill shows it: the tab, and the item to select there. */
   reveal(a: A, session: SessionData): RevealTarget
   /** Its group in the composer's @ menu; none: not offered there. */
-  mention?(a: A): Exclude<MentionGroup, 'Files'> | null
+  mention?(a: A): SessionMentionGroup | null
   /**
    * Its group in the composer's paperclip (and so offered to @); none or null: not offered there (the one-message
    * references). `attached`: it goes with the chat's next message.

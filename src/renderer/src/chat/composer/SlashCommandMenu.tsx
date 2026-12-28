@@ -14,8 +14,9 @@ const LIST_TEXT: Record<ProviderId, { heading: string; empty: string }> = {
 
 /**
  * The list of commands and skills above the composer while a "/word" is typed: name, argument
- * hint and description only (no kind or source decoration but an app's logo on its skills). Drawn inline (no portal), so the
- * textarea keeps focus and the native browser view stays up.
+ * hint and description only (no kind or source decoration but an app's logo on its skills, and a Codex plugin's icon in
+ * front of its skills with the plugin's name muted at the end, so two plugins' skills of the same name tell apart). Drawn
+ * inline (no portal), so the textarea keeps focus and the native browser view stays up.
  */
 export function SlashCommandMenu({
   provider,
@@ -71,6 +72,7 @@ export function SlashCommandMenu({
                   <span className="shrink-0 font-medium">{c.insert.trim()}</span>
                   {c.argumentHint && <span className="shrink-0 text-muted-foreground">{c.argumentHint}</span>}
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.description}</span>
+                  {c.source === 'plugin' && c.app && <span className="max-w-1/4 shrink-0 truncate pl-2 text-xs text-muted-foreground">{c.app.name}</span>}
                 </CommandItem>
               ))}
             </CommandGroup>
