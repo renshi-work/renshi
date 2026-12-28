@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Schema } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { clearTentative, dictationTextPlugin, dictationTextState, landText, showTentative, spacing, unland } from './tentative'
+import { clearTentative, dictationTextPlugin, draftHasContent, dictationTextState, landText, showTentative, spacing, unland } from './tentative'
 
 const schema = new Schema({
   nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*', toDOM: () => ['p', 0] }, text: {} }
@@ -102,5 +102,16 @@ describe('landText', () => {
     landText(v, '  ')
     expect(text(v)).toBe('Hi')
     expect(dictationTextState(v.state)?.anchor).toBeNull()
+  })
+})
+
+describe('draftHasContent', () => {
+  it('is the draft’s words, never blanks or the tentative words alone', () => {
+    expect(draftHasContent(view('Hello'))).toBe(true)
+    expect(draftHasContent(view('   '))).toBe(false)
+    const empty = view('')
+    showTentative(empty, 'bonjour')
+    expect(draftHasContent(empty)).toBe(false)
+    expect(draftHasContent(undefined)).toBe(false)
   })
 })

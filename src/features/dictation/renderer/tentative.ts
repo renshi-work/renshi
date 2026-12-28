@@ -154,6 +154,18 @@ export function landText(view: EditorView | undefined, text: string) {
   view.dispatch(tr.scrollIntoView())
 }
 
+/** The draft holds something besides the tentative words: words, or a pill (an attachment, a mention). */
+export function draftHasContent(view: EditorView | undefined): boolean {
+  if (!view || view.isDestroyed) return false
+  let found = false
+  view.state.doc.descendants((node) => {
+    if (found) return false
+    if (node.isText ? !!node.text?.trim() : node.isInline && node.isAtom && node.type.name !== 'hardBreak') found = true
+    return !found
+  })
+  return found
+}
+
 /** The landed words' tint goes. */
 export function unland(view: EditorView | undefined) {
   if (!live(view) || !key.getState(view.state)?.landed) return

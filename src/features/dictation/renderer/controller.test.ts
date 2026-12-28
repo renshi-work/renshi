@@ -21,7 +21,7 @@ const PARAKEET = 'parakeet-tdt-0.6b-v3' as const
 const NO_APPLE = (status: ModelStatus): DictationState => ({ apple: { available: false, locales: [] }, models: models({ [PARAKEET]: status }), engine: PARAKEET })
 
 /** A fake main, microphone and message box, recording what the controller did. */
-function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings = DEFAULT_DICTATION as DictationSettings } = {}) {
+function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings = DEFAULT_DICTATION as DictationSettings, draft = false } = {}) {
   const log: string[] = []
   const handlers: { partial?: (p: { id: string; text: string }) => void } = {}
   const finish = deferred<{ text: string }>()
@@ -65,7 +65,8 @@ function setup({ state = APPLE, access = 'granted' as MicrophoneAccess, settings
     text: {
       show: (text) => void log.push(`show ${text}`),
       land: (text) => void log.push(`land ${text}`),
-      clear: () => void log.push('clear')
+      clear: () => void log.push('clear'),
+      hasDraft: () => draft
     },
     settings: () => settings,
     send: () => void log.push('send'),
@@ -189,7 +190,7 @@ describe('DictationController: Enter while listening holds the send', () => {
     expect(t.log).not.toContain('land Ship it.')
   })
 
-  it('nothing heard drops the held send', async () => {
+  it('nothing heard, an empty draft: nothing is sent, "No speech heard"', async () => {
     const t = setup()
     t.c.click()
     await flush()
@@ -197,6 +198,19 @@ describe('DictationController: Enter while listening holds the send', () => {
     t.finish.resolve({ text: '' })
     await flush()
     expect(t.log).not.toContain('send')
+    expect(t.popover()).toEqual({ kind: 'no-speech' })
+  })
+
+  it('nothing heard, a draft with text: the draft is sent as it is', async () => {
+    const t = setup({ draft: true })
+    t.c.click()
+    await flush()
+    t.c.submit()
+    t.finish.resolve({ text: ' ' })
+    await flush()
+    expect(t.log.slice(-2)).toEqual(['clear', 'send'])
+    expect(t.c.getSnapshot()).toMatchObject({ phase: 'idle', heldSend: false, popover: null })
+    expect(t.tracked.at(-1)).toEqual({ event: 'dictation_finished', outcome: 'no_speech', sent: true })
   })
 
   it('without a dictation, Enter is the composer’s', () => {

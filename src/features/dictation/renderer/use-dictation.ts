@@ -6,7 +6,7 @@ import { DictationController, IDLE, type DictationClient } from './controller'
 import type { DictateCommand } from './press'
 import { openRecording } from './recorder'
 import { dictationStateStore } from './use-dictation-state'
-import { clearTentative, landText, showTentative, unland } from './tentative'
+import { clearTentative, draftHasContent, landText, showTentative, unland } from './tentative'
 
 /** How long the landed words keep their tint (the CSS fades it meanwhile). */
 const LANDED_MS = 1200
@@ -49,6 +49,7 @@ export function useDictation({
       text: {
         show: (text) => showTentative(latest.current.view(), text),
         clear: () => clearTentative(latest.current.view()),
+        hasDraft: () => draftHasContent(latest.current.view()),
         land: (text) => {
           const v = latest.current.view()
           landText(v, text)

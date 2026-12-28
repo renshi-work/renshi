@@ -37,8 +37,8 @@ export interface DictationPorts {
   /** Main's state, live (`useDictationState`'s store): the downloads, the speech pack, the engine in use. */
   state: { get(): DictationState | null; subscribe(listener: () => void): () => void }
   record(options: RecordingOptions): Promise<Recording>
-  /** The message box: the tentative words, the final words, or neither. */
-  text: { show(text: string): void; land(text: string): void; clear(): void }
+  /** The message box: the tentative words, the final words, or neither; `hasDraft`: it holds something already. */
+  text: { show(text: string): void; land(text: string): void; clear(): void; hasDraft(): boolean }
   settings(): DictationSettings
   /** Sends (or queues) the message: a send held while listening, once the words landed. */
   send(): void
@@ -338,6 +338,12 @@ export class DictationController {
     this.end(s)
     if (!text.trim()) {
       this.ports.text.clear()
+      // Enter or Send held: nothing to add, the draft goes as it is (Enter was pressed to send it).
+      if (send && this.ports.text.hasDraft()) {
+        this.set({ phase: 'idle', heldSend: false, popover: this.snapshot.popover?.kind === 'disconnected' ? this.snapshot.popover : null })
+        this.track('no_speech', true)
+        return this.ports.send()
+      }
       // A disconnected microphone already said why.
       this.set({ phase: 'idle', heldSend: false, popover: this.snapshot.popover?.kind === 'disconnected' ? this.snapshot.popover : { kind: 'no-speech' } })
       return this.track('no_speech', false)
