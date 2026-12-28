@@ -18,8 +18,8 @@ The apps shipped with Renshi (words and rules: `src/features/apps/CLAUDE.md`).
 - Odoo Project (17 to 19): `client.ts` speaks JSON-RPC up to 18 and JSON-2 from 19, asking the version without a
   key; `describeKeys` shows the fields that version needs (`ODOO_LOGIN` and `ODOO_DATABASE` up to 18, sent in the
   body). `types.ts` is the contract, `tasks.ts` the data, `news.ts` the minute's notifications (read synced with
-  Odoo's inbox for an "inbox" user). On 18 and 19 only an administrator's key reads tracked values: History says the
-  change's kind for others (`activity.ts`).
+  Odoo's inbox for an "inbox" user). On 18 to 19.2 only an administrator's key reads tracked values: History says the
+  change's kind for others (`activity.ts`); from saas~19.3 they are in the message's body, for any key.
 - Odoo's connector is Odoo's own MCP server, `{{ODOO_SITE}}/mcp` (and `X-Odoo-Database`): Odoo 19.4+/20 or a module
   adding `/mcp` (else its Tools tab says "No MCP server at this address"), with the tools its administrator exposes. It
   takes `ODOO_MCP_KEY`, optional: from saas~19.4 a key has one scope, RPC for the API, MCP for `/mcp` (`scopedKeys`).
