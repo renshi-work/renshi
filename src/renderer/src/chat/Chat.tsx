@@ -797,11 +797,8 @@ function ChatView({
     resetDraft(editor, textDoc())
     try {
       if (session.draft) {
-        // None of a draft's browsers is driven yet: Send stops a recording in any of them, and it goes with the message.
-        const open = readOpenSession()
-        const states = open?.meta.id === session.id ? open.browsers : undefined
-        for (const b of session.browsers ?? []) if (states?.[b.id]?.recording) await stopRecording(b.id)
-        // It says itself what went wrong, and gives the message back wherever the user is by then.
+        // It stops the draft's recordings first (they go with the message), says itself what went wrong, and gives the
+        // message back wherever the user is by then.
         if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts, 'message_box'))
           recordMessageSent()
         return

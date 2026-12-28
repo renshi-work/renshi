@@ -47,7 +47,8 @@ screen, the onboarding and `SetUpProjectDialog`, the session's place pickers, an
 ## The message not sent yet
 
 `unsent.ts`: which project each draft is for, and how its Send went; the words are in `drafts` (`chat/chats.ts`).
-`unsent.send` gives a failed first message back to its box, before what was typed since, with the reason above it
+`unsent.send` (the message box and an app's button) first stops a recording in the page's browsers, so it goes with
+the message; a failed first message is given back to its box, before what was typed since, with the reason above it
 (`useUnsentError`) or in a toast when the user is elsewhere. Each project keeps one message (`unsentOf`: the last failed,
 else the last opened; "Draft" in the lists). `App` asks main for those that came back (`sessions.drafts()`).
 

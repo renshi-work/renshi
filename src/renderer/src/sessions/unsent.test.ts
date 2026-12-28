@@ -6,10 +6,24 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 
 // The messages of the new session pages: which one a project keeps, and what a Send that fails gives back.
 
-const { send, toasts, screen } = vi.hoisted(() => ({ send: vi.fn(), toasts: [] as unknown[][], screen: { open: null as string | null } }))
+const { send, stopRecording, toasts, screen } = vi.hoisted(() => ({
+  send: vi.fn(),
+  stopRecording: vi.fn(),
+  toasts: [] as unknown[][],
+  screen: { open: null as string | null, browsers: [] as Array<{ id: string; recording: boolean }> }
+}))
 vi.mock('@/lib/clients', () => ({ chatsClient: { send } }))
 vi.mock('@/lib/report', () => ({ showError: (title: string, err: Error) => void toasts.push([title, err.message]) }))
-vi.mock('@/store/sessions/hooks', () => ({ readOpenSession: () => (screen.open ? { meta: { id: screen.open } } : null) }))
+vi.mock('../../../features/captures/renderer', () => ({ stopRecording }))
+vi.mock('@/store/sessions/hooks', () => ({
+  readOpenSession: () =>
+    screen.open
+      ? {
+          meta: { id: screen.open, browsers: screen.browsers.map(({ id }) => ({ id })) },
+          browsers: Object.fromEntries(screen.browsers.map(({ id, recording }) => [id, { recording }]))
+        }
+      : null
+}))
 const { messageThen, unsent, unsentOf } = await import('./unsent')
 const { drafts, onDraftPut } = await import('@/chat/chats')
 const { textDoc, partsToDoc, docToParts } = await import('@/chat/composer/message-editor')
@@ -24,7 +38,9 @@ beforeEach(() => {
   drafts.clear()
   toasts.length = 0
   screen.open = 'a'
+  screen.browsers = []
   send.mockReset()
+  stopRecording.mockReset()
 })
 
 describe('unsentOf', () => {
@@ -83,6 +99,16 @@ describe('send', () => {
     unsent.clearError('a')
     expect(unsent.of('/p1')?.error).toBeUndefined()
     off()
+  })
+
+  it('stops the recordings in the page browsers first, whatever sends: an app button too', async () => {
+    unsent.add(meta('a'))
+    screen.browsers = [{ id: 'b1', recording: true }, { id: 'b2', recording: false }]
+    const order: string[] = []
+    stopRecording.mockImplementation(async (id: string) => void order.push(`stop ${id}`))
+    send.mockImplementation(async () => void order.push('send'))
+    expect(await unsent.send(page, textDoc('Hello'), [{ text: 'Hello' }], 'app_button')).toBe(true)
+    expect(order).toEqual(['stop b1', 'send'])
   })
 
   it('a failure while the user is elsewhere is said in a toast', async () => {

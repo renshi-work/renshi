@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { SessionMeta } from '../../../shared/core/sessions'
 import type { MessagePart } from '../../../shared/core/transcript'
 import type { SentVia } from '../../../shared/core/telemetry'
@@ -11,6 +11,7 @@ import { showError } from '@/lib/report'
 import { createStore, useStore } from '@/lib/store'
 import { readOpenSession } from '@/store/sessions/hooks'
 import { readPills } from '@/workspace/pills'
+import { stopRecording } from '../../../features/captures/renderer'
 
 /**
  * The draft sessions (main's `SessionDrafts`) this window opened: each the page of a first message not sent yet. Their
@@ -107,10 +108,12 @@ export const unsent = {
    * Sends a draft's first message, which creates its session (`doc`: the same message, as written). When that fails the
    * message is back in its box, before what was typed since, whatever is on screen: above the box if it is there, else in
    * a toast. Never rejects. `via`: what the person pressed (`message_sent`'s `sent_via`: the message box, an app's button).
+   * None of a draft's browsers is driven yet: a recording in any of them stops first, and goes with the message.
    */
   async send({ id, chatId, name }: { id: string; chatId: ChatId; name?: string }, doc: JSONContent, parts: MessagePart[], via: SentVia): Promise<boolean> {
     change(id, (u) => ({ ...u, sending: true, error: undefined }))
     try {
+      for (const browserId of recording(id)) await stopRecording(browserId)
       await chatsClient.send(chatId, parts, via)
       unsent.created(id)
       return true
@@ -121,6 +124,13 @@ export const unsent = {
       return false
     }
   }
+}
+
+/** The draft's browsers being recorded, when it is the session on screen (whose browsers' states are loaded). */
+function recording(id: string): BrowserId[] {
+  const open = readOpenSession()
+  if (open?.meta.id !== id) return []
+  return (open.meta.browsers ?? []).filter((b) => open.browsers?.[b.id]?.recording).map((b) => b.id)
 }
 
 /** A project holds an unsent message ("Draft" in the lists of projects). */
