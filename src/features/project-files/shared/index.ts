@@ -45,6 +45,13 @@ export interface ProjectFilesCalls extends PageCommentCalls {
   create(sessionId: string, path: string, kind: 'file' | 'folder'): Promise<void>
   /** Renames a file or folder in its own folder (`to` has `from`'s parent: moving is refused); never onto another entry. */
   rename(sessionId: string, from: string, to: string): Promise<void>
+  /**
+   * Copies files and folders from anywhere (absolute `sources`, what the clipboard holds) into the folder `folder` (""
+   * for the top): the relative paths made, in order. Never replaces: a name taken gets "copy", "copy 2"… before its
+   * extension. Rejects, in words for the user and copying nothing, for a destination that is git's or Renshi's, a source
+   * gone, a name the Files tab would not show, a folder pasted inside itself, more than 5,000 files or 500 MB.
+   */
+  paste(sessionId: string, folder: string, sources: string[]): Promise<string[]>
   /** Moves a file or folder to the system's trash (the Recycle Bin on Windows); rejects with its refusal, never deletes for good. */
   trash(sessionId: string, path: string): Promise<void>
   /** Keeps a copy of a file's unsaved edits until the next call for it; null once they are saved or dropped. Nothing in the project changes. */
@@ -91,6 +98,7 @@ export const projectFilesContract = defineContract<ProjectFilesCalls, ProjectFil
     create: 'invoke',
     rename: 'invoke',
     trash: 'invoke',
+    paste: 'invoke',
     keepUnsaved: 'invoke',
     unsaved: 'invoke',
     watch: 'invoke',

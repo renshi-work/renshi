@@ -225,6 +225,21 @@ describe('a session\'s project files', () => {
     expect(await handlers.find('s1', 'pay')).toEqual({ files: ['src/pay.ts'], more: false })
   })
 
+  it('pastes into the folder and marks the session, and refuses once the folder is gone', async () => {
+    const outside = join(root, 'notes.txt')
+    writeFileSync(outside, 'n')
+    const track = vi.fn()
+    const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath: async () => '', showInFolder: () => {}, trash: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track })
+    expect(await handlers.paste('s1', '', [outside, join(cwd, 'src')])).toEqual(['notes.txt', 'src copy'])
+    expect(readFileSync(join(cwd, 'src copy', 'pay.ts'), 'utf8')).toBe('export {}\n')
+    expect(edited).toHaveBeenCalledOnce()
+    expect(track).toHaveBeenCalledWith('project_files_pasted', { count: 2, folders: true })
+    rmSync(cwd, { recursive: true })
+    await expect(files.paste('', [outside])).rejects.toThrow('The folder this session works in is no longer there.')
+    expect(existsSync(cwd)).toBe(false)
+    expect(edited).toHaveBeenCalledOnce()
+  })
+
   it('never opens a program with the default app, under its own name or a document’s', async () => {
     const openPath = vi.fn(async () => '')
     const handlers = projectFilesHandlers({ files: () => files, chatFiles: () => files, openPath, showInFolder: () => {}, trash: async () => {}, fileManager: 'Finder', webGet: async () => null, captureTarget: () => 'on_screen', track: () => {} })

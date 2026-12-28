@@ -97,6 +97,14 @@ const { closeApp, fakeAgents, launchApp, menu: clickMenu, throwawayData } = requ
         if (!ok) throw new Error(JSON.stringify({ top, moved, inA, trashed, after }))
         return trashed
       },
+      // The project's own config pasted into its top: a copy beside it, named as Finder does.
+      'projectFiles.paste': async () => {
+        const [p] = await window.api.projects.list()
+        const meta = await window.api.sessions.quickStart({ project: p.path })
+        const made = await window.api.projectFiles.paste(meta.id, '', [`${p.path}/playwright.config.ts`])
+        if (made.join() !== 'playwright.config copy.ts') throw new Error(JSON.stringify(made))
+        return made
+      },
       // The same blank session (quickStart gives it again): its folder's git status, null outside git.
       'changes.status': async () => {
         const [p] = await window.api.projects.list()

@@ -57,6 +57,13 @@ export function projectFilesHandlers(deps: ProjectFilesHandlersDeps): Handlers<P
       await files.trash(path, deps.trash)
       deps.track('project_file_trashed', { folder })
     },
+    async paste(sessionId, folder, sources) {
+      const files = deps.files(sessionId)
+      const made = await files.paste(folder, sources)
+      const folders = await Promise.all(made.map((rel) => files.isFolder(rel)))
+      deps.track('project_files_pasted', { count: made.length, folders: folders.some(Boolean) })
+      return made
+    },
     async keepUnsaved(sessionId, path, edits) {
       deps.files(sessionId).keepUnsaved(path, edits)
     },

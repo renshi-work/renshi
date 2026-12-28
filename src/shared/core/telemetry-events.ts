@@ -133,6 +133,8 @@ interface MainEvents {
   project_file_created: { folder: boolean }
   project_file_renamed: { folder: boolean }
   project_file_trashed: { folder: boolean }
+  /** Files and folders pasted into the Files tab: how many at the top, whether a folder was among them. */
+  project_files_pasted: { count: number; folders: boolean }
   quote_added: { source: 'agent' | 'user' | 'tool' | 'mixed' }
   files_attached: { count: number }
   tests_run: { cases: number }

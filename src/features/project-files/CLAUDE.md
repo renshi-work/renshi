@@ -14,7 +14,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - @ search (`searchProjectFiles`): `git ls-files --cached --others --exclude-standard` of the session's folder, else a
   breadth-first walk (links not followed, at most 20,000 files), plus the folders holding them, then the app
   repository's under its name; `.git`, `.renshi`, `.context`, `node_modules`, `.DS_Store` never offered. A folder's list
-  is reused for 10 s while the user types. Ranked by `mentionRank` (shared/core/mentions.ts), then shorter paths, files
+  is reused for 10 s. Ranked by `mentionRank` (shared/core/mentions.ts), then shorter paths, files
   before folders; a query ending in "/" lists that folder. 8 results.
 - A FileRef is single-use (swept when taken off unsent) but not chat-bound: a path is a path, so its pill pasted into
   another chat stays a pill. Attaching the same path twice to one message gives the same ref. Its pill opens the file
@@ -38,12 +38,13 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   (`filesEdited`): a blank one is then neither moved nor cleaned up (`sessionMovable`).
 - `UnsavedFiles` (`src/features/files/main/unsaved.ts`): copies of the window's unsaved edits with what they start from, under the app's
   data folder, never in the project, gone with the session (`keepUnsaved`, `unsaved`). A blank session with one is not moved.
-- `watch`: `ProjectFileWatch` stats the given files every 500 ms (no `fs.watch`: its comment says why) and reads one only
+- `watch`: `ProjectFileWatch` stats the given files every 500 ms (not `fs.watch`) and reads one only
   when its stat moved. `fileChanged` tells a new version, `writing` until 2 s without another or the turn's end (no
   other chat working), `by: 'agent'` when a chat worked since the last look. A deletion is told at the second look. Own
   saves are not told. `watch` takes the version the window shows, so a change since its read is told too.
 - `mergeEdits` (features/files/shared, "Keep both"): null when edits overlap or touch.
-- `main/entries.ts`: create (folders on the way), rename in its folder, trash only (never for good); each marks the session.
+- `main/entries.ts`: create (folders on the way), rename in its folder, trash only (never for good); `main/paste.ts`:
+  copies from anywhere, "name copy" on a clash, within uploads' limits, all or nothing. Each marks the session.
 - `addMedia`: a copy in `media/` beside the document (`src/features/files/CLAUDE.md`), never in `.git` or `.renshi`; one
   made marks the session (`edited`).
 - Pictures, videos, PDFs: `projectFileUrl` (core's `lib/artifacts.ts`) → `renshi-artifact://project/…`, through
@@ -70,10 +71,10 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 - `shared/`: `FileRef`, `FileMatch`, `DirEntry`, `fileRefSharedKind` / `isFileRef`, and the IPC contract
   `projectFilesContract` (`window.api.projectFiles`, all `invoke`; events `fileChanged`, `commentsChanged`): `search(chatId, query)`,
   `attach(chatId, path)` (absolute path), `find(sessionId, query)`, and by `(sessionId, path)` `list`, `read`, `open`, `reveal`,
-  `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
+  `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `paste`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
   then `PageCommentCalls` (paths relative to the session's folder, refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
-  (`ProjectFilesLedger`: `list`, `add`, `changed`, `attachedTo`, `folder` for a new ref, where its `ref.json` goes), the
+  (`ProjectFilesLedger`; `folder`: where a new ref's `ref.json` goes), the
   session's `cwd`, its project's app repository, `agentWorking`, the events, the session file's `fileComments` and `save`. Session hooks: `beforeSend`, `turnEnded`, `dispose`.
 - `main/edits.ts`, `main/watch.ts`, `main/disk.ts` (reading, versions, protection); `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
   `main/platform/git.ts`), reading through features/files' `readFileContent` / `insideFolder`.
@@ -87,4 +88,4 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 ## Still outside this folder
 
 The Files tab's id, label and default slot (shared/core/workspace-tabs.ts); the @ menu itself (core `use-mentions`,
-`MentionMenu`, `Chat.tsx`); the git status letters (`STATUS_LETTER`, features/changes; the colours here are `FileMark`'s own, readable as small text).
+`MentionMenu`, `Chat.tsx`); the git status letters (`STATUS_LETTER`, features/changes; `FileMark` has its own colours).
