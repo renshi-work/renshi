@@ -18,7 +18,7 @@ on screen (`composerOnScreen`: the new session page's too); `SessionView` hands 
   (tested on a fake main): `idle` → `opening` (the macOS prompt, then the microphone and `start` together; audio
   goes to main at once, which keeps it while the engine loads) → `listening` → `transcribing` (`finish`) → the words land → `idle`;
   `waiting` while a model downloads (listening starts by itself once it is in). Enter or Send while dictating
-  (`submit`) holds the send: `sendRequest` tells `Chat`, which sends after the render that has the words. Esc and ×
+  (`submit`) holds the send: `sendRequest` tells `Chat`, which sends after the render that has the words (nothing heard: the draft as it is, if any). Esc and ×
   cancel both. A chat hidden while listening finishes.
 - What the mic says (first use, downloads, errors) is one popover on it: `popovers.ts` (`modelGate`:
   decided 11, no download offered on macOS 26; `errorPopover` reads `dictationErrorCode`), drawn by `DictationPopover`.
