@@ -19,8 +19,10 @@ describe('a session\'s project files', () => {
   let changed: ReturnType<typeof vi.fn<() => void>>
   let files: SessionProjectFiles
   let edited: ReturnType<typeof vi.fn<() => void>>
+  let draft: boolean
   beforeEach(() => {
     edited = vi.fn<() => void>()
+    draft = false
     root = mkdtempSync(join(tmpdir(), 'renshi-file-refs-'))
     cwd = join(root, 'shop')
     mkdirSync(join(cwd, 'src'), { recursive: true })
@@ -51,6 +53,7 @@ describe('a session\'s project files', () => {
       data: { fileComments: [] },
       events: { fileChanged: () => {}, commentsChanged: () => {} },
       unsavedDir: join(root, 'unsaved'),
+      draft: () => draft,
       edited,
       save: () => {}
     })
@@ -122,6 +125,28 @@ describe('a session\'s project files', () => {
     rmSync(cwd, { recursive: true })
     await expect(files.write('src/pay.ts', 'y\n', null)).rejects.toThrow('no longer there')
     expect(existsSync(cwd)).toBe(false)
+  })
+
+  it('writes nothing before the first message, then like any session', async () => {
+    draft = true
+    const read = await files.readText('src/pay.ts')
+    if (read.kind !== 'text') throw new Error(read.kind)
+    const refused = 'Files are read-only until the first message.'
+    await expect(files.write('src/pay.ts', 'x\n', read.version)).rejects.toThrow(refused)
+    await expect(files.create('new.ts', 'file')).rejects.toThrow(refused)
+    await expect(files.rename('src/pay.ts', 'src/paid.ts')).rejects.toThrow(refused)
+    await expect(files.trash('src/pay.ts', async () => {})).rejects.toThrow(refused)
+    await expect(files.addMedia('README.md', { data: Buffer.from('x') }, async () => null)).rejects.toThrow(refused)
+    files.keepUnsaved('src/pay.ts', { text: 'x', base: { text: read.text, version: read.version } })
+    expect(files.unsaved.list()).toEqual([])
+    expect(readdirSync(cwd).sort()).toEqual(['.gitignore', 'src'])
+    expect(readFileSync(join(cwd, 'src', 'pay.ts'), 'utf8')).toBe('export {}\n')
+    expect(edited).not.toHaveBeenCalled()
+    // Sent: the same files are written.
+    draft = false
+    expect((await files.write('src/pay.ts', 'x\n', read.version)).ok).toBe(true)
+    await files.create('new.ts', 'file')
+    expect(readdirSync(cwd).sort()).toEqual(['.gitignore', 'new.ts', 'src'])
   })
 
   it.skipIf(process.platform === 'win32')('says where a file really is when a link leads out of the folder', async () => {
