@@ -60,6 +60,33 @@ describe('createDictationKeys', () => {
     expect(sent).toEqual([{ type: 'dictate', press: 'down' }])
   })
 
+  it('matches the physical key, so a non-Latin layout has it; the character when the code is missing', () => {
+    const { keys, sent, at } = setup()
+    expect(keys.input(key('keyDown', 'В', { code: 'KeyD', meta: true, shift: true }))).toBe(true)
+    at(200)
+    expect(keys.input(key('keyUp', 'в', { code: 'KeyD', meta: true, shift: true }))).toBe(true)
+    // Another key that types a "d" on its layout is not it.
+    expect(keys.input(key('keyDown', 'D', { code: 'KeyE', meta: true, shift: true }))).toBe(false)
+    expect(sent).toEqual([
+      { type: 'dictate', press: 'down' },
+      { type: 'dictate', press: 'up', heldMs: 200 }
+    ])
+  })
+
+  it('⌘⇧ held, D tapped twice (no key-up for the first under ⌘): the second tap is a new press', () => {
+    const { keys, sent, at } = setup()
+    keys.input(key('keyDown', 'D', { code: 'KeyD', meta: true, shift: true }))
+    at(400)
+    expect(keys.input(key('keyDown', 'D', { code: 'KeyD', meta: true, shift: true }))).toBe(true)
+    at(500)
+    keys.input(key('keyUp', 'Meta', { shift: true }))
+    expect(sent).toEqual([
+      { type: 'dictate', press: 'down' },
+      { type: 'dictate', press: 'down' },
+      { type: 'dictate', press: 'up', heldMs: 100 }
+    ])
+  })
+
   it('releases on blur, once', () => {
     const { keys, sent, at } = setup()
     keys.input(key('keyDown', 'D', { meta: true, shift: true }))

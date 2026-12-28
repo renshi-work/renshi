@@ -4,6 +4,8 @@ import type { AppCommand } from '../../../shared/core/commands'
 export interface KeyInput {
   type: string
   key: string
+  /** The physical key (`KeyD`), whatever the layout types; may be missing. */
+  code?: string
   isAutoRepeat: boolean
   meta: boolean
   control: boolean
@@ -16,6 +18,9 @@ type DictateCommand = Extract<AppCommand, { type: 'dictate' }>
 /** The modifier keys' names in `Input.key`, by the flag they set. */
 const MODIFIER_KEYS = { meta: 'Meta', control: 'Control', alt: 'Alt', shift: 'Shift' } as const
 type Modifier = keyof typeof MODIFIER_KEYS
+
+/** The physical key of a letter or digit (`d` → `KeyD`, `1` → `Digit1`), else undefined. */
+const codeOf = (key: string) => (/^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : /^[0-9]$/.test(key) ? `Digit${key}` : undefined)
 
 /** "mod+shift+d" → the flags it needs and its key, on this platform (`mod` is ⌘ on macOS, Ctrl elsewhere). */
 function parse(keys: string, mac: boolean): { modifiers: Record<Modifier, boolean>; key: string } {
@@ -37,7 +42,9 @@ function parse(keys: string, mac: boolean): { modifiers: Record<Modifier, boolea
  * page and no menu item sees it). It sends `{ type: 'dictate', press: 'down' }` once per press (the key's repeats are
  * swallowed), then `up` with how long it was held: at the letter's release, or a modifier's (macOS sends no key-up for a
  * letter while ⌘ is down), or when the window loses the focus (`blur`). The renderer reads them by Settings → Voice's
- * shortcut mode (features/dictation/renderer `createPressReader`).
+ * shortcut mode (features/dictation/renderer `createPressReader`). The key is matched by its physical key (`code`), so
+ * a Cyrillic or Greek layout has it too; by the character typed when `code` is missing. A second press while one is
+ * open (⌘⇧ held, D tapped again: its key-up never came) is a new `down`.
  */
 export function createDictationKeys({ keys, mac, send, now = Date.now }: {
   keys: string
@@ -46,10 +53,11 @@ export function createDictationKeys({ keys, mac, send, now = Date.now }: {
   now?: () => number
 }) {
   const shortcut = parse(keys, mac)
+  const code = codeOf(shortcut.key)
   let downAt: number | null = null
 
-  const matches = (input: KeyInput) =>
-    input.key.toLowerCase() === shortcut.key && (Object.keys(MODIFIER_KEYS) as Modifier[]).every((m) => input[m] === shortcut.modifiers[m])
+  const isKey = (input: KeyInput) => (code && input.code ? input.code === code : input.key.toLowerCase() === shortcut.key)
+  const matches = (input: KeyInput) => isKey(input) && (Object.keys(MODIFIER_KEYS) as Modifier[]).every((m) => input[m] === shortcut.modifiers[m])
   const release = () => {
     if (downAt === null) return
     const heldMs = Math.max(0, now() - downAt)
@@ -61,14 +69,15 @@ export function createDictationKeys({ keys, mac, send, now = Date.now }: {
     input(input: KeyInput): boolean {
       if (input.type === 'keyDown') {
         if (!matches(input)) return false
-        if (downAt === null && !input.isAutoRepeat) {
+        // A repeat is the same press; a new press while one is open is one too (its release was never heard).
+        if (!input.isAutoRepeat) {
           downAt = now()
           send({ type: 'dictate', press: 'down' })
         }
         return true
       }
       if (input.type !== 'keyUp' || downAt === null) return false
-      if (input.key.toLowerCase() === shortcut.key) {
+      if (isKey(input)) {
         release()
         return true
       }
