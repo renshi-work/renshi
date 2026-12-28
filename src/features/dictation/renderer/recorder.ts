@@ -1,4 +1,5 @@
 import workletUrl from './pcm-worklet?worker&url'
+import { ignore } from '@/lib/report'
 import { recordingFailure } from './popovers'
 
 /** A microphone being recorded (`openRecording`). */
@@ -48,7 +49,7 @@ export async function openRecording({ deviceId, onChunk, onLost }: RecordingOpti
     track?.removeEventListener('ended', lost)
     navigator.mediaDevices.removeEventListener('devicechange', check)
     for (const t of stream.getTracks()) t.stop()
-    void context.close().catch(() => {})
+    context.close().catch(ignore)
   }
   const lost = () => {
     if (!closed) onLost()
@@ -61,7 +62,7 @@ export async function openRecording({ deviceId, onChunk, onLost }: RecordingOpti
     void navigator.mediaDevices
       .enumerateDevices()
       .then((devices) => !devices.some((d) => d.kind === 'audioinput' && d.deviceId === id) && lost())
-      .catch(() => {})
+      .catch(ignore)
   }
   try {
     await context.audioWorklet.addModule(workletUrl)

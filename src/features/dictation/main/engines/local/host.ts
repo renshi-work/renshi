@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/core/errors'
 import { Recording, closedPhrases, finalPieces, joinTexts, SAMPLE_RATE, type Span } from './audio'
 import type { FromHost, ToHost } from './protocol'
 
@@ -65,7 +66,6 @@ interface Dictation {
   ended: boolean
 }
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 const tooLong = (err: unknown) => {
   const name = (err as { constructor?: { name?: string } })?.constructor?.name
   return name === 'OutputTruncated' || name === 'OutputRepetition' || name === 'InputTooLong'
@@ -111,7 +111,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
       vad = { path, model, session: model.createVadSession({ nThreads: 1 }) }
       return true
     } catch (err) {
-      log(`Silero unavailable, every frame counts as speech: ${errorText(err)}`)
+      log(`Silero unavailable, every frame counts as speech: ${errorMessage(err)}`)
       return false
     }
   }
@@ -174,7 +174,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
     d.live = job()
       .then(() => sendPartial(d))
       .catch((err: unknown) => {
-        if (!d.ended) log(`live transcription failed: ${errorText(err)}`)
+        if (!d.ended) log(`live transcription failed: ${errorMessage(err)}`)
       })
       .finally(() => {
         d.live = undefined
@@ -191,7 +191,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
           const result = await vad.session.streamFeed(pcm)
           d.rec.score(result.firstFrame, result.probs)
         } catch (err) {
-          log(`Silero failed, every frame counts as speech: ${errorText(err)}`)
+          log(`Silero failed, every frame counts as speech: ${errorMessage(err)}`)
           d.useVad = false
         }
       }
@@ -211,7 +211,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
         const tail = await vad.session.streamFlush()
         d.rec.score(tail.firstFrame, tail.probs)
       } catch (err) {
-        log(`Silero failed on the last frames: ${errorText(err)}`)
+        log(`Silero failed on the last frames: ${errorMessage(err)}`)
       }
     }
     d.rec.scoreAll(true)
@@ -242,7 +242,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
           try {
             await loadAsr(message.modelPath)
           } catch (err) {
-            post({ type: 'reply', id: message.id, ok: false, kind: 'load', message: errorText(err) })
+            post({ type: 'reply', id: message.id, ok: false, kind: 'load', message: errorMessage(err) })
             return
           }
           const useVad = await loadVad(message.vadPath)
@@ -278,7 +278,7 @@ export function createHost(lib: SpeechLib, post: (message: FromHost) => void) {
             const text = await finish(d)
             reply(message.id, current === d ? text : '')
           } catch (err) {
-            post({ type: 'reply', id: message.id, ok: false, kind: 'engine', message: errorText(err) })
+            post({ type: 'reply', id: message.id, ok: false, kind: 'engine', message: errorMessage(err) })
           } finally {
             if (current === d) current = undefined
           }

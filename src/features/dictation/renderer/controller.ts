@@ -1,4 +1,6 @@
 import type { ClientOf } from '../../../shared/ipc-contract'
+import { errorMessage } from '../../../shared/core/errors'
+import { ignore, report } from '@/lib/report'
 import type { UiEvent } from '../../../shared/core/telemetry'
 import type { DictationSettings, DictationState, dictationContract, SpeechModelId } from '../shared'
 import { errorPopover, isTransient, modelGate, recordingFailure, type Popover } from './popovers'
@@ -66,8 +68,6 @@ export const LEVEL_BARS = 22
 
 export const IDLE: DictationSnapshot = { phase: 'idle', since: 0, ready: false, popover: null, heldSend: false, blocked: false }
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
-
 /**
  * One chat's dictation (the mic, the dictate key, Enter while listening), plain code over `DictationPorts` so it is
  * tested in Node; `useDictation` gives it the real client, the recorder and the message box.
@@ -98,7 +98,7 @@ export class DictationController {
     client
       .microphoneAccess()
       .then((access) => this.set({ blocked: access === 'denied' || access === 'restricted' }))
-      .catch(() => {})
+      .catch(ignore)
   }
 
   // ---- reading it (useSyncExternalStore)
@@ -192,13 +192,13 @@ export class DictationController {
   download(model: SpeechModelId) {
     this.set({ phase: 'waiting', popover: { kind: 'downloading', model } })
     this.ports.client.download(model).catch((err: unknown) => {
-      if (this.snapshot.phase === 'waiting') this.set({ phase: 'idle', popover: { kind: 'download-failed', model, error: errorText(err) } })
+      if (this.snapshot.phase === 'waiting') this.set({ phase: 'idle', popover: { kind: 'download-failed', model, error: errorMessage(err) } })
     })
   }
 
   /** The download popover's Cancel: the part downloaded stays for next time. */
   cancelDownload(model: SpeechModelId) {
-    this.ports.client.cancelDownload(model).catch(() => {})
+    report(this.ports.client.cancelDownload(model), 'Could not cancel the download')
     this.set({ phase: 'idle', popover: null })
   }
 
@@ -209,7 +209,7 @@ export class DictationController {
   }
 
   openMicrophoneSettings() {
-    this.ports.client.openMicrophoneSettings().catch(() => {})
+    report(this.ports.client.openMicrophoneSettings(), 'Could not open the microphone settings')
     this.dismiss()
   }
 
@@ -238,7 +238,7 @@ export class DictationController {
     try {
       ;[state, access] = await Promise.all([client.get(), client.microphoneAccess()])
     } catch (err) {
-      if (this.stillOpening()) this.set({ phase: 'idle', popover: errorPopover(errorText(err), this.ports.state.get()) })
+      if (this.stillOpening()) this.set({ phase: 'idle', popover: errorPopover(errorMessage(err), this.ports.state.get()) })
       return
     }
     if (!this.stillOpening()) return
@@ -282,7 +282,7 @@ export class DictationController {
         return true
       },
       (err: unknown) => {
-        if (!s.dead) this.fail(s, errorPopover(errorText(err), this.ports.state.get() ?? state))
+        if (!s.dead) this.fail(s, errorPopover(errorMessage(err), this.ports.state.get() ?? state))
         return false
       }
     )
@@ -296,7 +296,7 @@ export class DictationController {
       if (s.dead) return
       const failure = recordingFailure(err)
       client.cancel(id)
-      this.fail(s, failure === 'no-mic' ? { kind: 'no-mic' } : failure === 'blocked' ? { kind: 'blocked' } : { kind: 'failed', message: errorText(err) })
+      this.fail(s, failure === 'no-mic' ? { kind: 'no-mic' } : failure === 'blocked' ? { kind: 'blocked' } : { kind: 'failed', message: errorMessage(err) })
       if (failure === 'blocked') this.set({ blocked: true })
       return
     }
@@ -330,7 +330,7 @@ export class DictationController {
     try {
       ;({ text } = await this.ports.client.finish(s.id))
     } catch (err) {
-      if (!s.dead) this.fail(s, errorPopover(errorText(err), this.ports.state.get()))
+      if (!s.dead) this.fail(s, errorPopover(errorMessage(err), this.ports.state.get()))
       return
     }
     if (s.dead) return

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ignore } from '@/lib/report'
 
 /** Quieter than this reads as nothing, louder than `LOUD` as full (dBFS). */
 const QUIET = -60
@@ -56,7 +57,7 @@ export function useMicLevel(deviceId: string | null): { level: number; live: boo
       stopped = true
       cancelAnimationFrame(frame)
       stream?.getTracks().forEach((t) => t.stop())
-      context?.close().catch(() => {})
+      context?.close().catch(ignore)
       setLevel(0)
       setLive(false)
     }

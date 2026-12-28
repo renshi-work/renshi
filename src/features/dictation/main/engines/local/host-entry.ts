@@ -4,6 +4,7 @@
  * from real files). Electron's `process.parentPort` carries the messages; under plain Node (`child_process.fork`, the
  * scripts that try it outside Electron) `process.send` does.
  */
+import { errorMessage } from '../../../../../shared/core/errors'
 import { createHost, type SpeechLib } from './host'
 import type { FromHost, ToHost } from './protocol'
 
@@ -40,7 +41,7 @@ const receive = (message: ToHost) => {
     try {
       await (await host).handle(message)
     } catch (err) {
-      const text = err instanceof Error ? err.message : String(err)
+      const text = errorMessage(err)
       if ('id' in message) post({ type: 'reply', id: message.id, ok: false, kind: 'load', message: text })
       else post({ type: 'log', message: text })
     }
@@ -51,5 +52,5 @@ else process.on('message', (message) => receive(message as ToHost))
 
 host.then(
   () => post({ type: 'ready' }),
-  (err: unknown) => post({ type: 'log', message: `transcribe-cpp did not load: ${err instanceof Error ? err.message : String(err)}` })
+  (err: unknown) => post({ type: 'log', message: `transcribe-cpp did not load: ${errorMessage(err)}` })
 )

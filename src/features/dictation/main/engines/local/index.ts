@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { errorMessage } from '../../../../../shared/core/errors'
 import { dictationError } from '../../../shared'
 import type { EngineSession, LocalEngine, ModelStore } from '../../engine'
 import { DICTATION_HOST, type FromHost, type ToHost } from './protocol'
@@ -149,7 +150,7 @@ export function createLocalEngine(host: LocalEngineHost): LocalEngine {
       try {
         run = await processRunning()
       } catch (err) {
-        log(`the dictation process did not start: ${err instanceof Error ? err.message : String(err)}`)
+        log(`the dictation process did not start: ${errorMessage(err)}`)
         throw dictationError('engine-failed')
       }
       // One dictation at a time: the orchestrator refuses a second one (busy); a leftover is dropped.
