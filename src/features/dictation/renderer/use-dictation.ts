@@ -33,9 +33,9 @@ export function useDictation({
   onVoiceSettings: () => void
 }) {
   const settings = useSettings()
-  const latest = useRef({ settings, view, onVoiceSettings })
+  const latest = useRef({ settings, view, onVoiceSettings, hidden })
   useEffect(() => {
-    latest.current = { settings, view, onVoiceSettings }
+    latest.current = { settings, view, onVoiceSettings, hidden }
   })
   const [sendRequest, setSendRequest] = useState(0)
   // Made in an effect, so StrictMode's second mount gets a live one.
@@ -51,7 +51,8 @@ export function useDictation({
         land: (text) => {
           const v = latest.current.view()
           landText(v, text)
-          v?.focus()
+          // The caret after them, unless another chat is on screen by now (the words landed in this one's draft).
+          if (!latest.current.hidden) v?.focus()
           clearTimeout(tint)
           tint = setTimeout(() => unland(latest.current.view()), LANDED_MS)
         }
