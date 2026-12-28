@@ -815,7 +815,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.downloads,
     downloadsHandlers({
-      downloads: (id) => sessions().session(id).downloads,
+      downloads: (id) => sessions().sessionOrDraft(id).downloads,
       openPath: (path) => shell.openPath(path),
       readText: readFileContent,
       fileManager: fileManagerName()
@@ -964,7 +964,7 @@ function registerIpc() {
     openInHandlers({
       apps: openInApps,
       open: openIn,
-      cwd: (id) => sessions().session(id).meta.cwd,
+      cwd: (id) => sessions().sessionOrDraft(id).meta.cwd,
       preferred: () => getSettings().openInApp,
       remember: (appId) => applySettingsAction({ type: 'preference', key: 'openInApp', value: appId })
     })
@@ -977,7 +977,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.projectFiles,
     projectFilesHandlers({
-      files: (id) => sessions().session(id).projectFiles,
+      files: (id) => sessions().sessionOrDraft(id).projectFiles,
       chatFiles: (chatId) => sessions().chatSession(chatId).projectFiles,
       openPath: (path) => shell.openPath(path),
       fileManager: fileManagerName(),
@@ -1051,7 +1051,7 @@ function registerIpc() {
   contracts.implement(
     CONTRACTS.browsers,
     browsersHandlers({
-      sessionBrowsers: (sessionId) => sessions().session(sessionId).browsers,
+      sessionBrowsers: (sessionId) => sessions().sessionOrDraft(sessionId).browsers,
       find: (id) => {
         const session = manager?.browserSession(id)
         const browser = session?.browsers.get(id)
@@ -1143,7 +1143,7 @@ app.whenReady().then(async () => {
   const serveArtifact = (request: Request) => {
     switch (new URL(request.url).host) {
       case 'project':
-        return serveSessionFile(request, (id, file) => sessions().session(id).projectFiles.servedFile(file))
+        return serveSessionFile(request, (id, file) => sessions().sessionOrDraft(id).projectFiles.servedFile(file))
       case 'tool':
         return serveSessionFile(request, (id, file) => sessions().session(id).toolImages.servedFile(file))
       case 'app-tool':

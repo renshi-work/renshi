@@ -37,6 +37,7 @@ export const appViewTabs: DynamicWorkspaceTabs = {
         name: view.name,
         app: installation.name,
         description: appManifest(installation.app)?.description,
+        ...(appManifest(installation.app)?.session && { needsSession: true }),
         icon: (shown?: boolean) => <AppViewMark installation={installation} view={view} shown={shown} />,
         label: () => <AppViewLabel installation={installation} view={view} />,
         menu: () => <AppViewPlaceMenuItems installation={installation} view={view} sessionId={sessionId} menu="context" />,
