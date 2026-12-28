@@ -295,6 +295,11 @@ const ROWS: Row[] = [
     ] as const
   ).map((command): Row => ({ name: command.type, command, menu: [own(command)], palette: [own(command)] })),
 
+  // The dictate key: to the active chat, from either, while the session is on screen and past the setup gate.
+  { name: 'dictate', command: { type: 'dictate', press: 'down' }, menu: [own({ type: 'dictate', press: 'down' })], palette: [own({ type: 'dictate', press: 'down' })] },
+  { name: 'dictate off the session screen', command: { type: 'dictate', press: 'toggle' }, state: { onSessionScreen: false }, menu: [], palette: [] },
+  { name: 'dictate past the setup gate', command: { type: 'dictate', press: 'up', heldMs: 400 }, state: { gated: true }, menu: [], palette: [] },
+
   // The palette only.
   { name: 'notifications', command: { type: 'notifications' }, palette: [['showNotifications']] },
   { name: 'routines', command: { type: 'routines' }, palette: [['showRoutines']] },

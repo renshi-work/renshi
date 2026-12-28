@@ -221,7 +221,9 @@ export function installMenu(
         item(SHORTCUTS.previousTurn, 'Previous Turn'),
         item(SHORTCUTS.nextTurn, 'Next Turn'),
         { type: 'separator' },
-        item(SHORTCUTS.stopAgent, 'Stop Agent')
+        item(SHORTCUTS.stopAgent, 'Stop Agent'),
+        // Its key is main's key watch (features/dictation/main/keys.ts), which prevents it here: a click toggles.
+        item(SHORTCUTS.dictate, 'Dictate')
       ]
     },
     // Elsewhere the window menu is Minimize and Close, and its Close would take Ctrl+W from

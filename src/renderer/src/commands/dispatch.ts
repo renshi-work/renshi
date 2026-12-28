@@ -162,6 +162,9 @@ export function dispatch(command: PaletteCommand, origin: CommandOrigin, p: Comm
   // The session's own commands from the menu go to its screen as they are, never gated: the chat pane (SessionView)
   // runs the chat ones, the workspace (WorkspacePanel) the others (the browser on screen only; ⌥⌘W and ⌥⌘L in a find
   // field are its options).
+  // The dictate key: the active chat's message box, only while the session is on screen (its press and release come
+  // from main wherever the keyboard is, a browser's page included). Not past the setup gate: no agent to talk to.
+  if (command.type === 'dictate') return void (p.onSessionScreen && !p.gated && p.post({ kind: 'chat', command }))
   if (menu && isChatCommand(command)) return p.post({ kind: 'chat', command })
   if (menu && isWorkspaceCommand(command)) return p.post({ kind: 'command', command })
   // The setup gate holds the menu's other commands but Settings and Send feedback (the palette is not gated).

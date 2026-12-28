@@ -4,3 +4,4 @@ export type { AppleEngine, EngineSession, EngineStartOptions, LocalEngine, Model
 export { createModelStore, type ModelStoreHost } from './models/store'
 export { createLocalEngine, type LocalEngineHost } from './engines/local'
 export { createAppleEngine, type AppleEngineHost } from './engines/apple'
+export { createDictationKeys, type KeyInput } from './keys'
