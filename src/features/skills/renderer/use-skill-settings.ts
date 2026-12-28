@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { appsClient } from './client'
+import { readChatgptSkills, useChatgptSkills } from './chatgpt-skills'
 import { onSettingsChange, readSettings, useSettings } from '@/hooks/use-settings'
 import { createStore, useStore } from '@/lib/store'
 import { ignore } from '@/lib/report'
@@ -28,14 +29,21 @@ const appSkills = createStore<AppSkill[]>([], (store) => {
 
 type Settings = ReturnType<typeof readSettings>
 
-const withAppSkills = (settings: Settings, skills: AppSkill[]): Settings & SkillSettings => ({ ...settings, appSkills: skills, chatgptSkills: [] })
+const NONE: AppSkill[] = []
 
-/** The settings with the installed apps' skills: what `allSkills` and the other skill helpers read. */
+const withSkills = (settings: Settings, apps: AppSkill[], chatgpt: AppSkill[] | undefined): Settings & SkillSettings => ({
+  ...settings,
+  appSkills: apps,
+  chatgptSkills: chatgpt ?? NONE
+})
+
+/** The settings with the installed apps' and the ChatGPT account's skills: what `allSkills` and the other skill helpers read. */
 export function useSkillSettings(): Settings & SkillSettings {
   const settings = useSettings()
-  const skills = useStore(appSkills, (s) => s)
-  return useMemo(() => withAppSkills(settings, skills), [settings, skills])
+  const apps = useStore(appSkills, (s) => s)
+  const chatgpt = useChatgptSkills()?.skills
+  return useMemo(() => withSkills(settings, apps, chatgpt), [settings, apps, chatgpt])
 }
 
 /** The same, for handlers and code outside React (read at call time). */
-export const readSkillSettings = (): Settings & SkillSettings => withAppSkills(readSettings(), appSkills.get())
+export const readSkillSettings = (): Settings & SkillSettings => withSkills(readSettings(), appSkills.get(), readChatgptSkills()?.skills)
