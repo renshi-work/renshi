@@ -1,6 +1,7 @@
 import dns from 'node:dns'
 import { isIP, type LookupFunction } from 'node:net'
-import { Agent, buildConnector } from 'undici'
+// undici's own fetch, never the global one: Node's bundled undici (7 in Electron 45's Node 24) refuses an undici 8 Agent.
+import { Agent, buildConnector, fetch, type Response } from 'undici'
 import type { WebPictureResult } from '../../shared/frame'
 import { isLocalAddress, isPrivateAddress } from './guards'
 
@@ -134,7 +135,7 @@ async function fetchOne(raw: string, agent: Agent, options: WebPictureOptions): 
         credentials: 'omit',
         signal,
         dispatcher: agent
-      } as RequestInit)
+      })
       const location = res.headers.get('location')
       if (res.status < 300 || res.status >= 400 || !location) break
       void res.body?.cancel()

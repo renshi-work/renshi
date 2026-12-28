@@ -1,6 +1,7 @@
 import dns from 'node:dns'
 import { isIP, type LookupFunction } from 'node:net'
-import { Agent, buildConnector } from 'undici'
+// undici's own fetch, never the global one: Node's bundled undici (7 in Electron 45's Node 24) refuses an undici 8 Agent.
+import { Agent, buildConnector, fetch, type RequestInit, type Response } from 'undici'
 import { type AppFetchRequest, type AppFetchResponse, hostAllowed, keyHostsText, programPattern } from '../../shared'
 import { isLocalAddress, isPrivateAddress } from './guards'
 
@@ -261,7 +262,7 @@ const previewRequests = new Agent({
 /** undici's `fetch failed` says why in its cause: a refusal is said as such (a preview's told to `refuseLocal`). */
 async function fetchApp(url: URL, init: RequestInit, scope?: FetchScope): Promise<Response> {
   try {
-    return await fetch(url, { ...init, dispatcher: scope?.refuseLocal ? previewRequests : appRequests } as RequestInit)
+    return await fetch(url, { ...init, dispatcher: scope?.refuseLocal ? previewRequests : appRequests })
   } catch (err) {
     const cause = (err as { cause?: unknown }).cause
     if (cause instanceof LocalRefused) scope?.refuseLocal?.(cause.where)
