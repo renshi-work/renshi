@@ -234,7 +234,7 @@ function PublishForm({
           {error && <FieldError>{error}</FieldError>}
         </>
       ) : (
-        <Field data-invalid={!!error || !!refusedView || undefined}>
+        <Field data-invalid={!!error || undefined}>
           <FieldLabel htmlFor="publish-news">What's new</FieldLabel>
           <Textarea
             id="publish-news"
@@ -249,9 +249,11 @@ function PublishForm({
               e.currentTarget.form?.requestSubmit()
             }}
           />
-          {error ? <FieldError>{error}</FieldError> : refusedView && <ShareProblem view={refusedView} disabled={busy} onAction={act} />}
+          {error && <FieldError>{error}</FieldError>}
         </Field>
       )}
+      {/* Under the text box, outside the field: its buttons keep their own colours. */}
+      {!blocked && !error && refusedView && <ShareProblem view={refusedView} disabled={busy} onAction={act} />}
       <DialogFooter>
         {!blocked && draft && <span className="mr-auto self-center text-muted-foreground">Version {draft.version}</span>}
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
