@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { ChevronsDownUpIcon, FilePlusIcon, FolderIcon, FolderPlusIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import type { FoundFiles } from '../shared'
@@ -7,16 +7,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@renshi/design/components/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/components/tooltip'
-import { ignore } from '@/lib/report'
+import { ignore, report } from '@/lib/report'
+import { pastedFiles } from '../../files/renderer'
 import { baseName, FoundName, HideListButton, TreeMenu, type NameEditing } from '@/workspace/list-tab'
 import { nearestKept } from '@/workspace/list-tab/tree-keys'
 import { projectFilesClient } from './client'
 import type { FileStates } from './file-marks'
-import { createFolder, fileRows, withDraft, type FileRow } from './file-rows'
+import { createFolder, fileRows, pasteFolder, withDraft, type FileRow } from './file-rows'
 import { FileTree } from './FileTree'
 import type { useFolders } from './use-folders'
 import type { DraftEditing, FocusRequest } from './use-entry-actions'
-import { NewEntryItems } from './FileMenu'
+import { FolderItems } from './FileMenu'
 
 /** How long typing rests before the files are searched. */
 const SEARCH_MS = 80
@@ -55,6 +56,10 @@ export function FileList({
   onRename: (path: string, folder: boolean) => void
   onDelete: (path: string, folder: boolean) => void
   onCreate: (parent: string, kind: 'file' | 'folder') => void
+  /** Copy (a row's menu, Mod+C on a row): the file or folder on the system's clipboard. */
+  onCopy: (path: string) => void
+  /** Paste (a menu, Mod+V): files copied elsewhere (absolute paths) copied into `folder`. */
+  onPaste: (folder: string, sources: string[]) => void
   sessionId: string
   chatId: ChatId
   cwd: string
@@ -91,12 +96,39 @@ export function FileList({
   const empty = !searching && !rows.length && folders.listed.has('')
   // The row with the keyboard: + makes the new entry in it (a folder) or beside it (a file).
   const [focusKey, setFocusKey] = useState<string | null>(null)
-  const { onCreate } = menu
+  const { onCreate, onCopy, onPaste } = menu
   const createHere = (kind: 'file' | 'folder') => onCreate(createFolder(rows, focusKey, selected), kind)
-  const blankMenu = searching ? undefined : <NewEntryItems onCreate={(kind) => onCreate('', kind)} />
+  const blankMenu = searching ? undefined : <FolderItems onCreate={(kind) => onCreate('', kind)} onPaste={(sources) => onPaste('', sources)} />
+
+  /** The row an event happened on, unless it was in a text field (the search, a name typed): those keep their own copy and paste. */
+  const rowOf = (target: EventTarget): FileRow | null | undefined => {
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)) return undefined
+    const key = target instanceof Element ? target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined
+    return rows.find((r) => r.key === key && !r.draft) ?? null
+  }
+  // Mod+C / Mod+V are the Edit menu's roles: they reach the element with the keyboard as copy and paste events.
+  const copyRow = (e: ClipboardEvent<HTMLDivElement>) => {
+    const row = rowOf(e.target)
+    if (!row || row.deleted || editing?.path === row.key || !window.getSelection()?.isCollapsed) return
+    e.preventDefault()
+    onCopy(row.key)
+  }
+  const pasteHere = (e: ClipboardEvent<HTMLDivElement>) => {
+    const row = rowOf(e.target)
+    if (row === undefined || searching || editing || draft) return
+    const given = pastedFiles(e.clipboardData)
+    if (!given) return
+    e.preventDefault()
+    const folder = pasteFolder(rows, row?.key)
+    report(
+      given.then((files) => onPaste(folder, files.flatMap((file) => ('path' in file ? [file.path] : [])))),
+      'Could not paste'
+    )
+  }
 
   return (
-    <div ref={root} className="flex min-h-0 flex-1 flex-col">
+    // The room under the rows takes the keyboard when pressed, so Mod+V there pastes at the top.
+    <div ref={root} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none" onCopy={copyRow} onPaste={pasteHere}>
       <div className="flex shrink-0 items-center gap-0.5 pt-2 pr-1.5 pb-1 pl-2">
         <InputGroup className="mr-0.5 h-7 min-w-0 flex-1">
           <InputGroupAddon>

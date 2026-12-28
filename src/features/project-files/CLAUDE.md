@@ -7,7 +7,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
 ## Behaviour
 
 - The Files tab, its page and the unsaved edits: `renderer/CLAUDE.md`.
-- Right-click (`FileMenu`): Attach to chat, Rename, the paths, Show diff, Open in ▸, Show in the file manager, Delete.
+- Right-click (`FileMenu`): New file, New folder, Paste (a folder), Attach to chat, Rename, Copy, the paths, Show diff,
+  Open in ▸, Show in the file manager, Delete.
   Rows drag onto the composer (`PROJECT_FILE_DRAG_TYPE`, the path relative to the folder) and become a FileRef.
 - The list's search (`find`, `findProjectFiles`): the @ search's files and ranking, the session's folder only, no folders,
   at most 200; letters merely in order along a path only when nothing holds the query.
@@ -16,8 +17,8 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   repository's under its name; `.git`, `.renshi`, `.context`, `node_modules`, `.DS_Store` never offered. A folder's list
   is reused for 10 s. Ranked by `mentionRank` (shared/core/mentions.ts), then shorter paths, files
   before folders; a query ending in "/" lists that folder. 8 results.
-- A FileRef is single-use (swept when taken off unsent) but not chat-bound: a path is a path, so its pill pasted into
-  another chat stays a pill. Attaching the same path twice to one message gives the same ref. Its pill opens the file
+- A FileRef is single-use (swept when taken off unsent) but not chat-bound: its pill pasted into another chat stays a
+  pill. Attaching the same path twice to one message gives the same ref. Its pill opens the file
   in Files when it is inside the session's folder. The agent reads
   "File of the project: …" with its path (`fileRefPrompt`).
 
@@ -74,7 +75,7 @@ Files tab of the session workspace, the composer's @ search, and a file or folde
   `readText`, `write`, `addMedia`, `create`, `rename`, `trash`, `paste`, `copy`, `watch`, `keepUnsaved`, `unsaved`, `comments`, `addComment`,
   then `PageCommentCalls` (paths relative to the session's folder, refused when they leave it).
 - `main/SessionProjectFiles` (`session.projectFiles`), behind `ProjectFilesHost`: the ledger seen through `file-ref`
-  (`ProjectFilesLedger`; `folder`: where a new ref's `ref.json` goes), the
+  (`ProjectFilesLedger`; `folder`: a new ref's), the
   session's `cwd`, its project's app repository, `agentWorking`, the events, the session file's `fileComments` and `save`. Session hooks: `beforeSend`, `turnEnded`, `dispose`.
 - `main/edits.ts`, `main/watch.ts`, `main/disk.ts` (reading, versions, protection); `main/search.ts` (`searchProjectFiles`, `projectFileLabel`), `main/list.ts` (`listDir`, core's `runTool` from
   `main/platform/git.ts`), reading through features/files' `readFileContent` / `insideFolder`.

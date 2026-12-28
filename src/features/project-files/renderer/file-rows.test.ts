@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GitFileStatus } from '../../changes/shared'
 import type { DirEntry } from '../shared'
-import { createFolder, fileRows, foldersOf, parentOf, renamedSelection, underPath, withDraft, DRAFT_KEY, type FileRow } from './file-rows'
+import { createFolder, fileRows, pasteFolder, foldersOf, parentOf, renamedSelection, underPath, withDraft, DRAFT_KEY, type FileRow } from './file-rows'
 
 const file = (path: string): DirEntry => ({ name: path.split('/').at(-1)!, path, dir: false })
 const dir = (path: string): DirEntry => ({ ...file(path), dir: true })
@@ -109,5 +109,15 @@ describe('where the list\'s + makes a new entry', () => {
     expect(createFolder(rows, 'src/old', null)).toBe('src')
     expect(createFolder(rows, 'src/old/a.ts', null)).toBe('src')
     expect(createFolder(rows, null, 'src/old/a.ts')).toBe('src')
+  })
+
+  it('pastes into the folder row, beside a file, at the top with no row, never in a struck folder', () => {
+    expect(pasteFolder(rows, 'src')).toBe('src')
+    expect(pasteFolder(rows, 'src/cart.ts')).toBe('src')
+    expect(pasteFolder(rows, 'README.md')).toBe('')
+    expect(pasteFolder(rows, null)).toBe('')
+    expect(pasteFolder(rows, 'gone')).toBe('')
+    expect(pasteFolder(rows, 'src/old')).toBe('src')
+    expect(pasteFolder(rows, 'src/old/a.ts')).toBe('src')
   })
 })
