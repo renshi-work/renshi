@@ -3,8 +3,9 @@
 // and electron-builder.yml ships in Resources/apple-speech/.
 //
 // Runs before every `pnpm build` and `pnpm dev`: elsewhere than macOS it does nothing, and on a Mac whose SDK is older
-// than macOS 26 (no SpeechAnalyzer) it warns and skips, so the app simply has no Apple Speech. `--required` (the mac
-// packaging: `pnpm dist:mac`, release.yml) fails instead. Rebuilds only when the source is newer than the binary.
+// than macOS 26 (no SpeechAnalyzer) it warns and skips, so the app simply has no Apple Speech. `--required`
+// (release.yml) fails instead; any mac package without the helper stops in after-pack.cjs. Rebuilds only when the
+// source is newer than the binary.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
