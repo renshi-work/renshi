@@ -15,7 +15,7 @@ import { appsClient } from '../client'
 import { chatsClient, projectsClient, settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 import { ShareProblem } from './ShareProblem'
-import { fixPrompt, problemView, type ShareAction } from './share-lines'
+import { afterRecheck, fixPrompt, problemView, type ShareAction } from './share-lines'
 
 interface PublishProps {
   app: AppListing
@@ -88,17 +88,24 @@ function PublishForm({
   const blockedView = blocked && blocked.problem !== 'behind' ? problemView(blocked, 'publish') : null
   const signingIn = blockedView?.main === 'sign-in' || blockedView?.main === 'install-gh' || blockedView?.main === 'install-page'
 
-  // Back from GitHub's sign-in (or the GitHub CLI's install, then a sign-in): "What's new" again.
+  // Back from GitHub's sign-in: "What's new" again. Back from the GitHub CLI's install, still signed out: the sign-in.
   useEffect(() => {
-    if (!signingIn) return
+    if (!signingIn || blocked?.problem !== 'access') return
+    const error = blocked
     const again = () =>
-      void projectsClient.githubUser().then(
-        (login) => login && setProblem(null),
+      void appsClient.shareOwners().then(
+        (found) => {
+          const after = afterRecheck(undefined, found, error)
+          if (after.clear) return setProblem(null)
+          if (!after.cause) return
+          const { page: _page, ...rest } = error
+          setProblem({ ...rest, cause: after.cause })
+        },
         () => {}
       )
     window.addEventListener('focus', again)
     return () => window.removeEventListener('focus', again)
-  }, [signingIn])
+  }, [signingIn, blocked])
 
   useEffect(() => {
     let live = true

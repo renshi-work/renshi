@@ -122,6 +122,10 @@ function ShareContent({
       const after = afterRecheck(owners, found, problem)
       setOwners(found)
       if (after.fill && !('problem' in found)) fill(found)
+      if (after.cause && problem?.problem === 'access') {
+        const { page: _page, ...rest } = problem
+        setProblem({ ...rest, cause: after.cause })
+      }
       if (after.clear) {
         setProblem(null)
         requestAnimationFrame(() => submitRef.current?.focus())

@@ -160,6 +160,26 @@ describe('reading the account again', () => {
     expect(afterRecheck(owners, owners, { problem: 'access', cause: 'read-only' })).toEqual({ fill: false, clear: false })
   })
 
+  it('the GitHub CLI missing, then installed but signed out: the error becomes the sign-in', () => {
+    const missing = { problem: 'access', cause: 'gh-missing' }
+    // Share, on an existing repository: the owners were missing too.
+    expect(afterRecheck({ problem: 'missing' }, signedOut, missing)).toEqual({ fill: false, clear: false, cause: 'signed-out' })
+    expect(afterRecheck({ problem: 'missing' }, { problem: 'expired' }, missing)).toEqual({ fill: false, clear: false, cause: 'expired' })
+    // Still missing: nothing moves.
+    expect(afterRecheck({ problem: 'missing' }, { problem: 'missing' }, missing)).toEqual({ fill: false, clear: false })
+    // Then signed in: cleared.
+    expect(afterRecheck(signedOut, owners, { problem: 'access', cause: 'signed-out' })).toEqual({ fill: true, clear: true })
+  })
+
+  it('Publish, which keeps no owners: the same steps, from install to sign-in to "What’s new"', () => {
+    const missing = { problem: 'access', cause: 'gh-missing' }
+    const next = afterRecheck(undefined, signedOut, missing)
+    expect(next).toEqual({ fill: false, clear: false, cause: 'signed-out' })
+    expect(problemView(access({ cause: next.cause }), 'publish')).toMatchObject({ line: 'Sign in to GitHub to publish to acme/renshi-apps. Nothing was changed.', main: 'sign-in' })
+    expect(afterRecheck(undefined, owners, { problem: 'access', cause: 'signed-out' }).clear).toBe(true)
+    expect(afterRecheck(undefined, owners, { problem: 'access', cause: 'expired' }).clear).toBe(true)
+  })
+
   it('an offline error clears once the network is back', () => {
     expect(afterRecheck(owners, owners, { problem: 'offline' })).toEqual({ fill: false, clear: true })
     expect(afterRecheck(owners, offline, { problem: 'offline' })).toEqual({ fill: false, clear: false })

@@ -120,20 +120,23 @@ export function needsRecheck(owners: ShareOwnersState, error: { problem: string 
 
 /**
  * After the account was read again: `fill` the new repository (GitHub just became ready), `clear` the error (the
- * account appeared or changed, or the network came back). Nothing is ever shared by itself.
+ * account appeared or changed, or the network came back), or give the error its new `cause` (the GitHub CLI was
+ * missing, it is there now and signed out: the sign-in is next). Nothing is ever shared by itself.
  */
 export function afterRecheck(
   before: ShareOwnersState,
   after: AppShareOwners | AppGithubProblem,
   error: { problem: string; cause?: string } | null
-): { fill: boolean; clear: boolean } {
+): { fill: boolean; clear: boolean; cause?: 'signed-out' | 'expired' } {
   const was = ownersOf(before)?.login
   const now = ownersOf(after)?.login
   const fill = !!before && 'problem' in before && !!now
   const back = error?.problem === 'offline' && !('problem' in after && after.problem === 'offline')
   // A sign-in renewed for the same account fixes an expired one too.
   const signedIn = !!now && (now !== was || SIGN_IN_CAUSES.has(error?.cause ?? ''))
-  return { fill, clear: !!error && (signedIn || back) }
+  const clear = !!error && (signedIn || back)
+  const next = !clear && error?.cause === 'gh-missing' && 'problem' in after && (after.problem === 'signed-out' || after.problem === 'expired') ? after.problem : undefined
+  return { fill, clear, ...(next && { cause: next }) }
 }
 
 /** What "Fix with the agent" sends: the refusal, then the ask (on a line of its own after a list). */
