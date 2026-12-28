@@ -404,6 +404,28 @@ describe('removing, carefully', () => {
     expect(h.record(vault.id)).toBeUndefined()
   })
 
+  it('right after launch: an update survives the sweep of the last launch\'s leftover download', async () => {
+    // What a first install leaves (its folder, its record), found by a launch that has staged nothing yet.
+    const first = harness()
+    first.store.publish(vault, '1.0.0')
+    await first.installer.install((await first.installer.prepare('work', { kind: 'store', link: vault.id }))!.token)
+    const leftover = (folder: string) => join(folder, '.staging', 'from-the-last-launch')
+    const h = harness({
+      before: (folder) => {
+        mkdirSync(leftover(folder), { recursive: true })
+        writeFileSync(join(leftover(folder), 'manifest.json'), manifestOf('0.9.0'))
+        cpSync(join(first.folder, 'work'), join(folder, 'work'), { recursive: true })
+      }
+    })
+    h.host.apply({ type: 'extension.save', identity: 'work', extension: first.record(vault.id)! })
+    h.store.publish(vault, '1.1.0')
+    expect((await h.installer.checkUpdates('work')).get(vault.id)).not.toBeInstanceOf(Error)
+    expect(h.record(vault.id)).toMatchObject({ version: '1.1.0' })
+    expect(existsSync(leftover(h.folder))).toBe(false)
+    const staging = join(h.folder, '.staging')
+    expect(existsSync(staging) ? readdirSync(staging) : []).toEqual([])
+  })
+
   it('an update running when its identity is deleted puts no folder back', async () => {
     const h = harness()
     h.store.publish(vault, '1.0.0')
