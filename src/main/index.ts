@@ -1190,8 +1190,9 @@ app.whenReady().then(async () => {
   })
   if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
   // The dictate key's press and release, wherever the keyboard is (hold-to-talk needs the release: features/dictation).
+  // Only heard, never prevented: Chromium drops the release of a key whose press was kept from the page.
   const dictationKeys = createDictationKeys({ keys: SHORTCUTS.dictate.keys, mac: IS_MAC, send: (command) => events.system.command({ command }) })
-  app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (event, input) => dictationKeys.input(input) && event.preventDefault()))
+  app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => void dictationKeys.input(input)))
   app.on('browser-window-blur', () => dictationKeys.blur())
   installMenu(
     (command) => {
@@ -1200,6 +1201,8 @@ app.whenReady().then(async () => {
       const ours = appContents()
       const focused = webContents.getFocusedWebContents()
       const inPage = !!ours && !!focused && focused !== ours
+      // The Dictate item's key equivalent (macOS registers it anyway) after the key itself: keys.ts sent that one.
+      if (command.type === 'dictate' && dictationKeys.justPressed()) return
       // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
       if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
       // The focused page's selection, read here: the page has the keyboard. Nothing without one (or while its agent acts).

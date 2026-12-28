@@ -15,6 +15,9 @@ export interface KeyInput {
 
 type DictateCommand = Extract<AppCommand, { type: 'dictate' }>
 
+/** A menu toggle this soon after a press of the key comes from the key. */
+const JUST_PRESSED_MS = 500
+
 /** The modifier keys' names in `Input.key`, by the flag they set. */
 const MODIFIER_KEYS = { meta: 'Meta', control: 'Control', alt: 'Alt', shift: 'Shift' } as const
 type Modifier = keyof typeof MODIFIER_KEYS
@@ -38,10 +41,11 @@ function parse(keys: string, mac: boolean): { modifiers: Record<Modifier, boolea
 /**
  * The dictate key (`SHORTCUTS.dictate`) pressed and released, wherever the keyboard is: the window's document, a frame
  * in it, a browser's page. A menu accelerator only hears the press; hold-to-talk needs the release, so main watches every
- * contents' `before-input-event` and calls `input`: true when the key is the dictate key's (the caller prevents it: no
- * page and no menu item sees it). It sends `{ type: 'dictate', press: 'down' }` once per press (the key's repeats are
- * swallowed), then `up` with how long it was held: at the letter's release, or a modifier's (macOS sends no key-up for a
- * letter while ⌘ is down), or when the window loses the focus (`blur`). The renderer reads them by Settings → Voice's
+ * contents' `before-input-event` and calls `input`: true when the key is the dictate key's. The caller only listens:
+ * Chromium drops the release of a key whose press was prevented, and the Chat › Dictate item does not act on the key
+ * (`justPressed`). It sends `{ type: 'dictate', press: 'down' }` once per press (the key's repeats are not presses), then
+ * `up` with how long it was held: at the letter's release, or a modifier's (a release that never came for the letter),
+ * or when the window loses the focus (`blur`). The renderer reads them by Settings → Voice's
  * shortcut mode (features/dictation/renderer `createPressReader`). The key is matched by its physical key (`code`), so
  * a Cyrillic or Greek layout has it too; by the character typed when `code` is missing. A second press while one is
  * open (⌘⇧ held, D tapped again: its key-up never came) is a new `down`.
@@ -55,6 +59,9 @@ export function createDictationKeys({ keys, mac, send, now = Date.now }: {
   const shortcut = parse(keys, mac)
   const code = codeOf(shortcut.key)
   let downAt: number | null = null
+
+  /** When the last press went out, for `justPressed`. */
+  let pressedAt = -Infinity
 
   const isKey = (input: KeyInput) => (code && input.code ? input.code === code : input.key.toLowerCase() === shortcut.key)
   const matches = (input: KeyInput) => isKey(input) && (Object.keys(MODIFIER_KEYS) as Modifier[]).every((m) => input[m] === shortcut.modifiers[m])
@@ -72,6 +79,7 @@ export function createDictationKeys({ keys, mac, send, now = Date.now }: {
         // A repeat is the same press; a new press while one is open is one too (its release was never heard).
         if (!input.isAutoRepeat) {
           downAt = now()
+          pressedAt = downAt
           send({ type: 'dictate', press: 'down' })
         }
         return true
@@ -86,6 +94,8 @@ export function createDictationKeys({ keys, mac, send, now = Date.now }: {
       return false
     },
     /** The window lost the focus while the key was down: its release will never come. */
-    blur: release
+    blur: release,
+    /** A press went out just now: the menu item's key equivalent that follows it is the same press (macOS). */
+    justPressed: () => now() - pressedAt < JUST_PRESSED_MS
   }
 }

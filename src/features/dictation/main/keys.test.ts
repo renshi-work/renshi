@@ -98,4 +98,15 @@ describe('createDictationKeys', () => {
       { type: 'dictate', press: 'up', heldMs: 50 }
     ])
   })
+
+  it('justPressed: the menu item’s key equivalent right after a press is that press', () => {
+    const { keys, at } = setup()
+    expect(keys.justPressed()).toBe(false)
+    at(1000)
+    keys.input(key('keyDown', 'D', { code: 'KeyD', meta: true, shift: true }))
+    at(1200)
+    expect(keys.justPressed()).toBe(true)
+    at(1600)
+    expect(keys.justPressed()).toBe(false)
+  })
 })
