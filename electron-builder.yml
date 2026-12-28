@@ -91,8 +91,16 @@ mac:
   # does. Updates still find the old blockmap: electron-updater swaps the version in the URL's tag.
   artifactName: Renshi-${arch}-mac.${ext}
   hardenedRuntime: true
+  # Also the Apple Speech helper's (Resources/apple-speech/): signed with the app, hardened, these entitlements.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # Dictation's Apple Speech helper (macOS 26+), built by scripts/build-apple-speech.mjs in `pnpm build`; a universal
+  # binary, so both mac builds take the same file. scripts/after-pack.cjs stops a mac build without it. It needs no
+  # permission of its own: the renderer records the microphone, and SpeechAnalyzer asks for no speech recognition prompt.
+  extraResources:
+    - from: native/apple-speech/build
+      to: apple-speech
+      filter: [renshi-apple-speech]
   extendInfo:
     NSMicrophoneUsageDescription: Renshi uses the microphone when you dictate into a chat, and for pages you test in the built-in browser that ask for it.
     NSCameraUsageDescription: Pages you test in the built-in browser may ask for the camera.

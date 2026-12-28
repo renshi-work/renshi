@@ -58,3 +58,19 @@ canvas (https://claude.ai/artifact/KJsbWej2R1ZDFVUGW43V2K).
   keeps the packed arch's and fetches it when the runner has another's. No Windows arm64 build exists: the engine
   fails there with `engine-failed`. Windows needs the Visual C++ 2015–2022 redistributable ≥ 14.40 (older ones crash
   in `std::mutex` at backend init); the installer does not bring it yet.
+
+## Apple Speech (`main/engines/apple/`)
+
+- The helper: `native/apple-speech/main.swift`, `SpeechAnalyzer` + `SpeechTranscriber` (volatile and fast results),
+  `AssetInventory` for the speech pack. `scripts/build-apple-speech.mjs` builds it (universal, macOS 26 SDK) into
+  `native/apple-speech/build/` before `pnpm dev` / `pnpm build`; elsewhere, or with an older Xcode, it skips and Apple
+  Speech is unavailable. Packaged: `Resources/apple-speech/` (`electron-builder.yml`), required by
+  `scripts/after-pack.cjs` on macOS; release and CI select Xcode 26.
+- Protocol (`protocol.ts`): `status` prints one JSON line (locales, installed, system locale); `transcribe <locale>`
+  prints `locale`, `pack` progress, `ready`, `partial` (the whole tentative text), and after stdin's EOF `final`, or
+  `error`. stdin is raw 16 kHz mono float32 PCM; cancel = kill. One process per dictation (~0.15 s to `ready`).
+- `speech.ts` (`createAppleSpeech`, tested against `main/engines/apple/testing/fake-helper.mjs`): `start` resolves
+  once the helper listens (after the pack, shown in `status().pack`); `locale.ts` turns `fr` into `fr-BE` (the
+  system's) or `fr-FR`.
+- No permission of its own: the renderer has the microphone; SpeechAnalyzer asks for no speech recognition prompt
+  (tried as the child of a launched Electron app without `NSSpeechRecognitionUsageDescription`).
