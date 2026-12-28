@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { homeDir } from '../electron'
 import {
   type AppFilesResult,
+  type AppGithubProblem,
   type AppInstallStatus,
   type AppKeyChecks,
   type AppLinkResult,
@@ -26,8 +27,8 @@ import {
   USER_PUBLISHER
 } from '../../shared'
 import type { AppInstallation, AppSource } from '../../shared'
-import { isRecord, readJson, writeJsonAtomic } from '../../../../main/platform'
-import { gh, git, githubSlug, githubUser } from '../../../../main/platform/git'
+import { ghInstallHint, isRecord, readJson, writeJsonAtomic } from '../../../../main/platform'
+import { gh, git, githubSignIn, githubSlug, githubUser } from '../../../../main/platform/git'
 import { applySettingsAction, appsHost, getSettings } from '../host'
 import { buildApp as compileApp, iconData, manifestFile, readManifest, readStrictManifest } from '../build/compile'
 import { refreshConnector } from '../connector/connector'
@@ -774,14 +775,21 @@ function assertNoSecrets(files: Map<string, Buffer>) {
   }
 }
 
-export async function shareOwners(project?: string): Promise<AppShareOwners | null> {
-  if (!(await githubUser(true))) return null
-  const query = '{ viewer { login organizations(first: 100) { nodes { login viewerCanCreateRepositories } } } }'
-  const { login, organizations } = JSON.parse(await gh(['api', 'graphql', '-f', `query=${query}`, '--jq', '.data.viewer'], 15_000)) as {
-    login: string
-    organizations: { nodes: { login: string; viewerCanCreateRepositories: boolean }[] }
+export async function shareOwners(project?: string): Promise<AppShareOwners | AppGithubProblem> {
+  const signedIn = await githubSignIn(true)
+  if ('problem' in signedIn) return signedIn.problem === 'missing' && ghInstallHint().startsWith('see') ? { problem: 'missing', page: 'https://cli.github.com' } : { problem: signedIn.problem }
+  const { login } = signedIn
+  let owners = [login]
+  try {
+    const query = '{ viewer { organizations(first: 100) { nodes { login viewerCanCreateRepositories } } } }'
+    const { organizations } = JSON.parse(await gh(['api', 'graphql', '-f', `query=${query}`, '--jq', '.data.viewer'], 15_000)) as {
+      organizations: { nodes: { login: string; viewerCanCreateRepositories: boolean }[] }
+    }
+    owners = [login, ...organizations.nodes.filter((o) => o.viewerCanCreateRepositories).map((o) => o.login)]
+  } catch (err) {
+    // GitHub will not list the organizations (a sign-in without read:org): the account alone.
+    console.warn('GitHub organizations:', err)
   }
-  const owners = [login, ...organizations.nodes.filter((o) => o.viewerCanCreateRepositories).map((o) => o.login)]
   const here = project && (await githubSlug(project))?.split('/')[0].toLowerCase()
   return { login, owners, owner: owners.find((o) => o.toLowerCase() === here) ?? login }
 }

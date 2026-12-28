@@ -730,7 +730,7 @@ export type AppRepositoryProblem = { problem: 'offline' } | { problem: 'access';
 /** What a link holds (Add from link, as it is pasted). */
 export type AppLinkResult = { name: string; apps: Pick<AppListing, 'id' | 'manifest' | 'icon'>[] } | { problem: 'none' } | AppRepositoryProblem
 
-/** Where a first shared repository may go: the user's account and the organizations they may create one in; null when not signed in to GitHub. */
+/** Where a first shared repository may go: the user's account and the organizations they may create one in. */
 export interface AppShareOwners {
   /** The account signed in to the GitHub CLI. */
   login: string
@@ -738,6 +738,12 @@ export interface AppShareOwners {
   /** The current project's organization when it is one of them, else the account. */
   owner: string
 }
+
+/**
+ * Why there are no owners: the GitHub CLI is missing (`page`: its install page, where Renshi cannot install it), signed
+ * out, its sign-in expired, or no network.
+ */
+export type AppGithubProblem = { problem: 'missing'; page?: string } | { problem: 'signed-out' | 'expired' | 'offline' }
 
 export type AppShareTarget = { kind: 'new'; owner: string; name: string; visibility: 'private' | 'public' } | { kind: 'existing'; address: string; /** The user knows anyone can read it. */ public?: boolean }
 

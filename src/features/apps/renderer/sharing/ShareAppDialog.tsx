@@ -68,8 +68,9 @@ function ShareContent({ app, name, busy, onBusy, onClose }: { app: AppListing; n
     appsClient.shareOwners(project).then(
       (found) => {
         if (!live) return
+        if ('problem' in found) return setOwners(null)
         setOwners(found)
-        if (found) setFresh((f) => ({ ...f, owner: found.owner }))
+        setFresh((f) => ({ ...f, owner: found.owner }))
       },
       () => live && setOwners(null)
     )
