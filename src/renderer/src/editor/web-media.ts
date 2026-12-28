@@ -7,8 +7,8 @@ import { mediaLook, type ResolveSrc } from './media-view'
 import { webLinks } from './note-links'
 
 /*
- * Media a document names by a web address. It never loads from there: it shows as a link until the user has it saved
- * beside the document, and the address is then the copy's wherever it stood.
+ * Media a document names by a web address. It never loads from there: it shows as a link until it is saved beside the
+ * document (a paste's at once, others on the user's click), and the address is then the copy's wherever it stood.
  */
 
 /** A picture, video or sound of the web, where a document names it. */
@@ -104,5 +104,16 @@ export function swapPictureTr(state: EditorState, from: string, to: string): Tra
   state.doc.descendants((node, pos) => {
     if (node.type.name === 'image' && ((node.attrs.src as string | null) ?? '').trim() === from) tr.setNodeMarkup(pos, null, { ...node.attrs, src: to, raw: null }, node.marks)
   })
+  return tr.docChanged ? tr.setMeta('addToHistory', false) : null
+}
+
+/** Every picture written `src` taken out (a pasted picture that could not be copied); not a step of undo of its own. Null when none is. */
+export function withoutPictureTr(state: EditorState, src: string): Transaction | null {
+  const tr = state.tr
+  const found: { from: number; to: number }[] = []
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === 'image' && ((node.attrs.src as string | null) ?? '').trim() === src) found.push({ from: pos, to: pos + node.nodeSize })
+  })
+  for (const { from, to } of found.reverse()) tr.delete(from, to)
   return tr.docChanged ? tr.setMeta('addToHistory', false) : null
 }

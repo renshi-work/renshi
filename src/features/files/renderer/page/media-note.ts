@@ -1,16 +1,16 @@
-import type { WebMedia } from '@/editor'
+import type { PasteBrought, WebMedia } from '@/editor'
 import type { MediaKind } from '../../../../shared/core/media'
 
 /*
- * The one-line bar about a document's media, apart from the strip of its state: what a paste left on the web, with the
- * offer to save it here, and what could not be added. Words only; MediaBar draws it.
+ * The one-line bar about a document's media, apart from the strip of its state: a paste's pictures being copied, what it
+ * left on the web, with the offer to save it here, and what could not be added. Words only; MediaBar draws it.
  */
 
 export interface MediaNote {
   /** Why files were not added or saved, in words. */
   refused: string | null
-  /** What the last paste brought that does not show. */
-  offer: { web: WebMedia[]; lost: number } | null
+  /** What the last paste brought: its pictures being copied, and those that do not show. */
+  offer: PasteBrought | null
   /** On their way from the web. */
   saving: WebMedia[]
 }
@@ -59,15 +59,23 @@ export interface MediaMessage {
   save?: { web: WebMedia[]; label: string }
 }
 
+/** Another page's pictures that only it can show (an email's, in a browser): copied with text, they never come. */
+const LOST = (count: number) =>
+  count === 1
+    ? '1 picture could not be pasted: only the page it was copied from can show it. Copy it by itself to add it.'
+    : `${count} pictures could not be pasted: only the page they were copied from can show them. Copy each one by itself to add it.`
+
 /** What the bar says, one message at a time; `named` are the addresses the document still names. */
 export function mediaMessage({ refused, offer, saving }: MediaNote, named: ReadonlySet<string>): MediaMessage | null {
   if (saving.length) return { tone: 'busy', words: `Saving ${saving.length === 1 ? 'the' : saving.length} ${nounFor(saving)} here…` }
   if (refused) return { tone: 'refused', words: refused }
   if (!offer) return null
+  if (offer.adding) return { tone: 'busy', words: `Adding ${offer.adding === 1 ? 'the picture' : `${offer.adding} pictures`} here…` }
   const web = offer.web.filter((m) => named.has(m.href))
   const words: string[] = []
+  if (offer.refused?.length) words.push(because(offer.refused, 'pictures could not be added.'))
   if (web.length) words.push(`${web.length} ${nounFor(web)} here ${web.length === 1 ? 'is on the web, so it shows as a link.' : 'are on the web, so they show as links.'}`)
-  if (offer.lost) words.push(offer.lost === 1 ? '1 picture could not be pasted. Copy it by itself to add it.' : `${offer.lost} pictures could not be pasted. Copy each one by itself to add it.`)
+  if (offer.lost) words.push(LOST(offer.lost))
   if (!words.length) return null
   return { tone: 'offer', words: words.join(' '), ...(web.length && { save: { web, label: `Save ${nounFor(web)} here` } }) }
 }

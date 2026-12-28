@@ -12,7 +12,7 @@ import { NoteBubbleMenu, type BubbleSlots } from './NoteBubbleMenu'
 import { NoteMentionMenu } from './NoteMentionMenu'
 import { NoteLinkCard } from './NoteLinkCard'
 import { NoteLinks } from './note-links'
-import { MediaPaste, settleMedia, type NoteMedia } from './media-paste'
+import { MediaPaste, pastingGate, settleMedia, type NoteMedia } from './media-paste'
 import { NoteSlashMenu } from './NoteSlashMenu'
 import { NoteTableControls } from './NoteTableControls'
 import { isEmailMode, noteBlocks, type NoteMode } from './note-schema'
@@ -169,6 +169,9 @@ export function NoteEditor({
   const [latestAsk] = useState(() => createLatest(ask))
   const [asker] = useState(() => createLatest<AskController | null>(null))
   const [bubbleKey] = useState(() => new PluginKey('noteBubbleMenu'))
+  // The pictures of a paste being copied show "Adding…" (`pastingGate`), read once as `imageSrc` is.
+  const [pasting] = useState(() => new Set<string>())
+  const [gate] = useState(() => imageSrc && pastingGate(pasting, imageSrc))
   useEffect(() => {
     callbacks.current = { onChange, onComment, onReady }
     latestMentions.set(mentions)
@@ -179,11 +182,11 @@ export function NoteEditor({
   const made = useEditor(
     {
       extensions: [
-        ...noteBlocks(contentType, imageSrc, mode),
+        ...noteBlocks(contentType, gate, mode),
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode, noteMode: mode }),
         FindHighlights,
-        ...(imageSrc ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: imageSrc })] : []),
+        ...(gate ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: gate, pasting })] : []),
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),
         ...(mail ? [PlainPaste] : []),

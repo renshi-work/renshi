@@ -6,8 +6,9 @@ import type { AddedMedia, MediaToAdd } from '../../../features/files/shared'
 import { errorMessage } from '@/lib/errors'
 import { addingKey, followAdding, insertMediaTr, landingOf, selectedOver, spotAt, type Adding, type AddingAction } from './media-insert'
 import { attributes } from './markdown-media'
-import type { ResolveSrc } from './media-view'
-import { broughtMedia, showSavedTr, webMedia, type WebMedia } from './web-media'
+import { ADDING_SRC, showFoundMedia, type ResolveSrc } from './media-view'
+import { pastedPictures, type PastedPictures } from './pasted-pictures'
+import { broughtMedia, showSavedTr, swapPictureTr, webMedia, withoutPictureTr, type WebMedia } from './web-media'
 
 /*
  * Pictures, videos and sounds pasted or dropped into a document: its owner copies each file beside it, a placeholder
@@ -31,10 +32,25 @@ export interface NoteMedia {
   add: (media: MediaToAdd) => Promise<AddedMedia>
   /** Files that were not added, and why. */
   onRefused: (reasons: string[]) => void
-  /** A paste brought addresses of media of the web (they show as links), or pictures that can never show here (`lost`). */
-  onBrought: (brought: { web: WebMedia[]; lost: number }) => void
+  /**
+   * A paste brought addresses of media of the web (they show as links), or pictures that can never show here (`lost`).
+   * With `keepsPasted`: told first while its pictures are being copied (`adding`), then once they are, with the reasons
+   * of those that could not be (`refused`).
+   */
+  onBrought: (brought: PasteBrought) => void
+  /** The pictures a paste's markup names (`data:`, `file:`, the web's) are copied beside the document right away. */
+  keepsPasted?: boolean
   /** "Save image here" on a link's card: the owner calls `saveWebMedia`. */
   onSave: (web: WebMedia[]) => void
+}
+
+/** What a paste brought that the owner hears of (`NoteMedia.onBrought`). */
+export interface PasteBrought {
+  web: WebMedia[]
+  lost: number
+  /** Pictures of the paste still being copied. */
+  adding?: number
+  refused?: string[]
 }
 
 // ---- what can wait for the page to be editable ------------------------------------------------
@@ -159,6 +175,58 @@ const isSpacer = (tag: string) => /^\s*data:.{0,250}$/is.test(attributes(tag).ge
 export const withoutLost = (html: string) => html.replace(IMG, (tag) => (isLost(tag) ? '' : tag))
 export const lostPictures = (html: string) => (html.match(IMG) ?? []).filter((tag) => isLost(tag) && !isSpacer(tag)).length
 
+/** A paste's pictures being copied, by the address the document writes them with meanwhile: the gate shows "Adding…". */
+export const pastingGate =
+  (pasting: ReadonlySet<string>, resolveSrc: ResolveSrc): ResolveSrc =>
+  (src) =>
+    pasting.has(src.trim()) ? ADDING_SRC : resolveSrc(src)
+
+let lastToken = 0
+/** The address a pasted picture whose bytes are not in a file of its own is written with until its copy is there. */
+const pastingToken = () => `renshi-pasting:${++lastToken}`
+
+/**
+ * Copies the pictures a paste just put in (`pastedPictures`), a few at once, each shown in its place once copied (no
+ * step of undo of its own). One of the web that fails stays a link, which offers it again; any other is taken out.
+ */
+async function keepPasted(view: EditorView, owner: NoteMedia, { adding, lost }: PastedPictures, linked: WebMedia[], pasting: Set<string>, redraw: () => void, resolveSrc: ResolveSrc) {
+  owner.onBrought({ web: [], lost, adding: adding.length })
+  const refused: string[] = []
+  const failed = new Set<string>()
+  const left = adding.values()
+  const keepNext = async () => {
+    for (const { src, media, web } of left) {
+      if (view.isDestroyed) return
+      try {
+        const copy = (await owner.add(media)).src
+        whenEditable(view, () => {
+          const tr = swapPictureTr(view.state, src, copy)
+          pasting.delete(src)
+          if (tr) view.dispatch(tr)
+        })
+      } catch (err) {
+        refused.push(errorMessage(err))
+        if (web) {
+          failed.add(src)
+          pasting.delete(src)
+          redraw()
+        } else {
+          whenEditable(view, () => {
+            const tr = withoutPictureTr(view.state, src)
+            pasting.delete(src)
+            if (tr) view.dispatch(tr)
+          })
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, keepNext))
+  if (view.isDestroyed) return
+  const web = new Map(linked.map((m) => [m.href, m]))
+  for (const m of webMedia(view.state.doc, resolveSrc)) if (failed.has(m.href) && !web.has(m.href)) web.set(m.href, m)
+  owner.onBrought({ web: [...web.values()], lost, refused })
+}
+
 /** Downloads asked for at once: a site that never answers holds up one of them. */
 const AT_ONCE = 4
 
@@ -195,7 +263,10 @@ export async function saveWebMedia(editor: Editor, addresses: readonly string[],
 export interface MediaPasteOptions {
   /** The owner's, asked at each use; none: pastes and drops are ProseMirror's. */
   media: () => NoteMedia | undefined
+  /** The gate, `pastingGate` around the owner's. */
   resolveSrc: ResolveSrc
+  /** The addresses of the pictures of a paste being copied, which the gate shows as "Adding…" (`pastingGate`). */
+  pasting: Set<string>
 }
 
 export const MediaPaste = Extension.create<MediaPasteOptions>({
@@ -203,21 +274,35 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
   priority: 1000,
 
   addOptions() {
-    return { media: () => undefined, resolveSrc: (src) => src }
+    return { media: () => undefined, resolveSrc: (src) => src, pasting: new Set() }
   },
 
   addProseMirrorPlugins() {
-    const { media, resolveSrc } = this.options
+    const { media, resolveSrc, pasting } = this.options
+    const editor = this.editor as Editor | undefined
+    /** Media waiting for an address are drawn again: a web picture not copied shows as a link. */
+    const redraw = () => editor && showFoundMedia(editor)
     /** mod+shift+V was pressed: the paste to come is of plain text. */
     let plain = false
+    /** The pictures of the markup ProseMirror read for the paste or drop being handled (`transformPastedHTML`). */
+    let pending: PastedPictures | null = null
+    const takePending = () => {
+      const taken = pending
+      pending = null
+      return taken
+    }
+    const forget = (pictures: PastedPictures | null) => {
+      for (const { src } of pictures?.adding ?? []) pasting.delete(src)
+    }
 
-    /** Tells what ProseMirror's own paste or drop, about to happen, brings. */
-    const tellBrought = (view: EditorView, owner: NoteMedia, lost: number) => {
+    /** Tells what ProseMirror's own paste or drop, about to happen, brings; copies its pictures when the owner keeps them. */
+    const tellBrought = (view: EditorView, owner: NoteMedia, lost: number, pictures: PastedPictures | null) => {
       const before = webMedia(view.state.doc, resolveSrc)
       queueMicrotask(() => {
-        if (view.isDestroyed) return
+        if (view.isDestroyed) return forget(pictures)
         const web = broughtMedia(before, webMedia(view.state.doc, resolveSrc))
-        if (web.length || lost) owner.onBrought({ web, lost })
+        if (pictures && (pictures.adding.length || pictures.lost)) void keepPasted(view, owner, pictures, web, pasting, redraw, resolveSrc)
+        else if (web.length || lost) owner.onBrought({ web, lost })
       })
     }
 
@@ -227,7 +312,15 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
         state: { init: () => [], apply: (tr, adding) => followAdding(adding, tr) },
         props: {
           decorations: addingDecorations,
-          transformPastedHTML: (html) => (media() ? withoutLost(html) : html),
+          transformPastedHTML: (html) => {
+            const owner = media()
+            if (!owner) return html
+            if (!owner.keepsPasted) return withoutLost(html)
+            forget(takePending())
+            pending = pastedPictures(html, pastingToken)
+            for (const { src } of pending.adding) pasting.add(src)
+            return pending.html
+          },
           handleDOMEvents: {
             keydown: (_, e) => {
               plain = e.shiftKey && e.key.toLowerCase() === 'v'
@@ -242,29 +335,33 @@ export const MediaPaste = Extension.create<MediaPasteOptions>({
             const owner = media()
             const asText = plain
             plain = false
-            if (!owner || !event.clipboardData) return false
+            const pictures = takePending()
+            if (!owner || !event.clipboardData) return (forget(pictures), false)
             const given = asText ? null : owner.read(event.clipboardData, 'paste')
             if (given) {
+              forget(pictures)
               addMediaAtCaret(view, owner, given)
               return true
             }
             const inCode = view.state.selection.$from.parent.type.spec.code
-            tellBrought(view, owner, asText || inCode ? 0 : lostPictures(event.clipboardData.getData('text/html')))
+            tellBrought(view, owner, asText || inCode || owner.keepsPasted ? 0 : lostPictures(event.clipboardData.getData('text/html')), pictures)
             return false
           },
           handleDrop: (view, event, _slice, moved) => {
             const owner = media()
+            const pictures = takePending()
             // What is dragged out of this text goes where ProseMirror puts it: Chromium makes a file of a dragged picture.
-            if (!owner || !event.dataTransfer || moved || view.dragging) return false
+            if (!owner || !event.dataTransfer || moved || view.dragging) return (forget(pictures), false)
             const given = owner.read(event.dataTransfer, 'drop')
             if (given) {
+              forget(pictures)
               const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.doc.content.size
               view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at))))
               view.focus()
               void addGiven(view, owner, given, { ...spotAt(view.state.doc, at), over: null }, false)
               return true
             }
-            tellBrought(view, owner, lostPictures(event.dataTransfer.getData('text/html')))
+            tellBrought(view, owner, owner.keepsPasted ? 0 : lostPictures(event.dataTransfer.getData('text/html')), pictures)
             return false
           }
         }

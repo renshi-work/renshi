@@ -24,9 +24,23 @@ describe('the bar about media', () => {
     expect(said(dismissed(note))).toBeNull()
   })
 
-  it('says what could not be pasted', () => {
-    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 1 }))).toEqual(['1 picture could not be pasted. Copy it by itself to add it.'])
-    expect(said(pasteBrought(NO_NOTE, { web: [a], lost: 2 }))).toEqual(['1 image here is on the web, so it shows as a link. 2 pictures could not be pasted. Copy each one by itself to add it.', 'Save image here'])
+  it('says what could not be pasted, and why', () => {
+    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 1 }))).toEqual(['1 picture could not be pasted: only the page it was copied from can show it. Copy it by itself to add it.'])
+    expect(said(pasteBrought(NO_NOTE, { web: [a], lost: 2 }))).toEqual([
+      '1 image here is on the web, so it shows as a link. 2 pictures could not be pasted: only the page they were copied from can show them. Copy each one by itself to add it.',
+      'Save image here'
+    ])
+  })
+
+  it("a paste's pictures being copied, then why some did not come", () => {
+    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 2, adding: 3 }))).toEqual(['Adding 3 pictures here…'])
+    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 0, adding: 1 }))).toEqual(['Adding the picture here…'])
+    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 0, refused: [] }))).toBeNull()
+    expect(said(pasteBrought(NO_NOTE, { web: [a], lost: 1, refused: ['x.io answered 403.'] }))).toEqual([
+      'x.io answered 403. 1 image here is on the web, so it shows as a link. 1 picture could not be pasted: only the page it was copied from can show it. Copy it by itself to add it.',
+      'Save image here'
+    ])
+    expect(said(pasteBrought(NO_NOTE, { web: [], lost: 0, refused: ['clip_image001.png is no longer there.', 'No.'] }))).toEqual(['2 pictures could not be added. clip_image001.png is no longer there.'])
   })
 
   it('saving, then why some stay links', () => {

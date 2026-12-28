@@ -11,7 +11,7 @@ Comments panel. It never knows its tab: what a tab leaves out of the props is no
 app uses `FileHeader` alone.
 
 - `addMedia` (the owner's, for an editable document) turns on pasting and dropping media: `given-files.ts` reads what was
-  given, `MediaBar` says what could not be added and offers to save web images here (its words: `media-note.ts`).
+  given, a paste's pictures are copied at once (`keepsPasted`), `MediaBar` says what was not (`media-note.ts`).
 - Views: markdown in the rich editor (`DocumentView`) or its source, CSV as a table or its source, any other text in
   `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
