@@ -26,9 +26,10 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 }
 ```
 
-- The app runs at 1440×900 with fake agent CLIs (`fake-agent.cjs`, first on the PATH and set as Settings → executables):
-  Claude Code, Codex and Copilot answer any message with one canned reply, DeepSeek fails it. Nothing reaches a real
-  agent.
+- The app runs at 1440×900 (on the kit's own Xvfb drawn at 2x: screenshots of 2880×1800, as on a Retina Mac; it notes
+  when Inter, the closest font to macOS's, is not installed) with fake agent CLIs (`fake-agent.cjs`, first on the PATH
+  and set as Settings → executables): Claude Code, Codex and Copilot answer any message with one canned reply, DeepSeek
+  fails it. Nothing reaches a real agent.
 - `prompts()`: the messages Claude Code and Codex were sent so far, oldest first, `{ agent, text, systemAppend? }`: the text
   as the agent got it, Catch-up notes and briefing included, and what its process was given after Claude Code's own system
   prompt. `try-examples/context-knows.cjs` reads them (an agent told of a settings change).
