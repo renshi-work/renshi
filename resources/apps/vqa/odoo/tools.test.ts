@@ -17,11 +17,14 @@ interface Asked {
   kwargs?: Record<string, any>
 }
 
-const KNOWN: Record<'17' | '18' | '19' | '19.1', Known> = {
+const KNOWN: Record<'17' | '18' | '19' | '19.1' | '19.3' | 'hidden', Known> = {
   '17': { generation: 'jsonrpc', version: '17.0', major: 17, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false },
   '18': { generation: 'jsonrpc', version: '18.0', major: 18, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false },
   '19': { generation: 'json2', version: '19.0', major: 19, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false },
-  '19.1': { generation: 'json2', version: 'saas~19.1', major: 19, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false }
+  '19.1': { generation: 'json2', version: 'saas~19.1', major: 19, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false },
+  '19.3': { generation: 'json2', version: 'saas~19.3', major: 19, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false },
+  // A proxy hid the version: JSON-2 answered, so 19 at least.
+  hidden: { generation: 'json2', version: '19', major: 19, uid: 2, partnerId: 3, name: 'Ann', companyIds: [1], inbox: false }
 }
 
 const TASK_FIELDS = {
@@ -58,7 +61,8 @@ function fakeOdoo(version: keyof typeof KNOWN, answers: Record<string, Answer> =
     if (json2) {
       const a = { model: json2[1], method: json2[2], named: body }
       asked.push(a)
-      return new Response(JSON.stringify(answer(a)))
+      const out = answer(a)
+      return out instanceof Response ? out : new Response(JSON.stringify(out))
     }
     const [, , , model, method, args, kwargs] = body.params.args
     const a = { model, method, args, kwargs }
@@ -355,6 +359,41 @@ describe('the project tools', () => {
     expect(answer.text).not.toContain('## Latest comments')
     expect(answer.open).toEqual({ label: 'Show in Odoo Project', path: '/tasks/12' })
     expect(tools.read_task.untrusted).toBe(true)
+  })
+})
+
+describe('tracked changes in the chatter', () => {
+  const TRACKED = {
+    'project.task/web_read': [{ ...TASK_ROW, child_ids: [], depend_on_ids: [], message_partner_ids: [], allow_timesheets: false }],
+    'mail.activity/search_read': [],
+    'mail.message.subtype/read': [{ id: 2, internal: false, name: 'Stage Changed' }],
+    'res.partner/read': [{ id: 9, name: 'Bob', partner_share: false, parent_id: false, user_ids: [4] }],
+    'project.task.type/search_read': STAGES
+  }
+  const created = { id: 40, body: '', author_id: [9, 'Bob'], date: '2026-12-19 09:00:00', message_type: 'notification', subtype_id: [2, 'Stage Changed'], partner_ids: [], attachment_ids: [], mail_activity_type_id: false }
+
+  it('from saas~19.3, are read in the body of a tracking message, by any key', async () => {
+    const { tools, context, asked } = fakeOdoo('19.3', {
+      ...TRACKED,
+      'mail.message/search_read': [
+        { ...created, id: 41, message_type: 'tracking', body: '<div>New → <b>Review</b> <i>(Stage)</i><br>None → <b>Ann, Bob</b> <i>(Assignees)</i><br><em>Acme: </em>R&amp;D → <b>None</b> <i>(Team)</i></div>' },
+        created
+      ]
+    })
+    const answer = await tools.read_task.forAgent!(await tools.read_task.run({ id: 12 }, context))
+    expect(answer.text).toContain('Bob moved this from New to Review. Bob set the assignees to Ann, Bob. Bob removed the team')
+    expect(asked.some((a) => a.model === 'mail.message' && a.method === 'read')).toBe(false)
+    expect(asked.some((a) => a.model === 'mail.tracking.value')).toBe(false)
+  })
+
+  it('on a 19.3 whose version is hidden, after Odoo says the field is gone', async () => {
+    const { tools, context } = fakeOdoo('hidden', {
+      ...TRACKED,
+      'mail.message/search_read': [{ ...created, id: 41, message_type: 'tracking', body: '<div>New → <b>Review</b> <i>(Stage)</i></div>' }, created],
+      'mail.message/read': () => new Response(JSON.stringify({ name: 'builtins.ValueError', message: "Invalid field 'tracking_value_ids' on 'mail.message'" }), { status: 422 })
+    })
+    const answer = await tools.read_task.forAgent!(await tools.read_task.run({ id: 12 }, context))
+    expect(answer.text).toContain('Bob moved this from New to Review')
   })
 })
 

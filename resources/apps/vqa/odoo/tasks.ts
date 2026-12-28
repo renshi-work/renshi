@@ -1,4 +1,4 @@
-import { toActivity, type RawMessage, type RawTracking } from './activity'
+import { toActivity, trackingsInBody, type RawMessage, type RawTracking } from './activity'
 import type { Client, Known } from './client'
 import { all, any, ODOO_STATE, OPEN, queryDomain, toState, type Asker, type Domain } from './domain'
 import { bucketOf, byDeadline, DEADLINES, mergeStages } from './listing'
@@ -91,6 +91,12 @@ const ref = (v: any): Ref | null => (v && typeof v === 'object' && v.id ? { id: 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 /** An empty HTML field: Odoo keeps `<p><br></p>` and the like. */
 const emptyHtml = (html: string) => !html.replace(/<[^>]*>|&nbsp;|\s/g, '')
+
+/** saas~19.3 and later write a message's tracked changes in its body (`server_version` "saas~19.3", "20.0"). */
+export function bodyTracks(version: string, major: number): boolean {
+  const minor = Number(/\d+\.(\d+)/.exec(version)?.[1] ?? 0)
+  return major > 19 || (major === 19 && minor >= 3)
+}
 
 function toUser(u: any): User {
   return { id: u.id, name: String(u.display_name ?? ''), partnerId: typeof u.partner_id === 'object' && u.partner_id ? u.partner_id.id : Number(u.partner_id) || 0 }
@@ -408,7 +414,7 @@ export function odooTasks(client: Client) {
     const attachmentIds = page.flatMap((m) => m.attachment_ids ?? [])
     const [subtypes, trackings, attachments, authors] = await Promise.all([
       subtypeIds.length ? call('mail.message.subtype', 'read', { ids: subtypeIds, fields: ['internal', 'name'] }) : [],
-      trackingsOf(page.filter((m) => m.message_type === 'notification' && !m.mail_activity_type_id).map((m) => m.id)),
+      trackingsOf(page),
       attachmentIds.length ? call('ir.attachment', 'read', { ids: attachmentIds, fields: ['name', 'mimetype'] }).catch(() => []) : [],
       partners(page.flatMap((m) => (m.author_id ? [m.author_id[0]] : [])))
     ])
@@ -425,16 +431,26 @@ export function odooTasks(client: Client) {
 
   /** Whether this key may read tracked values directly (an administrator's), found once. */
   let trackingReadable: boolean | undefined
+  /** Whether this Odoo writes tracked changes in the message's body (saas~19.3 and later), found once. */
+  let trackingInBody: boolean | undefined
 
   /**
    * The tracked changes of these messages, by message. Odoo 17: `message_format` gives them to anyone who may read the
-   * task. 18 and 19: `mail.tracking.value` for an administrator; undefined for anyone else (not readable).
+   * task. 18 to 19.2: `mail.tracking.value` for an administrator; undefined for anyone else (not readable). From
+   * saas~19.3: the body of each `tracking` message, for anyone.
    */
-  async function trackingsOf(ids: number[]): Promise<Map<number, RawTracking[]> | undefined> {
+  async function trackingsOf(page: RawMessage[]): Promise<Map<number, RawTracking[]> | undefined> {
     const out = new Map<number, RawTracking[]>()
-    if (!ids.length) return out
     const [known, fields] = await Promise.all([who(), taskFields()])
     const byLabel = new Map(Object.entries(fields).map(([name, f]) => [f.string, name]))
+    trackingInBody ??= bodyTracks(known.version, known.major)
+    if (trackingInBody) {
+      for (const m of page)
+        if (m.message_type === 'tracking' && typeof m.body === 'string') out.set(m.id, trackingsInBody(m.body).map((t) => ({ ...t, field: byLabel.get(t.label) })))
+      return out
+    }
+    const ids = page.filter((m) => m.message_type === 'notification' && !m.mail_activity_type_id).map((m) => m.id)
+    if (!ids.length) return out
     const value = (v: unknown) => (v === false || v === null || v === undefined || v === '' ? undefined : String(v))
     if (known.major < 18) {
       const formatted: any[] = await call('mail.message', 'message_format', { ids })
@@ -473,6 +489,11 @@ export function odooTasks(client: Client) {
       }
       return out
     } catch (err) {
+      // A version hidden by a proxy: 19.3's `mail.message` has no `tracking_value_ids` ("Invalid field").
+      if (err instanceof OdooError && err.said.some((s) => s.includes('tracking_value_ids'))) {
+        trackingInBody = true
+        return trackingsOf(page)
+      }
       if (!(err instanceof OdooError && err.kind === 'missing')) throw err
       trackingReadable = false
       return undefined
