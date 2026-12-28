@@ -7,16 +7,16 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 
 ## A session's browsers (`session-browsers.ts`)
 
-- A browser opens on the given URL or the environment's; one an agent opens becomes its chat's current one.
-  Names: unique per session.
-- `setDriver` gives a browser to a chat or takes it back; refused while the driver's agent acts in it.
+- A browser opens on the given URL or the environment's; one an agent opens is its chat's current one.
+  Names are unique.
+- `setDriver` gives a browser to a chat or takes it back; refused while its driver's agent acts.
 - `openLink` (a chat link opened on Private or an identity): a tab in a browser of that kind no chat drives, the one shown
   last first, else a new one. A driven one is passed over, idle too: its agent would see the page.
 - On load: Private browsers are dropped (their storage was in memory), an identity browser goes with its identity, a
   legacy browser lives only while its chat is open; each open chat with a `browserPartition` gets its legacy browser
   back (labelled Private, driven and opened by it), also when reopened.
 - Closing a chat closes the browsers its agent opened (a legacy one keeps its storage), gives the handed-over ones
-  back. Closing a legacy browser by hand clears its partition and the chat's `browserPartition`.
+  back. Closing a legacy browser by hand clears its partition and `browserPartition`. A dropped draft's: `discard`.
 
 ## A chat's side (`chat-browsers.ts`)
 

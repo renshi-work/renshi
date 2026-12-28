@@ -61,8 +61,11 @@ const MESSAGE = 'message.json'
 const messageFile = (id: string) => join(draftFilesDir(id), MESSAGE)
 const isSentMessage = (v: unknown) => isRecord(v) && v.version === 1 && isRecord(v.meta) && Array.isArray(v.meta.chats) && Array.isArray(v.parts) && Array.isArray(v.attachables)
 
-/** The records the features write in an Attachable's folder, holding the same data (its paths included). */
-const RECORDS = ['upload.json', 'ref.json', 'item.json']
+/**
+ * The records the features write in an Attachable's folder, holding the same data (its paths included): the agent is
+ * pointed at them ("Machine-readable copy"), so each is written again with the session's paths.
+ */
+const RECORDS = ['upload.json', 'ref.json', 'item.json', 'quote.json', 'annotation.json', 'screenshot.json', 'clip.json', 'recording.json', 'download.json']
 
 /** A path inside `from`, in `to`; any other as it is. */
 const movedPath = (path: string, from: string, to: string) => (path === from || path.startsWith(from + sep) ? to + path.slice(from.length) : path)
@@ -175,12 +178,14 @@ export class SessionDrafts {
   async move(id: string, project: string): Promise<SessionMeta> {
     this.require(id)
     const place = await resolvePlace({ project })
-    const { meta, attachables } = this.require(id)
+    const { meta, attachables, browsers } = this.require(id)
     const moved = meta.project !== place.project
     meta.project = place.project
     meta.cwd = placeFolder(place.project, id)
     this.setPlace(meta, place)
     if (moved) for (const a of attachables.list.filter((a) => a.kind === 'file-ref')) attachables.delete(a.id)
+    // Its browsers answer with the new project's HTTP sign-ins.
+    browsers.syncSignIns()
     this.host.metaChanged(meta)
     return meta
   }
@@ -194,8 +199,10 @@ export class SessionDrafts {
     const copy = change.worktree === false ? undefined : (change.copy ?? before.draft?.copy)
     const worktree = change.copy ? true : (change.worktree ?? before.draft?.separate)
     const place = await resolvePlace({ project: before.project, environment: change.environment ?? kept, worktree, copy })
-    const { meta } = this.require(id)
+    const { meta, browsers } = this.require(id)
     this.setPlace(meta, place)
+    // The environment's HTTP sign-ins.
+    browsers.syncSignIns()
     this.host.metaChanged(meta)
     return meta
   }
@@ -224,12 +231,16 @@ export class SessionDrafts {
       .catch((err: unknown) => console.warn('Could not prepare the base branch:', err))
   }
 
-  /** Drops a draft and its staged files; nothing while its session is being created. */
+  /**
+   * Drops a draft, its browsers and its staged files; nothing while its session is being created. Its Private browsers'
+   * storage is cleared and the extensions told, as for a deleted session, with no word to the window of a draft gone.
+   */
   discard(id: string) {
     const draft = this.drafts.get(id)
     if (!draft || draft.placeChanging) return
     this.drafts.delete(id)
     this.messages.delete(id)
+    draft.browsers.discard()
     draft.dispose()
     for (const chatId of draft.chats.keys()) this.host.unregister(chatId)
     rmSync(draftFilesDir(id), { recursive: true, force: true })
@@ -296,6 +307,8 @@ export class SessionDrafts {
         chat.upsert({ ...row, input: { name: worktree.branch }, status: 'done', output: output.join('\n') })
       }
       await draft.uploads.copied()
+      // A file its browsers are downloading goes with it once it is in (the message box says so meanwhile).
+      await draft.downloads.settled()
       const cwd = copy?.cwd ?? meta.cwd
       const legacyFiles = filesFolders(cwd).legacy || undefined
       target = filesDir({ ...meta, cwd, legacyFiles })
@@ -324,6 +337,7 @@ export class SessionDrafts {
       this.host.adopt(draft)
       draft.adoptTitle(words, chat.meta.provider)
       draft.save()
+      draft.placed()
       this.host.metaChanged(meta)
       this.host.created(chat.meta)
       const script = place.settings.setupScript?.trim()

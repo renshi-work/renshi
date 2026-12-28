@@ -303,6 +303,20 @@ export class SessionBrowsers {
     return browser
   }
 
+  /**
+   * A draft session is dropped (`SessionDrafts.discard`): every browser closes as `close` closes one (what the session
+   * and the extensions hold for it goes, a Private one's storage with it), but nothing is saved or told about a session
+   * that is gone.
+   */
+  discard() {
+    for (const browser of this.browsers.values()) {
+      browser.dispose()
+      this.host.closed(browser.id, browser.partition, true)
+      if (browser.meta.kind === 'private' && !browser.meta.legacyPartition) this.host.clearStorage(browser.partition)
+    }
+    this.browsers.clear()
+  }
+
   /** The session is deleted or the app quits: every page goes (storage is the caller's business). */
   dispose() {
     for (const browser of this.browsers.values()) browser.dispose()

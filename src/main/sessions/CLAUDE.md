@@ -10,13 +10,11 @@ Seams: `Session` imports `SessionManager` as a type only. The chat is `src/main/
 
 ## Sessions and chats
 
-- A session (`SessionMeta`) holds chats (`SessionMeta.chats`, `activeChat`; `ChatId` is branded and unique across
-  sessions). The chats share the folder, branch, environment, artifacts, browsers, downloads, tests, files, changes,
-  notes and terminal; each has its own agent, model, permissions, transcript and profile (`src/main/chats/CLAUDE.md`).
-  Helpers: `src/shared/chats.ts`.
-- At most `MAX_OPEN_CHATS` = 6 open per session. Closed chats are kept, reopenable and do not count. `slot` is the
-  badge number and colour. A chat's name comes from its app items' keys, else its first
-  message, else "Chat n"; renaming it pins it.
+- A session (`SessionMeta`) holds chats (`SessionMeta.chats`, `activeChat`; `ChatId` unique across sessions). They
+  share the folder, branch, environment and everything in it; each has its own agent, model, permissions, transcript
+  and profile (`src/main/chats/CLAUDE.md`). Helpers: `src/shared/chats.ts`.
+- At most `MAX_OPEN_CHATS` = 6 open per session; closed ones are kept, reopenable, uncounted. `slot`: the badge's
+  number and colour. A chat's name: its app items' keys, else its first message, else "Chat n"; renaming pins it.
 - `Session.newChat` (the tabs' +) shows the open empty chat if there is one, else creates one (only then tracked as
   `chat_created`). `closeChat` is refused while the agent runs and for the last open chat; an empty chat, or a branch
   nothing was sent in (`chatUnsentBranch`, draft or not), is deleted instead: never in Closed chats, its slot free
@@ -26,17 +24,16 @@ Seams: `Session` imports `SessionManager` as a type only. The chat is `src/main/
   several open chats; their click opens that chat. Chat-scoped IPC takes the chat id only, browser-scoped the browser's.
 - A routine's run (`SessionMeta.routine`, set by `SessionManager.create`'s second parameter, never the window's) is its
   session's first chat: `SessionManager.notify` asks the routines first, `Session.sliceNotes` starts with its note.
-- A hidden window has no chat on screen: `SessionManager.windowShown`.
+- A hidden window shows no chat: `SessionManager.windowShown`.
 
 ## Store
 
 `store.ts`, format 2: `userData/sessions/<id>.json` (`{ version: 2, meta, findings, artifacts }`) plus
-`sessions/<id>/chats/<chatId>.json` (`{ items, attached, knowledge }`), through `platform/json-file.ts`, debounced per file (a
-refused write retried every 5 s, logged once; a broken file kept aside). New fields are optional: version 2
-stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
+`sessions/<id>/chats/<chatId>.json` (`{ items, attached, knowledge }`), through `platform/json-file.ts`, debounced (a
+refused write retried every 5 s; a broken file kept aside). New fields are optional: version 2 stays. Format-1 files are converted on load (original in `sessions-v1-backup/`; the chat is `<id>-c1`, keeping the
 `persist:oc-<id>` partition; older chats `persist:vqa-<session>-<chat>`, new ones none).
 
-Tools' images: files beside `chats/` (`tool-images.ts`), kept with it.
+Tools' images: beside `chats/` (`tool-images.ts`).
 
 ## Draft sessions
 
@@ -44,10 +41,13 @@ Tools' images: files beside `chats/` (`tool-images.ts`), kept with it.
   `Session` (`meta.draft`) in memory, in `SessionDrafts` (`drafts.ts`), off the manager's list; nothing is written
   in its project. Attachments wait in `<userData>/session-drafts/`.
 - `SessionDrafts.place` (the first `Chat.send`): the branch and copy (the turn's "New branch" row), the files moved in
-  and their paths rewritten, saved, listed, the setup script started; same session and chat ids. Any failure undoes
-  all of it and gives the message back; so does the next launch when the app stopped meanwhile
-  (`recover`).
-- `SessionDrafts.move` (another project) and `SessionDrafts.reconfigure` (environment, branch: `draft.copy`) only change choices.
+  and their paths rewritten, saved, listed, the setup script started; same ids. A failure undoes it all and gives the
+  message back; so does the next launch when the app stopped meanwhile (`recover`).
+- `SessionDrafts.move` (project) and `SessionDrafts.reconfigure` (environment, `draft.copy`) change choices and the
+  browsers' HTTP sign-ins.
+- Its browsers stay at `place`. Send stops their recordings (renderer) and waits for their downloads
+  (`SessionDownloads.settled`) before copying; `settle` rewrites each folder's record (`RECORDS`), then the slices'
+  `placed` (downloads.md). `discard`: `SessionBrowsers.discard`, the window told nothing.
 
 ## Blank sessions
 
@@ -69,11 +69,10 @@ Captures and every other kind: a new one is attached to the next message of the 
 when saving it), can be attached again or taken off without being deleted, and becomes a prompt section on send
 (`attachablePrompt`). Files go in `<session files folder>/<kind>/`. Adding a kind: `src/shared/CLAUDE.md`.
 
-Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…` agent artifacts,
-`…//project/…` project files, `…//tool/…` tools' images, `…//app-tool/…` an app tool's chat row), registered in
-`src/main/index.ts` on the window's session only, served by `files.ts`: images, videos, sounds and PDFs only (`nosniff`; never SVG, HTML
-or text), kept inside the artifact's folder under `.renshi`, or the session's (symlinks resolved), with Range. The
-CSP in `src/renderer/index.html` allows it; the window's `plugins: true` shows PDFs.
+Media protocol: `renshi-artifact://file/<sessionId>/<artifactId>/<file>` (`…//agent/…`, `…//project/…`, `…//tool/…`,
+`…//app-tool/…`), on the window's session only (`src/main/index.ts`), served by `files.ts`: images, videos, sounds and
+PDFs only (`nosniff`), inside the artifact's or session's folder (symlinks resolved), with Range. The CSP in
+`src/renderer/index.html` allows it; `plugins: true` shows PDFs.
 
 ## What the agent gets
 
@@ -88,8 +87,7 @@ CSP in `src/renderer/index.html` allows it; the window's `plugins: true` shows P
   `briefing-changes.ts` the notes between two. A new fact in a section needs its rule there. `Session.briefingsChanged`
   (a chat opened, closed, renamed; any setting; a checkout; an agent working in the same folder) only has the Context
   tabs read again: each chat compares at its next message (`src/main/chats/CLAUDE.md`).
-- An environment's URL edited reaches the sessions still on the old one (`Session.followUrl`), never one started on
-  another.
+- An environment's URL edited reaches the sessions on the old one (`Session.followUrl`), not one started on another.
 - Context folder `.context/sessions/<id>/` (`.context` itself for older sessions; git-ignored), written at each agent
   start (`writeSharedContext`): `env.md`, `downloads.md`, `playwright/`; `chat-<slot>.md` is what that chat's agent knows.
   The `renshi` plugin (`skills/`, `.claude-plugin/`), shared by a folder's sessions (but one building an app with skills), lives outside it (`skillsPluginDir`:

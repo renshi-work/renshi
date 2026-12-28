@@ -218,14 +218,15 @@ export class Session {
         const browser = this.browsers.list().find((b) => b.owns(wc))
         if (!browser) return undefined
         const tab = browser.tabsIfOpen?.byContents(wc)?.tab()
-        return { byAgent: browser.agentActive, driver: browser.driver, page: tab && { url: tab.url, title: tab.title } }
+        return { browser: browser.id, byAgent: browser.agentActive, driver: browser.driver, page: tab && { url: tab.url, title: tab.title } }
       },
       listen: (partition, onWillDownload) => {
         const session = electronSession.fromPartition(partition)
         session.on('will-download', onWillDownload)
         return () => session.off('will-download', onWillDownload)
       },
-      writeContextFile: (name, content) => writeContextFile(this.meta, name, content)
+      writeContextFile: (name, content) => writeContextFile(this.meta, name, content),
+      draft: () => !!this.meta.draft
     })
     const { extensions } = manager.browsers
     const browserHost: WorkspaceBrowserHost = {
@@ -617,6 +618,11 @@ export class Session {
         reportError(err)
       }
     }
+  }
+
+  /** A draft is its session now, in its folder (`SessionDrafts.place`): each slice's `placed`. */
+  placed() {
+    this.eachSlice('placed', (slice) => slice.placed?.())
   }
 
   /** What the first message waits for: the branch named after the session, the setup script. */

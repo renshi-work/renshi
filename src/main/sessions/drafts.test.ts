@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +10,8 @@ import type { Settings } from '../../shared/app-settings'
 import type { AppObject } from '../../features/apps/shared'
 import type { RunnerHost } from '../../features/agents/main'
 import type { FakeRunner } from '../chats/test-host'
-import type { ChatId } from '../../shared/core/ids'
+import type { Clip } from '../../features/captures/shared'
+import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { Project, ProjectSettings } from '../../shared/core/projects'
 import type { SessionMeta } from '../../shared/core/sessions'
 import type { TranscriptItem } from '../../shared/core/transcript'
@@ -26,9 +28,21 @@ const root = mkdtempSync(join(tmpdir(), 'renshi-drafts-'))
 let userData = ''
 let workspaces = ''
 let noProject = ''
+/** Each partition's `will-download` listener, and the partitions whose storage was cleared. */
+const partitions = vi.hoisted(() => ({ downloads: new Map<string, (event: unknown, item: unknown, wc: unknown) => void>(), cleared: [] as string[] }))
 vi.mock('electron', () => ({
-  app: { getPath: () => userData, getAppPath: () => root, isPackaged: false, getVersion: () => '0' },
-  session: { fromPartition: () => ({ on: () => {}, off: () => {} }) },
+  app: { getPath: () => userData, getAppPath: () => root, isPackaged: false, getVersion: () => '0', getLocale: () => 'en-US' },
+  session: {
+    fromPartition: (partition: string) => ({
+      on: (_: string, listener: (event: unknown, item: unknown, wc: unknown) => void) => void partitions.downloads.set(partition, listener),
+      off: () => void partitions.downloads.delete(partition),
+      clearStorageData: async () => void partitions.cleared.push(partition),
+      clearAuthCache: async () => {},
+      availableSpellCheckerLanguages: [],
+      getSpellCheckerLanguages: () => [],
+      setSpellCheckerLanguages: () => {}
+    })
+  },
   Notification: { isSupported: () => false },
   powerSaveBlocker: { start: () => 1, stop: () => {} }
 }))
@@ -52,6 +66,26 @@ vi.mock('../projects/projects', () => ({
   noProjectDir: () => noProject
 }))
 vi.mock('../../features/notifications/main', () => ({}))
+/** A browser's tab: a stand-in, Electron's views are not here. */
+vi.mock('../../features/browsers/main/browser', () => ({
+  BrowserController: class {
+    url = ''
+    view = { webContents: { isDestroyed: () => false, getURL: () => this.url }, setVisible: () => {}, setBounds: () => {} }
+    captures = { cancelPick: () => {} }
+    constructor(readonly id: string) {}
+    async navigate(url: string) {
+      this.url = url
+    }
+    setAgent() {}
+    state() {
+      return { url: this.url, title: 'Inbox' }
+    }
+    tab() {
+      return { id: this.id, title: 'Inbox', url: this.url }
+    }
+    dispose() {}
+  }
+}))
 vi.mock('../shell/menu', () => ({ updateMenu: () => {} }))
 const { runners } = vi.hoisted(() => ({ runners: [] as FakeRunner[] }))
 vi.mock('../../features/agents/main', async (importOriginal) => ({
@@ -87,7 +121,7 @@ let events: Event[] = []
 const managers: InstanceType<typeof SessionManager>[] = []
 /** A launch of the app over the same data folder. */
 function launch() {
-  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, webContents: { send: (_: string, e: Event) => events.push(structuredClone(e)), getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, contentView: { addChildView: () => {}, removeChildView: () => {} }, webContents: { send: (_: string, e: Event) => events.push(structuredClone(e)), getZoomFactor: () => 1 } } as unknown as BrowserWindow
   const manager = new SessionManager(win, { closeTerminals: async () => {}, routines: {} as RoutineCenter })
   managers.push(manager)
   return manager
@@ -786,5 +820,117 @@ describe('a session on an existing branch', () => {
     expect(next.list()).toEqual([])
     expect(existsSync(blank.cwd)).toBe(false)
     expect(branches(app)).toEqual(['blank', 'kept', 'main'])
+  })
+})
+
+describe("a draft's browsers", () => {
+  /** A file one of its browsers downloads, as Electron's DownloadItem reports it; `finish` ends it. */
+  class Download extends EventEmitter {
+    savePath = ''
+    constructor(private name: string) {
+      super()
+    }
+    getFilename = () => this.name
+    setSavePath = (path: string) => void (this.savePath = path)
+    getMimeType = () => 'application/pdf'
+    getTotalBytes = () => 4
+    getReceivedBytes = () => 4
+    getURL = () => 'https://mail.example/invoice.pdf'
+    getURLChain = () => [this.getURL()]
+    cancel = () => this.emit('done', {}, 'cancelled')
+    finish() {
+      writeFileSync(this.savePath, '%PDF')
+      this.emit('done', {}, 'completed')
+    }
+  }
+  /** A draft with a Private browser open on a page, as New browser or a site view opens one. */
+  async function withBrowser(path: string) {
+    const manager = launch()
+    const meta = await manager.drafts.create({ project: path, provider: 'claude' })
+    const session = manager.chatSession(meta.activeChat)
+    const browser = session.browsers.open({ kind: 'private', url: 'https://mail.example/inbox', name: 'Tidemail' })
+    /** A download its page starts. */
+    const download = (name: string) => {
+      const item = new Download(name)
+      partitions.downloads.get(browser.partition)?.({}, item, browser.current().view.webContents)
+      return item
+    }
+    return { manager, meta, id: meta.id, chatId: meta.activeChat, session, chat: manager.chat(meta.activeChat), browser, download }
+  }
+  const context = (meta: SessionMeta) => join(meta.cwd, '.context', 'sessions', meta.id)
+
+  it('keeps their ids through the first message, saved with the session', async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    await d.chat.send([{ text: 'Read the inbox' }], BOX)
+    expect(d.manager.sessionOrDraft(d.id).browsers.get(d.browser.id)).toBe(d.browser)
+    expect(d.manager.browserSession(d.browser.id)?.meta.id).toBe(d.id)
+    flushSessions()
+    const saved = JSON.parse(readFileSync(join(userData, 'sessions', `${d.id}.json`), 'utf8'))
+    expect(saved.meta.browsers).toEqual([expect.objectContaining({ id: d.browser.id, kind: 'private', name: 'Tidemail' })])
+  })
+
+  it('dropped with the draft: a Private one\'s storage is cleared and the extensions told, the window hears nothing of it', async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    const told = vi.spyOn(d.manager.browsers.extensions!, 'browserClosed')
+    events = []
+    d.manager.drafts.discard(d.id)
+    await Promise.resolve()
+    expect(partitions.cleared).toContain(d.browser.partition)
+    expect(told).toHaveBeenCalledWith(d.browser.id)
+    expect(d.manager.browserSession(d.browser.id)).toBeUndefined()
+    expect(events.filter((e) => e.type === 'sessions:meta')).toEqual([])
+  })
+
+  it('follow the HTTP sign-ins of the project and environment the draft moves to', async () => {
+    const shop = project('shop', { settings: { environments: [{ id: 'default', name: 'Default' }, { id: 'staging', name: 'Staging' }] } as ProjectSettings })
+    const other = project('other')
+    const d = await withBrowser(shop)
+    const sync = vi.spyOn(d.session.browsers, 'syncSignIns')
+    await d.manager.reconfigure(d.id, { environment: 'staging' })
+    expect(sync).toHaveBeenCalledTimes(1)
+    await d.manager.drafts.move(d.id, other)
+    expect(sync).toHaveBeenCalledTimes(2)
+  })
+
+  it('a download writes no downloads.md in the project while a draft; Send waits for it, and the session lists it', async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    const item = d.download('invoice.pdf')
+    const [download] = d.session.downloads.list()
+    expect(download).toMatchObject({ state: 'progressing', browser: d.browser.id })
+    expect(download.dir.startsWith(staged(d.id))).toBe(true)
+    expect(git(app, 'status', '--porcelain', '--ignored')).toBe('')
+
+    const sending = d.chat.send([{ text: 'Check the invoice' }], BOX)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(d.manager.drafts.has(d.id)).toBe(true)
+    expect(d.manager.list()).toEqual([])
+    item.finish()
+    await sending
+
+    const [meta] = d.manager.list()
+    const moved = d.session.downloads.list()[0]
+    expect(moved.dir.startsWith(meta.cwd)).toBe(true)
+    expect(readFileSync(join(moved.dir, 'invoice.pdf'), 'utf8')).toBe('%PDF')
+    expect(JSON.parse(readFileSync(join(moved.dir, 'download.json'), 'utf8'))).toMatchObject({ dir: moved.dir, state: 'completed' })
+    expect(readFileSync(join(context(meta), 'downloads.md'), 'utf8')).toContain(join(moved.dir, 'invoice.pdf'))
+    expect(existsSync(staged(d.id))).toBe(false)
+  })
+
+  it("a clip's record has the session's paths once the first message makes it", async () => {
+    const app = project('app')
+    const d = await withBrowser(app)
+    const id = 'clip-1'
+    const dir = d.session.attachables.view('clip').folder('clip', id, Date.now())
+    const clip: Clip = { kind: 'clip', id, dir, createdAt: Date.now(), clip: 'selection', text: { value: 'Invoice 2291' }, pictures: [], browser: { id: d.browser.id as BrowserId, name: 'Tidemail' }, page: { title: 'Inbox', url: 'https://mail.example/inbox' } }
+    writeFileSync(join(dir, 'clip.json'), JSON.stringify(clip))
+    d.session.attachables.add(clip, null)
+    await d.chat.send([{ text: 'Read it' }], BOX)
+    const [meta] = d.manager.list()
+    const record = JSON.parse(readFileSync(join(d.session.attachables.find(id)!.dir, 'clip.json'), 'utf8'))
+    expect(record.dir.startsWith(meta.cwd)).toBe(true)
+    expect(record.dir).toBe(d.session.attachables.find(id)!.dir)
   })
 })
