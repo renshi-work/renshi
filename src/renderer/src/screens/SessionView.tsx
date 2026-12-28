@@ -47,6 +47,7 @@ import { readOpenSession, useChatLoaded, useOpenBrowsers, useOpenMeta, useSessio
 import { chatsClient } from '@/lib/clients'
 import { agentArtifactsClient } from '../../../features/agent-artifacts/renderer'
 import { creationFailed, unsent, useUnsentError } from '@/sessions/unsent'
+import { useDraftPlace } from '@/sessions/use-draft-place'
 import { report, showError } from '@/lib/report'
 import { lastAnswer } from '@/chat/transcript/transcript'
 import { copyText } from '@/chat/transcript/MessageActions'
@@ -180,6 +181,8 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
     () => noteAppSession({ id: meta.id, title: meta.title, project: meta.project, cwd: meta.cwd, environment: environmentId, draft }, branch, status),
     [meta.id, meta.title, meta.project, meta.cwd, environmentId, draft, branch, status]
   )
+  // The new session page's views not in the project it moves to are asked about first; a separate copy closes Files.
+  const draftPlace = useDraftPlace(meta, browsers.map((b) => b.name), onMoveDraft)
   // While nothing was sent in the session (`sessionMovable`), its environment and branch can still change: the line under the message box offers them.
   const movable = useSessionMovable()
   // The launcher in a pane too narrow for both: the transcript leaves it its room (48 px for the rail, 192 for the list).
@@ -199,7 +202,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
           meta.draft && project && projects.length > 1
             ? {
                 projects: [project, ...recentProjects(sessions, projects).flatMap((path) => projects.filter((p) => p.path === path && p !== project))],
-                onChange: onMoveDraft
+                onChange: draftPlace.move
               }
             : undefined
       }
@@ -625,6 +628,7 @@ function OpenSessionView({ meta, onSettings, onReconfigure, onMoveDraft }: Sessi
         )}
       </ResizablePanel>
     </ResizablePanelGroup>
+    {draftPlace.dialog}
     </div>
     </ArtifactRevealContext.Provider>
     </ChatColorsContext.Provider>
