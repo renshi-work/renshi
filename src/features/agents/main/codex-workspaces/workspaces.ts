@@ -5,7 +5,7 @@ import { connectionDef, providerUsable, type CodexWorkspace, type CodexWorkspace
 import { refreshCatalog } from '../catalog'
 import { agentsHost } from '../host'
 import { onProviderStatuses, providerStatuses } from '../status'
-import { codexAccount, codexWorkspace, noteCodexWorkspace } from './account'
+import { codexAccount, codexChatgptTokens, codexWorkspace, noteCodexWorkspace, type CodexChatgptTokens } from './account'
 import { openCodexAppServer, type CodexAppServer } from './app-server'
 import { holdCodexTurns, holdWhenIdle } from './turns'
 
@@ -28,6 +28,8 @@ const SWITCH_TIMEOUT_MS = 120_000
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000
 /** How long a finished switch waits for the agent's status and models to be the new workspace's. */
 const SETTLE_MS = 15_000
+/** Codex's own refresh of its token: one call to OpenAI. */
+const REFRESH_TIMEOUT_MS = 30_000
 
 /** What `accountSession/list` answers (Codex 0.175's protocol), the parts read here. */
 interface Sessions {
@@ -70,11 +72,41 @@ function publish(next: CodexWorkspaces) {
   agentsHost().codexWorkspacesChanged(state)
 }
 
+const signInListeners = new Set<() => void>()
+
+/** Calls `listener` each time Codex's status was looked at, once `codexChatgptSignIn` tells what it is on (features/skills' ChatGPT skills). */
+export function onCodexSignIn(listener: () => void) {
+  signInListeners.add(listener)
+}
+
 function noteStatuses(statuses: ProviderStatus[]) {
   const status = statuses.find((s) => s.id === 'codex')
   const usable = status?.path && providerUsable(statuses, 'codex') && connectionDef('codex', status.connection).kind === 'cli'
   agent = usable ? { path: status.path!, version: versionNumber(status.version ?? '') ?? '' } : undefined
   void refreshCodexWorkspaces()
+  for (const listener of signInListeners) listener()
+}
+
+/**
+ * Codex's own ChatGPT sign-in while Codex is usable on it (kind `cli`), read again at each call: undefined on an API key,
+ * a provider's connection, a sign-in kept in the keyring, or while Codex is not known to be ready. Never logged.
+ */
+export function codexChatgptSignIn(): CodexChatgptTokens | undefined {
+  return agent ? codexChatgptTokens() : undefined
+}
+
+/**
+ * Has Codex refresh its expired ChatGPT token (`account/read` with `refreshToken` on a short app-server), which Codex
+ * writes to its sign-in: Renshi never does. Rejects when Codex is not ready on it or could not.
+ */
+export async function refreshCodexSignIn(): Promise<void> {
+  if (!agent) throw new Error('Codex is not ready on its own sign-in.')
+  const server = await openCodexAppServer(agent.path, AbortSignal.timeout(REFRESH_TIMEOUT_MS + 20_000))
+  try {
+    await server.request('account/read', { refreshToken: true }, REFRESH_TIMEOUT_MS)
+  } finally {
+    server.close()
+  }
 }
 
 /** An error's kind only: Codex's own message may name the account. */

@@ -29,14 +29,19 @@ export function checkUiEvent(value: unknown): { event: string; properties: Recor
 
 /**
  * The skill or command a message starts with, as usage events name it: a built-in skill by its name, the user's own
- * skills as `custom`, one an app brings as `app`, anything else (the agent's own commands and skills) as `other`. Unset when it starts with none.
+ * skills as `custom`, one an app brings as `app`, one of the ChatGPT account as `chatgpt`, anything else (the agent's own commands and skills) as `other`. Unset when it starts with none.
  */
-export function skillTelemetry(text: string, prefix: '/' | '$', { skills, appSkills }: Record<'skills' | 'appSkills', Pick<AppSkill, 'name'>[]>): string | undefined {
+export function skillTelemetry(
+  text: string,
+  prefix: '/' | '$',
+  { skills, appSkills, chatgptSkills = [] }: Record<'skills' | 'appSkills', Pick<AppSkill, 'name'>[]> & { chatgptSkills?: Pick<AppSkill, 'name'>[] }
+): string | undefined {
   // `vqa:`: legacy vQA plugin name, still typed out of habit.
   const name = new RegExp(`^\\${prefix}(?:renshi:|vqa:)?([\\w.-]+(?::[\\w.-]+)?)`).exec(text.trim())?.[1]
   if (!name) return undefined
   if (skills.some((s) => s.name === name)) return 'custom'
   if (BUILTIN_SKILLS.some((s) => s.name === name)) return name
+  if (chatgptSkills.some((s) => s.name === name)) return 'chatgpt'
   return appSkills.some((s) => s.name === name) ? 'app' : 'other'
 }
 

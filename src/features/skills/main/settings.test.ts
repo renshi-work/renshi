@@ -31,6 +31,15 @@ describe('skill actions', () => {
     expect(() => deleteSkill(settings(), 'app:i1:set-up')).toThrow(/goes with its app/)
   })
 
+  it("saves a copy of a ChatGPT skill without its mark; ChatGPT's own is switched off, never saved or deleted here", () => {
+    const copy = skill({ name: 'odoo-guidelines', chatgpt: { id: 'hz_1', version: '2' }, files: { 'references/a.md': 'A' } })
+    expect(saveSkill(settings(), copy).skills).toEqual([{ id: 'own', name: 'odoo-guidelines', description: 'Log in', body: 'As {{user}}.', files: { 'references/a.md': 'A' } }])
+    expect(() => saveSkill(settings(), skill({ id: 'chatgpt:hz_1' }))).toThrow(/read-only/)
+    expect(() => deleteSkill(settings(), 'chatgpt:hz_1')).toThrow(/deleted in ChatGPT/)
+    expect(enableSkill(settings(), 'chatgpt:hz_1', false)).toEqual({ disabledSkills: ['chatgpt:hz_1'] })
+    expect(skillValues(settings(), 'chatgpt:hz_1', '/p', { a: 'b' }).projects?.['/p']?.skillValues).toEqual({ 'chatgpt:hz_1': { a: 'b' } })
+  })
+
   it('refuses a name the agents would take for another skill', () => {
     expect(() => saveSkill(settings({ skills: [skill({ id: 'x', name: 'linear:globex-triage' })] }), skill({ name: 'linear-globex:triage' }))).toThrow(/would take/)
     expect(() => saveSkill(settings(), skill({ name: 'build:app' }))).toThrow(/would take "build:app" for build-app/)

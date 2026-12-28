@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, codexChatgptSignIn, configureAgents, onCodexSignIn, refreshCodexSignIn, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { branchList, refreshBranches } from './projects/branches'
@@ -34,6 +34,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
+import { chatgptSkillsHandlers, createChatgptSkills } from '../features/skills/main'
+import { setChatgptSkills } from './sessions/skills'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
 import { createRoutineCenter, routinesHandlers } from '../features/routines/main'
 import { addProject, cloneProject, detectAllProjectTests, getProject, listProjects, noProjectDir, noticeRepository, onProjectsChange, reposDir, workspacesDir } from './projects/projects'
@@ -167,7 +169,11 @@ configureAgents({
   keysFolder: join(app.getPath('userData'), 'agent-keys'),
   modelsFile: join(app.getPath('userData'), 'agent-models.json'),
   catalogsChanged: (catalogs) => events.agents.catalogsChanged({ catalogs }),
-  codexWorkspacesChanged: (workspaces) => events.agents.codexWorkspacesChanged({ workspaces }),
+  codexWorkspacesChanged: (workspaces) => {
+    events.agents.codexWorkspacesChanged({ workspaces })
+    // Another Codex workspace has skills of its own; mid-switch the sign-in is not settled yet.
+    if (!workspaces.change) chatgptSkills.check()
+  },
   openExternal: (url) => shell.openExternal(url),
   track,
   noteClaudeServers,
@@ -469,7 +475,8 @@ const events = {
   apps: emitter(CONTRACTS.apps, sendEvent),
   interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
-  tracing: emitter(CONTRACTS.tracing, sendEvent)
+  tracing: emitter(CONTRACTS.tracing, sendEvent),
+  chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent)
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -511,7 +518,7 @@ configureApps({
   },
   artifactFolder: (sessionId, artifactId) => sessions().session(sessionId).agentArtifacts.store.folderOf(artifactId),
   folderArtifacts: (sessionId) => manager?.find(sessionId)?.agentArtifacts.store.list.filter((a) => a.type === 'folder').map((a) => a.id) ?? [],
-  skills: getSettings,
+  skills: () => ({ ...getSettings(), chatgptSkills: chatgptSkills.skills() }),
   importArtifact: (sessionId, from, name, title) => sessions().session(sessionId).agentArtifacts.importFolder(from, name, title),
   contextFolder: (sessionId) => sessions().contextFolder(sessionId),
   sessionFolders(sessionId, make) {
@@ -548,6 +555,18 @@ const vqaImport = createVqaImport(
     track
   })
 )
+
+/** The ChatGPT account's skills (features/skills), read with Codex's own ChatGPT sign-in, given to every chat with a profile. */
+const chatgptSkills = createChatgptSkills({
+  signIn: codexChatgptSignIn,
+  refreshSignIn: refreshCodexSignIn,
+  fetch: (url, init) => fetch(url, init),
+  folder: join(app.getPath('userData'), 'chatgpt-skills'),
+  now: Date.now,
+  changed: (view) => events.chatgptSkills.changed(view),
+  track
+})
+setChatgptSkills(chatgptSkills)
 
 /** The user's own traces (features/tracing): off until they turn it on in Settings → Tracing. */
 const tracing = createTracing({
@@ -816,6 +835,7 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.tracing, tracingHandlers(tracing))
+  contracts.implement(CONTRACTS.chatgptSkills, chatgptSkillsHandlers(chatgptSkills))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
     CONTRACTS.notifications,
@@ -1083,6 +1103,7 @@ app.whenReady().then(async () => {
   // The saved model lists, before anything asks; the agents are asked once their statuses are known.
   startAgentCatalogs(CATALOG_PROBES)
   startCodexWorkspaces()
+  onCodexSignIn(() => chatgptSkills.check())
   registerIpc()
   checkContracts()
   try {
