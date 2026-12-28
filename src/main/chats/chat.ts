@@ -16,7 +16,7 @@ import { isUnknownPart } from '../../shared/core/newer'
 import { attachableKey, attachableTitle } from '../../shared/attachables'
 import * as outgoing from './outgoing'
 import { fromReported, listCommands } from './commands'
-import { sessionSkills } from '../sessions/skills'
+import { freshenChatgptSkills, sessionSkills } from '../sessions/skills'
 import { sessionContext, writeChatBriefing, writeSharedContext, writeVariables } from '../sessions/context'
 import { ASK_TOOLS, agentCatalogs, awaitCatalog, refreshCatalog, causeFromWords, plusUsage, type ReportedCommand, type ReportedServer, type Runner, type RunnerHost, type ToolResult, type TurnErrorCause } from '../../features/agents/main'
 import { agentFileServers, builtInTestsReason, ChatApps } from '../../features/apps/main'
@@ -604,6 +604,7 @@ export class Chat implements RunnerHost {
 
   /** Writes `.context` and the skills plugin for the agent about to start. A chat with "No profile" gets no plugin (its briefing is only what the user set up). */
   prepareContext(): { plugin?: string } {
+    if (!isNoProfile(this.profile)) freshenChatgptSkills()
     const shared = writeSharedContext(this.session)
     this.loaded = this.briefingNow(this.given?.connectors ?? this.connectors())
     this.writeBriefing(this.data.knowledge?.known ?? this.briefingNow(this.connectors()))
@@ -1476,7 +1477,7 @@ export class Chat implements RunnerHost {
       const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.apps.contextNote(), this.host.session.sliceNotes()]
       // The servers this process has: an app item's set names the one that reads the rest.
       const servers = this.given.connectors.servers.map(({ installationId, server, name }) => ({ installationId, server, name }))
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, notes, command: !!command })
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, provider: this.meta.provider, notes, command: !!command })
       reachedAgent = true
       await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {

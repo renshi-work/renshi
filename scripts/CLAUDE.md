@@ -49,6 +49,8 @@ module.exports = async ({ page, shot, video, newSession, openSettings, menu, dum
 - `models({ codex: { delayMs, error, fullAccess, long }, … })`: how Claude Code, Codex and Copilot answer for their
   models from then on (late, failing in those words, Codex without Full access, a long-named model; `fake-agent.cjs`).
   `module.exports.models` sets it before the app opens. Their models come with descriptions, Codex's levels and Fast too.
+- `module.exports.before({ data, project })` runs before the app opens (files it reads at launch). Codex's plugins: the
+  fake `app-server` gives `$CODEX_HOME/try-plugins.json` as `plugin/installed` (run with a throwaway `CODEX_HOME`).
 - A locator waits 5 s; the run ends after `--timeout` seconds. Either way it saves `failure.png`, prints `dump()` (the
   visible buttons, tabs and fields with their text, aria-label and title: read it before guessing another selector) and
   exits 1. Also `app` (Playwright's ElectronApplication), `project`, `out`.

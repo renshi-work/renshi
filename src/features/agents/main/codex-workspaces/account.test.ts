@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { DEFAULT_CONNECTIONS } from '../../shared'
 import { connectionFingerprint } from '../connections'
 import { configureAgents, type AgentsHost } from '../host'
-import { codexAccount, codexWorkspace, noteCodexWorkspace } from './account'
+import { codexAccount, codexChatgptTokens, codexWorkspace, noteCodexWorkspace } from './account'
 
 const home = mkdtempSync(join(tmpdir(), 'renshi-codex-account-'))
 afterAll(() => rmSync(home, { recursive: true, force: true }))
@@ -30,6 +30,17 @@ describe('the account Codex is signed in to', () => {
   it('has the plan of the workspace just switched to, though its id token is of the old one', () => {
     save({ auth_mode: 'chatgpt', tokens: { id_token: token('ws-1', 'plus', 'a@b.c'), access_token: token('ws-2', 'business'), account_id: 'ws-2' } })
     expect(codexAccount()).toMatchObject({ plan: 'Business', workspace: 'ws-2' })
+  })
+
+  it('gives the ChatGPT tokens of a ChatGPT sign-in only', () => {
+    save({ auth_mode: 'chatgpt', tokens: { id_token: token('ws-1', 'plus'), access_token: 'at', account_id: 'ws-2' } })
+    expect(codexChatgptTokens()).toEqual({ accessToken: 'at', accountId: 'ws-2' })
+    save({ auth_mode: 'chatgpt', tokens: { access_token: token('ws-3', 'team') } })
+    expect(codexChatgptTokens()).toEqual({ accessToken: token('ws-3', 'team'), accountId: 'ws-3' })
+    save({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk', tokens: { access_token: 'at', account_id: 'ws-2' } })
+    expect(codexChatgptTokens()).toBeUndefined()
+    rmSync(join(home, 'auth.json'))
+    expect(codexChatgptTokens()).toBeUndefined()
   })
 
   it('has no workspace on an API key, and the one Codex told when its sign-in is elsewhere', () => {

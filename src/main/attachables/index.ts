@@ -8,11 +8,13 @@ import { isKnownKind, type Attachable, type AttachableKind } from '../../shared/
 import { uploadKind, uploadRefKind } from '../../features/uploads/main'
 import { testBatchKind, testCasesKind } from '../../features/tests/main'
 import { fileRefKind } from '../../features/project-files/main'
+import { pluginRefKind } from '../../features/codex-plugins/main'
 import { artifactRefKind } from '../../features/agent-artifacts/main'
 import { annotationKind, clipKind, recordingKind, screenshotKind } from '../../features/captures/main'
 import { attachableDir } from '../sessions/files'
 import { appItemKind } from '../../features/apps/main'
 import { quoteKind } from '../../features/quotes/main'
+import type { ProviderId } from '../../shared/core/agents'
 import type { MainKind, PromptServer } from './kind'
 
 /** Every kind's main entry: a new kind fails typecheck until it is listed here. */
@@ -28,6 +30,7 @@ export const MAIN_KINDS = {
   upload: uploadKind,
   'upload-ref': uploadRefKind,
   'file-ref': fileRefKind,
+  'plugin-ref': pluginRefKind,
   'app-item': appItemKind,
   quote: quoteKind
 } satisfies { [K in AttachableKind]: MainKind<Extract<Attachable, { kind: K }>> }
@@ -44,10 +47,10 @@ const mainKind = <A extends Attachable>(a: A): Omit<MainKind<A>, 'folder'> => (i
 /**
  * An attached Attachable's section of the message. `label` ("Attachment 2") prefixes its heading, so the agent ties it
  * to the "[Attachment 2: …]" where the user put it in the text. `inlineImages` is false when the message sends its
- * images as paths only. `servers`: the apps' servers the chat's agent has (`PromptContext.servers`).
+ * images as paths only. `servers`: the apps' servers the chat's agent has (`PromptContext.servers`); `provider`: that agent.
  */
-export function attachablePrompt(a: Attachable, appTools?: boolean, label?: string, inlineImages = true, servers?: PromptServer[]): string {
-  const section = mainKind(a).prompt(a, { appTools, inlineImages, ...(servers && { servers }) })
+export function attachablePrompt(a: Attachable, appTools?: boolean, label?: string, inlineImages = true, servers?: PromptServer[], provider?: ProviderId): string {
+  const section = mainKind(a).prompt(a, { appTools, inlineImages, ...(servers && { servers }), ...(provider && { provider }) })
   return label ? section.replace(/^# /m, `# ${label} · `) : section
 }
 

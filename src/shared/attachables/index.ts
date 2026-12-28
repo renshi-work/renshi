@@ -7,6 +7,7 @@ import { appItemSharedKind, type AppItem } from '../../features/apps/shared'
 import { annotationSharedKind, clipSharedKind, recordingSharedKind, screenshotSharedKind, type Annotation, type Clip, type Recording, type Screenshot } from '../../features/captures/shared'
 import { downloadSharedKind, type Download } from '../../features/downloads/shared'
 import { fileRefSharedKind, type FileRef } from '../../features/project-files/shared'
+import { pluginRefSharedKind, type PluginRef } from '../../features/codex-plugins/shared'
 import { quoteSharedKind, type TranscriptQuote } from '../../features/quotes/shared'
 import type { ChatId } from '../core/ids'
 import { NEEDS_NEWER } from '../core/newer'
@@ -18,7 +19,7 @@ import type { SharedKind } from './kind'
  * Anything a session keeps that can go into a message to the agent (GLOSSARY.md): captures (Captures tab), test
  * batches (Test Results), downloads (Downloads), uploads (Uploads), and the references that live for one message.
  */
-export type Attachable = Recording | Annotation | Screenshot | Clip | TestBatch | TestCaseSelection | Download | ArtifactRef | Upload | UploadRef | FileRef | AppItem | TranscriptQuote
+export type Attachable = Recording | Annotation | Screenshot | Clip | TestBatch | TestCaseSelection | Download | ArtifactRef | Upload | UploadRef | FileRef | PluginRef | AppItem | TranscriptQuote
 
 export type AttachableKind = Attachable['kind']
 
@@ -35,6 +36,7 @@ export const SHARED_KINDS = {
   upload: uploadSharedKind,
   'upload-ref': uploadRefSharedKind,
   'file-ref': fileRefSharedKind,
+  'plugin-ref': pluginRefSharedKind,
   'app-item': appItemSharedKind,
   quote: quoteSharedKind
 } satisfies { [K in AttachableKind]: SharedKind<Extract<Attachable, { kind: K }>> }

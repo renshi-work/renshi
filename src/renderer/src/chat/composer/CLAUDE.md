@@ -25,7 +25,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
   Edit in place (a small `MessageEditor`; only the attachments it had), Remove. ↑ in an empty box edits the
   last one; the tray folds to "n queued" while an `AskCard` is up.
 - Pickers changed mid-turn never cut the turn (`Chat.configure`): Claude Code takes model and permission mode on the
-  live process (a switch to Full access needs a new one), Copilot permission modes at once, anything else waits for
+  live process, Copilot permission modes at once, anything else waits for
   the next message. Not done: adding a message to a running turn.
 
 ## AskCard
@@ -42,8 +42,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
   returns to the options); Skip / Esc (the agent hears it was skipped), Back, Next / Send. One single-choice question
   answers on click.
 - Per agent: Claude Code's `AskUserQuestion` (`canUseTool`); Copilot's `interaction.onUserInputRequest` (one
-  question); Codex, Renshi's `ask_user` on the `settings` server (so none with "No profile"). Main: `Chat.askQuestions`,
-  with a permission's pending map, waiting state and notification.
+  question); Codex, Renshi's `ask_user` on the `settings` server (so none with "No profile"). Main: `Chat.askQuestions`.
 
 ## Background work
 
@@ -64,7 +63,7 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
   no undo history.
 - Pills sit where they were pasted, dropped (`useFileAttach` gives the drop point) or picked (the paperclip, at the
   caret); a pending one spins while main copies an upload. Things attached from elsewhere (a comment, recording,
-  download, "Attach" in a tab, an artifact comment) land at the end.
+  download, "Attach" in a tab) land at the end.
 - Clipboard: copy / cut / paste move pills like words (ProseMirror's own clipboard; a pill's HTML is
   `span[data-attachment]` holding its `[title]`, which other apps read). A pill the field does not take (`pastable`
   is false for a sent test-case selection or artifact ref, or another chat's pill) becomes its `[title]`; duplicates go; a pasted
@@ -78,8 +77,8 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
   deletes those attached to no chat and never sent, after each message and at load, so ⌘Z can bring a pill back.
   `Attachables.markSent` marks them sent.
 - Kinds answer the composer's and transcript's questions through `@/attachables`, never `a.kind ===` here: paperclip
-  groups, what a pill opens (`openAction`), "Insert as text", what a ref stands for, what goes under a sent message.
-  A pill's hover card is `CaptureAttachmentDetails` for every kind.
+  groups, what a pill opens (`openAction`), "Insert as text", what a ref stands for, what goes under a sent message,
+  its hover card (`pill.Details`, mostly `CaptureAttachmentDetails`).
 
 ## Sending
 
@@ -92,9 +91,10 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 ## @ mentions
 
 - `use-mentions`, `MentionMenu`, `shared/core/mentions.ts` (`mentionQuery` opens only at the start of a word). Groups:
-  Artifacts (whole agent artifacts), Captures, Uploads (sent), Downloads (completed), Tests (batches), Files. A bare
-  "@" lists the session's 6 newest; a query 3 per group and 8 files; a query ending in "/" lists a folder. ↑ ↓, Enter /
-  Tab pick, → opens a folder, ← goes back the way it came (else up one folder), Esc closes.
+  Plugins, Artifacts (whole agent artifacts), Captures, Uploads (sent), Downloads (completed), Tests (batches), Files. A
+  bare "@" lists every plugin, then the session's 6 newest; a query 3 per group and 8 files; a query ending in "/" lists
+  a folder. ↑ ↓, Enter / Tab pick, → opens a folder, ← goes back the way it came (else up one folder), Esc closes.
+- Plugins, their pill and its line under the box: `src/features/codex-plugins/renderer/CLAUDE.md`.
 - A project file or folder becomes a `FileRef` (a path, never a copy; Files tab rows drag in as the same):
   `src/features/project-files/CLAUDE.md`.
 

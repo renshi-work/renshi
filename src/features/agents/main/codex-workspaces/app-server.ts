@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import { killTree, spawnable } from '../../../../main/platform'
 import { codexExecutable, withPathDirs } from '../codex-cli'
 import { agentsHost } from '../host'
+import { providerPath } from '../status'
 
 interface Message {
   id?: number | string
@@ -139,4 +140,15 @@ export async function openCodexAppServer(path: string, signal: AbortSignal, laun
     server.close()
     throw err
   }
+}
+
+/**
+ * A short app-server in no project with a chat's env (its `CODEX_HOME`, its PATH), as its turns run: for a read of
+ * Codex's own lists, such as its plugins (features/codex-plugins). Rejects when Codex is not installed.
+ */
+export async function openChatCodexAppServer(env: Record<string, string>, signal: AbortSignal): Promise<CodexAppServer> {
+  const path = await providerPath('codex')
+  if (!path) throw new Error('The Codex CLI is not installed on this machine.')
+  const { executable, pathDirs } = codexExecutable(path)
+  return openCodexAppServer(executable, signal, { executable, env: withPathDirs(env, pathDirs), cwd: tmpdir(), args: [] })
 }

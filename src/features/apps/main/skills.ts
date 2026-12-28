@@ -226,7 +226,7 @@ export function installNameProblem(name: string, dir: string): string | undefine
   const settings = { ...appsHost().skills(), appSkills: [...appSkills(), ...brought] }
   for (const skill of brought) {
     const other = skillClash(settings, skill)
-    if (other) return `With this name, the agents would take its skill ${skill.name} for ${other.app ? `${other.app.name}’s` : other.builtin ? 'Renshi’s' : 'your'} ${other.name}: choose another name.`
+    if (other) return `With this name, the agents would take its skill ${skill.name} for ${other.app ? `${other.app.name}’s` : other.builtin ? 'Renshi’s' : other.chatgpt ? 'ChatGPT’s' : 'your'} ${other.name}: choose another name.`
   }
   return undefined
 }

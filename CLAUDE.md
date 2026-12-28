@@ -35,12 +35,12 @@ doing the work (never for a profile). In sentences, name the CLIs ("Connect Clau
 - `pnpm lint` / `pnpm lint:fix` – ESLint: Tailwind and design-token rules, style (single quotes, no semicolons; no formatter)
 - `pnpm test` – Vitest, the `*.test.ts` files (see Feature modules)
 - `pnpm check` – typecheck (app and included apps) + lint + test (run before finishing any change)
-- `pnpm smoke` – after `pnpm build`: launches it on a throwaway data folder, calls the contracts, walks the UI (session, tabs, a browser, terminal, Settings, palette), prints errors
+- `pnpm smoke` – after `pnpm build`: runs it on a throwaway data folder, calls the contracts, walks the UI, prints errors
   (more calls by path under `window.api`, arguments as JSON: `pnpm smoke '["updates.check", ["system.checks", true]]'`)
 - `pnpm try <check>` – after `pnpm build`: lines that drive the app (`scripts/CLAUDE.md`)
 - `pnpm check:agents`, `pnpm check:playwright` – the installed CLIs on a mock model, the real Playwright (`scripts/CLAUDE.md`)
 - `pnpm dist` – build the installers for the current OS into `dist/` (also `dist:mac`, `dist:win`, `dist:linux`)
-- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS takes the menu bar / Dock name from that bundle in `pnpm dev`
+- `postinstall` names the dev `Electron.app` "Renshi" (`scripts/dev-app-name.mjs`): macOS's menu bar and Dock name
 
 ## Platforms
 
@@ -57,7 +57,7 @@ License: Apache-2.0 (`LICENSE`, `NOTICE`, `docs/adr/0008-apache-2-license.md`): 
 paragraph or bullet; its over-budget list only shrinks) and checks that backticked paths and `Class.member` names exist.
 
 Core, `src/main/`:
-- `index.ts` – the entry and composition root: the window, the IPC handlers, the services wired together.
+- `index.ts` – the entry and composition root: the window, IPC handlers, the services wired together.
 - `sessions/` – `Session`, `SessionManager`, the store, the briefing, the context folder, the Attachables ledger: `sessions/CLAUDE.md`.
 - `chats/` – `Chat` (runner, queues, transcript) and the "/" commands: `chats/CLAUDE.md`.
 - `jobs/` – the commands run for a session: `jobs/CLAUDE.md`.
@@ -88,6 +88,7 @@ Features, `src/features/<name>/` (each with its `CLAUDE.md`):
 - `links` – links in the chat and the message box; `open-in` – the session's folder in another app.
 - `quotes` – replies on a passage of the chat's transcript (kind `quote`).
 - `skills` – the library, built-ins, tools; `mcp-servers` – a chat's; `interactive-results` – MCP servers' pages.
+- `codex-plugins` – Codex's plugins: their skills in "/", their tag from "@" (`plugin-ref`).
 - `apps` – apps the agent writes: building, running, keys, MCP servers, sharing, Marketplace, views.
 - `notifications` – what installed apps report; `updates` – the app's own; `star-prompt` – the GitHub star toast.
 - `routines` – messages Renshi sends by itself at set times, each in a new session.

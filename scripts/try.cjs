@@ -128,6 +128,8 @@ async function dump() {
   if (typeof check !== 'function') throw new Error(`${file} must export an async function: module.exports = async ({ page, shot, … }) => { … }`)
   // How the agents answer for their models from the start (the app reads them as it opens).
   if (check.models) fs.writeFileSync(modelsFile(data), JSON.stringify(check.models))
+  // Files the check puts in the data folder before the app opens (a copy the app reads at launch).
+  if (check.before) await check.before({ data, project })
 
   app = await launchApp(data, env, scale > 1 ? [`--force-device-scale-factor=${scale}`] : [])
   cleanups.push(() => closeApp(app))
