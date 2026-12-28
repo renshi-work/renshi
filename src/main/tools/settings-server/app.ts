@@ -14,6 +14,7 @@ import { getSettings, isPreferenceKey, PREFERENCES, showPreference, type Prefere
 import { NOTIFICATION_ACCESS, SETTINGS_ACCESS, type AgentAccess } from './access'
 import type { SettingsToolsContext } from './context'
 import { settingsToolRegistrar, settingsWriter } from './write'
+import { chatgptSkills } from '../../sessions/skills'
 
 /** Where the user-only settings are, for their links (Advanced otherwise). */
 const USER_ONLY_PAGES: Partial<Record<keyof Settings, string>> = {
@@ -174,7 +175,7 @@ async function settingsMarkdown(only?: string, project?: string): Promise<string
   agents.agents.forEach((line) => add('agents', line))
 
   add('environment', `Variables for every project: see get_project_settings (scope global); declare_variable with scope "global" adds one. ${settingsLink({ kind: 'page', page: 'environment', row: 'env' })}`)
-  const skills = allSkills({ ...settings, appSkills: appSkills() })
+  const skills = allSkills({ ...settings, appSkills: appSkills(), chatgptSkills: chatgptSkills() })
   add('skills', `${skills.length} skills (${skills.filter((s) => (settings.disabledSkills ?? []).includes(s.id)).length} off): list_skills. ${settingsLink({ kind: 'page', page: 'skills', row: 'skills' })}`)
 
   const onOff = (on: boolean) => (on ? 'on' : 'off')

@@ -15,7 +15,8 @@ const authorLabel = (author: CommentReply['author']) => (author === 'agent' ? 'A
  * One comment thread on a file, as the popover at its passage and the Comments panel show it: the
  * quoted passage, the comment, the replies, and Reply / Resolve. Without a `comment` it is the draft
  * being written (Esc discards it): its Add to chat button hands it to the chat on screen, its chevron
- * (or ⇧⌘↵) in another open chat or a new one (⌥⌘↵). The only status word is "Not sent" until it goes out with a message.
+ * (or ⇧⌘↵) in another open chat or a new one (⌥⌘↵). The only status word is "Not sent" until it goes out with a message;
+ * until then ⋯ has Add to chat (`onAddToChat`), for when its chip was taken off the message box.
  * Draws no frame of its own: the panel and the popover do.
  */
 export function CommentThread({
@@ -28,7 +29,8 @@ export function CommentThread({
   onDelete,
   onReply,
   onResolve,
-  onReopen
+  onReopen,
+  onAddToChat
 }: {
   comment?: PageComment
   /** What it is on (`anchorLabel`). */
@@ -43,6 +45,8 @@ export function CommentThread({
   onReply?: (body: string) => void
   onResolve?: () => void
   onReopen?: () => void
+  /** An unsent comment: back in the chat on screen. */
+  onAddToChat?: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [replying, setReplying] = useState(false)
@@ -72,6 +76,7 @@ export function CommentThread({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {comment.status === 'open' && onAddToChat && <DropdownMenuItem onSelect={onAddToChat}>Add to chat</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => setEditing(true)}>Edit…</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
               Delete

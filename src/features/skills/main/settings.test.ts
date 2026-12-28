@@ -3,7 +3,7 @@ import type { AppSkill, SkillSettings } from '../shared'
 import { deleteSkill, enableSkill, moveAppSkills, saveSkill, skillValues } from './settings'
 
 const skill = (over: Partial<AppSkill> = {}): AppSkill => ({ id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.', ...over })
-const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], ...over })
+const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [], disabledSkills: [], projects: {}, appSkills: [], chatgptSkills: [], ...over })
 
 describe('skill actions', () => {
   it('saves a new skill trimmed, without the built-in flag or empty lists', () => {
@@ -26,9 +26,23 @@ describe('skill actions', () => {
     const files = { 'references/a.md': 'A' }
     const copy = skill({ name: 'testing:set-up', app: { id: 'i1', name: 'Testing' }, files })
     expect(saveSkill(settings(), copy).skills).toEqual([{ id: 'own', name: 'testing:set-up', description: 'Log in', body: 'As {{user}}.', files }])
-    for (const path of ['../a.md', '/etc/a', 'a/../../b', 'a\\b', 'SKILL.md', 'c:x']) expect(() => saveSkill(settings(), { ...copy, files: { [path]: 'x' } })).toThrow(/not a file of a skill/)
+    for (const path of ['../a.md', '/etc/a', 'a/../../b', 'a\\b', 'SKILL.md', 'c:x', 'skill.md', 'Skill.MD', 'SKILL.md.', 'SKILL.md ', 'refs./a.md']) expect(() => saveSkill(settings(), { ...copy, files: { [path]: 'x' } })).toThrow(/not a file of a skill/)
     expect(() => saveSkill(settings(), skill({ id: 'app:i1:set-up' }))).toThrow(/read-only/)
     expect(() => deleteSkill(settings(), 'app:i1:set-up')).toThrow(/goes with its app/)
+  })
+
+  it('keeps one of two files that differ only by case (one file on macOS and Windows)', () => {
+    const copy = skill({ files: { 'refs/A.md': 'first', 'refs/a.md': 'second', 'refs/b.md': 'b' } })
+    expect(saveSkill(settings(), copy).skills?.[0]?.files).toEqual({ 'refs/A.md': 'first', 'refs/b.md': 'b' })
+  })
+
+  it("saves a copy of a ChatGPT skill without its mark; ChatGPT's own is switched off, never saved or deleted here", () => {
+    const copy = skill({ name: 'odoo-guidelines', chatgpt: { id: 'hz_1', version: '2' }, files: { 'references/a.md': 'A' } })
+    expect(saveSkill(settings(), copy).skills).toEqual([{ id: 'own', name: 'odoo-guidelines', description: 'Log in', body: 'As {{user}}.', files: { 'references/a.md': 'A' } }])
+    expect(() => saveSkill(settings(), skill({ id: 'chatgpt:hz_1' }))).toThrow(/read-only/)
+    expect(() => deleteSkill(settings(), 'chatgpt:hz_1')).toThrow(/deleted in ChatGPT/)
+    expect(enableSkill(settings(), 'chatgpt:hz_1', false)).toEqual({ disabledSkills: ['chatgpt:hz_1'] })
+    expect(skillValues(settings(), 'chatgpt:hz_1', '/p', { a: 'b' }).projects?.['/p']?.skillValues).toEqual({ 'chatgpt:hz_1': { a: 'b' } })
   })
 
   it('refuses a name the agents would take for another skill', () => {

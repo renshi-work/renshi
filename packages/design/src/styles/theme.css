@@ -76,6 +76,7 @@
   --color-mark-green: var(--mark-green);
   --color-mark-halo: var(--mark-halo);
   --color-mark-ink: var(--mark-ink);
+  --color-picture-foreground: var(--picture-foreground);
   --color-chat-1: var(--chat-1);
   --color-chat-2: var(--chat-2);
   --color-chat-3: var(--chat-3);
@@ -130,6 +131,10 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* A card that floats over the window by itself (the star prompt): a contact shadow and a soft ambient one. */
+  --shadow-toast: var(--toast-shadow);
+  /* A soft spring for what comes into view by itself. */
+  --ease-toast: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
@@ -179,6 +184,9 @@
   --mark-green: oklch(0.72 0.19 150);
   --mark-halo: oklch(1 0 0);
   --mark-ink: oklch(0.24 0.01 260);
+  /* Words and the logo on one of the brand charter's night pictures: white, the same in both themes. */
+  --picture-foreground: oklch(1 0 0);
+  --toast-shadow: 0 1px 2px oklch(0 0 0 / 5%), 0 10px 28px -6px oklch(0 0 0 / 16%);
   /* The header row of markdown tables (chat-prose, note-prose). Follows --foreground, so one value for both themes. */
   --table-header: color-mix(in oklch, var(--foreground) 4%, transparent);
   /* Chat badges: six hues off the status colours (success, warning, destructive, info, merged, agent), light enough for dark text. */
@@ -268,6 +276,8 @@
   --mark-green: oklch(0.72 0.19 150);
   --mark-halo: oklch(1 0 0);
   --mark-ink: oklch(0.24 0.01 260);
+  --picture-foreground: oklch(1 0 0);
+  --toast-shadow: 0 1px 2px oklch(0 0 0 / 45%), 0 12px 32px -6px oklch(0 0 0 / 55%), inset 0 1px 0 oklch(1 0 0 / 6%);
   --chat-1: oklch(0.78 0.1 185);
   --chat-2: oklch(0.78 0.1 282);
   --chat-3: oklch(0.8 0.11 112);

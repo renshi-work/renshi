@@ -97,7 +97,7 @@ A **Capture** of something on a page, added to the chat from the page's right-cl
 _Avoid_: snippet, quote (a quote replies on a passage of the chat)
 
 **Reference**:
-An **Attachable** that points at something kept elsewhere (an **Agent artifact** or a part of one, an **Upload part**, a **Project file**, a test case selection, an app's item). It lives for one message and is discarded if taken off unsent.
+An **Attachable** that points at something kept elsewhere (an **Agent artifact** or a part of one, an **Upload part**, a **Project file**, a test case selection, an app's item, a **Codex plugin**'s tag: `plugin-ref`). It lives for one message and is discarded if taken off unsent.
 
 **Project file**:
 A file or folder of the **Session**'s folder, attached by its path, never copied.
@@ -152,6 +152,14 @@ _Avoid_: connector (in the interface; the code keeps it for a vendor's own serve
 **App's skill**:
 A skill an installed app brings to every **Chat** with a profile, named after the installation: `testing:set-up`. The user turns it off, or replaces it with a copy of their own.
 _Avoid_: plugin skill
+
+**Codex plugin**:
+A plugin the user switched on in Codex (a local one or one installed from ChatGPT). Its skills are in the "/" menu as `<plugin>:<skill>`; tagged from "@", Codex uses it for that message, and another agent gets its name only.
+_Avoid_: plugin skill (say "a Codex plugin's skill"), app (an app is Renshi's)
+
+**ChatGPT skill**:
+A skill of the user's ChatGPT account (ChatGPT → Skills), read with Codex's ChatGPT sign-in and given to every **Chat** with a profile, whatever its agent. Read-only, its text given as it is (no parameters); the user turns it off, or replaces it with a copy of their own.
+_Avoid_: OpenAI skill, Codex skill
 
 **Notification archive**:
 The notifications of installed apps the user archived: out of Inbox, read, kept by Renshi after their app stops listing them, found again in the Notifications screen's All and Archived tabs. Unrelated to a **Settled** **Session**.
