@@ -14,8 +14,8 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
 - Updating an agent: `updateCommand` goes by what installed the copy in use (`updateArgs`: Homebrew, WinGet, npm with its
   `--prefix`, pnpm, bun), else `installCommand`, which updates Claude Code's own install in place.
 - Spawning: Windows `.cmd` / `.bat` shims go through cmd.exe (`spawnable`; Node refuses to spawn them directly) with
-  cross-spawn's escaping (its `_parse`, the package pinned exactly; `cmd.test.ts` holds its advisories' vectors; a line
-  break throws), `cmdShimTarget` reads one's target, `killTree` uses `taskkill /T` on Windows. `groupSpawn` /
+  cross-spawn 8's escaping (`batchSpawn` in `cmd.ts`, adapted since it no longer exports its parser; `cmd.test.ts`
+  holds its advisories' vectors; a line break throws), `cmdShimTarget` reads one's target, `killTree` uses `taskkill /T` on Windows. `groupSpawn` /
   `killGroup`: a process group off Windows, so stopping it (jobs, setup scripts) reaches what it started; `killGroupLater`
   does so from a process of its own, for what must end after Renshi quit. `programSpawn` runs an npm shim's script with
   node directly (no cmd.exe quoting, no line limit).

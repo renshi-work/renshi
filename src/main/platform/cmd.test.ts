@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as Platform from '.'
 
 /**
- * How a Windows `.cmd` shim is spawned (`spawnable`): through cmd.exe with cross-spawn's escaping, checked with the
+ * How a Windows `.cmd` shim is spawned (`spawnable`): through cmd.exe with cross-spawn 8's escaping (`cmd.ts`), checked with the
  * vectors of its advisories. The platform is stubbed to win32 before the modules load, since both read it at import.
  */
 
@@ -56,6 +56,12 @@ describe('spawnable on Windows', () => {
   it('refuses a line break, which cmd.exe cannot escape and would end the line at', () => {
     expect(() => spawnable(NPM, ['first\nsecond'])).toThrow(TypeError)
     expect(() => spawnable(NPM, ['first\r'])).toThrow(TypeError)
+  })
+
+  it('refuses a path cmd.exe or the batch file would read otherwise: quotes, ^ or %', () => {
+    for (const command of ['C:\\"Tools"\\npm.cmd', 'C:\\100%\\npm.cmd', 'C:\\a^b\\npm.cmd']) {
+      expect(() => spawnable(command, [])).toThrow(TypeError)
+    }
   })
 
   it('leaves an .exe as it is', () => {
