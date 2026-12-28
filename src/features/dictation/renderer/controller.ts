@@ -175,7 +175,8 @@ export class DictationController {
   /** ✓, the mic, the key: the accurate pass, then the words land. */
   async finish() {
     const s = this.session
-    if (!s || s.dead || s.finishing) return
+    if (!s) return this.stopOpening()
+    if (s.dead || s.finishing) return
     s.finishing = true
     this.set({ phase: 'transcribing' })
     // Still opening: `open` goes on to here once the microphone is.
@@ -252,6 +253,17 @@ export class DictationController {
     }
     this.set({ blocked: false })
     await this.open(state)
+  }
+
+  /**
+   * Finished before there was a session (main's state still read, or macOS's prompt up): nothing was heard, so the
+   * opening stops (a hold-to-talk key let go) and a held send goes now, with the draft as it is.
+   */
+  private stopOpening() {
+    if (this.snapshot.phase !== 'opening') return
+    const send = this.snapshot.heldSend
+    this.set({ phase: 'idle', heldSend: false })
+    if (send) this.ports.send()
   }
 
   private stillOpening = () => !this.disposed && this.snapshot.phase === 'opening' && !this.session

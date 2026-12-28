@@ -341,10 +341,30 @@ describe('DictationController: the key', () => {
   it('finished before the microphone opened: it finishes as soon as it is', async () => {
     const t = setup({ settings: { ...DEFAULT_DICTATION, shortcutMode: 'hold' } })
     t.c.press({ press: 'down' })
-    // The release comes while `get` is still answering: nothing to finish yet, so it is held for the session.
+    // The release comes once the session is there, the microphone still opening: it is held for the session.
     await Promise.resolve()
     await flush()
     t.c.press({ press: 'up', heldMs: 40 })
     expect(t.phase()).toBe('transcribing')
+  })
+
+  it('let go while main is still asked (no session yet): the opening stops, nothing starts', async () => {
+    const t = setup({ settings: { ...DEFAULT_DICTATION, shortcutMode: 'hold' } })
+    t.c.press({ press: 'down' })
+    t.c.press({ press: 'up', heldMs: 40 })
+    expect(t.phase()).toBe('idle')
+    await flush()
+    expect(t.phase()).toBe('idle')
+    expect(t.log).toEqual([])
+  })
+
+  it('Enter while main is still asked: the opening stops and the send goes at once', async () => {
+    const t = setup()
+    t.c.click()
+    expect(t.c.submit()).toBe(true)
+    expect(t.log).toEqual(['send'])
+    await flush()
+    expect(t.phase()).toBe('idle')
+    expect(t.log).toEqual(['send'])
   })
 })
