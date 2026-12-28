@@ -20,6 +20,7 @@ describe('creating, renaming and trashing files of a session\'s folder', () => {
     files = new SessionProjectFiles({
       attachables: { list: () => [], add: () => {}, changed: () => {}, attachedTo: () => [], folder: () => root },
       sessionId: 's1',
+      draft: () => false,
       cwd: () => cwd,
       appRepository: () => undefined,
       agentWorking: () => false,

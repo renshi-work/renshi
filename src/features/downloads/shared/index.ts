@@ -1,5 +1,5 @@
 import { defineContract } from '../../../shared/ipc-contract'
-import type { ChatId } from '../../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import { type FileContent, isOpenableFile } from '../../files/shared'
 
 export type DownloadState = 'progressing' | 'completed' | 'cancelled' | 'interrupted'
@@ -16,6 +16,8 @@ export interface Download {
   createdAt: number
   /** The chat driving the browser it came from, when one did. */
   capturedIn?: ChatId
+  /** The session's browser it came from (older downloads: unknown). */
+  browser?: BrowserId
   /**
    * File name inside `dir`: the name the server suggested, sanitized, with `.download` added when it is code
    * (`CODE_EXTENSIONS`), so no test runner or module loader below the working folder picks it up.

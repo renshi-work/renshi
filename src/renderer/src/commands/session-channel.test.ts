@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { BrowserId } from '../../../shared/core/ids'
 import type { SessionRequest } from '@/lib/workspace'
-import { createSessionChannel, requestTarget } from './session-channel'
+import { createSessionChannel, draftTakes, requestTarget } from './session-channel'
 
 const COMMIT: SessionRequest = { kind: 'commit' }
 const TAB: SessionRequest = { kind: 'show-tab', tab: 'changes' }
@@ -89,5 +90,57 @@ describe('session channel', () => {
     expect(requestTarget({ kind: 'show-chat', chatId: 'c2' as never })).toBe('chat-pane')
     expect(requestTarget({ kind: 'command', command: { type: 'toggle-terminal' } })).toBe('workspace')
     expect(requestTarget(COMMIT)).toBe('workspace')
+  })
+})
+
+describe('the new session page (a draft)', () => {
+  const FILES: SessionRequest = { kind: 'show-tab', tab: 'files' }
+  const opens: SessionRequest[] = [
+    { kind: 'open-view', value: 'app:linear:issues' },
+    { kind: 'open-site-view', id: 'tidemail' },
+    { kind: 'command', command: { type: 'show-browser' } }
+  ]
+  // Every browser command and request, as in a session: the menu's and the palette's.
+  const browser: SessionRequest[] = [
+    ...(['new-browser-tab', 'close-browser-tab', 'focus-address', 'toggle-devtools', 'print-page', 'browser-history', 'bookmark-page', 'browser-full-screen'] as const).map(
+      (type): SessionRequest => ({ kind: 'command', command: { type } })
+    ),
+    { kind: 'command', command: { type: 'cycle-browser-tab', offset: 1 } },
+    { kind: 'show-browser', id: 'b1' as BrowserId, url: 'https://shop.test' },
+    { kind: 'reload-browser' },
+    { kind: 'find-in-page' },
+    { kind: 'print-page' },
+    { kind: 'browser-history' },
+    { kind: 'bookmark-page' },
+    { kind: 'add-site-view' },
+    { kind: 'browser-full-screen' },
+    ...(['screenshot', 'comment', 'record'] as const).map((tool): SessionRequest => ({ kind: 'browser-tool', tool }))
+  ]
+  const files: SessionRequest[] = [FILES, { kind: 'command', command: { type: 'show-workspace-tab', tab: 'files' } }]
+  const later: SessionRequest[] = [
+    TAB,
+    COMMIT,
+    COMPOSE,
+    { kind: 'open-terminal' },
+    { kind: 'open-artifact', id: 'a1' },
+    { kind: 'toggle-list-layout' },
+    { kind: 'command', command: { type: 'toggle-terminal' } },
+    { kind: 'command', command: { type: 'run' } },
+    { kind: 'command', command: { type: 'show-workspace-tab', tab: 'notes' } },
+    { kind: 'chat', command: { type: 'new-chat' } }
+  ]
+
+  it('takes what opens there: the views, a site view, a new browser, and Files in the project folder', () => {
+    for (const request of [...opens, ...files]) expect(draftTakes(request, { separateCopy: false })).toBe(true)
+  })
+
+  it('takes every browser command and request, the capture tools included, as a session does', () => {
+    for (const request of browser) expect(draftTakes(request, { separateCopy: false }), JSON.stringify(request)).toBe(true)
+  })
+
+  it('leaves Files for the first message while a separate copy is chosen, as the terminal, Run, Commit and the greyed tabs', () => {
+    for (const request of [...opens, ...browser]) expect(draftTakes(request, { separateCopy: true })).toBe(true)
+    for (const request of files) expect(draftTakes(request, { separateCopy: true })).toBe(false)
+    for (const request of later) expect(draftTakes(request, { separateCopy: false }), JSON.stringify(request)).toBe(false)
   })
 })

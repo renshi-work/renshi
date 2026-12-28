@@ -142,6 +142,11 @@ export interface DynamicWorkspaceTab {
    * palette lists it greyed with this reason. Its value is not a pill's.
    */
   unavailable?: string
+  /**
+   * Its app gets the session it shows in (manifest `"session": true`, Testing): on the new session page it is a greyed
+   * row, opening once the first message has made the session.
+   */
+  needsSession?: boolean
   /** The user closed its pill. */
   onClosed?: () => void
   /** Its content while it shows. */

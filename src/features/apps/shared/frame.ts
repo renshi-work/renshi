@@ -458,6 +458,8 @@ export interface FrameChat {
   status: 'running' | 'waiting' | 'error' | 'done' | 'idle'
   /** The chat on screen, where an attach with no chat named goes. */
   onScreen: boolean
+  /** The new session page's (its first message not sent): on screen, it is the menu's only "New session". */
+  draft?: true
 }
 
 /** `attach`'s answer when the item went into a chat (null when a session started with it, or nothing happened). */

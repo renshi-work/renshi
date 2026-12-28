@@ -39,6 +39,8 @@ import { AttachableIcon } from '@/chat/composer/AttachableIcon'
 import { BackgroundStrip } from '@/chat/composer/BackgroundStrip'
 import { MentionMenu } from '@/chat/composer/MentionMenu'
 import { QueueTray } from '@/chat/composer/QueueTray'
+import { SendWaitRow } from '@/chat/composer/SendWaitRow'
+import { sendWait } from '@/chat/composer/send-wait'
 import { useMentions, type MentionCandidate, type MentionItem } from '@/chat/composer/use-mentions'
 import { AttachmentPillContext, type AttachmentPillContextValue } from '@/chat/composer/AttachmentPill'
 import { MessageEditor, type FieldState, type PillChange } from '@/chat/composer/MessageEditor'
@@ -49,6 +51,7 @@ import { agentCatalogs, AgentPicker, ModelPicker, OutdatedAgentCard, Permissions
 import { appItemTitle } from '../../../shared/core/messages'
 import { hasAppTools } from '../../../shared/core/no-profile'
 import { HandOffCard, useSessionLinkBrowsers } from '../../../features/browsers/renderer'
+import { browserName } from '../../../features/browsers/shared'
 import { isNoProject } from '../../../shared/core/no-project'
 import { appsClient, ScreenContextChip } from '../../../features/apps/renderer'
 import { useFileAttach, type DropPoint } from '@/chat/composer/use-file-attach'
@@ -201,7 +204,7 @@ function ChatView({
 }: {
   session: SessionMeta
   chat: ChatMeta
-  /** Browsers this chat drives that are being recorded: sending stops those recordings first. */
+  /** Browsers this chat drives that are being recorded: sending stops those recordings first (a draft's: every one of its browsers). */
   recordingIn?: BrowserId[]
   /** Everything captured in the session, and the refs of agent artifacts going out. */
   artifacts: Attachable[]
@@ -288,6 +291,13 @@ function ChatView({
   const running = chat.status === 'running'
   // A draft's first message went out and its session is being made: nothing to stop yet, and no second message.
   const creating = running && !!session.draft
+  // Main makes the draft's session once its browsers' downloads are in: the box says what it waits for.
+  const waiting = creating
+    ? sendWait(artifacts, (id) => {
+        const browser = session.browsers?.find((b) => b.id === id)
+        return browser && browserName(browser, settings)
+      })
+    : null
   const quickPrompts = profile.quickPrompts ?? NO_PROMPTS
   // Also while a permission or question waits (the turn is not over: its end marks unfinished calls as ended). The same
   // list while no subagent starts or returns.
@@ -787,7 +797,8 @@ function ChatView({
     resetDraft(editor, textDoc())
     try {
       if (session.draft) {
-        // It says itself what went wrong, and gives the message back wherever the user is by then.
+        // It stops the draft's recordings first (they go with the message), says itself what went wrong, and gives the
+        // message back wherever the user is by then.
         if (await unsent.send({ id: session.id, chatId: chat.id, name: isNoProject(session.project) ? undefined : placeName(session.project, projects) }, doc, parts, 'message_box'))
           recordMessageSent()
         return
@@ -949,6 +960,7 @@ function ChatView({
             ofRoutine={!!routine}
           />
           <HandOffCard browsers={session.browsers} chatId={chat.id} />
+          {waiting && <SendWaitRow sessionId={session.id} wait={waiting} />}
           {outdated && <OutdatedAgentCard status={outdated} active={!hidden} />}
           {error && <p className="px-1 text-sm text-destructive">{error}</p>}
           <div className="relative">

@@ -7,13 +7,13 @@ every process shares: sizes, extensions, `OPENABLE_EXTENSIONS`, safe file names 
 ## The page (`renderer/page/`)
 
 `FilePage` is the header (`FileHeader`), a strip for the file's state, the file by its type (`fileView`) and the
-Comments panel. It never knows its tab: what a tab leaves out of the props is not there (`types.ts`). A folder or an
-app uses `FileHeader` alone.
+Comments panel, never knowing its tab: what a tab leaves out is not there (`types.ts`); `readOnly` (the reason): a
+badge, nothing saved. A folder or an app uses `FileHeader` alone.
 
 - `addMedia` (the owner's, for an editable document) turns on pasting and dropping media: `given-files.ts` reads what was
   given, a paste's pictures are copied at once (`keepsPasted`), `MediaBar` says what was not (`media-note.ts`).
 - Views: markdown in the rich editor (`DocumentView`) or its source, CSV as a table or its source, any other text in
-  `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG and HTML are text.
+  `CodeEditor` (`CodeView`), pictures, PDFs and players by address (`MediaView`), else `NotText`. SVG, HTML are text.
   What a document loads goes through `documentMediaSrc`, the one gate: never the web, never outside the folder.
 - `strip.ts` (pure) words the strip, the most pressing state alone: deleted, the agent writing, a conflict, a failed save,
   cut at 1 MB, why it is read-only, where a link's file really is. `CompareView` puts both versions side by side (`compareRows`), on the first of its `differences`.
@@ -22,8 +22,7 @@ app uses `FileHeader` alone.
 - The editor on screen is the page's `ViewHandle`. A choice made outside the text (Save, the strip, Discard) gives the focus
   back to it; `useSteadyText` scrolls the text by as much as a strip moved it and keeps the caret in view; after Keep both
   the first place that changed comes into view (`showsChange`).
-- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit undo takes back. `PageHeaderProps.leading` is the place of "Show the list".
-- File › Save works for a file saved by hand (`registerSaveHost`).
+- "Copy contents" is added to ⋯ by the page, and "Discard changes" where files are saved by hand: an edit undo takes back; File › Save works there (`registerSaveHost`). `PageHeaderProps.leading`: "Show the list".
 - A document's links to files open through `onOpenFile`; `linkedPaths`: which files one may mean.
 - `useAddToChat` puts a selected passage, quoted with its path and lines, at the end of the message.
 

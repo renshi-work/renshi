@@ -11,7 +11,7 @@ const toast = vi.hoisted(() => vi.fn())
 vi.mock('sonner', async (original) => ({ ...(await original<object>()), toast }))
 
 const { AppRuntime } = await import('./app-runtime')
-const { attachChoice, startTooltip } = await import('./AttachToChat')
+const { attachChoice, offersNewSession, startTooltip } = await import('./AttachToChat')
 
 const chat = (id: string, more: Partial<FrameChat> = {}): FrameChat => ({ id, name: `Chat ${id}`, session: `s-${id}`, project: 'shop', status: 'idle', onScreen: false, ...more })
 
@@ -21,6 +21,19 @@ describe("Attach to chat's press", () => {
     expect(attachChoice([chat('a', { onScreen: true })])).toEqual({ kind: 'onScreen', chat: chat('a', { onScreen: true }) })
     expect(attachChoice([chat('a')])).toEqual({ kind: 'list' })
     expect(attachChoice([chat('a', { onScreen: true }), chat('b')])).toEqual({ kind: 'list' })
+  })
+
+  it('on the new session page: alone, the press goes straight to it; with other chats, it is the only "New session" listed', () => {
+    const page = chat('d', { onScreen: true, draft: true, name: 'New session' })
+    expect(attachChoice([page])).toEqual({ kind: 'onScreen', chat: page })
+    expect(attachChoice([page, chat('b')])).toEqual({ kind: 'list' })
+    expect(offersNewSession([page, chat('b')])).toBe(false)
+  })
+
+  it('offers "New session" first everywhere else: a session on screen, or a draft not on screen', () => {
+    expect(offersNewSession([])).toBe(true)
+    expect(offersNewSession([chat('a', { onScreen: true }), chat('b')])).toBe(true)
+    expect(offersNewSession([chat('d', { draft: true }), chat('b')])).toBe(true)
   })
 
   it('says what a press starting a session does, by the item’s kind', () => {

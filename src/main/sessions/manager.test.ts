@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
+import type { WorkspaceBrowser } from '../../features/browsers/main'
 import type { RoutineCenter } from '../../features/routines/main'
-import type { ChatId } from '../../shared/core/ids'
+import type { BrowserId, ChatId } from '../../shared/core/ids'
 import type { SessionMeta } from '../../shared/core/sessions'
 import type { Settings } from '../../shared/app-settings'
 import { DEFAULT_SETTINGS } from '../../shared/settings'
@@ -242,6 +243,55 @@ describe('No project', () => {
     const { adoptLegacyFolders } = await import('../projects/projects')
     await adoptLegacyFolders([NO_PROJECT])
     expect(manager.projects().some((p) => p.path === NO_PROJECT)).toBe(false)
+    manager.shutdown()
+  })
+})
+
+describe("a draft's browsers", () => {
+  const win = { isDestroyed: () => false, isFocused: () => true, isVisible: () => true, contentView: { addChildView: () => {} }, webContents: { send: () => {}, getZoomFactor: () => 1 } } as unknown as BrowserWindow
+  beforeEach(() => vi.stubEnv('RENSHI_NO_PROJECT_DIR', join(root, 'no-project')))
+  afterEach(() => vi.unstubAllEnvs())
+
+  /** A draft on screen with one browser (a stand-in: a real one needs Electron's views). */
+  async function drafted() {
+    const manager = new SessionManager(win, hooks())
+    const { id } = await manager.drafts.create({ project: NO_PROJECT })
+    manager.activate(id)
+    const draft = manager.drafts.get(id)!
+    const page = {} as WebContents
+    const browser = { id: 'b1' as BrowserId, sessionId: id, meta: { id: 'b1', kind: 'private' }, current: () => ({ view: {} }), state: () => ({ url: 'about:blank' }), owns: (wc: WebContents) => wc === page } as unknown as WorkspaceBrowser
+    vi.spyOn(draft.browsers, 'has').mockImplementation((b) => b === browser.id)
+    vi.spyOn(draft.browsers, 'get').mockImplementation((b) => (b === browser.id ? browser : undefined))
+    vi.spyOn(draft.browsers, 'list').mockReturnValue([browser])
+    return { manager, id, draft, browser, page }
+  }
+
+  it("are found by id, by their page and by the window, as a session's are", async () => {
+    const { manager, id, draft, browser, page } = await drafted()
+    expect(manager.browserSession(browser.id)).toBe(draft)
+    expect(manager.browserOf(page)).toBe(browser.id)
+    expect(manager.sessionOrDraft(id).browsers.get(browser.id)).toBe(browser)
+    manager.browsers.show(browser.id)
+    expect(manager.browsers.shownIn(id)).toBe(browser)
+    manager.drafts.discard(id)
+    expect(manager.browserSession(browser.id)).toBeUndefined()
+    manager.shutdown()
+  })
+
+  it('a page opened on an identity with the draft on screen opens in a browser of the draft', async () => {
+    const { manager, draft, browser } = await drafted()
+    const open = vi.spyOn(draft.browsers, 'openPage').mockReturnValue(browser)
+    expect(manager.openOnIdentity('work', 'https://chromewebstore.google.com')).toBe(browser.id)
+    expect(open).toHaveBeenCalledWith('https://chromewebstore.google.com', { kind: 'identity', identity: 'work' })
+    manager.shutdown()
+  })
+
+  it('follow the settings: sign-ins and page settings', async () => {
+    const { manager, draft } = await drafted()
+    const [signIns, pages] = [vi.spyOn(draft.browsers, 'syncSignIns'), vi.spyOn(draft.browsers, 'syncPageSettings')]
+    onSettings.changed(DEFAULT_SETTINGS)
+    expect(signIns).toHaveBeenCalled()
+    expect(pages).toHaveBeenCalled()
     manager.shutdown()
   })
 })

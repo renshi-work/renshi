@@ -26,6 +26,7 @@ function open(heard: ProjectFileChange[], sessionId = 's1') {
   const slice = new SessionProjectFiles(
     {
       sessionId,
+      draft: () => false,
       attachables: { list: () => [], add: () => {}, changed: () => {}, attachedTo: () => [], folder: () => cwd },
       cwd: () => cwd,
       appRepository: () => undefined,

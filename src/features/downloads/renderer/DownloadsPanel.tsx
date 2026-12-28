@@ -147,7 +147,7 @@ function DownloadRow({
       stacked={stacked}
       onSelect={onSelect}
     >
-      {progressing && <DownloadProgress download={download} />}
+      {progressing && <DownloadProgress download={download} label={`Downloading ${downloadName(download)}`} />}
     </ListRow>
   )
 }

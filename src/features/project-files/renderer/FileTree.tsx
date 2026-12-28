@@ -51,11 +51,12 @@ export function FileTree({
   onFold: (path: string, open: boolean) => void
   /** The row with the keyboard changed (null: none shown). */
   onFocusKey?: (key: string | null) => void
-  onRename: (path: string, folder: boolean) => void
-  onDelete: (path: string, folder: boolean) => void
-  onCreate: (parent: string, kind: 'file' | 'folder') => void
+  /** Left out with Delete, New and Paste: a read-only tree (F2 and Delete do nothing). */
+  onRename?: (path: string, folder: boolean) => void
+  onDelete?: (path: string, folder: boolean) => void
+  onCreate?: (parent: string, kind: 'file' | 'folder') => void
   onCopy: (path: string) => void
-  onPaste: (folder: string, sources: string[]) => void
+  onPaste?: (folder: string, sources: string[]) => void
   sessionId: string
   chatId: ChatId
   cwd: string
@@ -76,8 +77,8 @@ export function FileTree({
     onKey: (key, rowKey, e) => {
       const row = rows.find((r) => r.key === rowKey)
       if (!row || row.deleted || editing || draft) return false
-      if (key === 'F2') menu.onRename(row.key, !!row.entry.dir)
-      else if (key === 'Delete' || (key === 'Backspace' && (e.metaKey || e.ctrlKey))) menu.onDelete(row.key, !!row.entry.dir)
+      if (key === 'F2' && menu.onRename) menu.onRename(row.key, !!row.entry.dir)
+      else if ((key === 'Delete' || (key === 'Backspace' && (e.metaKey || e.ctrlKey))) && menu.onDelete) menu.onDelete(row.key, !!row.entry.dir)
       else return false
       return true
     }

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronsLeftIcon, ChevronsRightIcon } from 'lucide-react'
 import { Button } from '@renshi/design/components/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@renshi/design/components/context-menu'
@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renshi/design/componen
 import { NewBrowserMenu, SiteViewMenuItems, SiteViewNameField, type WorkspaceBrowsers } from '../../../features/browsers/renderer'
 import { launcherKeyStep } from '@/lib/pill-keys'
 import { cn } from '@/lib/utils'
+import { launchFooter } from '@/workspace/pills'
 import { LaunchItemIcon, launchItemKey, launchItemLabel, type WorkspaceLaunchItem } from '@/workspace/launch-item'
 
 /**
@@ -14,7 +15,9 @@ import { LaunchItemIcon, launchItemKey, launchItemLabel, type WorkspaceLaunchIte
  * pane, under the bar. A list with names under a "Workspace" title, or a rail of icons named in their tooltips; the
  * chevron at its top switches (`names`). ↑/↓ move between the rows, ↵ opens; New browser opens its menu (identities, Private, New identity…).
  * A site view's row has a right-click menu (Rename, Copy address, Remove view); F2 renames it too, in place in the list,
- * in a small field beside the rail.
+ * in a small field beside the rail. On the new session page a row that waits for the first message is greyed: still
+ * reached by the keyboard, announced as unavailable, opening nothing; the list says why once at its foot (`launchFooter`),
+ * the rail only to a screen reader.
  */
 export function WorkspaceLauncher({
   items,
@@ -23,7 +26,7 @@ export function WorkspaceLauncher({
   browsers,
   onLaunch
 }: {
-  /** `launchItems`, without Run: the tabs offered. */
+  /** `launchItems`, without Run: the tabs offered (on a draft, greyed ones among them). */
   items: WorkspaceLaunchItem[]
   /** A list with names (else a rail of icons). */
   names: boolean
@@ -39,8 +42,11 @@ export function WorkspaceLauncher({
   // The site view whose name is edited (its id); the right-click menu's closing must not take the focus from the field.
   const [renaming, setRenaming] = useState<string | null>(null)
   const renameNext = useRef(false)
+  // Why the greyed rows are, said once; their rows point at it.
+  const footer = launchFooter(items)
+  const footerId = useId()
   const rowClass = cn(
-    'flex h-8 shrink-0 items-center rounded-md text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent [&_svg:not([class*=size-])]:size-4',
+    'flex h-8 shrink-0 items-center rounded-md text-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent data-disabled:opacity-50 data-disabled:hover:bg-transparent data-disabled:hover:text-muted-foreground [&_svg:not([class*=size-])]:size-4',
     names ? 'w-full gap-2 px-2' : 'size-8 justify-center'
   )
 
@@ -107,9 +113,12 @@ export function WorkspaceLauncher({
               data-launch-row
               tabIndex={i === stop ? 0 : -1}
               aria-label={names ? undefined : label}
+              aria-disabled={item.disabled ? true : undefined}
+              aria-describedby={item.disabled ? footerId : undefined}
+              data-disabled={item.disabled ? '' : undefined}
               className={rowClass}
               onFocus={() => setStop(i)}
-              onClick={item.kind === 'new-browser' ? undefined : () => onLaunch(item)}
+              onClick={item.kind === 'new-browser' || item.disabled ? undefined : () => onLaunch(item)}
               onKeyDown={
                 view
                   ? (e) => {
@@ -178,6 +187,13 @@ export function WorkspaceLauncher({
           )
         })}
       </div>
+      {footer.length > 0 && (
+        <div id={footerId} className={cn('-mx-1 mt-0.5 -mb-1 flex flex-col gap-0.5 border-t px-3 py-2 text-xs text-muted-foreground', !names && 'sr-only')}>
+          {footer.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

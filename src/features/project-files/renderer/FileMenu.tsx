@@ -23,7 +23,10 @@ import type { FileRow } from './file-rows'
 
 const copy = (text: string) => report(navigator.clipboard.writeText(text), 'Could not copy the path')
 
-/** The right-click menu of a row of the Files tree: a deleted file only has its paths and its diff. Rename and Delete act through the tab. */
+/**
+ * The right-click menu of a row of the Files tree: a deleted file only has its paths and its diff. Rename, Delete and New
+ * act through the tab; left out (a read-only tab), they are not there.
+ */
 export function FileMenu({
   row,
   sessionId,
@@ -46,14 +49,14 @@ export function FileMenu({
   /** The file has uncommitted changes. */
   changed: boolean
   onShowDiff: (path: string) => void
-  onRename: (path: string, folder: boolean) => void
-  onDelete: (path: string, folder: boolean) => void
+  onRename?: (path: string, folder: boolean) => void
+  onDelete?: (path: string, folder: boolean) => void
   /** A folder's New file, New folder: made inside it. */
-  onCreate: (parent: string, kind: 'file' | 'folder') => void
+  onCreate?: (parent: string, kind: 'file' | 'folder') => void
   /** Copy: the file or folder on the system's clipboard. */
   onCopy: (path: string) => void
-  /** A folder's Paste: the files copied elsewhere (absolute paths) copied inside it. */
-  onPaste: (folder: string, sources: string[]) => void
+  /** A folder's Paste: the files copied elsewhere (absolute paths) copied inside it. Left out with New: read-only. */
+  onPaste?: (folder: string, sources: string[]) => void
 }) {
   const { path, dir } = row.entry
   const canOpenIn = useCanOpenIn(dir)
@@ -62,7 +65,7 @@ export function FileMenu({
   const absolute = pathInFolder(cwd, path)
   return (
     <>
-      {onDisk && dir && (
+      {onDisk && dir && onCreate && onPaste && (
         <>
           <FolderItems onCreate={(kind) => onCreate(path, kind)} onPaste={(sources) => onPaste(path, sources)} />
           <ContextMenuSeparator />
@@ -77,14 +80,18 @@ export function FileMenu({
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
-          <ContextMenuGroup>
-            <ContextMenuItem onSelect={() => onRename(path, dir)}>
-              <PencilIcon />
-              Rename
-              <ContextMenuShortcut>{shortcutLabel('f2')}</ContextMenuShortcut>
-            </ContextMenuItem>
-          </ContextMenuGroup>
-          <ContextMenuSeparator />
+          {onRename && (
+            <>
+              <ContextMenuGroup>
+                <ContextMenuItem onSelect={() => onRename(path, dir)}>
+                  <PencilIcon />
+                  Rename
+                  <ContextMenuShortcut>{shortcutLabel('f2')}</ContextMenuShortcut>
+                </ContextMenuItem>
+              </ContextMenuGroup>
+              <ContextMenuSeparator />
+            </>
+          )}
         </>
       )}
       <ContextMenuGroup>
@@ -141,7 +148,7 @@ export function FileMenu({
           </>
         )}
       </ContextMenuGroup>
-      {onDisk && (
+      {onDisk && onDelete && (
         <>
           <ContextMenuSeparator />
           <ContextMenuGroup>

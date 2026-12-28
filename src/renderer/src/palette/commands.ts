@@ -38,6 +38,8 @@ import type { RowArea } from './rank'
 export interface PaletteState {
   /** A session is on screen. */
   session: boolean
+  /** The new session page is on screen instead: its browsers take every browser command (`draftTakes`). */
+  draft: boolean
   /** Its active chat's agent works. */
   running: boolean
   /** Several chats are open in it. */
@@ -76,8 +78,8 @@ interface CommandInfo {
 const ELSEWHERE = null
 
 const session = (s: PaletteState) => s.session
-const browser = (s: PaletteState) => s.session && s.browserTools
-const page = (s: PaletteState) => s.session && s.browserShown
+const browser = (s: PaletteState) => (s.session || s.draft) && s.browserTools
+const page = (s: PaletteState) => (s.session || s.draft) && s.browserShown
 
 /**
  * The palette's row for every shortcut: one missing here fails typecheck, so a command with a key is always found by

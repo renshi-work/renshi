@@ -6,10 +6,24 @@ import type { SessionMeta } from '../../../shared/core/sessions'
 
 // The messages of the new session pages: which one a project keeps, and what a Send that fails gives back.
 
-const { send, toasts, screen } = vi.hoisted(() => ({ send: vi.fn(), toasts: [] as unknown[][], screen: { open: null as string | null } }))
+const { send, stopRecording, toasts, screen } = vi.hoisted(() => ({
+  send: vi.fn(),
+  stopRecording: vi.fn(),
+  toasts: [] as unknown[][],
+  screen: { open: null as string | null, browsers: [] as Array<{ id: string; recording: boolean }> }
+}))
 vi.mock('@/lib/clients', () => ({ chatsClient: { send } }))
 vi.mock('@/lib/report', () => ({ showError: (title: string, err: Error) => void toasts.push([title, err.message]) }))
-vi.mock('@/store/sessions/hooks', () => ({ readOpenSession: () => (screen.open ? { meta: { id: screen.open } } : null) }))
+vi.mock('../../../features/captures/renderer', () => ({ stopRecording }))
+vi.mock('@/store/sessions/hooks', () => ({
+  readOpenSession: () =>
+    screen.open
+      ? {
+          meta: { id: screen.open, browsers: screen.browsers.map(({ id }) => ({ id })) },
+          browsers: Object.fromEntries(screen.browsers.map(({ id, recording }) => [id, { recording }]))
+        }
+      : null
+}))
 const { messageThen, unsent, unsentOf } = await import('./unsent')
 const { drafts, onDraftPut } = await import('@/chat/chats')
 const { textDoc, partsToDoc, docToParts } = await import('@/chat/composer/message-editor')
@@ -24,14 +38,16 @@ beforeEach(() => {
   drafts.clear()
   toasts.length = 0
   screen.open = 'a'
+  screen.browsers = []
   send.mockReset()
+  stopRecording.mockReset()
 })
 
 describe('unsentOf', () => {
   it('keeps the latest failure first, then the page opened last; never an empty one or one being sent', () => {
     const of = (id: string, at: number, more = {}) => ({ id, chatId: chat(id), project: '/p1', at, ...more })
     const list = [of('old', 1), of('new', 2), of('empty', 9), of('sent', 10, { sending: true as const }), { ...of('other', 11), project: '/p2' }]
-    const written = (id: ChatId) => id !== chat('empty')
+    const written = (u: { chatId: ChatId }) => u.chatId !== chat('empty')
     expect(unsentOf(list, '/p1', written)?.id).toBe('new')
     expect(unsentOf([...list, of('failed', 0, { failed: 3 }), of('failed later', 0, { failed: 4 })], '/p1', written)?.id).toBe('failed later')
     expect(unsentOf(list, '/p3', written)).toBeUndefined()
@@ -85,6 +101,16 @@ describe('send', () => {
     off()
   })
 
+  it('stops the recordings in the page browsers first, whatever sends: an app button too', async () => {
+    unsent.add(meta('a'))
+    screen.browsers = [{ id: 'b1', recording: true }, { id: 'b2', recording: false }]
+    const order: string[] = []
+    stopRecording.mockImplementation(async (id: string) => void order.push(`stop ${id}`))
+    send.mockImplementation(async () => void order.push('send'))
+    expect(await unsent.send(page, textDoc('Hello'), [{ text: 'Hello' }], 'app_button')).toBe(true)
+    expect(order).toEqual(['stop b1', 'send'])
+  })
+
   it('a failure while the user is elsewhere is said in a toast', async () => {
     unsent.add(meta('a'))
     screen.open = 'other'
@@ -103,4 +129,18 @@ it('a page moved to another project keeps its message; forgotten, its words go',
   expect(unsent.of('/p2')?.id).toBe('a')
   unsent.forget('a')
   expect(drafts.size).toBe(0)
+})
+
+it('a page with a view or a browser open is kept like one with words, its box empty; Files alone is not', async () => {
+  const { dispatchPills } = await import('@/workspace/pills')
+  unsent.add(meta('b'))
+  expect(unsent.blank()).toEqual(['b'])
+  dispatchPills('b', { type: 'open', key: 'tab:files' })
+  expect([unsent.blank(), unsent.kept('b')]).toEqual([['b'], false])
+  for (const key of ['browser:b1', 'app:linear:issues'] as const) {
+    dispatchPills('b', { type: 'open', key })
+    expect([unsent.blank(), unsent.kept('b'), unsent.written('b'), unsent.of('/p1')?.id]).toEqual([[], true, false, 'b'])
+    dispatchPills('b', { type: 'close', key })
+    expect(unsent.blank()).toEqual(['b'])
+  }
 })

@@ -66,6 +66,9 @@ function setup(state: State = {}) {
       calls.push([name, ...args])
     }
   const drafts = new Map<ChatId, DraftDoc>()
+  // The pages with a view or a browser open in their workspace.
+  const opened = new Set<string>()
+  const kept = (u: Unsent) => drafts.has(u.chatId) || opened.has(u.id)
   let list: Unsent[] = []
   let created = 0
   let drafted = 0
@@ -113,10 +116,11 @@ function setup(state: State = {}) {
     },
     unsent: {
       add: (m) => void (list = [...list.filter((u) => u.id !== m.id), { id: m.id, chatId: m.activeChat, project: m.project, at: list.length + 1 }]),
-      of: (path) => unsentOf(list, path, (id) => drafts.has(id)),
+      of: (path) => unsentOf(list, path, kept),
       written: (id) => drafts.has(`${id}-c1` as ChatId),
+      kept: (id) => drafts.has(`${id}-c1` as ChatId) || opened.has(id),
       sending: (id) => !!list.find((u) => u.id === id)?.sending,
-      blank: () => list.filter((u) => !u.sending && !drafts.has(u.chatId)).map((u) => u.id),
+      blank: () => list.filter((u) => !u.sending && !kept(u)).map((u) => u.id),
       send: async (...args) => {
         record('unsent.send')(...args)
         return true
@@ -179,7 +183,7 @@ function setup(state: State = {}) {
     list = list.map((u) => (u.id === id ? { ...u, ...more } : u))
     if (words) drafts.set(`${id}-c1` as ChatId, { text: words })
   }
-  return { starter, ports, calls, drafts, state, unsent, list: () => list.map((u) => u.id) }
+  return { starter, ports, calls, drafts, opened, state, unsent, list: () => list.map((u) => u.id) }
 }
 
 /** What a blank session started in `path` asks main for. */
@@ -296,7 +300,7 @@ describe('moveDraft (the project under the message box)', () => {
     const t = setup()
     t.unsent('here', '/p1', 'Hello')
     const before = vi.fn()
-    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, before)).toBe(true)
     expect(before).toHaveBeenCalledOnce()
     expect(t.calls).toEqual([['sessions.moveDraft', 'here', '/p2']])
     expect(t.ports.unsent.of('/p2')?.id).toBe('here')
@@ -308,7 +312,7 @@ describe('moveDraft (the project under the message box)', () => {
     t.unsent('here', '/p1', 'Hello')
     t.unsent('there', '/p2', 'Other')
     const before = vi.fn()
-    await t.starter.moveDraft(draftMeta('here'), P2, before)
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, before)).toBe(false)
     expect(before).not.toHaveBeenCalled()
     expect(t.calls).toEqual([['open', 'there']])
     expect([t.ports.unsent.of('/p1')?.id, t.ports.unsent.of('/p2')?.id]).toEqual(['here', 'there'])
@@ -318,12 +322,12 @@ describe('moveDraft (the project under the message box)', () => {
   it('the same project: nothing; refused: the error dialog, the message where it was', async () => {
     const t = setup()
     t.unsent('here', '/p1', 'Hello')
-    await t.starter.moveDraft(draftMeta('here'), P1, () => {})
+    expect(await t.starter.moveDraft(draftMeta('here'), P1, () => {})).toBe(false)
     expect(t.calls).toEqual([])
     t.ports.clients.sessions.moveDraft = async () => {
       throw new Error('That folder is gone')
     }
-    await t.starter.moveDraft(draftMeta('here'), P2, () => {})
+    expect(await t.starter.moveDraft(draftMeta('here'), P2, () => {})).toBe(false)
     expect(t.calls).toEqual([['placeError', 'That folder is gone']])
     expect(t.ports.unsent.of('/p1')?.id).toBe('here')
   })
@@ -365,6 +369,31 @@ describe('openDraft (the new session page)', () => {
       ['sessions.discardDraft', 'here']
     ])
     expect(left.list()).toEqual(['draft1'])
+  })
+
+  it('a page with a view or a browser open is kept like one with words: never dropped, its project\'s message', async () => {
+    const t = setup({ onSessionScreen: false, openMeta: draftMeta('here') })
+    t.unsent('here', '/p1')
+    t.opened.add('here')
+    await t.starter.openDraft(P2)
+    expect(names(t.calls)).not.toContain('sessions.discardDraft')
+    expect(t.list()).toEqual(['here', 'draft1'])
+    await t.starter.openDraft(P1)
+    expect(t.calls.at(-1)).toEqual(['open', 'here'])
+    const shown = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    shown.unsent('here', '/p1')
+    shown.unsent('older', '/p1', 'Words', { at: 0, failed: 1 })
+    shown.opened.add('here')
+    await shown.starter.openDraft(P1)
+    expect(shown.calls).toEqual([['post', 'here', { kind: 'show-chat', chatId: 'here-c1' }]])
+  })
+
+  it('an app\'s message goes in a page with only a view open', async () => {
+    const t = setup({ onSessionScreen: true, openMeta: draftMeta('here') })
+    t.unsent('here', '/p1')
+    t.opened.add('here')
+    expect(await t.starter.openDraft(P1, { prompt: 'Hello' })).toBe('here')
+    expect(t.drafts.get('here-c1' as ChatId)).toEqual({ text: 'Hello' })
   })
 
   it('a message goes in the empty page on screen, never over words already written', async () => {
@@ -890,6 +919,34 @@ describe('attachObject (Attach to chat)', () => {
   it('a chat that is gone: nothing', async () => {
     const { starter, calls } = setup({ sessions: [s1], activeId: 's1', onSessionScreen: true, openMeta: s1 })
     expect(await starter.attachObject(ITEM, 's9-c1' as ChatId)).toBeUndefined()
+    expect(calls).toEqual([])
+  })
+
+  it('the new session page on screen: into its unsent message, named or not, the caret after the pill', async () => {
+    const page = draftMeta('d1')
+    const { starter, calls } = setup({ sessions: [s1, s2], activeId: 'd1', onSessionScreen: true, openMeta: page })
+    expect(await starter.attachObject(ITEM)).toEqual({ session: 'd1', chat: 'd1-c1', name: 'New session', shown: true })
+    expect(await starter.attachObject(ITEM2, 'd1-c1' as ChatId)).toMatchObject({ chat: 'd1-c1', shown: true })
+    expect(calls).toEqual([
+      ['apps.attachItem', 'd1-c1', 'ENG-1'],
+      ['post', 'd1', { kind: 'focus-chat', chat: 'd1-c1' }],
+      ['apps.attachItem', 'd1-c1', 'ENG-2'],
+      ['post', 'd1', { kind: 'focus-chat', chat: 'd1-c1' }]
+    ])
+  })
+
+  it('a page whose message is being sent takes nothing: named, nothing happens; unnamed, a session starts with the item', async () => {
+    const sending = setup({ sessions: [s1], activeId: 'd1', onSessionScreen: true, openMeta: draftMeta('d1'), projects: [P1] })
+    sending.unsent('d1', '/p1', 'Fix it', { sending: true })
+    expect(await sending.starter.attachObject(ITEM, 'd1-c1' as ChatId)).toBeUndefined()
+    expect(sending.calls).toEqual([])
+    expect(await sending.starter.attachObject(ITEM)).toBeUndefined()
+    expect(sending.calls.filter((c) => c[0] === 'apps.attachItem')).toEqual([['apps.attachItem', 'draft1-c1', 'ENG-1']])
+  })
+
+  it('a page left for another screen (Settings, an app full window) is no chat to attach to', async () => {
+    const { starter, calls } = setup({ sessions: [s1], activeId: 'd1', onSessionScreen: false, openMeta: draftMeta('d1') })
+    expect(await starter.attachObject(ITEM, 'd1-c1' as ChatId)).toBeUndefined()
     expect(calls).toEqual([])
   })
 })

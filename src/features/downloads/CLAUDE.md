@@ -37,6 +37,8 @@ to its `download.json`, listed in the Downloads tab (⌘⇧D) and in `downloads.
   in it. `wait_for_download` only waits on its own chat's downloads.
 - A download running at quit loads as interrupted, its `.crdownload` removed. One deleted while it runs is cancelled and
   writes nothing more.
+- A draft session's downloads (docs/adr/0009) are staged; downloads.md waits for its folder (`DownloadsHost.draft`,
+  then the slice's `placed`), and its first message waits for them (`SessionDownloads.settled`). `browser`: whose.
 - Downloads never attach to a message on their own: the user attaches one from the tab or by dragging it.
 - "Open" uses the default app only for `OPENABLE_EXTENSIONS` (features/files), never programs.
 - A download whose extension is code (`CODE_EXTENSIONS`: `.js`, `.ts`, `.py`, `.sh`…) is stored as `<name>.download`
