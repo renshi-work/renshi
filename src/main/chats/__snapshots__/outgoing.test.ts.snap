@@ -1,5 +1,21 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`a Codex plugin tagged in the message > goes to Codex as its tag 1`] = `
+"Look at these: [Attachment 1: SoWhatSsistant].
+
+# Attachment 1 · Plugin SoWhatSsistant
+
+The user tagged the Codex plugin [@SoWhatSsistant](plugin://sowhatssistant@workspace): prefer its skills and apps for this message."
+`;
+
+exports[`a Codex plugin tagged in the message > goes to another agent as its name alone 1`] = `
+"Look at these: [Attachment 1: SoWhatSsistant].
+
+# Attachment 1 · Plugin SoWhatSsistant
+
+The user named the Codex plugin SoWhatSsistant, which you do not have: do what the message asks with your own tools."
+`;
+
 exports[`branchNote > an agent that reads it from the hand-over 1`] = `"This chat was branched from the chat "Login checks", which you do not remember. Read /work/.context/sessions/s1/chat-2-earlier.md first: it holds that conversation up to the branch point. Since that point the files in the folder may have changed (other chats work in it too): check a file again before relying on what the conversation says about it."`;
 
 exports[`branchNote > an agent that remembers the conversation (an exact copy) 1`] = `"This chat was branched from the chat "Login checks": you remember the conversation up to the branch point. Since that point the files in the folder may have changed (other chats work in it too): check a file again before relying on what the conversation says about it."`;

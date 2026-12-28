@@ -8,7 +8,7 @@ import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
 import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
-import { agentsHandlers, CATALOG_PROBES, configureAgents, installAgent, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
+import { agentsHandlers, CATALOG_PROBES, configureAgents, connectionFingerprint, installAgent, openChatCodexAppServer, invalidateProviderStatus, providerStatuses, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
 import { checkedOut, defaultBase, githubRepos, githubUser, hasCommits, listBranches } from './platform/git'
 import { branchList, refreshBranches } from './projects/branches'
@@ -51,6 +51,7 @@ import { notesFiles, notesHandlers } from '../features/notes/main'
 import { readFileContent } from '../features/files/main'
 import { projectFilesHandlers } from '../features/project-files/main'
 import { quotesHandlers } from '../features/quotes/main'
+import { codexPluginsHandlers, configureCodexPlugins } from '../features/codex-plugins/main'
 import { cleanError, mcpServersHandlers } from '../features/mcp-servers/main'
 import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchResultPages } from '../features/interactive-results/main'
 import { changesHandlers, nodeGit } from '../features/changes/main'
@@ -173,6 +174,8 @@ configureAgents({
   noteClaudeServers,
   statusesChanged: (providers) => events.system.providers({ providers })
 })
+// Codex's plugins (features/codex-plugins): read on a short app-server with a chat's env, again after a Codex workspace switch.
+configureCodexPlugins({ open: openChatCodexAppServer, fingerprint: () => connectionFingerprint('codex') })
 
 // No debugging port: Playwright drives the session browsers through the CDP bridge
 // (features/browsers/main/cdp-bridge.ts), and a packaged Renshi relaunched with one opens none, nor with switches that
@@ -970,6 +973,16 @@ function registerIpc() {
     quotesHandlers({
       chatQuotes: (chatId) => sessions().chatSession(chatId).quotes,
       added: (source) => track('quote_added', { source })
+    })
+  )
+  contracts.implement(
+    CONTRACTS.codexPlugins,
+    codexPluginsHandlers({
+      chat(chatId) {
+        const chat = sessions().chat(chatId)
+        return { provider: chat.meta.provider, env: chat.env() }
+      },
+      refs: (chatId) => sessions().chatSession(chatId).pluginRefs
     })
   )
   contracts.implement(

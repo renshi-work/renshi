@@ -1476,7 +1476,7 @@ export class Chat implements RunnerHost {
       const notes = command && OWN_COMMANDS.has(command) ? [] : [this.branchNote(), ...this.catchUp(news, resumed), this.browsers.note(), this.apps.contextNote(), this.host.session.sliceNotes()]
       // The servers this process has: an app item's set names the one that reads the rest.
       const servers = this.given.connectors.servers.map(({ installationId, server, name }) => ({ installationId, server, name }))
-      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, notes, command: !!command })
+      const { prompt, images } = outgoing.outgoingMessage({ parts, attachables: artifacts, appTools: hasAppTools(this.profile), servers, provider: this.meta.provider, notes, command: !!command })
       reachedAgent = true
       await this.runner.send(plainSkillNames(this.meta.provider, prompt, skills.appSkills.map((s) => s.name)), images)
     } catch (err) {

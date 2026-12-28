@@ -104,7 +104,7 @@ const CODEX_OWN_KEYS = ['CODEX_API_KEY', CODEX_KEY_VAR, MCP_TOKEN_VAR]
  * OpenAI's own plugins for driving a browser or the computer, which the user may have turned on in `~/.codex`: off in
  * Renshi's processes, whose agents use Renshi's browsers. Subagents inherit it; one that is not installed is ignored.
  */
-const OPENAI_BROWSER_PLUGINS = ['chrome@openai-bundled', 'browser@openai-bundled', 'computer-use@openai-bundled', 'unified-computer-use@openai-bundled']
+export const OPENAI_BROWSER_PLUGINS = ['chrome@openai-bundled', 'browser@openai-bundled', 'computer-use@openai-bundled', 'unified-computer-use@openai-bundled']
 
 /** The `config` the Codex SDK passes as `-c` overrides: the connection's provider, the shell's env, OpenAI's browsers off and the app's servers. */
 export function codexConfig(connection: ReturnType<typeof codexConnection>, mcpServers: ReturnType<typeof codexMcpServers>): NonNullable<CodexOptions['config']> {

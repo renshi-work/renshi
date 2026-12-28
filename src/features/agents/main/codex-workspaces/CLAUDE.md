@@ -16,4 +16,6 @@ session's workspace (GLOSSARY.md): say "Codex workspace" where both could be mea
   `account.ts` reads it. The workspace is part of `connectionFingerprint`, so chats resume in a new process and the model
   list is read again whoever switched.
 - Workspace ids, names, emails and Codex's own error messages are never logged or sent in telemetry.
+- `openChatCodexAppServer` starts one with a chat's env (its `CODEX_HOME`, its PATH) for another feature's read: Codex's
+  plugins (`src/features/codex-plugins/CLAUDE.md`).
 - Tests run `main/testing/fake-codex.mjs`, a scripted app-server.
