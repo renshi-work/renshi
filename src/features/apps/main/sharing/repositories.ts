@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { homeDir, userData } from '../electron'
-import { APP_ENTRIES, APP_MANIFEST, type AppManifest, type AppRepository, type AppRepositoryProblem, type AppVersion } from '../../shared'
+import { APP_ENTRIES, APP_MANIFEST, type AppManifest, type AppRepository, type AppVersion } from '../../shared'
 import { git, githubUser, toolBinary } from '../../../../main/platform/git'
 import { adoptUserPath, spawnable } from '../../../../main/platform'
 import { iconUrl, parseManifest } from '../build/compile'
 import { isLicenseFile } from '../marketplace/facts'
 import { publishable } from './folders'
-import { errorMessage } from '../../../../shared/core/errors'
+import { hostWords } from './problems'
 
 /**
  * The Git repositories apps are shared from. Each has a bare copy in `<userData>/app-repos/<id>/`: nothing is ever
@@ -64,7 +64,7 @@ async function runGit(dir: string, args: string[], { input, timeout = 60_000 }: 
         maxBuffer: 256 * 1024 * 1024,
         env: {
           ...process.env,
-          // Its messages are read (`problemOf`), and nobody is there to answer a question.
+          // Its messages are read (`problems.ts`), and nobody is there to answer a question.
           LC_ALL: 'C',
           GIT_TERMINAL_PROMPT: '0',
           GIT_ASKPASS: '',
@@ -138,29 +138,6 @@ export async function isPublic({ url }: AppRepository): Promise<boolean> {
 
 /** A repository's address as people read it. */
 export const addressOf = (repository: AppRepository): RepositoryAddress => parseAddress(repository.url) ?? { ...repository, name: repository.url }
-
-// ---- what went wrong ------------------------------------------------------------------------------
-
-const OFFLINE = /could not resolve host|failed to connect|couldn't connect|connection (timed out|refused|reset)|network is (unreachable|down)|operation timed out|no route to host/i
-const NO_ACCESS =
-  /authentication failed|could not read (username|password)|repository .*not found|not found|permission .*denied|permission denied|access denied|denied to|http (401|403)|returned error: (401|403|404)|does not (exist|appear to be a git repository)|host key verification failed|no such file|unable to find remote helper/i
-
-/** Why a repository could not be reached; undefined for any other failure. */
-export async function problemOf(err: unknown, address: RepositoryAddress): Promise<AppRepositoryProblem | undefined> {
-  const message = errorMessage(err)
-  if (OFFLINE.test(message)) return { problem: 'offline' }
-  if (!NO_ACCESS.test(message)) return undefined
-  const login = address.github ? await githubUser() : null
-  return { problem: 'access', name: address.name, github: !!address.github, ...(login && { login }) }
-}
-
-/** What a host said when it refused a push, in its own words. */
-export function hostWords(err: unknown): string {
-  const message = errorMessage(err)
-  const remote = [...message.matchAll(/^remote:\s*(.+)$/gm)].map((m) => m[1].replace(/^(error|fatal):\s*/i, '').trim()).filter(Boolean)
-  const reason = /! \[[^\]]*\].*\((.+)\)/.exec(message)?.[1]
-  return remote.join(' ') || reason || message.replace(/^(fatal|error): /, '').split('\n')[0]
-}
 
 // ---- fetching and reading -------------------------------------------------------------------------
 

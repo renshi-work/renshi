@@ -44,6 +44,11 @@ the files under them. The dialogs are in `renderer/sharing/`.
   own app moves to its shared id, its old folder to `~/renshi/apps/.archive/`.
   A push (Share, Publish) records that the user publishes to the repository (`canPublish`), so its apps are not "Not
   reviewed by Renshi" (`main/marketplace/facts.ts`); GitHub's answer still wins at the next fetch.
+- What went wrong (`problems.ts`): `problemOf` gives `offline` or `access` with Git's words (`details`), the host's name
+  elsewhere, and on GitHub its `cause` (nobody signed in; else `githubRepoAccess`: no such repository, read only);
+  `hostRefusal` turns a refused push into a plain line (protected branch, a secret, a file too large, else "<host>
+  refused the app"), the host's whole words in `details`. The app's own refusals are `NotReady` in `marketplace.ts`:
+  Share and Publish give its `problem` to "Fix with the agent" (`fix`), Install keeps the "Ask the agent" ending.
 - Tests never use the user's `gh` sign-in: with it, Enter in the Share dialog creates a real repository. Give them an
   empty `GH_CONFIG_DIR`.
 

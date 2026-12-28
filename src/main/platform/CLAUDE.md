@@ -32,6 +32,9 @@ Electron, the settings and the rest of main out of it (only `shared/` comes in).
   at launch, notifications.json included, in one dialog); `cache: true` only logs.
 - Windows locks (`locked.ts`): `retryLocked` runs a sync `fs` call again on EPERM / EACCES / EBUSY (OneDrive or an
   antivirus holding a folder just made, ≈750 ms at worst); `isLocked` tells such an error.
+- GitHub: `githubSignIn` gives gh's login or why there is none (`missing`, `signed-out`, `expired`, `offline`, from
+  `ghProblem`); `githubUser` is its login alone. `githubRepoAccess` tells push, read, no such
+  repository or an expired sign-in.
 - Copied files on Windows (`clipboard.ts`): `copyFilesToClipboard` runs Windows PowerShell 5.1's `Set-Clipboard
   -LiteralPath` (Electron cannot write CF_HDROP; `pwsh`'s takes text only).
 - Claude Code on Windows needs `CLAUDE_CODE_GIT_BASH_PATH` (`gitBashPath`).
