@@ -11,6 +11,7 @@ export const HOLD_MS = 300
  * What the dictate key does (`SHORTCUTS.dictate`, main's `createDictationKeys`), by Settings → Voice's shortcut mode:
  * - `tap`: each press starts or finishes;
  * - `hold`: listens while held, the release finishes;
+ * - in every mode, a press while listening finishes (as ✓ does): a dictation the mic or the menu started, say;
  * - `auto` (default, as in T3 Code): a press starts, and the next finishes; a press held `HOLD_MS` or longer finishes
  *   at its release.
  * The menu's item and the palette send `toggle`. `on`: dictation is listening (or opening).
@@ -27,7 +28,7 @@ export function createPressReader() {
     if (press === 'down') {
       if (on) {
         started = false
-        return mode === 'hold' ? null : 'finish'
+        return 'finish'
       }
       started = true
       return 'start'

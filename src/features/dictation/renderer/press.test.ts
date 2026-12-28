@@ -26,10 +26,12 @@ describe('createPressReader', () => {
   it('hold: talks while held, whatever the length', () => {
     expect(run('hold', [['down'], ['up', 50], ['down'], ['up', 5000]])).toEqual(['start', 'finish', 'start', 'finish'])
   })
-  it('hold: a press while listening (the mic started it) does not stop it', () => {
-    const read = createPressReader()
-    expect(read('hold', { press: 'down' }, true)).toBeNull()
-    expect(read('hold', { press: 'up', heldMs: 400 }, true)).toBeNull()
+  it('a press while listening (the mic or the menu started it) finishes, whatever the mode; its release does nothing', () => {
+    for (const mode of ['auto', 'tap', 'hold'] as const) {
+      const read = createPressReader()
+      expect(read(mode, { press: 'down' }, true)).toBe('finish')
+      expect(read(mode, { press: 'up', heldMs: 400 }, false)).toBeNull()
+    }
   })
   it('a release after dictation ended by itself does nothing', () => {
     const read = createPressReader()
