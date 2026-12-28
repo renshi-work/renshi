@@ -66,7 +66,9 @@ export function VoiceSettingsPage({ onNavigate }: SettingsPageProps) {
             onValueChange={(value) => saveSettings({ type: 'dictation.set', patch: { language: value || AUTO } })}
           >
             <SelectTrigger className="w-62" aria-label="Language">
-              <SelectValue />
+              <SelectValue>
+                <span className="min-w-0 truncate">{language.options.find((o) => o.value === language.value)?.label}</span>
+              </SelectValue>
             </SelectTrigger>
             <SelectContent align="end" position="popper" className="max-h-96">
               {language.options.map((o) => (

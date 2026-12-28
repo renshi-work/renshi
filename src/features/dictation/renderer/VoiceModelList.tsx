@@ -97,7 +97,7 @@ function ModelSlot({ model, status }: { model: SpeechModel; status: ModelStatus 
               <EllipsisIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-max">
             <DropdownMenuItem variant="destructive" onSelect={() => report(dictationClient.remove(model.id), 'Could not delete the model')}>
               <Trash2Icon />
               Delete from {here(isMac)} · {megabytes(model.file.size)}

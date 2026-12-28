@@ -12,7 +12,7 @@ export const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`
 /** Where it is: "this Mac" on macOS, "this computer" elsewhere. */
 export const here = (mac: boolean) => (mac ? 'this Mac' : 'this computer')
 
-const names = () => new Intl.DisplayNames([uiLocale], { type: 'language' })
+const names = () => new Intl.DisplayNames([uiLocale], { type: 'language', languageDisplay: 'standard' })
 
 /** A language code's name: `fr` "French", `fr-BE` "French (Belgium)". */
 export function languageName(code: string): string {
