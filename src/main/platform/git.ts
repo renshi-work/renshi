@@ -388,13 +388,18 @@ export function githubSignIn(refresh = false): Promise<{ login: string } | { pro
 
 export const githubUser = (refresh = false): Promise<string | null> => githubSignIn(refresh).then((s) => ('login' in s ? s.login : null))
 
-/** What the signed-in account may do on a GitHub repository; `none` when GitHub shows it no such repository. */
-export async function githubRepoAccess(slug: string): Promise<'push' | 'read' | 'none' | undefined> {
+/**
+ * What the signed-in account may do on a GitHub repository: `none` when GitHub shows it no such repository, `expired`
+ * when GitHub no longer takes its sign-in; undefined when it does not answer.
+ */
+export async function githubRepoAccess(slug: string): Promise<'push' | 'read' | 'none' | 'expired' | undefined> {
   try {
     const push = await exec('gh', ['api', `repos/${slug}`, '--jq', '.permissions.push'], { timeout: 15_000 })
     return push === 'true' ? 'push' : 'read'
   } catch (err) {
-    return /HTTP 404|Not Found/i.test(errorMessage(err)) ? 'none' : undefined
+    const message = errorMessage(err)
+    if (knownGhProblem(message) === 'expired') return 'expired'
+    return /HTTP 404|Not Found/i.test(message) ? 'none' : undefined
   }
 }
 

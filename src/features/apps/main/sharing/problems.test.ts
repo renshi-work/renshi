@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const github = vi.hoisted(() => ({ login: null as string | null, access: undefined as 'push' | 'read' | 'none' | undefined }))
+type SignIn = { login: string } | { problem: 'missing' | 'signed-out' | 'expired' | 'offline' }
+const github = vi.hoisted(() => ({ signIn: { problem: 'signed-out' } as SignIn, access: undefined as 'push' | 'read' | 'none' | 'expired' | undefined, refreshed: [] as boolean[] }))
 vi.mock('../../../../main/platform/git', async (actual) => ({
   ...(await actual<Record<string, unknown>>()),
-  githubUser: async () => github.login,
+  githubSignIn: async (refresh?: boolean) => {
+    github.refreshed.push(!!refresh)
+    return github.signIn
+  },
   githubRepoAccess: async () => github.access
 }))
 
@@ -13,9 +17,12 @@ const onGithub = { id: 'acme.renshi-apps', name: 'acme/renshi-apps', github: 'ac
 const elsewhere = { id: 'git_git.acme.dev_tools_renshi-apps', name: 'git.acme.dev:tools/renshi-apps', url: 'git@git.acme.dev:tools/renshi-apps.git' }
 const notFound = new Error("remote: Repository not found.\nfatal: repository 'https://github.com/acme/renshi-apps.git/' not found")
 
+const signedIn = { login: 'maya-chen' }
+
 beforeEach(() => {
-  github.login = null
+  github.signIn = { problem: 'signed-out' }
   github.access = undefined
+  github.refreshed = []
 })
 
 describe('problemOf', () => {
@@ -23,8 +30,31 @@ describe('problemOf', () => {
     expect(await problemOf(notFound, onGithub)).toMatchObject({ problem: 'access', name: 'acme/renshi-apps', github: true, cause: 'signed-out', details: notFound.message })
   })
 
+  it('reads the sign-in afresh: one that expired since the login was cached is expired', async () => {
+    github.signIn = { problem: 'expired' }
+    expect(await problemOf(new Error('remote: Invalid username or token.\nfatal: Authentication failed'), onGithub)).toMatchObject({ cause: 'expired' })
+    expect(github.refreshed).toEqual([true])
+  })
+
+  it('a sign-in GitHub no longer takes when it is asked about the repository: expired, not "cannot write"', async () => {
+    github.signIn = signedIn
+    github.access = 'expired'
+    expect(await problemOf(notFound, onGithub)).toMatchObject({ login: 'maya-chen', cause: 'expired' })
+  })
+
+  it('the GitHub CLI missing: its own cause, never "sign in"', async () => {
+    github.signIn = { problem: 'missing' }
+    const problem = await problemOf(notFound, onGithub)
+    expect(problem).toMatchObject({ problem: 'access', cause: 'gh-missing' })
+  })
+
+  it('gh offline: offline', async () => {
+    github.signIn = { problem: 'offline' }
+    expect(await problemOf(notFound, onGithub)).toEqual({ problem: 'offline' })
+  })
+
   it('on GitHub, signed in: no such repository, or one the account can only read', async () => {
-    github.login = 'maya-chen'
+    github.signIn = signedIn
     github.access = 'none'
     expect(await problemOf(notFound, onGithub)).toMatchObject({ problem: 'access', login: 'maya-chen', cause: 'not-found' })
     github.access = 'read'
@@ -32,7 +62,7 @@ describe('problemOf', () => {
   })
 
   it('on GitHub, when its API does not answer: no cause', async () => {
-    github.login = 'maya-chen'
+    github.signIn = signedIn
     const problem = await problemOf(notFound, onGithub)
     expect(problem).toMatchObject({ problem: 'access', login: 'maya-chen' })
     expect(problem).not.toHaveProperty('cause')
@@ -70,6 +100,12 @@ describe('hostRefusal', () => {
     expect(refused.message).toBe('acme/renshi-apps does not take changes straight to its main branch. Ask its owner to allow it, or share to another repository.')
     expect(refused.details).toBe('GH006: Protected branch update failed for refs/heads/main.\nChanges must be made through a pull request.')
     expect(refused).not.toHaveProperty('fix')
+  })
+
+  it('a protected main branch, in Publish: no other repository to go to', () => {
+    expect(hostRefusal(pushError('error: GH006: Protected branch update failed for refs/heads/main.'), onGithub, 'publish').message).toBe(
+      'acme/renshi-apps does not take changes straight to its main branch. Ask its owner to allow it.'
+    )
   })
 
   it('a secret GitHub found, for the agent to take out', () => {

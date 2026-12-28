@@ -12,9 +12,10 @@ export type PublishProblemResult = Exclude<AppPublishResult, { ok: true } | { pr
 
 /**
  * `sign-in` / `other-account`: GitHub's sign-in; `create`: the new repository, filled in; `copy`: Copy details; `fix`: Fix
- * with the agent; `install-git`; `use`: the taken name's repository.
+ * with the agent; `install-git`; `install-gh` / `install-page`: the GitHub CLI, or its install page (`page`) where Renshi
+ * cannot install it; `use`: the taken name's repository.
  */
-export type ShareAction = 'sign-in' | 'other-account' | 'create' | 'copy' | 'fix' | 'install-git' | 'use'
+export type ShareAction = 'sign-in' | 'other-account' | 'create' | 'copy' | 'fix' | 'install-git' | 'install-gh' | 'install-page' | 'use'
 
 export interface ProblemView {
   line: string
@@ -24,10 +25,12 @@ export interface ProblemView {
   invalid?: boolean
   actions: ShareAction[]
   /**
-   * What the main button does instead of sharing or publishing: try again; Publish's sign-in, or its "Make my own copy"
-   * when the account cannot write.
+   * What the main button does instead of sharing or publishing: try again; Publish's sign-in, GitHub CLI install (or
+   * install page), or its "Make my own copy" when the account cannot write.
    */
-  main?: 'again' | 'sign-in' | 'own-copy'
+  main?: 'again' | 'sign-in' | 'install-gh' | 'install-page' | 'own-copy'
+  /** The GitHub CLI's install page, for `install-page`. */
+  page?: string
   /** "Create it": the owner (as GitHub spells it among the user's) and the name. */
   create?: { owner: string; name: string }
 }
@@ -67,6 +70,14 @@ export function problemView(result: ShareProblemResult | PublishProblemResult, v
           ...(publish && { main: 'own-copy' as const })
         }
       }
+      if (result.cause === 'gh-missing') {
+        const install = result.page ? ('install-page' as const) : ('install-gh' as const)
+        const line = `${publish ? 'Publishing' : 'Sharing'} to GitHub needs the GitHub CLI. ${ending}`
+        return { line, ...(result.page && { page: result.page }), ...(publish ? { actions: [], main: install } : { actions: [install] }) }
+      }
+      if (result.cause === 'expired') {
+        return { line: `Your GitHub sign-in has expired. ${ending}`, ...(publish ? { actions: [], main: 'sign-in' as const } : { actions: ['sign-in' as const] }) }
+      }
       if (result.cause === 'signed-out' || !login) {
         return { line: `Sign in to GitHub to ${verb} to ${name}. ${ending}`, actions: publish ? [] : ['sign-in'], ...(publish && { main: 'sign-in' as const }) }
       }
@@ -99,6 +110,9 @@ export function notReadyView(problem: AppGithubProblem): { line: string; main: '
   }
 }
 
+/** The causes a GitHub sign-in (or the GitHub CLI's install, then one) fixes, whatever the account. */
+const SIGN_IN_CAUSES = new Set(['signed-out', 'expired', 'gh-missing'])
+
 /** Whether Share reads the GitHub account again when the user comes back: only while it is what stands in the way. */
 export function needsRecheck(owners: ShareOwnersState, error: { problem: string } | null): boolean {
   return (!!owners && 'problem' in owners) || error?.problem === 'access' || error?.problem === 'offline'
@@ -108,12 +122,18 @@ export function needsRecheck(owners: ShareOwnersState, error: { problem: string 
  * After the account was read again: `fill` the new repository (GitHub just became ready), `clear` the error (the
  * account appeared or changed, or the network came back). Nothing is ever shared by itself.
  */
-export function afterRecheck(before: ShareOwnersState, after: AppShareOwners | AppGithubProblem, error: { problem: string } | null): { fill: boolean; clear: boolean } {
+export function afterRecheck(
+  before: ShareOwnersState,
+  after: AppShareOwners | AppGithubProblem,
+  error: { problem: string; cause?: string } | null
+): { fill: boolean; clear: boolean } {
   const was = ownersOf(before)?.login
   const now = ownersOf(after)?.login
   const fill = !!before && 'problem' in before && !!now
   const back = error?.problem === 'offline' && !('problem' in after && after.problem === 'offline')
-  return { fill, clear: !!error && ((!!now && now !== was) || back) }
+  // A sign-in renewed for the same account fixes an expired one too.
+  const signedIn = !!now && (now !== was || SIGN_IN_CAUSES.has(error?.cause ?? ''))
+  return { fill, clear: !!error && (signedIn || back) }
 }
 
 /** What "Fix with the agent" sends: the refusal, then the ask (on a line of its own after a list). */

@@ -9,6 +9,8 @@ const LABELS: Record<Exclude<ShareAction, 'copy'>, string> = {
   create: 'Create it',
   fix: 'Fix with the agent',
   'install-git': 'Install Git',
+  'install-gh': 'Install GitHub CLI',
+  'install-page': 'Open the install page',
   use: 'Use it'
 }
 

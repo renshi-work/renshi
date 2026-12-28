@@ -1,5 +1,6 @@
 import type { AppRepositoryProblem } from '../../shared'
-import { githubRepoAccess, githubUser, OFFLINE } from '../../../../main/platform/git'
+import { githubRepoAccess, githubSignIn, OFFLINE } from '../../../../main/platform/git'
+import { ghInstallHint } from '../../../../main/platform'
 import { errorMessage } from '../../../../shared/core/errors'
 import type { RepositoryAddress } from './repositories'
 
@@ -27,12 +28,25 @@ export async function problemOf(err: unknown, address: RepositoryAddress): Promi
     const host = hostOf(address.url)
     return { problem: 'access', name: address.name, github: false, ...(host && { host }), details }
   }
-  const login = await githubUser()
-  if (!login) return { problem: 'access', name: address.name, github: true, cause: 'signed-out', details }
+  const refused = { problem: 'access' as const, name: address.name, github: true, details }
+  // Read afresh: the login cached when the dialog opened may have expired since.
+  const signedIn = await githubSignIn(true)
+  if ('problem' in signedIn) {
+    switch (signedIn.problem) {
+      case 'offline':
+        return { problem: 'offline' }
+      case 'missing':
+        return { ...refused, cause: 'gh-missing', ...(ghInstallHint().startsWith('see') && { page: 'https://cli.github.com' }) }
+      case 'expired':
+      case 'signed-out':
+        return { ...refused, cause: signedIn.problem }
+    }
+  }
+  const { login } = signedIn
   // Git says the same of a missing repository and of one closed to the account: GitHub's API tells them apart.
   const access = await githubRepoAccess(address.github)
-  const cause = access === 'none' ? 'not-found' : access === 'read' ? 'read-only' : undefined
-  return { problem: 'access', name: address.name, github: true, login, ...(cause && { cause }), details }
+  const cause = access === 'none' ? 'not-found' : access === 'read' ? 'read-only' : access === 'expired' ? 'expired' : undefined
+  return { ...refused, login, ...(cause && { cause }) }
 }
 
 /** The lines a host printed when it refused a push (`remote: …`), else Git's own message. */
@@ -49,11 +63,12 @@ export function hostWords(err: unknown): string {
 }
 
 /** A host's refusal of a push: a plain line for the refusals known, the host's whole words, and what the agent can fix. */
-export function hostRefusal(err: unknown, address: RepositoryAddress): { message: string; details: string; fix?: string } {
+export function hostRefusal(err: unknown, address: RepositoryAddress, verb: 'share' | 'publish' = 'share'): { message: string; details: string; fix?: string } {
   const message = errorMessage(err)
   const details = remoteLines(err).join('\n') || message.replace(/^(fatal|error): /, '').trim()
   if (/\bGH006\b/.test(message)) {
-    return { message: `${address.name} does not take changes straight to its main branch. Ask its owner to allow it, or share to another repository.`, details }
+    const ask = verb === 'share' ? 'Ask its owner to allow it, or share to another repository.' : 'Ask its owner to allow it.'
+    return { message: `${address.name} does not take changes straight to its main branch. ${ask}`, details }
   }
   if (/\bGH009\b|push cannot contain secrets|push protection/i.test(message)) {
     const fix = 'GitHub found a secret in the app’s files.'

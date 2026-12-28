@@ -12,7 +12,7 @@ import { useOverlayHold } from '@/hooks/use-overlay-open'
 import { errorMessage } from '@/lib/errors'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { appsClient } from '../client'
-import { chatsClient, projectsClient, settingsClient } from '@/lib/clients'
+import { chatsClient, projectsClient, settingsClient, systemClient } from '@/lib/clients'
 import { report } from '@/lib/report'
 import { ShareProblem } from './ShareProblem'
 import { fixPrompt, problemView, type ShareAction } from './share-lines'
@@ -86,9 +86,9 @@ function PublishForm({
   const blocked = problem && problem.problem !== 'refused' ? problem : null
   const refusedView = problem?.problem === 'refused' ? problemView(problem, 'publish') : null
   const blockedView = blocked && blocked.problem !== 'behind' ? problemView(blocked, 'publish') : null
-  const signingIn = blockedView?.main === 'sign-in'
+  const signingIn = blockedView?.main === 'sign-in' || blockedView?.main === 'install-gh' || blockedView?.main === 'install-page'
 
-  // Back from GitHub's sign-in: "What's new" again.
+  // Back from GitHub's sign-in (or the GitHub CLI's install, then a sign-in): "What's new" again.
   useEffect(() => {
     if (!signingIn) return
     const again = () =>
@@ -151,6 +151,10 @@ function PublishForm({
       case 'sign-in':
       case 'other-account':
         return report(projectsClient.signInGithub(), 'Could not start the GitHub sign-in')
+      case 'install-gh':
+        return report(settingsClient.installTool('gh'), 'Could not install the GitHub CLI')
+      case 'install-page':
+        return report(systemClient.openExternal(blockedView?.page ?? 'https://cli.github.com'), 'Could not open the link')
       case 'create':
       case 'use':
         return
@@ -172,6 +176,18 @@ function PublishForm({
         return (
           <Button type="button" autoFocus onClick={() => act('sign-in')}>
             Sign in to GitHub
+          </Button>
+        )
+      case 'install-gh':
+        return (
+          <Button type="button" autoFocus onClick={() => act('install-gh')}>
+            Install GitHub CLI
+          </Button>
+        )
+      case 'install-page':
+        return (
+          <Button type="button" autoFocus onClick={() => act('install-page')}>
+            Open the install page
           </Button>
         )
       case 'own-copy':

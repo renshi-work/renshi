@@ -10,6 +10,19 @@ describe('problemView, Share', () => {
     expect(problemView(access({ cause: 'signed-out' }), 'share', owners)).toEqual({ line: 'Sign in to GitHub to share to acme/renshi-apps. Nothing was shared.', actions: ['sign-in'] })
   })
 
+  it('a sign-in expired: the design’s line, sign in', () => {
+    expect(problemView(access({ login: 'maya-chen', cause: 'expired' }), 'share', owners)).toEqual({ line: 'Your GitHub sign-in has expired. Nothing was shared.', actions: ['sign-in'] })
+  })
+
+  it('the GitHub CLI missing: install it, or open its page where Renshi cannot', () => {
+    expect(problemView(access({ cause: 'gh-missing' }), 'share')).toEqual({ line: 'Sharing to GitHub needs the GitHub CLI. Nothing was shared.', actions: ['install-gh'] })
+    expect(problemView(access({ cause: 'gh-missing', page: 'https://cli.github.com' }), 'share')).toEqual({
+      line: 'Sharing to GitHub needs the GitHub CLI. Nothing was shared.',
+      page: 'https://cli.github.com',
+      actions: ['install-page']
+    })
+  })
+
   it('read only: names the account, another account', () => {
     expect(problemView(access({ login: 'maya-chen', cause: 'read-only' }), 'share', owners)).toEqual({
       line: 'maya-chen can see acme/renshi-apps but cannot write to it. Ask its owner for write access. Nothing was shared.',
@@ -80,6 +93,12 @@ describe('problemView, Publish', () => {
     expect(problemView(access({ cause: 'signed-out' }), 'publish')).toEqual({ line: 'Sign in to GitHub to publish to acme/renshi-apps. Nothing was changed.', actions: [], main: 'sign-in' })
   })
 
+  it('a sign-in expired, or the GitHub CLI missing: the main button fixes it, never Make my own copy', () => {
+    expect(problemView(access({ login: 'maya-chen', cause: 'expired' }), 'publish')).toEqual({ line: 'Your GitHub sign-in has expired. Nothing was changed.', actions: [], main: 'sign-in' })
+    expect(problemView(access({ cause: 'gh-missing' }), 'publish')).toEqual({ line: 'Publishing to GitHub needs the GitHub CLI. Nothing was changed.', actions: [], main: 'install-gh' })
+    expect(problemView(access({ cause: 'gh-missing', page: 'https://cli.github.com' }), 'publish')).toMatchObject({ main: 'install-page', page: 'https://cli.github.com' })
+  })
+
   it('read only or no such repository: Make my own copy', () => {
     expect(problemView(access({ login: 'maya-chen', cause: 'read-only' }), 'publish', owners)).toEqual({
       line: 'maya-chen can see acme/renshi-apps but cannot write to it. Nothing was changed.',
@@ -132,6 +151,13 @@ describe('reading the account again', () => {
     expect(afterRecheck(signedOut, owners, { problem: 'access' })).toEqual({ fill: true, clear: true })
     expect(afterRecheck(owners, { ...owners, login: 'maya-work' }, { problem: 'access' })).toEqual({ fill: false, clear: true })
     expect(afterRecheck(owners, owners, { problem: 'access' })).toEqual({ fill: false, clear: false })
+  })
+
+  it('a sign-in renewed for the same account clears an expired or signed-out error', () => {
+    expect(afterRecheck(owners, owners, { problem: 'access', cause: 'expired' })).toEqual({ fill: false, clear: true })
+    expect(afterRecheck({ problem: 'missing' }, owners, { problem: 'access', cause: 'gh-missing' })).toEqual({ fill: true, clear: true })
+    expect(afterRecheck(owners, { problem: 'expired' }, { problem: 'access', cause: 'expired' })).toEqual({ fill: false, clear: false })
+    expect(afterRecheck(owners, owners, { problem: 'access', cause: 'read-only' })).toEqual({ fill: false, clear: false })
   })
 
   it('an offline error clears once the network is back', () => {

@@ -515,7 +515,7 @@ function failure(err: unknown, address: RepositoryAddress, verb: 'sharing' | 'pu
   if (err instanceof NotReady) return refusal(err.problem, ending, { fix: err.problem })
   if (err instanceof Refused) return refusal(err.message, ending)
   if (err instanceof RepositoryMoved) return refusal(`${address.name} changed while Renshi was ${verb}`, ending, { action: 'again' })
-  if (gitMissing(err)) return refusal('Sharing needs Git', ending, { action: 'install-git' })
+  if (gitMissing(err)) return refusal(verb === 'sharing' ? 'Sharing needs Git' : 'Publishing needs Git', ending, { action: 'install-git' })
   return undefined
 }
 
@@ -865,7 +865,7 @@ async function shareTo(
         // A sign-in that expired since the dialog opened reads as one.
         const why = knownGhProblem(message)
         if (why === 'offline') return { ok: false, problem: 'offline' }
-        if (why) return { ok: false, problem: 'access', name: address.name, github: true, cause: 'signed-out', details: message }
+        if (why) return { ok: false, problem: 'access', name: address.name, github: true, cause: why, details: message }
         return { ...nothing(`GitHub did not create ${address.name}`), details: githubWords(err) }
       }
     }
@@ -1008,7 +1008,7 @@ export async function publishApp(sessionId: string, artifactId: string, news: st
     }
     const problem = await problemOf(err, address)
     if (problem) return { ok: false, ...problem }
-    const { message, ...more } = hostRefusal(err, address)
+    const { message, ...more } = hostRefusal(err, address, 'publish')
     return { ...refused(message), ...more }
   }
 }

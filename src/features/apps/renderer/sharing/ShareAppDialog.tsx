@@ -235,6 +235,10 @@ function ShareContent({
         if (!view?.create) return
         setFresh({ kind: 'new', owner: view.create.owner, name: view.create.name, visibility: 'private' })
         return show('new')
+      case 'install-gh':
+        return report(settingsClient.installTool('gh').then(recheck), 'Could not install the GitHub CLI')
+      case 'install-page':
+        return report(systemClient.openExternal(view?.page ?? 'https://cli.github.com'), 'Could not open the link')
       case 'install-git':
         return void settingsClient.installTool('git').then(
           () => setProblem(null),

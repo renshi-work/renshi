@@ -726,12 +726,22 @@ export interface AppRepositoryInfo extends AppRepository {
 
 /**
  * Why a repository could not be reached. `login`: the GitHub account that was refused; `cause` (GitHub only): no
- * account signed in, no such repository (or one it cannot see), or one it can only read; `host`: another host's name;
- * `details`: Git's own words.
+ * account signed in, its sign-in expired, the GitHub CLI missing (`page`: its install page, where Renshi cannot install
+ * it), no such repository (or one it cannot see), or one it can only read; `host`: another host's name; `details`:
+ * Git's own words.
  */
 export type AppRepositoryProblem =
   | { problem: 'offline' }
-  | { problem: 'access'; name: string; login?: string; github: boolean; cause?: 'signed-out' | 'not-found' | 'read-only'; host?: string; details?: string }
+  | {
+      problem: 'access'
+      name: string
+      login?: string
+      github: boolean
+      cause?: 'signed-out' | 'expired' | 'gh-missing' | 'not-found' | 'read-only'
+      page?: string
+      host?: string
+      details?: string
+    }
 
 /**
  * Nothing was shared or changed, and `message` says why. `details`: the host's whole words; `fix`: the problem, for the
