@@ -1,7 +1,7 @@
-import { Extension, type Extensions } from '@tiptap/react'
+import { Extension, type Extensions, type JSONContent } from '@tiptap/react'
 import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { DOMParser, type ParseOptions } from '@tiptap/pm/model'
@@ -26,6 +26,64 @@ const MarkdownCodeBlock = CodeBlock.extend({
     const code = node.content ? helpers.renderChildren(node.content) : ''
     const fence = '`'.repeat(Math.max(3, ...(code.match(/`{3,}/g) ?? []).map((run) => run.length + 1)))
     return `${fence}${(node.attrs?.language as string | null) ?? ''}\n${code}\n${fence}`
+  }
+})
+
+/** U+00A0: written after the marker of an empty item holding a sub-list, it reads back as that empty item. */
+const NO_BREAK_SPACE = ' '
+
+/**
+ * What an empty item with nothing under it is written with (TipTap's own, in a sub-list): alone on a list's last line a
+ * no-break space reads as a paragraph after the list, and a bare `- ` as the text "- ". Read back as the empty item.
+ */
+const EMPTY_ITEM_TEXT = '&nbsp;'
+
+/**
+ * A list item as read: one whose first line, in the file, is only TipTap's `&nbsp;` is the empty one it stands for.
+ * The source line, not the text read: an item saying "&nbsp;" is written `&amp;nbsp;` or `\&nbsp;`, read as the same text.
+ */
+function emptiedItem(item: JSONContent, raw: string | undefined): JSONContent {
+  const line = raw?.split('\n')[0].replace(/^\s*\S+/, '').trim()
+  const [first, ...rest] = item.content ?? []
+  const only = first?.type === 'paragraph' && first.content?.length === 1 ? first.content[0] : null
+  if (line !== EMPTY_ITEM_TEXT || only?.type !== 'text' || only.text !== EMPTY_ITEM_TEXT) return item
+  return { ...item, content: [{ ...first, content: [] }, ...rest] }
+}
+
+/**
+ * An empty item stays so in a markdown file (Tab on a list's first item makes one, holding a sub-list). TipTap wrote
+ * `- ` at the top, read back as a paragraph "- ", and `- &nbsp;` in a sub-list, read back as the words "&nbsp;". One
+ * holding a sub-list is now written with a no-break space after its marker, one without with `&nbsp;`, read as empty.
+ */
+const MarkdownListItem = ListItem.extend({
+  parseMarkdown(token, helpers) {
+    const item = this.parent!(token, helpers)
+    return Array.isArray(item) ? item : emptiedItem(item, token.raw)
+  },
+  renderMarkdown(node, helpers, context) {
+    const written = this.parent!(node, helpers, context)
+    const [first, ...rest] = node.content ?? []
+    if (first?.type !== 'paragraph' || first.content?.length) return written
+    const end = written.indexOf('\n')
+    const line = end < 0 ? written : written.slice(0, end)
+    return `${line.replace(/\s*(&nbsp;)?\s*$/, '')} ${rest.length ? NO_BREAK_SPACE : EMPTY_ITEM_TEXT}${end < 0 ? '' : written.slice(end)}`
+  }
+})
+
+/**
+ * A numbered item whose first line is empty keeps its empty paragraph when read: TipTap's numbered list dropped it
+ * (an item must start with one), leaving the item's sub-list in its place. Its `&nbsp;` is the empty item too.
+ */
+const MarkdownOrderedList = OrderedList.extend({
+  parseMarkdown(token, helpers) {
+    const list = this.parent!(token, helpers)
+    if (Array.isArray(list)) return list
+    list.content = (list.content ?? []).map((item, index) => {
+      if (item.type !== 'listItem') return item
+      const filled = item.content?.[0]?.type === 'paragraph' ? item : { ...item, content: [{ type: 'paragraph' }, ...(item.content ?? [])] }
+      return emptiedItem(filled, token.items?.[index]?.raw)
+    })
+    return list
   }
 })
 
@@ -76,10 +134,14 @@ export function noteBlocks(contentType: 'json' | 'markdown' | 'html', imageSrc?:
       // All of markdown's, though the "/" menu and the shortcuts shown offer three.
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: false,
+      listItem: false,
+      orderedList: false,
       dropcursor: { width: 2, class: 'note-dropcursor' },
       // Nothing is written after an email's signature.
       ...(mode === 'mail' && { trailingNode: { notAfter: ['paragraph', 'signatureBlock'] } })
     }),
+    MarkdownListItem,
+    MarkdownOrderedList,
     MarkdownLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
     mode === 'signature' ? SignatureParagraph : MarkdownParagraph,
     ...(mode === 'signature' ? signatureBlocks() : []),

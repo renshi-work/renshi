@@ -1,5 +1,8 @@
 import { Extension, type ChainedCommands, type Editor, type Range } from '@tiptap/react'
+import type { NodeType } from '@tiptap/pm/model'
+import { sinkListItem } from '@tiptap/pm/schema-list'
 import { PluginKey, type Command, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Mapping } from '@tiptap/pm/transform'
 import { Suggestion, type SuggestionProps } from '@tiptap/suggestion'
 import {
   CodeIcon,
@@ -237,5 +240,56 @@ export const MarkdownTableKeys = Extension.create({
   addKeyboardShortcuts() {
     const below = () => enterInMarkdownCell(this.editor.state, this.editor.view.dispatch)
     return { Enter: below, 'Shift-Enter': below }
+  }
+})
+
+/** The kind of list item (bullet or numbered, to-do) the caret is in, the nearest one; null outside a list. */
+function listItemAt(state: EditorState): NodeType | null {
+  const { $from } = state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const type = $from.node(depth).type
+    if (type.name === 'listItem' || type.name === 'taskItem') return type
+  }
+  return null
+}
+
+/**
+ * Tab in a list item the list's own Tab could not nest: the first item of a list or sub-list, which has no item above
+ * to go under. It goes under a new empty item put in its place, in one step of undo. True in any list item, changed or
+ * not, so that Tab never takes the caret out of the document; false elsewhere (a paragraph, a table cell).
+ */
+export const indentListItem: Command = (state, dispatch) => {
+  const type = listItemAt(state)
+  if (!type) return false
+  const { $from, $to } = state.selection
+  const range = $from.blockRange($to, (node) => node.firstChild?.type === type)
+  if (range?.startIndex !== 0) return true
+  const parent = type.createAndFill()
+  if (!parent) return true
+  const tr = state.tr.insert(range.start, parent)
+  let sunk: Transaction | null = null
+  if (!sinkListItem(type)(state.apply(tr), (t) => (sunk = t)) || !sunk) return true
+  const { steps, selection } = sunk as Transaction
+  for (const step of steps) tr.step(step)
+  dispatch?.(tr.setSelection(selection.map(tr.doc, new Mapping())).scrollIntoView())
+  return true
+}
+
+/** Shift+Tab in a list item the list's own could not lift: nothing changes and the caret stays in the document. */
+export const keepInListItem: Command = (state) => !!listItemAt(state)
+
+/**
+ * Tab and Shift+Tab in a list, after the lists' own (priority 100, as the "/" and "@" menus, which take Tab first):
+ * Tab nests a list's first item too, and neither key ever moves the focus out of the document from a list item.
+ */
+export const ListTabKeys = Extension.create({
+  name: 'listTabKeys',
+  priority: 99,
+
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => indentListItem(this.editor.state, this.editor.view.dispatch),
+      'Shift-Tab': () => keepInListItem(this.editor.state)
+    }
   }
 })
