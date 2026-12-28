@@ -1,21 +1,24 @@
 import { useEffect, useRef } from 'react'
-import { ChevronRightIcon, FolderIcon, PaperclipIcon } from 'lucide-react'
+import { ChevronRightIcon, FolderIcon, PaperclipIcon, TriangleAlertIcon } from 'lucide-react'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@renshi/design/components/command'
 import { Spinner } from '@renshi/design/components/spinner'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
+import { PluginIcon } from '../../../../features/codex-plugins/renderer'
 import { MENTION_GROUPS, type MentionItem } from '@/chat/composer/use-mentions'
 import { cn } from '@/lib/utils'
 
 const isFolder = (item: MentionItem): item is Extract<MentionItem, { kind: 'file' }> => item.kind === 'file' && item.file.type === 'dir'
 
 /**
- * The composer's @ menu: what can be attached, grouped (Artifacts, Captures, Uploads, Downloads, Tests, Files), each
- * row an icon, the name and one muted fact. Drawn inline like the "/" menu, so the message box keeps the focus.
+ * The composer's @ menu: what can be attached, grouped (Plugins, Artifacts, Captures, Uploads, Downloads, Tests, Files),
+ * each row an icon, the name and one muted fact. `pluginsNote`: the Plugins group's one line that cannot be picked while
+ * Codex's plugins are being read or could not be. Drawn inline like the "/" menu, so the message box keeps the focus.
  */
 export function MentionMenu({
   items,
   active,
   loading,
+  pluginsNote,
   icon,
   side = 'top',
   onActiveChange,
@@ -25,6 +28,7 @@ export function MentionMenu({
   items: MentionItem[]
   active: number
   loading: boolean
+  pluginsNote?: 'loading' | 'unreadable' | null
   /** A session item's icon. */
   icon: (item: Extract<MentionItem, { kind: 'item' }>) => React.ReactNode
   side?: 'top' | 'bottom'
@@ -59,17 +63,26 @@ export function MentionMenu({
               <Spinner />
             </div>
           ) : (
-            <CommandEmpty>Nothing matches.</CommandEmpty>
+            !pluginsNote && <CommandEmpty>Nothing matches.</CommandEmpty>
           )}
           {MENTION_GROUPS.map((group) => {
             const rows = items.filter((i) => i.group === group)
-            if (!rows.length) return null
+            const note = group === 'Plugins' ? pluginsNote : null
+            if (!rows.length && !note) return null
             return (
               <CommandGroup key={group} heading={group}>
+                {note && (
+                  <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
+                    {note === 'loading' ? <Spinner className="size-3.5" /> : <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 text-warning" />}
+                    {note === 'loading' ? 'Reading Codex’s plugins…' : 'Codex’s plugins could not be read'}
+                  </div>
+                )}
                 {rows.map((item) => (
                   // The primitive ends every row with a hidden check mark; nothing here is checked, so it only takes room.
                   <CommandItem key={item.key} value={item.key} className="[&>svg:last-child]:hidden" onSelect={() => onSelect(item)}>
-                    {item.kind === 'file' ? (
+                    {item.kind === 'plugin' ? (
+                      <PluginIcon plugin={item.plugin} />
+                    ) : item.kind === 'file' ? (
                       item.file.type === 'dir' ? (
                         <FolderIcon className="text-muted-foreground" />
                       ) : (
@@ -83,7 +96,7 @@ export function MentionMenu({
                       {/* A folder reads as one, like "@src/" opens it. */}
                       {isFolder(item) && <span className="text-muted-foreground">/</span>}
                     </span>
-                    {item.kind === 'item' && item.attached && <PaperclipIcon className="size-3 shrink-0 text-muted-foreground" aria-label="In the message" />}
+                    {item.kind !== 'file' && item.attached && <PaperclipIcon className="size-3 shrink-0 text-muted-foreground" aria-label="In the message" />}
                     {/* A path loses its start when it does not fit: the folders nearest the file stay in sight. */}
                     <span dir={item.kind === 'file' ? 'rtl' : undefined} className="min-w-0 flex-1 truncate pl-2 text-right text-xs text-muted-foreground">
                       <span dir="ltr">{item.fact}</span>

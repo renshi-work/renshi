@@ -49,7 +49,7 @@ All give the same pill in the composer:
   `uploadRefKind`.
 - `renderer/`: `uploadsTab` (the Uploads tab's `WorkspaceTabEntry`, there once an upload was sent; its shape single /
   tree / hidden is the one the workspace computes for Artifacts; the list is searched by name like Artifacts'),
-  `UploadsPanel` → `UploadView` (a folder unfolds its
+  `UploadsPanel` (the file open in each folder kept per session, `perSession`) → `UploadView` (a folder unfolds its
   copy, every file and sub-folder drags or attaches as a ref; type, size, pixels, time and paths in "Technical details"
   at the bottom) → `UploadFilePage` (the shared page of a file, `src/features/files/CLAUDE.md`: read-only, no comments, a picture
   opening in full), also in `UploadPreviewDialog` (what an upload pill opens, through its kind's `open` /

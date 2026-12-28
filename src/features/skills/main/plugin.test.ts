@@ -4,7 +4,7 @@ import { contextSkills, skillsBriefing } from './briefing'
 import { skillsPlugin } from './plugin'
 
 const own: AppSkill = { id: 'own', name: 'log-in', description: 'Log in', body: 'As {{user}}.' }
-const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [own], disabledSkills: [], projects: {}, appSkills: [], ...over })
+const settings = (over: Partial<SkillSettings> = {}): SkillSettings => ({ skills: [own], disabledSkills: [], projects: {}, appSkills: [], chatgptSkills: [], ...over })
 const allOff = (s: SkillSettings) => ({ ...s, disabledSkills: ['own', 'builtin:draft-test-cases', 'builtin:set-up-project', 'builtin:write-skill', 'builtin:create-routine', 'builtin:build-app'] })
 
 describe('skillsPlugin', () => {
@@ -30,6 +30,33 @@ describe('skillsPlugin', () => {
   it('no skills: only the manifest, nothing to load', () => {
     const plugin = skillsPlugin(allOff(settings()), '/p')
     expect(plugin).toEqual({ hasSkills: false, files: { '.claude-plugin/plugin.json': expect.any(String) } })
+  })
+})
+
+describe("the ChatGPT account's skills", () => {
+  const odoo: AppSkill = {
+    id: 'chatgpt:hz_1',
+    name: 'odoo-guidelines',
+    description: 'Odoo rules',
+    body: 'Follow the rules.',
+    files: { 'references/models.md': 'Models' },
+    chatgpt: { id: 'hz_1', version: '2' }
+  }
+
+  it('go into the plugin under their own name, with their files', () => {
+    const plugin = skillsPlugin(settings({ chatgptSkills: [odoo] }), '/p')
+    expect(plugin.files['skills/odoo-guidelines/SKILL.md']).toBe('---\nname: odoo-guidelines\ndescription: "Odoo rules"\n---\n\nFollow the rules.\n')
+    expect(plugin.files['skills/odoo-guidelines/references/models.md']).toBe('Models')
+    // Not an app's: no plain copy.
+    expect(Object.keys(plugin.files).some((f) => f.startsWith('plain/'))).toBe(false)
+    expect(skillsPlugin(settings({ chatgptSkills: [odoo], disabledSkills: ['chatgpt:hz_1'] }), '/p').files['skills/odoo-guidelines/SKILL.md']).toBeUndefined()
+  })
+
+  it('are listed in the briefing as the agent calls them', () => {
+    const skills = contextSkills(settings({ chatgptSkills: [odoo] }), '/p', 'codex')
+    expect(skills.find((s) => s.id === 'chatgpt:hz_1')).toEqual({ id: 'chatgpt:hz_1', name: 'odoo-guidelines', description: 'Odoo rules', invoke: '$odoo-guidelines', missing: [] })
+    expect(contextSkills(settings({ chatgptSkills: [odoo] }), '/p', 'claude').find((s) => s.id === 'chatgpt:hz_1')?.invoke).toBe('/renshi:odoo-guidelines')
+    expect(skillsBriefing('codex', skills, '/d/skills')).toContain('- odoo-guidelines: Odoo rules (/d/skills/odoo-guidelines/SKILL.md)')
   })
 })
 

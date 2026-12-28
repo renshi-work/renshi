@@ -70,6 +70,12 @@ export function recordMessageSent(): void {
   starPromptStore.set(shouldAsk(local))
 }
 
+/** Answered: never asked again, even if the window closes before the toast has left. */
+export function answerStarPrompt(): void {
+  markDone(local)
+}
+
+/** Answered, and the toast has left. */
 export function dismissStarPrompt(): void {
   markDone(local)
   starPromptStore.set(false)

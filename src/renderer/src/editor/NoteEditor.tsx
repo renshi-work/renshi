@@ -23,7 +23,7 @@ import { answerFragment } from './ask/answer-html'
 import { AskController, type AskDom, type NoteAsk } from './ask/ask-controller'
 import { AskAgentButton, NoteAskLine, NoteAskPanel, NoteProposalBar } from './ask/NoteAskPanel'
 import { isUserEdit, NoteProposals } from './ask/proposal'
-import { MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
+import { ListTabKeys, MarkdownTableKeys, SlashCommand, createKeyRelay, type SlashMenuProps } from './note-editor'
 import { collapseCellSelection, resetColumnWidthAtHandle } from './note-table'
 import { cn } from '@/lib/utils'
 import type { LinkAuthor } from '../../../features/links/renderer'
@@ -183,6 +183,7 @@ export function NoteEditor({
         Placeholder.configure({ placeholder: placeholderOf(placeholder), includeChildren: true }),
         SlashCommand.configure({ onChange: setSlash, onKeyDown: slashKeys.handle, mode: tableMode, noteMode: mode }),
         FindHighlights,
+        ListTabKeys,
         ...(imageSrc ? [MediaPaste.configure({ media: latestMedia.get, resolveSrc: imageSrc })] : []),
         ...(linkAuthor ? [NoteLinks.configure({ author: linkAuthor, files: !!onOpenFile })] : []),
         ...(contentType === 'markdown' ? [MarkdownTableKeys] : []),

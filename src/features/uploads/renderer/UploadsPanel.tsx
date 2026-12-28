@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileUpIcon } from 'lucide-react'
 import type { ChatId } from '../../../shared/core/ids'
 import { UPLOAD_PROBLEMS, uploadTitle, type Upload, type UploadRef } from '../shared'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@renshi/design/components/empty'
 import { DeleteArtifactDialog } from '@/workspace/list-tab/DeleteArtifactDialog'
-import { ItemMarks, ItemTree, HideListButton, ListSearch, type ListShape, openPathOf, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
+import { ItemMarks, ItemTree, HideListButton, ListSearch, type ListShape, openPathOf, perSession, ShowListButton, type TreeItem, useFolderListings, useItemSearch } from '@/workspace/list-tab'
 import { ListDetail } from '@/workspace/list-tab/ListDetail'
 import { ARTIFACT_DRAG_TYPE, UPLOAD_PART_DRAG_TYPE } from '@/lib/artifacts'
 import { errorMessage } from '@/lib/errors'
@@ -15,6 +15,8 @@ import { attachablesClient } from '@/lib/clients'
 
 
 const listEntries = (sessionId: string, id: string) => uploadsClient.entries(sessionId, id)
+/** What each session's tab had open in each folder, found again when the tab shows again. */
+const keptOpenPaths = perSession<Record<string, string>>(() => ({}))
 
 /** A folder whose copy is there to list (one too large or unreadable copied nothing). */
 const isFolder = (u: Upload) => u.source === 'folder' && !!u.file
@@ -75,8 +77,9 @@ export function UploadsPanel({
   const [query, setQuery] = useState('')
   const found = useItemSearch(query, items, listingOf, 'No uploads found')
   const rail = useRef<HTMLDivElement>(null)
-  // What is open in each folder ("" = the folder itself), kept across layouts and uploads.
-  const [openPaths, setOpenPaths] = useState<Record<string, string>>({})
+  // What is open in each folder ("" = the folder itself), kept across layouts, uploads and while another tab shows.
+  const [openPaths, setOpenPaths] = useState<Record<string, string>>(() => keptOpenPaths.get(sessionId))
+  useEffect(() => keptOpenPaths.set(sessionId, openPaths), [sessionId, openPaths])
   const [handledRequest, setHandledRequest] = useState(openRequest)
   if (openRequest !== handledRequest) {
     setHandledRequest(openRequest)
