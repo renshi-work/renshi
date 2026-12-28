@@ -65,6 +65,24 @@ Download the latest installer for your system (all versions are on the [releases
 Renshi updates itself from the same releases (a `.deb` asks for your password to install an update). The Windows
 installer needs no administrator rights.
 
+On Linux, the AppImage needs FUSE 3, which Ubuntu, Debian, Fedora and most desktops already have (the `.deb` needs
+no FUSE). If it stops with "Cannot mount AppImage, please check your FUSE setup", install it:
+
+| System | Command |
+| --- | --- |
+| Ubuntu, Debian, Mint | `sudo apt install fuse3` |
+| Fedora | `sudo dnf install fuse3` |
+| Arch | `sudo pacman -S fuse3` |
+
+Renshi 0.8.0 and earlier needed FUSE 2 instead, and stopped with "dlopen(): error loading libfuse.so.2":
+
+| System | Command |
+| --- | --- |
+| Ubuntu 24.04 and later, Debian 13, Mint 22 | `sudo apt install libfuse2t64` |
+| Ubuntu 22.04, Debian 12, Mint 21 | `sudo apt install libfuse2` |
+| Fedora | `sudo dnf install fuse-libs` |
+| Arch | `sudo pacman -S fuse2` |
+
 Renshi is developed on macOS. The Windows and Linux builds are produced by CI but have not yet been tested on real
 machines: please [open an issue](https://github.com/renshi-work/renshi/issues) for anything that breaks there.
 
