@@ -1,8 +1,8 @@
 // Writes THIRD-PARTY-NOTICES.txt next to LICENSE and NOTICE in a packaged app (called by after-pack.cjs): the license
 // and notice files of every package inside app.asar, plus the third-party material compiled into Renshi's own code.
 // MIT and the other licenses ask for their notice in every copy, and an installer user cannot read inside app.asar.
-const { readFileSync, writeFileSync } = require('node:fs')
-const { join, normalize } = require('node:path')
+const { existsSync, readFileSync, readdirSync, statSync, writeFileSync } = require('node:fs')
+const { join, normalize, relative } = require('node:path')
 const asar = require('@electron/asar')
 
 /** A package root inside the archive: `node_modules/<name>/package.json`, scoped or nested. */
@@ -40,6 +40,16 @@ Corporation, licensed under the Creative Commons Attribution 4.0 International L
 (https://creativecommons.org/licenses/by/4.0/legalcode). Renshi ships it as Playwright packages it, without changes.`
 }
 
+/** Every file under `dir`, recursively. */
+function walkFiles(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) walkFiles(path, out)
+    else out.push(path)
+  }
+  return out
+}
+
 function licenseOf(pkg) {
   if (typeof pkg.license === 'string') return pkg.license
   if (pkg.license && pkg.license.type) return pkg.license.type
@@ -68,7 +78,17 @@ function fallbackText(pkg) {
  * build: skipping it would ship an app without that package's notice.
  */
 function packagesIn(archive) {
-  const files = asar.listPackage(archive, { isPack: false }).map((f) => f.replace(/\\/g, '/').replace(/^\//, ''))
+  // Unpacked files are read from app.asar.unpacked: after-pack.cjs removes some (another platform's native builds) and
+  // adds others (the packed arch's, fetched: native-packages.cjs), so the disk, not the archive's index, says what ships.
+  const unpackedRoot = `${archive}.unpacked`
+  const onDisk = new Set(existsSync(unpackedRoot) ? walkFiles(unpackedRoot).map((f) => relative(unpackedRoot, f).replace(/\\/g, '/')) : [])
+  const listed = asar.listPackage(archive, { isPack: false }).map((f) => f.replace(/\\/g, '/').replace(/^\//, ''))
+  const listedSet = new Set(listed)
+  const packed = (file) => {
+    const entry = asar.statFile(archive, normalize(file), false)
+    return !entry.unpacked && !entry.files
+  }
+  const files = [...listed.filter((f) => onDisk.has(f) || packed(f)), ...[...onDisk].filter((f) => !listedSet.has(f))]
   const byDir = new Map()
   for (const file of files) {
     const slash = file.lastIndexOf('/')
@@ -77,7 +97,8 @@ function packagesIn(archive) {
     byDir.get(dir).push(file.slice(slash + 1))
   }
   // asar splits a path on the OS's separator: on Windows it finds nothing under a path written with "/".
-  const read = (path) => asar.extractFile(archive, normalize(path)).toString('utf8')
+  const read = (path) =>
+    (onDisk.has(path) ? readFileSync(join(unpackedRoot, path)) : asar.extractFile(archive, normalize(path))).toString('utf8')
   const seen = new Map()
   for (const file of files) {
     if (!PACKAGE_JSON.test(file)) continue
@@ -92,7 +113,11 @@ function packagesIn(archive) {
     if (!pkg.name || !pkg.version) continue
     const key = `${pkg.name}@${pkg.version}`
     if (seen.has(key)) continue
-    const legal = (byDir.get(dir) || []).filter((name) => LEGAL_FILE.test(name)).sort()
+    // At the package's root, or in its licenses/ folder (transcribe-cpp's native packages: theirs, ggml's, Silero's…).
+    const legal = [
+      ...(byDir.get(dir) || []).filter((name) => LEGAL_FILE.test(name)),
+      ...(byDir.get(`${dir}/licenses`) || []).filter((name) => LEGAL_FILE.test(name)).map((name) => `licenses/${name}`)
+    ].sort()
     const texts = legal.map((name) => ({ name, text: read(`${dir}/${name}`).trim() }))
     if (!texts.length) texts.push({ name: null, text: fallbackText(pkg) })
     if (Object.hasOwn(MISSING_NOTICES, pkg.name)) texts.push({ name: null, text: MISSING_NOTICES[pkg.name] })
