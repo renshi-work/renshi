@@ -65,7 +65,11 @@ export function SignInsList({
             {site.lastVisit && <span className="w-24 shrink-0 truncate text-right text-xs text-muted-foreground">{visitWords(site.lastVisit, now)}</span>}
           </label>
         ))}
-        {!shown.length && !google.length && <p className="px-3 py-2 text-2sm text-muted-foreground">No site matches “{query.trim()}”.</p>}
+        {!shown.length && !google.length && (
+          <p className="px-3 py-2 text-2sm text-muted-foreground">
+            {query.trim() ? `No site matches “${query.trim()}”.` : `No site in ${contents.profile.name}’s history has a sign-in.`}
+          </p>
+        )}
         {google.length > 0 && (
           <div className="flex shrink-0 gap-2.5 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             <BanIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
