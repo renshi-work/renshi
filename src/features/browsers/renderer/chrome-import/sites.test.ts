@@ -40,9 +40,10 @@ describe('the sign-ins list', () => {
 
   it('on Bring over again ticks the new sites and leaves those already here', () => {
     const c = contents({
-      sites: [site('app.retool.com', { fresh: true }), site('github.com', { already: true }), site('linear.app', { already: true })],
+      sites: [site('app.retool.com', { fresh: true }), site('github.com', { already: true }), site('linear.app', { already: true }), site('notion.so')],
       again: { since: Date.UTC(2026, 11, 25), bookmarks: 37, pages: 812, extensions: [] }
     })
+    // notion.so: last visited before the last import and not brought then: neither new nor here, so not ticked.
     expect([...defaultTicks(c)]).toEqual(['app.retool.com'])
     expect(signInsNote(c)).toBe('1 new since 25 December, 2 already here')
   })

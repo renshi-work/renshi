@@ -6,12 +6,13 @@ import { formatCount, formatDay } from './words'
  * ticks are kept for every host, shown or not, so a search hides rows without losing what was picked.
  */
 
-/** The hosts ticked when the dialog opens: every site in the history (3); on Bring over again the new ones, not those already here (6b). */
+/**
+ * The hosts ticked when the dialog opens: every site in the history (3); on Bring over again only the new ones (6b),
+ * as the note counts them: neither those already here nor one last visited before the last import and not brought then.
+ */
 export function defaultTicks(contents: ChromeProfileContents): Set<string> {
   const again = !!contents.again
-  return new Set(
-    contents.sites.filter((s) => !isGoogleHost(s.host) && (again ? !!s.fresh || !s.already : true)).map((s) => s.host)
-  )
+  return new Set(contents.sites.filter((s) => !isGoogleHost(s.host) && (again ? !!s.fresh : true)).map((s) => s.host))
 }
 
 const matches = (site: ImportSite, query: string) => site.host.toLowerCase().includes(query)
