@@ -76,7 +76,7 @@ export interface SettingsPageProps {
 }
 
 /** The pages that render the rows features add to them (`SettingsPageProps.rows`): a page joins once it renders them. */
-export type FeatureRowsPage = 'general'
+export type FeatureRowsPage = 'general' | 'appearance'
 
 /**
  * A setting row a feature adds to a page it does not own: its search entry, and the row itself, which the page renders

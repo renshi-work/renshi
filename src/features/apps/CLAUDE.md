@@ -35,7 +35,8 @@ Read a folder's CLAUDE.md before changing its code.
 - `shared/`: types, the rules (`apps.ts`, `keys.ts`…), the `app-item` kind and the contract `appsContract` (`window.api.apps`).
 - `main/`: host, settings actions, where an app lives, running it, the agent's tools (`main/CLAUDE.md`); `main/keys/`,
   `main/build/`, `main/data/`, `main/files/`, `main/connector/`, `main/sharing/` (with `main/marketplace/`).
-- `renderer/`: runtime modules, hosts, views, Marketplace, install, items (`renderer/CLAUDE.md`).
+- `renderer/`: runtime modules, hosts, views, Marketplace, install, items (`renderer/CLAUDE.md`); `renderer/item-highlight/`
+  the highlight of what pages hand to the agent (Settings → Appearance; `frame/CLAUDE.md`).
 - `frame/`: an app's page in its own `renshi-app://` frame, a fourth side with no `window.api` (`frame/CLAUDE.md`).
 - `packages/app-sdk` (`@renshi/app-sdk`, docs/adr/0004): the frozen contract installed apps build against; its rules are
   in `renderer/runtime/CLAUDE.md`.

@@ -47,6 +47,12 @@ describe('the modules Renshi gives apps (SDK 1)', () => {
     expect(surfaceProblems('@renshi/app', Object.keys(new AppRuntime(frameLink(port, start)).module()), released)).toEqual([])
   })
 
+  it('marks what draggable() makes, for the item highlight', () => {
+    const props = new AppRuntime(stubLink()).module().draggable({ id: '1', title: 'One' } as never)
+    expect(props['data-renshi-item']).toBe('')
+    expect(props.draggable).toBe(true)
+  })
+
   it("keeps @renshi/app's api readable, saying once that it is deprecated", () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const module = new AppRuntime(stubLink()).module()

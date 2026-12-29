@@ -240,6 +240,7 @@ function TicketCard({
   return (
     <TicketContextMenu ticket={ticket}>
       <div
+        {...toChat}
         role="button"
         tabIndex={0}
         data-ticket={ticket.key}

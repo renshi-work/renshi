@@ -32,6 +32,7 @@ export function TicketRow({ ticket, status, end, narrow, onOpen, place = {} }: {
   return (
     <TicketContextMenu ticket={ticket} ranked={place.ranked}>
       <Item
+        {...toChat}
         size="xs"
         variant={focused ? 'muted' : 'default'}
         data-ticket={ticket.key}

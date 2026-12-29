@@ -259,6 +259,7 @@ function ItemCard({ item, lifted, onOpen, onLift, onDrop }: { item: WorkItem; li
   return (
     <ItemContextMenu item={item}>
       <div
+        {...toChat}
         role="button"
         tabIndex={0}
         data-item={item.id}

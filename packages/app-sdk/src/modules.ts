@@ -85,6 +85,8 @@ export interface DraggableProps {
   draggable: boolean
   onDragStart(event: DragEvent): void
   onDragEnd(): void
+  /** Marks the element for Renshi's item highlight (Settings → Appearance): spread the props whole, or first then override. */
+  readonly 'data-renshi-item'?: ''
 }
 
 /** `server.name(...args)`: a function exported by the app's server.ts, run in Renshi's main process; JSON in and out. */

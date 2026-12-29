@@ -41,6 +41,10 @@ notifications).
   go up, Renshi fires the events on its element there and answers the effect. Into the page, Renshi's `dragIn` is fired on
   the element at the point. Only text, HTML and a link's address cross; an item goes up as `AppItemData`, never with a
   source. A drop no handler takes puts its text in the field, as a native drop.
+- The item highlight: `AppFrame` resolves the setting into `FrameState.highlight` (none when Off or in check_app's
+  picture: `PreviewLook.plain`); `page.tsx`'s `useItemHighlight` puts its mode, style and colours on the root, and the
+  rule in `src/renderer/src/styles/globals.css` marks `[data-renshi-item]` (`draggable()`'s). `drag.ts` sets
+  `data-renshi-dragging` on the root for a drag's length: no mark meanwhile.
 - `runtime/`: `@renshi/app` (`app-runtime.ts`) on a `PageLink` (`page-link.ts`), given by `frame-link.ts` over the port
   (`homeDir` comes with `start`; `useSetting` reads `FrameState.settings`, pushed on change; `api.onEvent`'s events are asked with `legacyEvents` while a listener is on).
   `page.tsx` = the memory router, the report (`location`, `leave`; not within `FrameStart.within`), Renshi's `navigate` / `reload`, `<Activity>` from

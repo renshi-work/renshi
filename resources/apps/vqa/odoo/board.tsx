@@ -179,6 +179,7 @@ function TaskCard({ task, several, lifted, onOpen, onLift, onDrop }: { task: Tas
   return (
     <TaskContextMenu task={task}>
       <div
+        {...toChat}
         role="button"
         tabIndex={0}
         data-task={task.id}
