@@ -156,7 +156,8 @@ describe('cookies', () => {
     expect(byName.logged_in).toMatchObject({ value: 'yes', sameSite: 'strict' })
     expect(byName.logged_in.expirationDate).toBeUndefined()
     expect(byName._octo).toMatchObject({ url: 'https://github.com/', domain: '.github.com', value: 'GH1.1', sameSite: 'unspecified' })
-    expect(byName.pref).toMatchObject({ url: 'http://www.example.org/docs', path: '/docs', secure: false, sameSite: 'no_restriction' })
+    // SameSite=None without Secure: Chromium refuses to set it, so it comes as unspecified.
+    expect(byName.pref).toMatchObject({ url: 'http://www.example.org/docs', path: '/docs', secure: false, sameSite: 'unspecified' })
     expect(byName.pref.domain).toBeUndefined()
     expect(read.partitioned).toEqual(['app.posthog.com'])
     expect(read.undecryptable).toBe(1)

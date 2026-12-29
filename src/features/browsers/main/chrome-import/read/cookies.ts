@@ -49,6 +49,15 @@ interface CookieRow {
 
 const SAME_SITE: Record<number, ImportCookie['sameSite']> = { 0: 'no_restriction', 1: 'lax', 2: 'strict' }
 
+/**
+ * Chromium refuses to set SameSite=None without Secure, yet an old profile still holds such cookies (set before the
+ * rule): they come as unspecified (Lax by default, as Chromium treats a cookie that says nothing) rather than not at all.
+ */
+function sameSiteOf(samesite: number, secure: boolean): ImportCookie['sameSite'] {
+  const value = SAME_SITE[samesite] ?? 'unspecified'
+  return value === 'no_restriction' && !secure ? 'unspecified' : value
+}
+
 /** The cookies of `sites` (`ImportSite.host`), decrypted with `keys`. `now`: epoch ms, to leave out the expired. */
 export function readCookies(db: DatabaseSync, sites: string[], keys: CookieKeys, now: number): ReadCookies {
   const present = new Set(cookieCounts(db).keys())
@@ -93,7 +102,7 @@ export function readCookies(db: DatabaseSync, sites: string[], keys: CookieKeys,
       secure,
       httpOnly: !!row.is_httponly,
       ...(session ? {} : { expirationDate: row.expires }),
-      sameSite: SAME_SITE[row.samesite] ?? 'unspecified'
+      sameSite: sameSiteOf(row.samesite, secure)
     })
   }
   out.partitioned = [...partitioned].sort()
