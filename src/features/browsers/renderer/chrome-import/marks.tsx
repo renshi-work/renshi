@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { GlobeIcon } from 'lucide-react'
 import { chromiumBrowserName, type ChromiumBrowser } from '../../shared'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,8 @@ export function BrowserMark({ browser, className }: { browser: ChromiumBrowser; 
 
 /**
  * A browser profile's avatar as the browser draws it: the Google account's picture, else its colour with its letter
- * (`color` is the browser's own, so it stays in both themes); without either, a muted circle.
+ * (`color` is the browser's own, so it stays in both themes); without either, a muted circle. A picture that can't be
+ * drawn (a damaged file) falls back to the letter.
  */
 export function ProfileAvatar({
   profile,
@@ -24,8 +26,12 @@ export function ProfileAvatar({
   profile: { name: string; initial?: string; color?: string; picture?: string }
   className?: string
 }) {
+  const [broken, setBroken] = useState<string>()
   const box = cn('size-8 shrink-0 rounded-full', className)
-  if (profile.picture) return <img src={profile.picture} alt="" aria-hidden className={cn(box, 'object-cover')} />
+  if (profile.picture && broken !== profile.picture) {
+    const picture = profile.picture
+    return <img src={picture} alt="" aria-hidden className={cn(box, 'object-cover')} onError={() => setBroken(picture)} />
+  }
   const letter = (profile.initial || profile.name.trim()[0] || '?').toUpperCase()
   return (
     <svg aria-hidden viewBox="0 0 32 32" className={box}>
