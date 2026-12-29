@@ -19,6 +19,7 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
   timeline, in its turn even when they come after it ended (a subagent sent to the background);
   `SubagentRow` shows type · task, calls and time, the call it is on while closed, its calls and report when open. The
   count of running ones is the composer's `BackgroundStrip`.
+- The working line outlives its turn by one commit (`useLingering`): an equal child count jumps the scroller.
 
 ## Timeline and fold
 
@@ -27,13 +28,13 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 - A row says what the call did: a shell call's own description (`toolIntent`), else its command; files by name and
   folder (`fileLabel`; Codex's "Edit files" lists each; the full path in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
-  shows the answers the user gave ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
+  shows the user's answers ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
 - An app's own tool's opened row ends with `AppToolAnswer` (features/apps; `TranscriptPlaceContext`: session, chat).
 - What Renshi did before the agent had a session's first message (`Turn.preparation`: "New branch", then "Setup script")
   stays in sight under that message, its failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
   turn also keeps its answer (the assistant items after its last call). The rest folds into `TurnFold` when it holds
-  two items, a note or a call with a page (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
+  two items, a note or a call with a page (`turnFolds`, the same rule live: the block keeps its shape when the turn ends).
 - A live turn keeps everything after its first call in the fold, messages after the latest call included (another
   call may follow; they do not count for folding), so the thread never moves a message into the fold. A turn with no
   call yet streams its answer outside, where it stays as the `lead` once a call comes.
@@ -49,9 +50,9 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 ## Message actions
 
 `MessageActions.tsx`.
-- A row of icons under a message, shown on hover or focus, its height always kept, each named by a tooltip (its label): a user message Copy
+- A row of icons under a message, shown on hover or focus, its height always kept, each named by its tooltip: a user message Copy
   and Edit; a finished answer Copy (Markdown, with HTML for rich editors) and New chat from here; a stopped or failed
-  turn Retry, and a failed one "Report this…" (Send feedback about its errors, when the build can send it). None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
+  turn Retry, and a failed one "Report this…" (Send feedback about its errors, if the build can send it). None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
   notices ("Copy error"), rows (`toolCopies`: command, path, URL or input, then output) and subagents ("Copy report")
   have the menu only. The palette: "Copy last answer", "New chat from last answer" (`lastAnswer`).
 - Edit opens a branch one message earlier and puts the message's words and attachments in its composer (`putDraft`
@@ -60,15 +61,13 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 
 ## Turn rail
 
-- The working line's item stays once there is a turn, hidden when idle: a turn ending is an addition, so the
-  scroller keeps to the end (an equal count jumps to an old message).
 - The thread has no scroll bar (`scrollbar-none` on the chat's viewport only). `TurnRail` sits in its right margin:
   one tick per message the user sent (`turn-rail.ts`: `railTurns`, `railTicks` 8 px apart down to 4, then one tick
   for several), the turn on screen (`turnOnScreen`) marked; shown from two messages while the thread scrolls, under the
   workspace's launcher (`data-slot="workspace-launcher"`). A wheel on it scrolls the thread.
 - Pointing at it 150 ms, Enter, Space or a letter on it, or Go to Turn opens the list (`Popover` + `Command`): the
-  messages as Copy writes them (`userMessageText`), a search (`searchTurns`: every word, any case), ↑ ↓ Enter;
-  it holds the keyboard while open.
+  messages as Copy writes them (`userMessageText`), a search (`searchTurns`: every word, any case, marked), ↑ ↓ Enter;
+  it takes the keyboard and gives it back on close.
   Focused, ↑ ↓ step turns (`stepTarget`), Esc goes to the composer. A turn too near the end to reach the top takes the
   thread to its end (`placeTurn`).
 
@@ -78,8 +77,8 @@ The kind and its IPC: `src/features/quotes/CLAUDE.md`.
 - Any text of the chat's own transcript can be quoted: answers, notes, the user's messages, tool and subagent rows,
   each marked by `quoteMark` (`data-transcript-item` / `data-transcript-source` / `data-tool`); buttons, pills and
   `data-quote-skip` never count (`transcript-quote.ts`: `rangeText` reads a laid-out copy with `innerText`).
-- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" at its caret (`caretRef`: below the
-  selected words, above when selected upward;
+- `useTranscriptSelection` follows the selection; `TranscriptQuoteMenu` floats "Reply" at its caret (`caretRef`, on the
+  selected words, not a whole message's action row: below them, above when selected upward;
   `data-overlay-ignore`, so Renshi's browser stays live; or ⌘⌥C, `COMMENT_SELECTION_KEYS`, a document listener), then
   `QuoteCommentForm` (`CommentQuote` + `CommentField`, shared with artifact comments): a comment is required, "Add to
   message" ⌘↵, Esc / Cancel drop it. The passage is painted meanwhile with `::highlight(renshi-quote)` (`paintQuote`).
@@ -91,7 +90,8 @@ The kind and its IPC: `src/features/quotes/CLAUDE.md`.
 ## Typography
 
 A run's first chat has "Routine, today at 09:00" above its first message (features/routines' `RoutineRunLine`). A
-`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only: a card alone in its block, rows for a list, a chip in a sentence.
+`renshi://routine/<id>` link is its `RoutineLinkCard`, given to `MarkdownContent` by the transcript only (apps have no
+routines): a card alone in its block, rows for a list, a chip in a sentence.
 
 Assistant markdown is styled by the `chat-prose` utility of `@renshi/design`'s `theme.css` (no typography plugin; apps
 use it too); fenced code is `MarkdownContent`'s shadcn `CodeBlock` + shiki (`use-highlighted-code`). Links in the
