@@ -22,6 +22,18 @@ export function cookieKeysFor(site: string): string[] {
   return [...keys]
 }
 
+/**
+ * Whether a cookie the identity holds is the site's own, the ones Bring over again replaces: set for the site or its
+ * `www.` host, host-only or domain. A sibling's ("gist.github.com" for "github.com") is another site's and stays; so
+ * does a parent domain's (".posthog.com" for "app.posthog.com"), shared with the sites under it (one that comes is set
+ * over it). `domain` as Electron gives it: a leading dot for a domain cookie.
+ */
+export function isSiteCookie(cookie: { domain?: string }, site: string): boolean {
+  const host = (cookie.domain ?? '').replace(/^\./, '').toLowerCase()
+  const own = siteOf(site)
+  return !!host && (host === own || host === `www.${own}`)
+}
+
 export interface SiteGroups {
   /** Visited, with cookies; newest visit first; Google's left out. */
   sites: ImportSite[]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cookieKeysFor, groupSites, siteOf } from './sites'
+import { cookieKeysFor, groupSites, isSiteCookie, siteOf } from './sites'
 
 describe('sites', () => {
   it('drops www. and a leading dot', () => {
@@ -11,6 +11,13 @@ describe('sites', () => {
     expect(cookieKeysFor('app.posthog.com').sort()).toEqual(
       ['.app.posthog.com', '.com', '.posthog.com', '.www.app.posthog.com', 'app.posthog.com', 'www.app.posthog.com'].sort()
     )
+  })
+
+  it('takes a site’s own cookies, host-only or domain, its www. host’s too, never a sibling’s or a parent domain’s', () => {
+    for (const domain of ['github.com', '.github.com', 'www.github.com', '.www.github.com', 'GitHub.com']) expect(isSiteCookie({ domain }, 'github.com')).toBe(true)
+    for (const domain of ['gist.github.com', '.gist.github.com', 'notgithub.com', '.com', undefined]) expect(isSiteCookie({ domain }, 'github.com')).toBe(false)
+    expect(isSiteCookie({ domain: '.posthog.com' }, 'app.posthog.com')).toBe(false)
+    expect(isSiteCookie({ domain: 'www.app.posthog.com' }, 'app.posthog.com')).toBe(true)
   })
 
   it('offers visited sites with cookies newest first, the cookie-only ones behind, Google apart', () => {
