@@ -143,13 +143,16 @@ export function ImportStep({
   return (
     <>
       {header(title, contents)}
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-1 pb-1">
-        {!fixed && <IntoFields into={into} onChange={setInto} identities={identities} profileName={contents?.profile.name ?? profile?.name ?? ''} nameError={nameError} />}
-        {againWords &&
-          note(
-            `Since ${formatDay(againWords.since)}. New sites are ticked; the ${formatCount(alreadyHere)} already here are not: tick one to replace its sign-in here with ${browserName}’s. Nothing here is removed.`
-          )}
-        {whoSees}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pb-1">
+        {/* Into and who will see the sign-ins read as one block, closer together than the list under them. */}
+        <div className="flex flex-col gap-2.5">
+          {!fixed && <IntoFields into={into} onChange={setInto} identities={identities} profileName={contents?.profile.name ?? profile?.name ?? ''} nameError={nameError} />}
+          {againWords &&
+            note(
+              `Since ${formatDay(againWords.since)}. New sites are ticked; the ${formatCount(alreadyHere)} already here are not: tick one to replace its sign-in here with ${browserName}’s. Nothing here is removed.`
+            )}
+          {whoSees}
+        </div>
         {read.status === 'loading' && <Reading name={profile?.name} />}
         {read.status === 'error' && (
           <Alert variant="destructive">
