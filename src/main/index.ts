@@ -6,7 +6,19 @@ import { basename, join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
-import { browserExtensionsHandlers, browsersHandlers, chromeUserAgent, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import {
+  browserExtensionsHandlers,
+  browsersHandlers,
+  ChromeImports,
+  chromeImportHandlers,
+  chromeUserAgent,
+  identityCookies,
+  importVisits,
+  notWiredChromeReader,
+  onHistoryChange,
+  setHistoryRoot,
+  type ChromeReader
+} from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, codexChatgptSignIn, configureAgents, connectionFingerprint, installAgent, onCodexSignIn, openChatCodexAppServer, invalidateProviderStatus, providerStatuses, refreshCodexSignIn, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -61,7 +73,7 @@ import { ResultPages, resultFrameKind, resultsHandlers, serveResultPages, watchR
 import { changesHandlers, nodeGit } from '../features/changes/main'
 import { TerminalManager, nodePty, terminalHandlers } from '../features/terminal/main'
 import { defaultBrowserName, openIn, openInApps, openInHandlers, openUrlIn, warmUpBrowsers, webBrowsers } from '../features/open-in/main'
-import { SessionManager } from './sessions/manager'
+import { appExtensionInstaller, SessionManager } from './sessions/manager'
 import { agentEnv, applySettingsAction, ensureSettingsFile, getSettings, onSettingsChange, resetSettings, settingsFile } from './settings'
 import { scrubSwitches } from './shell/launch-switches'
 import { playSound } from './shell/sound'
@@ -484,7 +496,30 @@ const events = {
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
   tracing: emitter(CONTRACTS.tracing, sendEvent),
   chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent),
-  dictation: emitter(CONTRACTS.dictation, sendEvent)
+  dictation: emitter(CONTRACTS.dictation, sendEvent),
+  chromeImport: emitter(CONTRACTS.chromeImport, sendEvent)
+}
+
+/** `RENSHI_CHROME_ROOT` (never packaged): one fake user data folder, read as Chrome's (tests, `pnpm try` checks). */
+const chromeRoot = app.isPackaged ? undefined : process.env.RENSHI_CHROME_ROOT || undefined
+// TODO(chrome-import): the lead plugs `read/`'s reader in here, `createChromeReader({ root: chromeRoot })`.
+const chromeReader: ChromeReader = notWiredChromeReader({ root: chromeRoot })
+
+/** Import from Chrome (features/browsers/main/chrome-import): one for the app's life, its runs outliving a window. */
+let chromeImports: ChromeImports | null = null
+function appChromeImports(): ChromeImports {
+  chromeImports ??= new ChromeImports({
+    reader: chromeReader,
+    settings: () => getSettings(),
+    apply: (action) => applySettingsAction(action).settings,
+    cookies: identityCookies,
+    importVisits,
+    installer: appExtensionInstaller,
+    progress: (progress) => events.chromeImport.progress({ progress }),
+    track,
+    windows: isWindows
+  })
+  return chromeImports
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -860,6 +895,7 @@ function registerIpc() {
   contracts.implement(CONTRACTS.dictation, dictationHandlers(dictation, microphone))
   contracts.implement(CONTRACTS.chatgptSkills, chatgptSkillsHandlers(chatgptSkills))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
+  contracts.implement(CONTRACTS.chromeImport, chromeImportHandlers(appChromeImports))
   contracts.implement(
     CONTRACTS.notifications,
     notificationsHandlers(notifications, previewNotifications, () => {

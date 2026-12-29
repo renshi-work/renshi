@@ -19,6 +19,7 @@ import {
   deleteIdentity,
   describeIdentity,
   identityUsed,
+  mergeBookmarks,
   moveBookmark,
   openLinksIn,
   removeBookmark,
@@ -117,6 +118,7 @@ const HANDLERS: Handlers = {
   'extension.save': (s, a) => saveExtension(s, a.identity, a.extension),
   'extension.remove': (s, a) => removeExtension(s, a.identity, a.id),
   'identity.imported': (s, a) => recordImport(s, a.id, a.record),
+  'bookmark.import': (s, a) => mergeBookmarks(s, a.identity, a.bookmarks),
   'siteView.add': (s, a) => addSiteView(s, a.project, a.view, a.index),
   'siteView.rename': (s, a) => renameSiteView(s, a.project, a.id, a.name),
   'siteView.remove': (s, a) => removeSiteView(s, a.project, a.id)

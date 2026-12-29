@@ -78,3 +78,36 @@ export function moveBookmark(settings: Settings, owner: BookmarkOwner, id: strin
   const at = rest.findIndex((b) => b.id === target) + (side === 'after' ? 1 : 0)
   return withBookmarks(settings, owner, [...rest.slice(0, at), moved, ...rest.slice(at)])
 }
+
+/** A bookmark brought over from another browser (Import from Chrome): its folders already worded as the description. */
+export interface MergedBookmark {
+  name: string
+  url: string
+  description?: string
+}
+
+/**
+ * Import from Chrome: bookmarks added to an identity's, last, never removing or changing one: an address already
+ * there (or twice in the list) is skipped, one that is not an http(s) address too (`checkBookmarkUrl`). Main's alone
+ * (`bookmark.import`, `MAIN_ONLY_EXTENSION_ACTIONS`).
+ */
+export function mergeBookmarks(settings: Settings, identity: string, incoming: MergedBookmark[]): Partial<Settings> {
+  if (!settings.browserIdentities.some((i) => i.id === identity)) throw new Error('That browser identity no longer exists.')
+  const list = bookmarksOf(settings, identity)
+  const seen = new Set(list.map((b) => b.url))
+  const added: Bookmark[] = []
+  for (const item of incoming) {
+    let url: string
+    try {
+      url = checkBookmarkUrl(item.url)
+    } catch {
+      continue
+    }
+    if (seen.has(url)) continue
+    seen.add(url)
+    const description = item.description?.replace(/\s+/g, ' ').trim()
+    added.push({ id: randomUUID(), name: cleanName(item.name) || new URL(url).host, url, ...(description && { description }) })
+  }
+  if (!added.length) return {}
+  return withBookmarks(settings, identity, [...list, ...added])
+}

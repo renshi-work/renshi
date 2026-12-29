@@ -168,7 +168,7 @@ export function storeExtensionId(link: string): ExtensionId | null {
 export const CHROME_WEB_STORE_URL = 'https://chromewebstore.google.com/'
 
 /** The settings actions only main applies (the installer): the window cannot send them (src/main/ipc/settings.ts). */
-export const MAIN_ONLY_EXTENSION_ACTIONS: readonly string[] = ['extension.save', 'extension.remove', 'identity.imported']
+export const MAIN_ONLY_EXTENSION_ACTIONS: readonly string[] = ['extension.save', 'extension.remove', 'identity.imported', 'bookmark.import']
 
 // ---- the agent's asks ----------------------------------------------------------------------------------------------
 

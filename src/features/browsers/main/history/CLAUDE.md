@@ -17,3 +17,5 @@ and one for Private browsers, read per project only; its header gives the files 
 - A deleted identity drops its folder, a removed project its Private visits. Clear sign-ins keeps the history; "Clear
   history" (Settings → Browser → an identity) clears it in every project and keeps the sign-ins.
 - Favicons are the ones the pages gave (`../browser.ts`), one per site; nothing is fetched for the history.
+- Import from Chrome (`importVisits`, one write): visits with `imported` and no project, shown and counted as `here`
+  in every project of the identity, never in a Private history; one already here (same address and time) is skipped.
