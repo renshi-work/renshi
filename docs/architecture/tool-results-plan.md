@@ -148,9 +148,11 @@ Three things move from `apps` to core first, because Electron has a single slot 
 permission handlers and the frame navigation guard. Today's permission handler grants nearly everything to a frame that
 is not an app's, so this is needed for safety too.
 
-The bridge is `@modelcontextprotocol/ext-apps` 1.7.5 (MIT), pinned, behind one file. Version 2 needs a second generation
-of the MCP SDK beside ours. We give it no MCP client, so that it forwards nothing by itself, and we write its transport
-(about 40 lines): the package's own checks neither the sender's origin nor the size, and logs every message.
+The bridge is `@modelcontextprotocol/ext-apps` 2.x (MIT), pinned exactly, behind one file. It was 1.7.5 at first;
+version 2 is built on MCP SDK 2 (`@modelcontextprotocol/client` and `core`, declared beside our SDK 1), taken with the
+same wire (docs/adr/0011). We give it no MCP client, so that it forwards nothing by itself, and we write its transport
+(about 40 lines, on SDK 2's types): the package's own checks neither the sender's origin nor the size, and logs every
+message.
 
 ### Security rules
 

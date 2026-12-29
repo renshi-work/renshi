@@ -1,6 +1,6 @@
 # A page an MCP server ships runs in a frame of its own
 
-Status: accepted (2026-12-16).
+Status: accepted (2026-12-16); amended (2026-12-28): ext-apps 2.x, on MCP SDK 2.
 
 An MCP server can ship a page for a tool's result (MCP Apps, SEP-1865). Nobody reviewed that page: it comes with a
 connector, may change at each call, and is shown without the user asking. Renshi shows it as an **Interactive result**,
@@ -20,9 +20,15 @@ treated as hostile. It is not an app page (docs/adr/0007): it gets no kit, no po
 - **A press is Renshi's word, not the page's.** A page may open a link or draft a message only once per press. The page
   could always say it was pressed, so main watches the window's input before any page gets it, and the window's own hit
   test says which frame was under it.
-- **The official package, behind one file** (`renderer/bridge.ts`), pinned to 1.7.5: it knows the protocol, and version 2
-  wants another MCP SDK. It gets no MCP client, so it cannot forward what Renshi did not decide, and a transport of ours:
-  the official one accepts any origin and has no limit of size or rate.
+- **The official package, behind one file** (`renderer/bridge.ts`), pinned exactly: it knows the protocol. It gets no
+  MCP client, so it cannot forward what Renshi did not decide, and a transport of ours: the official one accepts any
+  origin and has no limit of size or rate.
+- **Version 2 of the package, on MCP SDK 2** (amended 2026-12-28; it was held at 1.7.5 to keep one SDK). Version 2
+  is built on SDK 2's `@modelcontextprotocol/client` and `core`, declared at exact versions beside SDK 1: the app now
+  carries both generations, SDK 1 in main, SDK 2 in the renderer, which no longer loads SDK 1. Taken because the wire
+  is the same (2026-01-26, so pages built on 1.x still connect), the bridge uses nothing that changed, staying on 1.x
+  would leave the package's fixes behind, and SDK 2's `Client` (and its validator) is never built. The transport takes
+  its types from SDK 2, so it cannot drift from the bridge it is handed to.
 - **The public suffix list** (`tldts`) is in main only, for the header ("Loads from mobbin.com" for its subdomains) and to
   refuse `*.co.uk`.
 
