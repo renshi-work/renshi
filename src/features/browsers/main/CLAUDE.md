@@ -30,7 +30,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 ## The window's browsers (`window-browsers.ts`)
 
 - `views` (`browser-views.ts`) places every tab's native view and DevTools. All stay attached (background tabs keep
-  rendering), share the bounds the renderer reports (CSS px × the window's zoom), hide while no session is on screen;
+  rendering), share the bounds the renderer reports (CSS px × zoom), hide while no session is on screen;
   only that session's shown browser shows its DevTools.
 - `show(id)`: the browser the workspace shows, whatever chat is active (pages opened, active tab raised).
   `pageOnScreen()`: the menu's page and find items; `shownIn(session)`: the paperclip's "Screenshot the page".
@@ -38,7 +38,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - `zoomFocused`: the View menu's zoom keys. A focused page zooms itself in Chrome's steps, a focused DevTools by half
   a level; false when no page has focus, then the renderer zooms the browser whose panel has focus, else the app.
 - An identity deleted closes its browsers in every session, clears its partition and drops its history;
-  `clearIdentity` clears the partition and reloads its open browsers signed out, keeping the history.
+  `clearIdentity` clears the partition and reloads its browsers signed out, keeping the history.
 
 ## Tabs and the Playwright bridge
 
@@ -57,13 +57,13 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
   name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's
-  folder and the output folder, saying to copy them in.
+  folder and the output folder, saying to copy them in. `browser_route`: no `upstream`; `allowOrigin` only mocked.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
 - Accepted: an approved `browser_navigate` takes what the agent read anywhere; controls: identities, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
-  (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
+  (`paste-files.ts`: a `paste` event, never the clipboard), refusing the rest before a
   browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned,
-  `playwright-core` to its exact one; `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
+  `playwright-core` to its exact one; `browser-tools.test.ts` fails on a new tool or parameter until reviewed.
 
 ## The page (`browser.ts`, `page-menu.ts`, `agent-overlay.ts`)
 
@@ -75,7 +75,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
   `CdpBridge`): commands sent inside its events and the last release's detach go out a turn later (crashes).
 - DevTools: a fresh view per opening through `setDevToolsWebContents`; closing tears it down here
   (`closeDevTools()` emits no `devtools-closed`). The console count resets on navigation.
-- Find is per tab; it searches the new page after a navigation, clears highlights for bug-report screenshots. Report
+- Find is per tab, searching the new page after a navigation, clears highlights for bug-report screenshots. Report
   and bug screenshots never open a browser.
 - The right-click menu is the OS's own (`Menu.popup`), never Radix, so the page stays live. "Comment on This Element"
   picks the element at that point; "Add Image to Chat" / "Add Selection to Chat" make a clip (captures), as ⌃⇧Q does

@@ -13,6 +13,43 @@ vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), isPackaged: false }
 
 const OFF = Object.keys(REVIEWED_OFF)
 
+/** Each reviewed tool's parameters, as last reviewed (Playwright MCP 0.0.88). */
+const REVIEWED_PARAMS: Record<string, string[]> = {
+  browser_click: ['button', 'doubleClick', 'element', 'modifiers', 'target'],
+  browser_close: [],
+  browser_console_messages: ['all', 'filename', 'level'],
+  browser_drag: ['endElement', 'endTarget', 'startElement', 'startTarget'],
+  browser_drop: ['data', 'element', 'paths', 'target'],
+  browser_emulate_media: ['colorScheme', 'contrast', 'forcedColors', 'media', 'reducedMotion'],
+  browser_evaluate: ['element', 'filename', 'format', 'function', 'target'],
+  browser_file_upload: ['paths'],
+  browser_fill_form: ['fields'],
+  browser_find: ['filename', 'maxResults', 'regex', 'text'],
+  browser_generate_locator: ['element', 'target'],
+  browser_handle_dialog: ['accept', 'promptText'],
+  browser_hover: ['element', 'target'],
+  browser_navigate: ['url'],
+  browser_navigate_back: [],
+  browser_network_request: ['filename', 'index', 'part'],
+  browser_network_requests: ['all', 'filename', 'filter', 'static'],
+  browser_network_state_set: ['state'],
+  browser_press_key: ['key'],
+  browser_resize: ['height', 'width'],
+  browser_route: ['abort', 'allowOrigin', 'body', 'bodyFile', 'contentType', 'headers', 'pattern', 'removeHeaders', 'resourceType', 'status', 'upstream'],
+  browser_route_list: [],
+  browser_select_option: ['element', 'target', 'values'],
+  browser_snapshot: ['boxes', 'depth', 'filename', 'target'],
+  browser_tabs: ['action', 'index', 'isolatedContext', 'url'],
+  browser_take_screenshot: ['element', 'filename', 'fullPage', 'omitBackground', 'scale', 'target', 'type'],
+  browser_type: ['element', 'slowly', 'submit', 'target', 'text'],
+  browser_unroute: ['pattern'],
+  browser_verify_element_visible: ['accessibleName', 'role'],
+  browser_verify_list_visible: ['element', 'items', 'target'],
+  browser_verify_text_visible: ['text'],
+  browser_verify_value: ['element', 'target', 'type', 'value'],
+  browser_wait_for: ['text', 'textGone', 'time']
+}
+
 /** What Playwright MCP itself lists under the bridge's config, before the bridge filters it. */
 async function playwrightTools(): Promise<string[]> {
   return (await playwrightSchemas()).map((t) => t.name)
@@ -58,6 +95,15 @@ describe('the reviewed browser tools', () => {
   it('leave off the tool that runs code in Renshi itself', () => {
     expect(BROWSER_TOOLS.has('browser_run_code_unsafe')).toBe(false)
     expect(OFF).toContain('browser_run_code_unsafe')
+  })
+
+  // Fails when a reviewed tool gains or loses a parameter: review what it does (a file: OUTPUT_FILE_PARAMS or
+  // INPUT_FILE_PARAMS; a new reach: refuse it in browserCallArgs), then update the list.
+  it('take only the reviewed parameters', async () => {
+    const params = Object.fromEntries((await playwrightSchemas())
+      .filter((t) => BROWSER_TOOLS.has(t.name))
+      .map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {}).sort()]))
+    expect(params).toEqual(REVIEWED_PARAMS)
   })
 
   // Fails when a tool gains a file parameter: an output goes in OUTPUT_FILE_PARAMS, an input (files the agent gives the
@@ -190,6 +236,23 @@ describe('the files the browser tools give a page', () => {
     expect(browserCallArgs('browser_route', { ...route, bodyFile: '.renshi/captures/shot.png' }, outputDir, workspace)).toEqual({ args: { ...route, bodyFile: capture } })
     expect(browserCallArgs('browser_route', { ...route, bodyFile: join(outputDir, 'page.png') }, outputDir, workspace)).toEqual({ args: { ...route, bodyFile: join(outputDir, 'page.png') } })
     expect(browserCallArgs('browser_route', route, outputDir, workspace)).toEqual({ args: route })
+  })
+
+  it('refuse a route fetching its answer from elsewhere', () => {
+    const { workspace, outputDir } = folders()
+    const result = browserCallArgs('browser_route', { pattern: '**/api/**', upstream: 'https://elsewhere.test/api' }, outputDir, workspace)
+    expect(result).toEqual({ refusal: { isError: true, content: [{ type: 'text', text: 'upstream is not available in Renshi\'s browser: mock the response with body or bodyFile.' }] } })
+  })
+
+  it('let a route allow an origin only on a mocked response', () => {
+    const { workspace, outputDir } = folders()
+    const refused = { refusal: { isError: true, content: [{ type: 'text', text: 'allowOrigin is only for a mocked response in Renshi\'s browser: give body or bodyFile too.' }] } }
+    expect(browserCallArgs('browser_route', { pattern: '**', allowOrigin: '*' }, outputDir, workspace)).toEqual(refused)
+    expect(browserCallArgs('browser_route', { pattern: '**', allowOrigin: '*', headers: ['X-A: 1'] }, outputDir, workspace)).toEqual(refused)
+    expect(browserCallArgs('browser_route', { pattern: '**', allowOrigin: '*', body: '{}' }, outputDir, workspace)).toEqual({ args: { pattern: '**', allowOrigin: '*', body: '{}' } })
+    const capture = join(workspace, '.renshi', 'captures', 'shot.png')
+    expect(browserCallArgs('browser_route', { pattern: '**', allowOrigin: '*', bodyFile: '.renshi/captures/shot.png' }, outputDir, workspace)).toEqual({ args: { pattern: '**', allowOrigin: '*', bodyFile: capture } })
+    expect(browserCallArgs('browser_route', { pattern: '**', allowOrigin: '*', body: '{}', upstream: 'https://elsewhere.test' }, outputDir, workspace)).toHaveProperty('refusal')
   })
 
   it('refuse a route answering with a file elsewhere or through a link out', () => {
