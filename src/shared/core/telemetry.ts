@@ -15,6 +15,10 @@ export type UiEvent =
   | { event: 'star_prompt'; action: 'star' | 'dismiss' }
   /** What the user did with what an app's writing help gave (SDK 1.6 `write`): never the text. */
   | { event: 'app_write_outcome'; outcome: 'accepted' | 'discarded' | 'retried' }
+  /** Dictation in a chat's message box (features/dictation): how it started, on which kind of engine. Never the words. */
+  | { event: 'dictation_started'; via: 'mic' | 'key'; engine: 'apple' | 'model' }
+  /** How it ended; `sent`: Enter or Send while listening sent the message once the words landed. */
+  | { event: 'dictation_finished'; outcome: 'landed' | 'no_speech' | 'cancelled' | 'failed'; sent: boolean }
 
 /**
  * What in the app a person pressed to send a message (`message_sent`'s `sent_via`): the message box (a chat's, the new

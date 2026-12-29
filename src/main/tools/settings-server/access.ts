@@ -125,7 +125,9 @@ export const SETTINGS_ACCESS = {
   starterProfiles: { internal: 'The starter profiles this settings file was given once.' },
   onboarded: { internal: 'Whether the first-launch onboarding was done.' },
   // Tracing
-  tracing: { userOnly: 'An address the conversations are sent to, with the user’s own keys: only they set it, in Settings → Tracing.' }
+  tracing: { userOnly: 'An address the conversations are sent to, with the user’s own keys: only they set it, in Settings → Tracing.' },
+  // Voice
+  dictation: { userOnly: 'The user’s microphone and how they dictate: only they set it, in Settings → Voice.' }
 } as const satisfies Record<keyof Settings, AgentAccess>
 
 /** Each project's settings (`Settings.projects`). */

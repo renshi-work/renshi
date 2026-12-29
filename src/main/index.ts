@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
-import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import { browserExtensionsHandlers, browsersHandlers, chromeUserAgent, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, codexChatgptSignIn, configureAgents, connectionFingerprint, installAgent, onCodexSignIn, openChatCodexAppServer, invalidateProviderStatus, providerStatuses, refreshCodexSignIn, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -34,6 +34,8 @@ import { agentArtifactsHandlers } from '../features/agent-artifacts/main'
 import { capturesHandlers } from '../features/captures/main'
 import { createUpdater, electronUpdateSource, installedFromDeb, updateAvailability, updatesHandlers } from '../features/updates/main'
 import { createTracing, quitFlush, tracingHandlers } from '../features/tracing/main'
+import { createAppleEngine, createDictation, createDictationKeys, createLocalEngine, createModelStore, dictationHandlers } from '../features/dictation/main'
+import { microphone } from './shell/microphone'
 import { chatgptSkillsHandlers, createChatgptSkills } from '../features/skills/main'
 import { setChatgptSkills } from './sessions/skills'
 import { createNotificationCenter, electronNotifications, notificationsHandlers } from '../features/notifications/main'
@@ -102,6 +104,7 @@ import { redactPaths, type RedactRoots } from './telemetry/app-log'
 import { telemetryScope } from './telemetry/scope'
 import appIcon from '../../build/icon.png?asset'
 import { errorMessage } from '../shared/core/errors'
+import { SHORTCUTS } from '../shared/core/shortcuts'
 
 // A second instance, or the earlier app still open: the launch stops at ready, nothing reported or written meanwhile.
 if (primaryInstance && !launchBlocked()) {
@@ -376,6 +379,7 @@ async function createWindow({ hidden = false } = {}) {
     appPageClosed()
     resultPages.revokeAll()
     manager?.windowReloaded()
+    dictation.windowReloaded()
   })
 
   const devServer = process.env.ELECTRON_RENDERER_URL
@@ -479,7 +483,8 @@ const events = {
   interactiveResults: emitter(CONTRACTS.interactiveResults, sendEvent),
   vqaImport: emitter(CONTRACTS.vqaImport, sendEvent),
   tracing: emitter(CONTRACTS.tracing, sendEvent),
-  chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent)
+  chatgptSkills: emitter(CONTRACTS.chatgptSkills, sendEvent),
+  dictation: emitter(CONTRACTS.dictation, sendEvent)
 }
 
 /** The window's session manager, for the features configured before it exists. */
@@ -584,6 +589,20 @@ const tracing = createTracing({
 // What is ready leaves before Renshi quits, 2 s at most, once the quit is settled (will-quit: after the unsaved files).
 const tracesOnQuit = quitFlush(tracing, () => app.quit())
 app.on('will-quit', (event) => tracesOnQuit.willQuit(event))
+
+/** Dictation into the message box (features/dictation): the models in the data folder, Apple Speech, the one dictation running. */
+const speechModels = createModelStore({ dir: join(app.getPath('userData'), 'speech', 'models') })
+const dictation = createDictation({
+  settings: () => getSettings().dictation,
+  onSettingsChange: (listener) => onSettingsChange(listener),
+  store: speechModels,
+  local: createLocalEngine({ store: speechModels, mainDir: import.meta.dirname }),
+  apple: createAppleEngine({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), packaged: app.isPackaged }),
+  changed: (state) => events.dictation.changed({ state }),
+  partial: (id, text) => events.dictation.partial({ id, text }),
+  log: (message) => appLog.error('main', message)
+})
+app.on('will-quit', () => dictation.dispose())
 
 /** The app's own updates (features/updates): started once the app is ready. */
 const updates = updateAvailability({
@@ -838,6 +857,7 @@ function registerIpc() {
     })
   )
   contracts.implement(CONTRACTS.tracing, tracingHandlers(tracing))
+  contracts.implement(CONTRACTS.dictation, dictationHandlers(dictation, microphone))
   contracts.implement(CONTRACTS.chatgptSkills, chatgptSkillsHandlers(chatgptSkills))
   contracts.implement(CONTRACTS.vqaImport, vqaImportHandlers(vqaImport))
   contracts.implement(
@@ -1107,6 +1127,8 @@ app.on('second-instance', (_event, argv) => {
 })
 // Must match the installer shortcut's id (electron-builder appId) for notifications and taskbar grouping.
 if (isWindows) app.setAppUserModelId('work.renshi.app')
+// Every page, popup and service worker, in every partition, sees plain Chrome (Teams sends `Electron/` to a 404).
+app.userAgentFallback = chromeUserAgent(app.userAgentFallback, app.getName())
 
 app.whenReady().then(async () => {
   if (!primaryInstance || quitIfLegacyAppOpen()) return
@@ -1170,6 +1192,11 @@ app.whenReady().then(async () => {
     send: (command) => events.system.command({ command })
   })
   if (IS_MAC) app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => chatArrows.input(contents, input)))
+  // The dictate key's press and release, wherever the keyboard is (hold-to-talk needs the release: features/dictation).
+  // Only heard, never prevented: Chromium drops the release of a key whose press was kept from the page.
+  const dictationKeys = createDictationKeys({ keys: SHORTCUTS.dictate.keys, mac: IS_MAC, send: (command) => events.system.command({ command }) })
+  app.on('web-contents-created', (_e, contents) => contents.on('before-input-event', (_event, input) => void dictationKeys.input(input)))
+  app.on('browser-window-blur', () => dictationKeys.blur())
   installMenu(
     (command) => {
       // Find puts the caret in its field: the keyboard may be in the page, a native view the renderer cannot take it from.
@@ -1177,6 +1204,8 @@ app.whenReady().then(async () => {
       const ours = appContents()
       const focused = webContents.getFocusedWebContents()
       const inPage = !!ours && !!focused && focused !== ours
+      // The Dictate item's key equivalent (macOS registers it anyway) after the key itself: keys.ts sent that one.
+      if (command.type === 'dictate' && dictationKeys.justPressed()) return
       // ⌘← / ⌘→ in a page, or in a frame of the window (an app's view).
       if (command.type === 'cycle-chat' && command.arrow && chatArrows.menu(command.offset, focused)) return
       // The focused page's selection, read here: the page has the keyboard. Nothing without one (or while its agent acts).

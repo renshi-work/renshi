@@ -9,7 +9,9 @@ export const UI_EVENTS: { [E in UiEvent as E['event']]: Values<E> } = {
   onboarding_setup_choice: { choice: ['start', 'skip'] },
   setup_blocked: { missing: ['git', 'agent', 'git_and_agent'] },
   star_prompt: { action: ['star', 'dismiss'] },
-  app_write_outcome: { outcome: ['accepted', 'discarded', 'retried'] }
+  app_write_outcome: { outcome: ['accepted', 'discarded', 'retried'] },
+  dictation_started: { via: ['mic', 'key'], engine: ['apple', 'model'] },
+  dictation_finished: { outcome: ['landed', 'no_speech', 'cancelled', 'failed'], sent: [true, false] }
 }
 
 /** The event as main sends it, or null when it is not one `UI_EVENTS` allows. */

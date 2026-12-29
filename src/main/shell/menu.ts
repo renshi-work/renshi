@@ -221,7 +221,10 @@ export function installMenu(
         item(SHORTCUTS.previousTurn, 'Previous Turn'),
         item(SHORTCUTS.nextTurn, 'Next Turn'),
         { type: 'separator' },
-        item(SHORTCUTS.stopAgent, 'Stop Agent')
+        item(SHORTCUTS.stopAgent, 'Stop Agent'),
+        // Its key is main's key watch (features/dictation/main/keys.ts): the item only shows it (macOS still fires it,
+        // and index.ts drops that one), a click toggles.
+        { ...item(SHORTCUTS.dictate, 'Dictate'), registerAccelerator: false }
       ]
     },
     // Elsewhere the window menu is Minimize and Close, and its Close would take Ctrl+W from

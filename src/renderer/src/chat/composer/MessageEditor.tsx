@@ -5,6 +5,7 @@ import type { UploadItem } from '../../../../features/uploads/shared'
 import { AttachmentPill, AttachmentPillContext } from '@/chat/composer/AttachmentPill'
 import { isLongPaste } from '../../../../features/uploads/shared'
 import { pasteUploads } from '../../../../features/uploads/renderer'
+import { DictationTextExtension } from '../../../../features/dictation/renderer'
 import { composerTakesDrop, isPlainPaste } from '@/chat/composer/use-file-attach'
 import { hasInlineText } from '@/attachables'
 import { useSettings } from '@/hooks/use-settings'
@@ -143,7 +144,9 @@ export function MessageEditor({
       messageStarterKit(),
       AttachmentNode.configure({ view: AttachmentNodeView }),
       MessageLinks,
-      MessagePlaceholder.configure({ text: placeholderText.get })
+      MessagePlaceholder.configure({ text: placeholderText.get }),
+      // Dictated words: tentative at the caret, then landed (features/dictation). Idle unless a dictation drives it.
+      DictationTextExtension
     ],
     content,
     autofocus: autofocus ? 'end' : false,

@@ -5,6 +5,7 @@ import { notificationsSettingRows, notificationsSettingsPage } from '../../../fe
 import { skillsSettingRows, skillsSettingsPage } from '../../../features/skills/renderer'
 import { tracingSettingRows, tracingSettingsPage } from '../../../features/tracing/renderer'
 import { updatesSettingRow } from '../../../features/updates/renderer'
+import { voiceSettingRows, voiceSettingsPage } from '../../../features/dictation/renderer'
 import type { Settings } from '../../../shared/app-settings'
 import { projectName } from '@/lib/sessions'
 import { STATIC_SETTINGS_PAGES, type SettingsPageId, type StaticSettingsPageId } from '@/settings/page-ids'
@@ -30,6 +31,7 @@ export const SETTINGS_PAGE_ENTRIES = {
   notifications: notificationsSettingsPage,
   appearance: appearancePage,
   shortcuts: shortcutsPage,
+  voice: voiceSettingsPage,
   models: modelsSettingsPage,
   git: gitPage,
   browser: browserSettingsPage,
@@ -67,7 +69,7 @@ function withFeatureRows(core: SettingEntry[], rows: SettingRowEntry[]): Setting
 }
 
 /** The searchable rows of the pages features own, each page's rows a list. */
-const FEATURE_PAGE_ROWS: SettingEntry[][] = [notificationsSettingRows, modelsSettingRows, browserSettingRows, agentsSettingRows, skillsSettingRows, tracingSettingRows]
+const FEATURE_PAGE_ROWS: SettingEntry[][] = [notificationsSettingRows, voiceSettingRows, modelsSettingRows, browserSettingRows, agentsSettingRows, skillsSettingRows, tracingSettingRows]
 
 /** A feature page's rows after the rows of the pages before it in the sidebar. */
 function withPageRows(core: SettingEntry[], pages: SettingEntry[][]): SettingEntry[] {

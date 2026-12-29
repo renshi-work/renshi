@@ -11,6 +11,7 @@ import type { AgentProfile } from './core/profiles'
 import type { EnvVar, ProjectEnvironment, ProjectSettings, ProjectTextField, VariableScope } from './core/projects'
 import type { NotificationSettings, NotificationSettingsAction, NotificationSound } from '../features/notifications/shared'
 import type { TracingSettings, TracingSettingsAction } from '../features/tracing/shared'
+import type { DictationSettings, DictationSettingsAction } from '../features/dictation/shared'
 
 export type Theme = 'dark' | 'light' | 'system'
 
@@ -133,6 +134,9 @@ export interface Settings {
   // Tracing
   /** Where the user's own traces go and from which projects (features/tracing); keys are in the keychain. */
   tracing: TracingSettings
+  // Voice
+  /** Dictation into the message box: the engine, its language, the shortcut's mode, the microphone (features/dictation). */
+  dictation: DictationSettings
 }
 
 /**
@@ -148,6 +152,7 @@ export type SettingsAction =
   | SkillAction
   | NotificationSettingsAction
   | TracingSettingsAction
+  | DictationSettingsAction
   | AppAction
   | { type: 'environment.save'; project: string; environment: Pick<ProjectEnvironment, 'id'> & Partial<Pick<ProjectEnvironment, 'name' | 'url' | 'branch'>>; makeDefault?: boolean }
   | { type: 'environment.remove'; project: string; id: string }

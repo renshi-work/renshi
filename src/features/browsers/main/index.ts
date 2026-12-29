@@ -21,6 +21,7 @@ export {
   type TabExtensions
 } from './extensions'
 export { clearPartition } from './electron'
+export { chromeUserAgent } from './user-agent'
 export { dropHistory, dropProjectHistory, onHistoryChange, setHistoryRoot } from './history/store'
 export {
   configureIdentity,

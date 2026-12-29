@@ -16,17 +16,16 @@ environment`. At its right, `BranchStatus` (`src/features/changes/CLAUDE.md`).
 
 ## Queue
 
-- The same for every agent: the message box and the model / effort / permission pickers never lock.
-  While the agent works Stop always shows, Send beside it once the box holds anything (`composer-buttons.ts`): it
+- The same for every agent: the message box and the pickers never lock.
+  While the agent works Stop shows, Send beside it once the box holds anything (`composer-buttons.ts`): it
   reads "Add to queue" and queues the message (`Chat.send` → `enqueue`); its attachments leave
   the draft with it, inline, and stay attached so the sweep keeps them. Each turn's end sends the next, which never takes the draft's attachments; Stop, an error or
   a reload pauses the queue (Resume).
-- Rows: Send now ("Stop and send" while the agent works: the turn stops, this one goes first, the queue carries on),
+- Rows: Send now ("Stop and send" while the agent works: the turn stops, this one goes first),
   Edit in place (a small `MessageEditor`; only the attachments it had), Remove. ↑ in an empty box edits the
   last one; the tray folds to "n queued" while an `AskCard` is up.
 - Pickers changed mid-turn never cut the turn (`Chat.configure`): Claude Code takes model and permission mode on the
-  live process, Copilot permission modes at once, anything else waits for
-  the next message. Not done: adding a message to a running turn.
+  live process, Copilot permission modes at once, the rest waits for the next message. Not done: adding a message to a running turn.
 
 ## AskCard
 
@@ -107,7 +106,8 @@ its url. Attach to chat leaves the caret after it (`focus-chat`). Drop hint:
 `draggedAppObject`. The first message's item keys name the chat (`autoChatName`). Data and prompt:
 `src/features/apps/CLAUDE.md`.
 
-## Context ring
+## Context ring, mic
 
 `ContextUsage` draws `ChatMeta.contextUsage` (set by the runners: `src/features/agents/CLAUDE.md`), `warning` from
-80 %, `destructive` from 95 %, read by itself (`useContextUsage`): the screens' meta leaves it out.
+80 %, `destructive` from 95 %, read by itself (`useContextUsage`). The mic after it:
+`src/features/dictation/renderer/CLAUDE.md`.

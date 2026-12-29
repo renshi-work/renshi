@@ -1,5 +1,6 @@
 import { DEFAULT_AGENTS, DEFAULT_CONNECTIONS } from '../features/agents/shared'
 import { DEFAULT_TRACING } from '../features/tracing/shared'
+import { DEFAULT_DICTATION } from '../features/dictation/shared'
 import type { Settings } from './app-settings'
 import { QA_PROFILE_ID, STARTER_PROFILES, withLegacyTools } from './profiles'
 
@@ -43,5 +44,6 @@ export const DEFAULT_SETTINGS: Settings = {
   browserIdentities: [],
   bookmarksBar: true,
   linksOpenIn: { kind: 'main' },
-  tracing: structuredClone(DEFAULT_TRACING)
+  tracing: structuredClone(DEFAULT_TRACING),
+  dictation: structuredClone(DEFAULT_DICTATION)
 }

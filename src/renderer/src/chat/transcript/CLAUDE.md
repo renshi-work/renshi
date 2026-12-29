@@ -8,32 +8,33 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 - `groupTurns` cuts the items into turns, from one user message to the next (a `resumed` notice, "Set: A, B", opens one
   too: `Turn.opening`, drawn first, never folded; a `told` one, "Updated for the agent: …", stays in sight under it). Main closes each turn with one `turn-end`
   item (end time, `stopped` by Stop; never shown; Claude's CLI ending between turns adds no second one). Stop before
-  the agent got the message (setup script, work items) ends the turn unsent; calls cut off by Stop are marked
-  `stopped` on the tool item and are not failures.
+  the agent got the message (setup script, work items) ends the turn unsent; calls cut off by Stop are `stopped`,
+  not failures.
 - Turns are reused while their items are unchanged (`groupTurns`' cache); `TranscriptView` (the thread), `TurnFold`,
   `TurnTimeline`, the messages and `MarkdownContent` are memoized, with stable callbacks from `ChatView`
-  (`useStableCallback`). `TranscriptView` reads the chat's items itself (`ChatView` never does), so a key re-renders the
-  composer only, a streamed item the live turn only.
+  (`useStableCallback`). `TranscriptView` alone reads the chat's items, so a key re-renders the composer only, a streamed
+  item the live turn only.
 - A subagent's calls are tool items with `parent` (the call that started it: Claude's `parent_tool_use_id`, Copilot's
-  `agentId` mapped through `subagent.started`). `groupTurns` keeps them out of the timeline and gives them to their
-  parent's entry (`children`), in its turn even when they come after it ended (a subagent sent to the background);
+  `agentId` mapped through `subagent.started`). `groupTurns` gives them to their parent's entry (`children`), not the
+  timeline, in its turn even when they come after it ended (a subagent sent to the background);
   `SubagentRow` shows type · task, calls and time, the call it is on while closed, its calls and report when open. The
   count of running ones is the composer's `BackgroundStrip`.
+- The working line outlives its turn by one commit (`useLingering`): an equal child count jumps the scroller.
 
 ## Timeline and fold
 
 - The live turn (the last, while running) grows its `TurnTimeline`: `ToolCallRow`s, back-to-back browser calls as one
   `BrowserStepsRow`, the text between calls as `AgentNote`s, set like an answer.
 - A row says what the call did: a shell call's own description (`toolIntent`), else its command; files by name and
-  folder (`fileLabel`; Codex's "Edit files" lists each; the full path is in the expanded input); a search's pattern
+  folder (`fileLabel`; Codex's "Edit files" lists each; the full path in the expanded input); a search's pattern
   then `in <folder>`; other targets through `shortPath` (relative to the worktree, else `~/`). The asking call's row
-  shows the answers the user gave ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
+  shows the user's answers ("Asked 3 questions · Scope: …"; the card is the composer's `AskCard`).
 - An app's own tool's opened row ends with `AppToolAnswer` (features/apps; `TranscriptPlaceContext`: session, chat).
 - What Renshi did before the agent had a session's first message (`Turn.preparation`: "New branch", then "Setup script")
-  stays in sight under that message, the script's failure notice under its row, not counted as calls; no "Working for" while it runs.
+  stays in sight under that message, its failure notice under its row, not counted as calls; no "Working for" while it runs.
 - Outside the fold, live or finished: what the agent said before its first call (`lead`) and error notices (with their `note`: the agent is newer than tested); a finished
   turn also keeps its answer (the assistant items after its last call). The rest folds into `TurnFold` when it holds
-  two items, a note or a call with a page (`turnFolds`, the same rule live, so the block keeps its shape when the turn ends).
+  two items, a note or a call with a page (`turnFolds`, the same rule live: the block keeps its shape when the turn ends).
 - A live turn keeps everything after its first call in the fold, messages after the latest call included (another
   call may follow; they do not count for folding), so the thread never moves a message into the fold. A turn with no
   call yet streams its answer outside, where it stays as the `lead` once a call comes.
@@ -49,9 +50,9 @@ The tool vocabulary the runners name rows by is `features/agents/shared`.
 ## Message actions
 
 `MessageActions.tsx`.
-- A row of icons under a message, shown on hover or focus, its height always kept, each named by a tooltip (its label): a user message Copy
+- A row of icons under a message, shown on hover or focus, its height always kept, each named by its tooltip: a user message Copy
   and Edit; a finished answer Copy (Markdown, with HTML for rich editors) and New chat from here; a stopped or failed
-  turn Retry, and a failed one "Report this…" (Send feedback about its errors, when the build can send it). None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
+  turn Retry, and a failed one "Report this…" (Send feedback about its errors, if the build can send it). None while the turn is live. Right-click gives the same, named, after "Copy selection"; notes, error
   notices ("Copy error"), rows (`toolCopies`: command, path, URL or input, then output) and subagents ("Copy report")
   have the menu only. The palette: "Copy last answer", "New chat from last answer" (`lastAnswer`).
 - Edit opens a branch one message earlier and puts the message's words and attachments in its composer (`putDraft`

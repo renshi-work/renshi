@@ -9,7 +9,7 @@ bar and every open chat's `Chat`. Main's side is `src/main/chats/` (`Chat`). Rea
 
 The message box's toolbar (`Chat.tsx`) has two groups that never trade places. Left: attach, profile (a static label
 once the chat started). Right, `ml-auto` and never wrapping: the agent's mark, model, permissions, the MCP servers
-(`src/features/mcp-servers/CLAUDE.md`), the context ring, Stop while the agent works, Send; nothing there moves at the first message. A press on the card outside its controls
+(`src/features/mcp-servers/CLAUDE.md`), the context ring, the mic (`src/features/dictation/CLAUDE.md`), Stop while the agent works, Send; nothing there moves at the first message. A press on the card outside its controls
 puts the caret in the box (`composer/composer-focus.ts`). Under the card, `PlaceLine` (`composer/PlaceLine.tsx`): `SessionView` builds it
 once for the session; `Chat` gives its pickers the chat's state.
 
@@ -17,7 +17,7 @@ The toolbar is one row at any width, in CSS only: the card is a `@container`. Un
 permissions are icons alone (24 px squares, named by `components/IconOnlyTooltip.tsx`) and a started chat's profile hides; under `@sm` the model's effort hides.
 When the row is still too long the model's name truncates, from `@lg` after the profile's (a name with no
 readable width left: the picker gets its tooltip, the static label hides). Attach, permissions, the
-context ring, Stop and Send never shrink. The placeholder is one line, cut with an ellipsis (`message-field`).
+context ring, the mic, Stop and Send never shrink. The placeholder is one line, cut with an ellipsis (`message-field`).
 
 ## Chat pills
 
