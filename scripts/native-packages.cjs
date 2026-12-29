@@ -16,9 +16,12 @@ const FAMILIES = [
   { scope: '@koromix', parent: 'koffi', fits: (name, platform, arch) => name === `koffi-${platform}-${arch}` }
 ]
 
-/** The `sha512-…` integrity pnpm-lock.yaml records for `name@version`. */
+/**
+ * The `sha512-…` integrity pnpm-lock.yaml records for `name@version`. Read with `\n` line ends: a Windows checkout
+ * (Git's core.autocrlf, as on GitHub's Windows runners) has `\r\n`.
+ */
 function lockedIntegrity(projectDir, name, version) {
-  const lock = readFileSync(join(projectDir, 'pnpm-lock.yaml'), 'utf8')
+  const lock = readFileSync(join(projectDir, 'pnpm-lock.yaml'), 'utf8').replace(/\r\n/g, '\n')
   const key = `'${name}@${version}':`
   const at = lock.indexOf(`\n  ${key}\n`)
   const found = at < 0 ? null : /resolution: \{integrity: (sha512-[A-Za-z0-9+/=]+)\}/.exec(lock.slice(at, at + 400))
