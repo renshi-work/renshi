@@ -80,14 +80,15 @@ export const OUTPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
 }
 
 /**
- * The tools that give a page files the agent names, and the argument listing them: each must be in the session's
+ * The tools that give a page files the agent names, and the argument naming or listing them: each must be in the session's
  * folder or the output folder, as Playwright MCP's own check wants, but refused here with what to do instead
  * (`browserCallArgs`).
  */
 export const INPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
   browser_drop: 'paths',
   browser_file_upload: 'paths',
-  browser_paste_files: 'paths'
+  browser_paste_files: 'paths',
+  browser_route: 'bodyFile'
 }
 
 /**
@@ -99,6 +100,19 @@ export function inputFilePath(path: string, workspace: string, outputDir: string
   return containedPath(workspace, absolute, { real: true }) ?? containedPath(outputDir, absolute, { real: true })
 }
 
+/**
+ * Why a `browser_route` call is refused, if it is: `upstream` would send the page's request (its headers, the context's
+ * cookies) to a host the agent picks, with no approved navigate; `allowOrigin` would let a page read real cross-origin
+ * responses, so only a mocked one (`body`, `bodyFile`) gets it.
+ */
+function routeRefusal(args: Record<string, unknown>): string | undefined {
+  if (args.upstream !== undefined) return 'upstream is not available in Renshi\'s browser: mock the response with body or bodyFile.'
+  if (args.allowOrigin !== undefined && args.body === undefined && args.bodyFile === undefined) {
+    return 'allowOrigin is only for a mocked response in Renshi\'s browser: give body or bodyFile too.'
+  }
+  return undefined
+}
+
 /** What a browser file may be: images, PDFs, videos, data and text. Nothing a code loader (a test runner, Node) picks up. */
 const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.webp', '.pdf', '.webm', '.json', '.txt', '.log', '.md', '.yml', '.yaml', '.csv'])
 
@@ -107,7 +121,7 @@ const OUTPUT_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg',
  * `cwd` would move where file names resolve), and a file name the agent gives is made a path inside `outputDir` with a
  * safe extension (`OUTPUT_EXTENSIONS`) and no hidden folder or file (`.claude/…`), links resolved. Without a name,
  * Playwright MCP names the file in `outputDir` itself. Files given to a page are made absolute; one outside `workspace`
- * and `outputDir` is refused with the way out (copy it into `outputDir`).
+ * and `outputDir` is refused with the way out (copy it into `outputDir`). `browser_route`: `routeRefusal`.
  */
 export function browserCallArgs(
   name: string,
@@ -117,11 +131,13 @@ export function browserCallArgs(
 ): { args: Record<string, unknown> } | { refusal: CallToolResult } {
   const { _meta, ...rest } = args
   void _meta
+  const route = name === 'browser_route' ? routeRefusal(rest) : undefined
+  if (route) return { refusal: { content: [{ type: 'text', text: route }], isError: true } }
   const input = INPUT_FILE_PARAMS[name]
-  const paths = input ? rest[input] : undefined
-  if (Array.isArray(paths)) {
+  const given = input ? rest[input] : undefined
+  if (input && (typeof given === 'string' || Array.isArray(given))) {
     const checked: unknown[] = []
-    for (const path of paths) {
+    for (const path of typeof given === 'string' ? [given] : given) {
       if (typeof path !== 'string') {
         checked.push(path)
         continue
@@ -133,7 +149,7 @@ export function browserCallArgs(
       }
       checked.push(inside)
     }
-    return { args: { ...rest, [input]: checked } }
+    return { args: { ...rest, [input]: typeof given === 'string' ? checked[0] : checked } }
   }
   const param = OUTPUT_FILE_PARAMS[name]
   const filename = param ? rest[param] : undefined
