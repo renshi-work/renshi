@@ -106,6 +106,7 @@ export const TranscriptView = memo(function TranscriptView({
   const copied = useMemo(() => copiedIds(items, branch), [branch, items])
   const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
   const place = useMemo(() => ({ sessionId, chatId }), [sessionId, chatId])
+  const working = running && !waiting && !turns.at(-1)?.preparation.some((t) => t.status === 'running')
   return (
     <TranscriptPlaceContext value={place}>
       {turns.length === 0 && (
@@ -150,9 +151,12 @@ export const TranscriptView = memo(function TranscriptView({
             ]
           : [])
       ])}
-      {running && !waiting && !turns.at(-1)?.preparation.some((t) => t.status === 'running') && (
-        <MessageScrollerItem>
-          <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />
+      {/* The working line's item stays once there is a turn, hidden when idle: a turn ending makes its last note an
+          answer block (+1); were this item removed in the same render (-1), the scroller would read the equal count as
+          a replaced message and jump to an old one instead of following the end. */}
+      {(turns.length > 0 || working) && (
+        <MessageScrollerItem className={cn(!working && 'hidden')}>
+          {working && <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />}
         </MessageScrollerItem>
       )}
     </TranscriptPlaceContext>
