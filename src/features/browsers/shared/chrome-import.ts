@@ -153,6 +153,8 @@ export interface ChromeImportRecord {
   missed: {
     /** Hosts with partitioned cookies (CHIPS), which Electron can't set. */
     partitioned?: string[]
+    /** Cookies that couldn't come over: not decrypted (a key that changed, Linux without its keyring) or refused by Electron; with the hosts whose every cookie was. */
+    unreadable?: { cookies: number; hosts: string[] }
     /** Google's sign-ins were left out. */
     google?: true
     /** macOS: the Keychain was denied; Try again asks once more (4a). */
