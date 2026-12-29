@@ -61,8 +61,10 @@ one fake user data folder for tests and try checks, read as Chrome.
   first (Chrome holds it), read with `node:sqlite` (Electron 45's Node has it). Values: `v10` = AES-128-CBC, key =
   PBKDF2-SHA1(password, "saltysalt", 1003 iterations on macOS, 1 on Linux, 16 bytes), IV 16 spaces; from cookie DB
   meta `version` ≥ 24 the plaintext starts with SHA-256(host_key), dropped. Password: macOS Keychain, service
-  "<Browser> Safe Storage" (`security find-generic-password -w -s … -a …`: the system's dialog shows; exit 128 /
-  "User canceled" = denied), Linux `v10` = "peanuts", `v11` = libsecret (`secret-tool lookup application chrome`,
+  "<Browser> Safe Storage", read in Renshi's process with the Security framework through koffi
+  (`SecKeychainFindGenericPassword`, `read/keychain.ts`; never `/usr/bin/security`, which "Always Allow" would let any
+  process run for the key; the system's dialog names Renshi; `errSecUserCanceled` / `errSecAuthFailed` = denied,
+  `errSecItemNotFound` = the next name), Linux `v10` = "peanuts", `v11` = libsecret (`secret-tool lookup application chrome`,
   else KWallet: unavailable), Windows: unavailable. Partitioned cookies (`top_frame_site_key` ≠ '') are skipped and
   their hosts named. Expiry: Chrome's µs since 1601 → seconds since 1970. `samesite` −1/0/1/2 → unspecified /
   no_restriction / lax / strict. Set with `session.fromPartition(identityPartition(id)).cookies.set`, url from
@@ -87,7 +89,7 @@ one fake user data folder for tests and try checks, read as Chrome.
   contents, cookie key, cookies, bookmarks, visits, extensions; plain Node, tests on fixture profiles made by a test
   helper with `node:sqlite`), `index.ts` (`ChromeImports`: start, cancel, retry, progress; one import per identity at
   a time; parts in order signIns → bookmarks → history → extensions; the record saved as it ends), `handlers.ts` (the
-  contract), `electron.ts` (the cookies seam, the Keychain call), its `CLAUDE.md`.
+  contract), `electron.ts` (the cookies seam), its `CLAUDE.md`.
 - History store: `importVisits(key, visits)` appends in one write; imported visits count as `here` in every project.
 - Renderer (`src/features/browsers/renderer/chrome-import/`): the profiles dialog (2, 2a–2d), the import dialog
   (3, 3a–3i, 6b), the identity page's Chrome row (1b, 4, 4a–4e, 5, 6a, 6c, 6d), the Settings → Browser button (1a, 1e,

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { ChromiumBrowser } from '../../../shared'
+import type { KeychainRead } from './keychain'
 
 /** The OS whose browser folders and keys are read. */
 export type ReaderOs = 'mac' | 'windows' | 'linux'
@@ -11,7 +12,7 @@ export interface CommandResult {
   stderr: string
 }
 
-/** Runs a program without a shell (`security`, `secret-tool`). */
+/** Runs a program without a shell (Linux's `secret-tool`). */
 export type CommandRunner = (command: string, args: string[], options?: { timeout?: number }) => Promise<CommandResult>
 
 /** What `createChromeReader` reads with; every one has a default for the app, the tests give their own. */
@@ -29,6 +30,8 @@ export interface ChromeReaderOptions {
    */
   testRoot?: string
   run?: CommandRunner
+  /** macOS's Keychain; default: read in this process through the Security framework (`readKeychain`). */
+  keychain?: KeychainRead
   /** Where the databases are copied before being read; default: the OS's temporary folder. */
   tmp?: string
   /** Epoch ms; default `Date.now`. */

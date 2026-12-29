@@ -12,6 +12,12 @@ Plan, decisions and board ids: `docs/architecture/chrome-import-plan.md`. Types 
   `progress`, `track`, `windows`. Tested in Node on a fake reader and host (`index.test.ts`).
 - `handlers.ts`: the contract, each call to `ChromeImports`. `electron.ts`: `identityCookies`, the only Electron here
   (set on the identity's partition; Bring over again removes a host's cookies first).
+- macOS's Keychain: `read/keychain.ts` (`readKeychain`, the reader's `keychain` seam; tests give a fake) reads the
+  "<Browser> Safe Storage" item in Renshi's process with the Security framework through koffi (`koffi` imported on
+  first use, only on macOS; packed and unpacked as dictation's). The dialog names Renshi and "Always Allow" trusts
+  Renshi's signature, never `/usr/bin/security` (which any process, an agent's shell included, could then run for the
+  key): no program is run on macOS. Residual: the `runAsNode` fuse is on, so a process can run Renshi's binary as Node
+  under Renshi's identity, the same exposure as Renshi's own Keychain items.
 - `RENSHI_CHROME_ROOT` (never packaged): one fake user data folder read as Chrome's, given to the reader by
   `src/main/index.ts`.
 

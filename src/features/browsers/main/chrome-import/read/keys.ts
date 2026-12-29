@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { chromiumBrowserName, type ChromiumBrowser } from '../../../shared'
 import type { CookieKey } from '../types'
 import { deriveCookieKey, LINUX_ITERATIONS, MAC_ITERATIONS } from './crypto'
+import type { KeychainRead } from './keychain'
 import { TEST_PASSWORD_FILE, type CommandRunner, type ReaderOs } from './options'
 
 /**
- * The key a browser's cookies are encrypted with. macOS: its password in the login Keychain (`security`; the system's
- * dialog shows and waits for the person). Linux: `v10` under the fixed password "peanuts", `v11` under libsecret's
+ * The key a browser's cookies are encrypted with. macOS: its password in the login Keychain, read in Renshi's process
+ * (`keychain.ts`; the system's dialog names Renshi and waits for the person, never `/usr/bin/security`). Linux: `v10` under the fixed password "peanuts", `v11` under libsecret's
  * (`secret-tool`; KWallet isn't read). Windows: none (app-bound encryption).
  */
 
@@ -36,11 +37,13 @@ export const SECRET_TOOL_APPS: Partial<Record<ChromiumBrowser, string[]>> = {
   helium: ['chromium', 'helium']
 }
 
-/** `security`'s exit code for an item not found (errSecItemNotFound). */
-const NOT_FOUND = 44
-const KEYCHAIN_WAIT_MS = 2 * 60_000
+/** How the key is found: `run` for Linux's `secret-tool`, `keychain` for macOS's Keychain. */
+export interface KeySources {
+  run: CommandRunner
+  keychain: KeychainRead
+}
 
-export async function cookieKey(browser: ChromiumBrowser, os: ReaderOs, run: CommandRunner, testRoot?: string): Promise<CookieKey> {
+export async function cookieKey(browser: ChromiumBrowser, os: ReaderOs, { run, keychain }: KeySources, testRoot?: string): Promise<CookieKey> {
   if (testRoot) {
     const password = await readFile(join(testRoot, TEST_PASSWORD_FILE), 'utf8').catch(() => '')
     return password ? { kind: 'key', v10: deriveCookieKey(password.trim(), MAC_ITERATIONS) } : { kind: 'unavailable', reason: 'The test profile has no password file.' }
@@ -60,12 +63,11 @@ export async function cookieKey(browser: ChromiumBrowser, os: ReaderOs, run: Com
     return { kind: 'key', v10: deriveCookieKey('peanuts', LINUX_ITERATIONS), ...(v11 ? { v11 } : {}) }
   }
   for (const [service, account] of KEYCHAIN_ITEMS[browser]) {
-    const { code, stdout, stderr } = await run('/usr/bin/security', ['find-generic-password', '-w', '-s', service, '-a', account], { timeout: KEYCHAIN_WAIT_MS })
-    if (code === NOT_FOUND || /could not be found/i.test(stderr)) continue
-    const password = stdout.replace(/\r?\n$/, '')
-    // Deny, Cancel, or no answer in time.
-    if (code !== 0 || !password) return { kind: 'denied' }
-    return { kind: 'key', v10: deriveCookieKey(password, MAC_ITERATIONS) }
+    const answer = await keychain(service, account)
+    if (answer.kind === 'missing') continue
+    // Deny or Cancel in the dialog.
+    if (answer.kind === 'denied' || !answer.password) return { kind: 'denied' }
+    return { kind: 'key', v10: deriveCookieKey(answer.password, MAC_ITERATIONS) }
   }
   return { kind: 'unavailable', reason: `${name}’s password for its sign-ins isn’t in the Keychain.` }
 }

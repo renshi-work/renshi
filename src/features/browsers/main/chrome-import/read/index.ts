@@ -9,6 +9,7 @@ import { cookiesFile, readCookies } from './cookies'
 import { readExtensions } from './extensions'
 import { withCopies, withDb } from './files'
 import { readVisits } from './history'
+import { readKeychain } from './keychain'
 import { cookieKey } from './keys'
 import { runCommand, type ChromeReaderOptions, type ReaderOs } from './options'
 import { isProfileDir, readProfileInfos } from './profiles'
@@ -22,7 +23,7 @@ export { devChromeRoot, TEST_PASSWORD_FILE, type ChromeReaderOptions, type Comma
  */
 export function createChromeReader(options: ChromeReaderOptions = {}): ChromeReader {
   const os: ReaderOs = options.os ?? (isMac ? 'mac' : isLinux ? 'linux' : 'windows')
-  const run = options.run ?? runCommand
+  const keys = { run: options.run ?? runCommand, keychain: options.keychain ?? readKeychain }
   const tmp = options.tmp ?? tmpdir()
   const now = options.now ?? Date.now
   const roots: Partial<Record<ChromiumBrowser, string>> = options.testRoot
@@ -73,7 +74,7 @@ export function createChromeReader(options: ChromeReaderOptions = {}): ChromeRea
       return contentsOf({ ...info, counts: countsOf(parts) }, parts, os === 'windows', known)
     },
 
-    cookieKey: (browser) => cookieKey(browser, os, run, options.testRoot),
+    cookieKey: (browser) => cookieKey(browser, os, keys, options.testRoot),
 
     async cookies(browser, dir, hosts, key) {
       const { path } = await profileOf(browser, dir)

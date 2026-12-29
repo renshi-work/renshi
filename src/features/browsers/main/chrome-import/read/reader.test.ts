@@ -3,12 +3,16 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createChromeReader, devChromeRoot } from '.'
+import type { KeychainRead } from './keychain'
 import type { CommandRunner } from './options'
 import { writeTestUserData, type TestUserData } from './test-profile'
 
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
 const noCommands: CommandRunner = async () => ({ code: -1, stdout: '', stderr: '' })
+const noKeychain: KeychainRead = async () => {
+  throw new Error('the Keychain was read')
+}
 
 let base: string
 let tmp: string
@@ -26,7 +30,7 @@ afterEach(() => {
 })
 
 const reader = (os: 'mac' | 'linux' | 'windows' = 'mac') =>
-  createChromeReader({ os, roots: { chrome: data.root, brave: join(base, 'Brave') }, tmp, run: noCommands, now: () => data.now })
+  createChromeReader({ os, roots: { chrome: data.root, brave: join(base, 'Brave') }, tmp, run: noCommands, keychain: noKeychain, now: () => data.now })
 
 /** Every file under a folder with its size and time: what reading must leave as it was. */
 function snapshot(root: string): string[] {
@@ -75,7 +79,7 @@ describe('browsers', () => {
   it('reads a test root as Chrome, only when not packaged', async () => {
     expect(devChromeRoot(true, { RENSHI_CHROME_ROOT: data.root })).toBeUndefined()
     expect(devChromeRoot(false, { RENSHI_CHROME_ROOT: data.root })).toBe(data.root)
-    const test = createChromeReader({ os: 'mac', testRoot: data.root, tmp, run: noCommands, now: () => data.now })
+    const test = createChromeReader({ os: 'mac', testRoot: data.root, tmp, run: noCommands, keychain: noKeychain, now: () => data.now })
     expect((await test.browsers()).map((b) => b.browser)).toEqual(['chrome'])
     const key = await test.cookieKey('chrome')
     expect(key.kind).toBe('key')

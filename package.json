@@ -86,6 +86,7 @@
     "ignore": "7.0.16",
     "imapflow": "2.12.2",
     "input-otp": "1.5.0",
+    "koffi": "3.3.6",
     "lucide-react": "1.74.0",
     "next-themes": "0.4.6",
     "node-pty": "1.1.0",
