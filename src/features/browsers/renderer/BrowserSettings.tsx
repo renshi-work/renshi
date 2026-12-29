@@ -7,6 +7,7 @@ import { Button } from '@renshi/design/components/button'
 import { Kbd } from '@renshi/design/components/kbd'
 import { Switch } from '@renshi/design/components/switch'
 import { BookmarksEditor } from './BookmarksEditor'
+import { ImportFromChromeButton } from './chrome-import/ImportFromChromeButton'
 import { IdentitySettings } from './IdentitySettings'
 import { OpenLinksIn } from './OpenLinksIn'
 import type { SettingsPageProps } from '@/settings/page-entry'
@@ -21,8 +22,9 @@ const ROW = 'grid h-12 grid-cols-[12rem_minmax(0,1fr)_8rem_1rem] items-center ga
 
 /**
  * Settings → Browser: the browser identities kept on this computer (named sets of sign-ins, given to projects on each
- * identity's page). "New identity" names one in place; a row opens its page (`IdentitySettings`), as does an
- * `identity:<id>` target (a browser group's "Identity settings…", a project's Browser tab).
+ * identity's page). "New identity" names one in place; "Import from Chrome…" beside it brings a browser profile into
+ * one and opens its page once started; a row opens its page (`IdentitySettings`), as does an `identity:<id>` target (a
+ * browser group's "Identity settings…", a project's Browser tab).
  */
 export function BrowserSettings({ target, mainBrowser, leaveForSession }: Pick<SettingsPageProps, 'target' | 'mainBrowser' | 'leaveForSession'>) {
   const settings = useSettings()
@@ -58,10 +60,13 @@ export function BrowserSettings({ target, mainBrowser, leaveForSession }: Pick<S
     <SettingsPage
       title="Browser"
       actions={
-        <Button variant="outline" size="sm" onClick={() => setNaming(true)}>
-          <PlusIcon data-icon="inline-start" />
-          New identity
-        </Button>
+        <div className="flex items-center gap-2">
+          <ImportFromChromeButton onStarted={setOpen} />
+          <Button variant="outline" size="sm" onClick={() => setNaming(true)}>
+            <PlusIcon data-icon="inline-start" />
+            New identity
+          </Button>
+        </div>
       }
     >
       <SettingRow id="browser-identities" stacked label="Identities">

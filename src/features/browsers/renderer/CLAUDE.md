@@ -75,6 +75,10 @@ registers the shown browser as the `workspace` find host (features/find).
 - History (⌘Y): this browser's history by day, scoped to the project or every project for an identity; "Clear all…"
   asks inside the workspace.
 
+## Import from Chrome (`chrome-import/`)
+
+Settings → Browser's button, the identity page's Chrome row, New identity…'s last row and their dialog: `chrome-import/CLAUDE.md`.
+
 ## Extensions (`extensions/`)
 
 The toolbar's pinned icons and puzzle, the adding rows, an identity's Extensions in Settings: `extensions/CLAUDE.md`.

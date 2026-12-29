@@ -258,7 +258,7 @@ export function WorkspacePills({
             onFocusLost={() => stop && pillElement(stop)?.focus({ preventScroll: true })}
           />
         )}
-        <NewIdentityPopover project={browsers.project} open={naming} onOpenChange={setNaming} onOpen={browsers.openNew}>
+        <NewIdentityPopover project={browsers.project} open={naming} onOpenChange={setNaming} onOpen={browsers.openNew} onIdentityPage={browsers.identitySettings}>
           <DropdownMenu>
             <PopoverAnchor asChild>
               <DropdownMenuTrigger asChild>

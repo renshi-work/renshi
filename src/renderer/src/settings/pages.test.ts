@@ -70,6 +70,7 @@ describe('Settings page registry', () => {
       'git#repos-dir',
       'browser#browser-identities',
       'browser#open-links-in',
+      'browser#chrome-import',
       'browser#bookmarks-bar',
       'browser#identity-extensions',
       'browser#private-bookmarks',
