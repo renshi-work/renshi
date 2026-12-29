@@ -46,7 +46,8 @@ function fetchPackage(projectDir, name, version, dest) {
     if (sha !== integrity) throw new Error(`native-packages: ${name}@${version} does not match pnpm-lock.yaml's integrity`)
     const out = join(work, 'out')
     mkdirSync(out)
-    const untar = spawnSync('tar', ['-xzf', join(work, tarball), '-C', out], { encoding: 'utf8' })
+    // Paths relative to `work`: GNU tar (first on a Windows runner's PATH, from Git) reads `C:\…` as a remote `host:path`.
+    const untar = spawnSync('tar', ['-xzf', tarball, '-C', 'out'], { cwd: work, encoding: 'utf8' })
     if (untar.status !== 0) throw new Error(`native-packages: could not unpack ${tarball}: ${untar.stderr}`)
     cpSync(join(out, 'package'), dest, { recursive: true })
   } finally {
