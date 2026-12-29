@@ -7,6 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@renshi/design/com
 import { chromiumBrowserName, type ChromeProfileContents } from '../../shared'
 import { SiteMark } from './marks'
 import { moreWords, shownGoogle, shownSites, shownState, signInsNote, tickShown, tickSite } from './sites'
+import { TextLink } from './TextLink'
 import { visitWords } from './words'
 
 /**
@@ -48,12 +49,14 @@ export function SignInsList({
           </InputGroupAddon>
           <InputGroupInput aria-label="Search sites" placeholder="Search sites" spellCheck={false} value={query} onChange={(e) => onQuery(e.target.value)} />
         </InputGroup>
-        <Button variant="link" size="inline-xs" disabled={!shown.length || state === true} onClick={() => onTicked(tickShown(ticked, shown, true))}>
-          All
-        </Button>
-        <Button variant="link" size="inline-xs" disabled={!shown.length || state === false} onClick={() => onTicked(tickShown(ticked, shown, false))}>
-          None
-        </Button>
+        <span className="flex shrink-0 items-center gap-2 pl-1 text-xs">
+          <TextLink disabled={!shown.length || state === true} onClick={() => onTicked(tickShown(ticked, shown, true))}>
+            All
+          </TextLink>
+          <TextLink disabled={!shown.length || state === false} onClick={() => onTicked(tickShown(ticked, shown, false))}>
+            None
+          </TextLink>
+        </span>
       </div>
       <div className="flex max-h-68 flex-col divide-y overflow-y-auto">
         {shown.map((site) => (

@@ -7,6 +7,7 @@ import { ImportStep } from './ImportStep'
 import { BrowserMark, ProfileAvatar } from './marks'
 import { ProfilesStep, profilesIntro } from './ProfilesStep'
 import { refreshChromeBrowsers, useChromeBrowsers } from './store'
+import { TextLink } from './TextLink'
 import { installedBrowsers, onlyProfile } from './words'
 
 type Step = { kind: 'profiles' } | { kind: 'import'; browser: ChromiumBrowser; dir: string; profile?: ChromeProfile }
@@ -146,9 +147,9 @@ function ProfileLine({ profile, onChange }: { profile?: Pick<ChromeProfile, 'nam
       <span aria-hidden>·</span>
       <span className="truncate">{profile.email ?? 'Not signed in to Google'}</span>
       {onChange && (
-        <Button variant="link" size="inline-xs" className="ml-1" onClick={onChange}>
+        <TextLink className="ml-1.5" onClick={onChange}>
           Change
-        </Button>
+        </TextLink>
       )}
     </span>
   )
