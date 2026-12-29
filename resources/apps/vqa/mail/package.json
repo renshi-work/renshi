@@ -23,7 +23,7 @@
   },
   "renshi": {
     "id": "vqa/mail",
-    "sdk": "^1.6",
+    "sdk": "^1.7",
     "name": "Mail",
     "icon": "icon.svg",
     "settings": true,

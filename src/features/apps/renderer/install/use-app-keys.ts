@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { changesSite, fillsEmpty, isOptionalKey, isSecretKey, keyValue, siteLabel, siteOf, type AppHolder, type AppKeyDef, type AppSource, type KeysDescription } from '../../shared'
 import { appsClient } from '../client'
+import { blockingProblem, shownKeyNames } from './keys-shown'
 
 /** The fields of an app's keys as they are typed (install, change, update, the card check_app waits on). */
 export interface AppKeysForm {
   defs: AppKeyDef[]
-  /** The fields to show, in the manifest's order: all, or those `only` and the app's `describeKeys` keep. */
+  /** The fields to show, in the manifest's order: those the app's `describeKeys` keeps (all without one), within `only`. */
   shown: AppKeyDef[]
   /** What a key's field shows. */
   text: (def: AppKeyDef) => string
@@ -30,7 +31,8 @@ export interface AppKeysOptions {
   of?: string | AppSource
   /**
    * Only these keys are shown and typed (Change key's secrets alone); the others keep their saved values. The app's
-   * `describeKeys` still hides those its saved address does not need; until it answers, the optional ones wait.
+   * `describeKeys` is still asked, from the saved address: it gives their labels, links, steps and line, and hides those
+   * the address does not need; until it answers, the optional ones wait.
    */
   only?: string[]
 }
@@ -101,10 +103,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
       ? defs.filter((def) => def.format === 'site')
       : defs.filter((def) => isSecretKey(def) || def === firstPlain)
   const show = describable && (!askKey || !description) ? before.map((def) => def.name) : described?.show
-  // A key its check refused shows, even one the description hid (a mail server found from the address, refused).
-  const shownNames = new Set(
-    defs.map((def) => def.name).filter((name) => (!only || only.includes(name)) && (!show || show.includes(name) || refused.names.includes(name)))
-  )
+  const shownNames = shownKeyNames(defs, { only, show, refused: refused.names })
   const shown = defs.filter((def) => shownNames.has(def.name))
   // Filled only where the user has not typed, and not over a saved value for the same site.
   const filled = (def: AppKeyDef) =>
@@ -124,7 +123,7 @@ export function useAppKeys(defs: AppKeyDef[], saved?: Pick<AppHolder, 'keys' | '
   const kept = (def: AppKeyDef) => (!only || only.length > 1) && defs.length > 1 && isSecretKey(def) && !moved && !!saved?.keys?.includes(def.name)
   const ready =
     !pending &&
-    !described?.problem &&
+    !blockingProblem(described, only) &&
     shown.every((def) => (typed[def.name] ? !!keyValue(def, typed[def.name]) : isOptionalKey(def) || kept(def)))
   return {
     defs,

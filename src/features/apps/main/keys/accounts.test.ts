@@ -28,7 +28,11 @@ const state = vi.hoisted(() => ({
   secrets: new Map<string, string>(),
   /** The values each check's server.ts could fill, by key. */
   checked: [] as Record<string, string | undefined>[],
-  refreshed: [] as string[]
+  refreshed: [] as string[],
+  /** What the app's check answers instead, when set. */
+  answer: undefined as Record<string, unknown> | undefined,
+  /** The app's check throws (what an app does offline). */
+  throws: false
 }))
 
 vi.mock('../electron', () => ({ userData: () => userData }))
@@ -62,6 +66,8 @@ vi.mock('../server/server', () => ({
       checkKeys: () => {
         const seen = Object.fromEntries(MAIL_KEYS.map((k) => [k.name, scope.key?.(k.name)]))
         state.checked.push(seen)
+        if (state.throws) throw new Error('offline')
+        if (state.answer) return state.answer
         return seen.MAIL_PASSWORD === 'wrong' ? { ok: false, key: 'MAIL_PASSWORD', line: 'The server refused the password.' } : { ok: true, user: seen.MAIL_ADDRESS }
       }
     })
@@ -96,6 +102,8 @@ beforeEach(() => {
   state.secrets.clear()
   state.checked.length = 0
   state.refreshed.length = 0
+  state.answer = undefined
+  state.throws = false
   state.settings = { apps: [v1Installation()], appPreviews: {} }
 })
 
@@ -219,5 +227,79 @@ describe('accounts of an installation', () => {
     expect(holder(`${ID}~1`)).toBeUndefined()
     expect(holder('other~abcdefgh')).toBeUndefined()
     expect(keyInUse(`${ID}~abcdefgh:MAIL_PASSWORD`)).toBe(false)
+  })
+
+  describe('checked again in the background', () => {
+    const away = { ok: false, key: 'IMAP_SERVER', line: 'No server named imap.one.example.' }
+    const first = () => accountInfos(mail(), MANIFEST)[0]
+    const checks = (keyChecks: AppInstallation['keyChecks']) => {
+      state.settings = { ...state.settings, apps: [{ ...mail(), keyChecks }] }
+    }
+
+    it('saves a refusal blaming a plain key after a check that passed (a site with no service there any more)', async () => {
+      state.answer = { ok: false, key: 'IMAP_SERVER', line: 'No IMAP here any more.' }
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: 'No IMAP here any more.' })
+    })
+
+    it('keeps a mailbox connected when its server cannot be reached (away: Renshi started offline)', async () => {
+      state.answer = { ...away, away: true }
+      await checkInstallationKeys(ID)
+      expect(mail().keyChecks?.MAIL_PASSWORD).toEqual({ ok: true, user: 'sam@one.example' })
+      expect(first().state).toBe('connected')
+    })
+
+    it('says a server away when the mailbox never connected, or was refused already', async () => {
+      checks(undefined)
+      state.answer = { ...away, away: true }
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+      checks({ MAIL_PASSWORD: { ok: false, key: 'MAIL_PASSWORD', line: 'The server refused the password.' } })
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+    })
+
+    it('still refuses a server away in Add mailbox (a dialog is strict)', async () => {
+      state.answer = { ...away, away: true }
+      const added = await addAccount(ID, typed('mara@two.example', 'two.example', 'pw-two'))
+      expect(added).toMatchObject({ ok: false, refused: ['IMAP_SERVER'] })
+    })
+
+    it('keeps the last state when the check could not run (offline: it threw)', async () => {
+      state.answer = undefined
+      state.throws = true
+      await checkInstallationKeys(ID)
+      expect(mail().keyChecks?.MAIL_PASSWORD).toEqual({ ok: true, user: 'sam@one.example' })
+      expect(first().state).toBe('connected')
+    })
+
+    it('still says a password that stopped working was refused', async () => {
+      state.answer = { ok: false, key: 'MAIL_PASSWORD', line: 'The server refused the password.' }
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: 'The server refused the password.' })
+    })
+
+    it('says a server refused when the mailbox never connected, or was refused already', async () => {
+      checks(undefined)
+      state.answer = away
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+      checks({ MAIL_PASSWORD: { ok: false, line: 'The server refused the password.' } })
+      await checkInstallationKeys(ID)
+      expect(first()).toMatchObject({ state: 'refused', line: away.line })
+    })
+
+    it('heals a refused mailbox once the check passes', async () => {
+      checks({ MAIL_PASSWORD: away })
+      await checkInstallationKeys(ID)
+      expect(first().state).toBe('connected')
+    })
+
+    it('saves a refusal that names no key, after a check that passed', async () => {
+      state.answer = { ok: false, line: 'Refused.' }
+      await checkInstallationKeys(ID)
+      expect(mail().keyChecks?.MAIL_PASSWORD).toMatchObject({ ok: false, line: 'Refused.' })
+      expect(first().state).toBe('refused')
+    })
   })
 })

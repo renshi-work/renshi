@@ -23,8 +23,10 @@ export async function describeKeys(values: Record<string, string>) {
   const address = (values.MAIL_ADDRESS ?? '').trim()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { show: ['MAIL_ADDRESS', 'MAIL_PASSWORD'] }
   const domain = domainOf(address)
-  const typed = !!values.IMAP_SERVER?.trim() || !!values.SMTP_SERVER?.trim()
   const found = await mailServers(address)
+  // Servers count as typed only when they are not the ones found: a saved mailbox (Sign in again) gives them back as found.
+  const differs = (value: string | undefined, server: string | undefined) => !!value?.trim() && value.trim().toLowerCase() !== server?.toLowerCase()
+  const typed = differs(values.IMAP_SERVER, found.imap) || differs(values.SMTP_SERVER, found.smtp)
   if (found.provider === 'microsoft') {
     return {
       show: ['MAIL_ADDRESS'],
@@ -37,7 +39,7 @@ export async function describeKeys(values: Record<string, string>) {
       show: ['MAIL_ADDRESS', 'IMAP_SERVER', 'SMTP_SERVER', 'MAIL_PASSWORD'],
       hints: { IMAP_SERVER: 'IMAP', SMTP_SERVER: 'SMTP' },
       fill: { ...(found.imap && { IMAP_SERVER: found.imap }), ...(found.smtp && { SMTP_SERVER: found.smtp }) },
-      ...(!found.imap && !found.smtp && { line: `No mail server answers for ${domain}.` })
+      ...(!found.imap && !found.smtp && !typed && { line: `No mail server answers for ${domain}.` })
     }
   }
   const fill = { IMAP_SERVER: found.imap, SMTP_SERVER: found.smtp }
@@ -81,15 +83,15 @@ export async function checkKeys() {
       }
       return { ok: false, key: 'MAIL_PASSWORD', line: `${server ?? 'The incoming server'} did not accept this email and password.` }
     }
-    return { ok: false, key: 'IMAP_SERVER', line: err instanceof Error ? err.message : String(err) }
+    return { ok: false, key: 'IMAP_SERVER', line: err instanceof Error ? err.message : String(err), ...(code === 'MAIL_UNREACHABLE' && { away: true }) }
   }
   try {
     const smtp = await mailConnection(SMTP)
     smtp.end('QUIT\r\n')
   } catch (err) {
     const code = codeOf(err)
-    if (code === 'MAIL_PASSWORD') return { ok: false, key: 'SMTP_SERVER', line: 'Reading works. This server refused the same password for sending.' }
-    return { ok: false, key: 'SMTP_SERVER', line: err instanceof Error ? err.message : String(err) }
+    if (code === 'MAIL_PASSWORD') return { ok: false, key: 'MAIL_PASSWORD', line: 'Reading works. This server refused the same password for sending.' }
+    return { ok: false, key: 'SMTP_SERVER', line: err instanceof Error ? err.message : String(err), ...(code === 'MAIL_UNREACHABLE' && { away: true }) }
   }
   return { ok: true, ...(user && { user }) }
 }
