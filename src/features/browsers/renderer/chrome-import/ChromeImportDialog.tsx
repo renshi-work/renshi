@@ -7,6 +7,7 @@ import { ImportStep } from './ImportStep'
 import { BrowserMark, ProfileAvatar } from './marks'
 import { ProfilesStep, profilesIntro } from './ProfilesStep'
 import { refreshChromeBrowsers, useChromeBrowsers } from './store'
+import { TextLink } from './TextLink'
 import { installedBrowsers, onlyProfile } from './words'
 
 type Step = { kind: 'profiles' } | { kind: 'import'; browser: ChromiumBrowser; dir: string; profile?: ChromeProfile }
@@ -127,7 +128,7 @@ function Header({ browser, title, children }: { browser?: ChromiumBrowser; title
       <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-background shadow-xs">
         <BrowserMark browser={browser ?? 'chromium'} className="size-6" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1">
         <DialogTitle>{title}</DialogTitle>
         {children ? <DialogDescription>{children}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
       </div>
@@ -141,14 +142,14 @@ function ProfileLine({ profile, onChange }: { profile?: Pick<ChromeProfile, 'nam
   const { name } = profile
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-2sm">
-      <ProfileAvatar profile={profile} className="size-4" />
+      <ProfileAvatar profile={profile} className="size-3.5" />
       <span className="truncate font-medium text-foreground">{name}</span>
       <span aria-hidden>·</span>
       <span className="truncate">{profile.email ?? 'Not signed in to Google'}</span>
       {onChange && (
-        <Button variant="link" size="inline-xs" className="ml-1" onClick={onChange}>
+        <TextLink className="ml-1.5" onClick={onChange}>
           Change
-        </Button>
+        </TextLink>
       )}
     </span>
   )

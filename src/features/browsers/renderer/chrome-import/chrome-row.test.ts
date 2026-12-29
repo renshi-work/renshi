@@ -95,6 +95,21 @@ describe('the Chrome row', () => {
     ])
   })
 
+  it('sign-ins that couldn’t be read: how many, of which sites, and what to do (4c)', () => {
+    const words = row({ record: record({}, { unreadable: { cookies: 12, hosts: ['web.bunq.com', 'calendly.com', 'app.netlify.com'] } }) })
+    expect(words.notes).toEqual([
+      { tone: 'muted', text: '12 sign-ins of 3 sites couldn’t be read (web.bunq.com, calendly.com, app.netlify.com): sign in to them in Renshi.' }
+    ])
+    expect(row({ record: record({}, { unreadable: { cookies: 1, hosts: ['linear.app'] } }) }).notes[0]?.text).toBe(
+      '1 sign-in of 1 site couldn’t be read (linear.app): sign in to it in Renshi.'
+    )
+    expect(row({ record: record({}, { unreadable: { cookies: 7, hosts: ['a.com', 'b.com', 'c.com', 'd.com', 'e.com'] } }) }).notes[0]?.text).toBe(
+      '7 sign-ins of 5 sites couldn’t be read (a.com, b.com, c.com and 2 more): sign in to them in Renshi.'
+    )
+    expect(row({ record: record({}, { unreadable: { cookies: 4, hosts: [] } }) }).notes[0]?.text).toBe('4 sign-ins couldn’t be read: sign in again in Renshi where a site asks.')
+    expect(row({ record: record({}, { unreadable: { cookies: 0, hosts: [] } }) }).notes).toEqual([])
+  })
+
   it('cancelled: what had come over, and what didn’t (4d)', () => {
     const words = row({ record: record({ counts: { signIns: 61, bookmarks: 1284, pages: 0, extensions: 0 } }, { cancelled: ['history', 'extensions'] }) })
     expect(words.rest).toBe('· stopped by you just now: 61 sign-ins and 1,284 bookmarks came over; the history and the extensions didn’t.')

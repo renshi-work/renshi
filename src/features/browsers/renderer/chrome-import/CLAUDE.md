@@ -17,7 +17,8 @@ reached as `chromeImportClient` (`../client.ts`).
 ## The dialog (`ChromeImportDialog`)
 
 One dialog, a fresh flow per opening, the browsers read again each time (`store.ts`). `ProfilesStep` (2, 2a–2d) is
-skipped when one browser has one profile; `ImportStep` (3, 3a–3i) reads `contents()` and holds Into (`IntoFields`),
+skipped when one browser has one profile; `ImportStep` (3, 3a–3i) reads `contents()` and holds Into (`IntoFields`: a segmented control, `Tabs` whose panels are the Name field
+and the identity list),
 the sign-ins (`SignInsList`) and the three kinds. Opened from an identity's page it is fixed to it (no Into row, 3d);
 Bring over again is fixed to the record's profile too and passes the identity to `contents()` (6b). Start closes it.
 
