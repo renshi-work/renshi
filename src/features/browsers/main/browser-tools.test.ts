@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -68,6 +69,13 @@ describe('the reviewed browser tools', () => {
     const outputs = Object.entries(OUTPUT_FILE_PARAMS).map(([tool, param]) => `${tool}.${param}`)
     const inputs = Object.entries(INPUT_FILE_PARAMS).filter(([tool]) => BROWSER_TOOLS.has(tool)).map(([tool, param]) => `${tool}.${param}`)
     expect(files.sort()).toEqual([...outputs, ...inputs].sort())
+  })
+
+  // The context Renshi makes (playwright-core) is driven by Playwright MCP's tools (its own playwright-core): one copy.
+  it('share playwright-core\'s version with Playwright MCP', () => {
+    const require = createRequire(import.meta.url)
+    const read = (name: string) => JSON.parse(readFileSync(require.resolve(`${name}/package.json`), 'utf8'))
+    expect(read('playwright-core').version).toBe(read('@playwright/mcp').dependencies['playwright-core'])
   })
 
   // Renshi's own tool: a Playwright MCP upgrade adding one of that name must be looked at.
@@ -173,6 +181,24 @@ describe('the files the browser tools give a page', () => {
   it('leave a call with no paths to Playwright', () => {
     const { workspace, outputDir } = folders()
     expect(browserCallArgs('browser_file_upload', {}, outputDir, workspace)).toEqual({ args: {} })
+  })
+
+  it('let a route answer with a file from the session\'s folder or the output folder', () => {
+    const { workspace, outputDir } = folders()
+    const capture = join(workspace, '.renshi', 'captures', 'shot.png')
+    const route = { pattern: '**/shot.png', status: 200 }
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: '.renshi/captures/shot.png' }, outputDir, workspace)).toEqual({ args: { ...route, bodyFile: capture } })
+    expect(browserCallArgs('browser_route', { ...route, bodyFile: join(outputDir, 'page.png') }, outputDir, workspace)).toEqual({ args: { ...route, bodyFile: join(outputDir, 'page.png') } })
+    expect(browserCallArgs('browser_route', route, outputDir, workspace)).toEqual({ args: route })
+  })
+
+  it('refuse a route answering with a file elsewhere or through a link out', () => {
+    const { workspace, outputDir } = folders()
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: '/etc/hosts' }, outputDir, workspace)).toEqual(refusal('/etc/hosts', outputDir))
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-browser-elsewhere-'))
+    writeFileSync(join(elsewhere, 'secret.txt'), 'secret')
+    symlinkSync(elsewhere, join(workspace, 'link'))
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: 'link/secret.txt' }, outputDir, workspace)).toEqual(refusal('link/secret.txt', outputDir))
   })
 })
 

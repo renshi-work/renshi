@@ -80,14 +80,15 @@ export const OUTPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
 }
 
 /**
- * The tools that give a page files the agent names, and the argument listing them: each must be in the session's
+ * The tools that give a page files the agent names, and the argument naming or listing them: each must be in the session's
  * folder or the output folder, as Playwright MCP's own check wants, but refused here with what to do instead
  * (`browserCallArgs`).
  */
 export const INPUT_FILE_PARAMS: Readonly<Record<string, string>> = {
   browser_drop: 'paths',
   browser_file_upload: 'paths',
-  browser_paste_files: 'paths'
+  browser_paste_files: 'paths',
+  browser_route: 'bodyFile'
 }
 
 /**
@@ -118,10 +119,10 @@ export function browserCallArgs(
   const { _meta, ...rest } = args
   void _meta
   const input = INPUT_FILE_PARAMS[name]
-  const paths = input ? rest[input] : undefined
-  if (Array.isArray(paths)) {
+  const given = input ? rest[input] : undefined
+  if (input && (typeof given === 'string' || Array.isArray(given))) {
     const checked: unknown[] = []
-    for (const path of paths) {
+    for (const path of typeof given === 'string' ? [given] : given) {
       if (typeof path !== 'string') {
         checked.push(path)
         continue
@@ -133,7 +134,7 @@ export function browserCallArgs(
       }
       checked.push(inside)
     }
-    return { args: { ...rest, [input]: checked } }
+    return { args: { ...rest, [input]: typeof given === 'string' ? checked[0] : checked } }
   }
   const param = OUTPUT_FILE_PARAMS[name]
   const filename = param ? rest[param] : undefined
