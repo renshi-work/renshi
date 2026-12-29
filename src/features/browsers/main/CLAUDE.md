@@ -1,8 +1,8 @@
 # Browsers in main
 
-From the outside in: `WindowBrowsers` (the app window's, every open session) → `SessionBrowsers`
+`WindowBrowsers` (the app window's, every open session) → `SessionBrowsers`
 (`session.browsers`, one session's) and `ChatBrowsers` (`chat.browsers`, one chat's side) → `WorkspaceBrowser` (one
-browser) → `BrowserTabs` → `BrowserController` (one tab, `browser.ts`). Map, seams and rules: `../CLAUDE.md`;
+browser) → `BrowserTabs` → `BrowserController` (one tab, `browser.ts`). Map and rules: `../CLAUDE.md`;
 identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 
 ## A session's browsers (`session-browsers.ts`)
@@ -52,7 +52,7 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - One context for all: `scopeToTabs` shows each Playwright MCP server its browser's tabs (`agentTabs`); `hookPage`
   replaces `bringToFront` (show the tab) once per page.
 - A chat's Playwright connection is one proxy forwarding each call to a server bound to its current browser (one per
-  browser, made on first call): switching or handing over re-binds the agent, no new connection. Listing opens none.
+  browser, made on first call): switching or handing over re-binds it, no new connection. Listing opens none.
 - MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` are
   `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
@@ -62,8 +62,8 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - Accepted: an approved `browser_navigate` takes what the agent read anywhere; controls: identities, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
-  browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned;
-  `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
+  browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned,
+  `playwright-core` to its exact one; `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
 
 ## The page (`browser.ts`, `page-menu.ts`, `agent-overlay.ts`)
 
