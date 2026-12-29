@@ -1,11 +1,11 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
-import crossSpawn from 'cross-spawn'
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, extname, join, resolve } from 'node:path'
 import type { ProviderId, ToolId } from '../../shared/core/agents'
+import { batchSpawn } from './cmd'
 import { AGENT_PACKAGES, updateArgs } from './update-command'
 import { psQuote, shQuote } from './quote'
 import { compareVersions, parseVersion } from './versions'
@@ -184,7 +184,12 @@ async function newestInstall(name: string): Promise<string | undefined> {
   if (all.length < 2) return all[0]
   const versions = await Promise.all(
     all.map(async (path) => {
-      const s = spawnable(path, ['--version'])
+      let s: Spawnable
+      try {
+        s = spawnable(path, ['--version'])
+      } catch {
+        return undefined // a shim cmd.exe cannot run safely (a quote, ^ or % in its path): as one that does not answer
+      }
       const { ok, out } = await new Promise<{ ok: boolean; out: string }>((done) => {
         execFile(s.command, s.args, { timeout: 10_000, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: s.windowsVerbatimArguments }, (err, stdout) =>
           done({ ok: !err, out: stdout ?? '' })
@@ -302,15 +307,14 @@ export interface Spawnable {
 
 /**
  * What to spawn to run `command` with `args`. On Windows, Node refuses to start a `.cmd` or `.bat` without a shell (npm
- * installs every CLI as such a shim), so those run through `cmd.exe /d /e:on /v:off /s /c` with cross-spawn's own
- * escaping (`_parse`): quoted so both of a batch file's parses keep each argument whole, `%VAR%` never expanded, and
- * a line break refused with a TypeError (cmd.exe would end the line there). Anything else, and every command on macOS
- * and Linux, is returned unchanged.
+ * installs every CLI as such a shim), so those run through `cmd.exe /d /q /e:on /v:off /s /c` with cross-spawn 8's
+ * escaping (`batchSpawn`, adapted in `cmd.ts`): quoted so both of a batch file's parses keep each argument whole,
+ * `%VAR%` never expanded, and a line break (cmd.exe would end the line there) or a path cmd.exe would read otherwise
+ * refused with a TypeError. Anything else, and every command on macOS and Linux, is returned unchanged.
  */
 export function spawnable(command: string, args: readonly string[]): Spawnable {
   if (!isBatch(command)) return { command, args: [...args] }
-  const parsed = crossSpawn._parse(command, [...args], {})
-  return { command: parsed.command, args: parsed.args, windowsVerbatimArguments: parsed.options.windowsVerbatimArguments }
+  return { ...batchSpawn(command, args), windowsVerbatimArguments: true }
 }
 
 /**
