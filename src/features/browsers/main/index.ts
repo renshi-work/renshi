@@ -21,8 +21,18 @@ export {
   type TabExtensions
 } from './extensions'
 export { clearPartition } from './electron'
+export {
+  ChromeImports,
+  chromeImportHandlers,
+  type ChromeImportHost,
+  type ChromeImportInstaller,
+  type ChromeImportSettingsAction,
+  type ChromeReader
+} from './chrome-import'
+export { identityCookies } from './chrome-import/electron'
+export { createChromeReader, devChromeRoot } from './chrome-import/read'
 export { chromeUserAgent } from './user-agent'
-export { dropHistory, dropProjectHistory, onHistoryChange, setHistoryRoot } from './history/store'
+export { dropHistory, dropProjectHistory, importVisits, onHistoryChange, setHistoryRoot } from './history/store'
 export {
   configureIdentity,
   createIdentity,
@@ -35,7 +45,7 @@ export {
   renameIdentity,
   useIdentity
 } from './identities/settings'
-export { checkBookmarkUrl, moveBookmark, removeBookmark, setBookmark } from './identities/bookmarks'
-export { removeExtension, saveExtension, setExtension } from './identities/extensions'
+export { checkBookmarkUrl, mergeBookmarks, moveBookmark, removeBookmark, setBookmark, type MergedBookmark } from './identities/bookmarks'
+export { recordImport, removeExtension, saveExtension, setExtension } from './identities/extensions'
 export { addSiteView, removeSiteView, renameSiteView } from './identities/site-views'
 export type { BrowserProjectSettings, BrowserSettings } from './identities/types'

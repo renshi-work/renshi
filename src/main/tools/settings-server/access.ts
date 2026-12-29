@@ -205,7 +205,8 @@ export const IDENTITY_ACCESS = {
   extensions: {
     userOnly:
       'Extensions run in every browser on the identity and read its pages; which ones an agent meets widens its powers. An agent may only ask (request_browser_extension); the user answers.'
-  }
+  },
+  fromChrome: { internal: 'What the last import from Chrome brought over: written by Renshi as it ends.' }
 } as const satisfies Record<keyof BrowserIdentity, AgentAccess>
 
 const EXTENSION_CHOICE = { userOnly: 'What an extension may do in the identity’s browsers is the user’s choice: an agent never widens its own powers.' } as const

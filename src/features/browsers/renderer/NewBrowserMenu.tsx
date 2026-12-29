@@ -3,6 +3,7 @@ import type { BrowserKind } from '../shared'
 import { isNoProject } from '../../../shared/core/no-project'
 import { BrowserKindMark } from './BrowserKindMark'
 import { NewIdentityForm } from './NewIdentityForm'
+import { ChromeImportDialog } from './chrome-import/ChromeImportDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@renshi/design/components/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@renshi/design/components/popover'
 import { useSettings } from '@/hooks/use-settings'
@@ -80,27 +81,54 @@ export function NewBrowserItems({ project, browsers, onOpen, onNewIdentity }: Ne
   )
 }
 
-/** "New identity…"'s name field, in a popover on `children` (what opened the menu); a name opens a browser on it. */
+/**
+ * "New identity…"'s name field, in a popover on `children` (what opened the menu); a name opens a browser on it. Its
+ * last row, Import from Chrome…, opens the import dialog over the session (1d): the identity it makes is given to the
+ * project, and once started `onIdentityPage` opens its page (else a browser opens on it).
+ */
 export function NewIdentityPopover({
   project,
   open,
   onOpenChange,
   onOpen,
+  onIdentityPage,
   children
-}: Pick<NewBrowserProps, 'project' | 'onOpen'> & { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+}: Pick<NewBrowserProps, 'project' | 'onOpen'> & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onIdentityPage?: (identity: string) => void
+  children: ReactNode
+}) {
+  const [importing, setImporting] = useState(false)
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      {children}
-      <PopoverContent align="start" padding="none" className="w-64">
-        <NewIdentityForm
-          project={project}
-          onDone={(identity) => {
-            onOpenChange(false)
-            onOpen({ kind: 'identity', identity })
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        {children}
+        <PopoverContent align="start" padding="none" className="w-64">
+          <NewIdentityForm
+            project={project}
+            onDone={(identity) => {
+              onOpenChange(false)
+              onOpen({ kind: 'identity', identity })
+            }}
+            onImport={() => {
+              onOpenChange(false)
+              setImporting(true)
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <ChromeImportDialog
+        open={importing}
+        onOpenChange={setImporting}
+        project={project}
+        onStarted={(identity) => {
+          setImporting(false)
+          if (onIdentityPage) onIdentityPage(identity)
+          else onOpen({ kind: 'identity', identity })
+        }}
+      />
+    </>
   )
 }
 
@@ -108,10 +136,15 @@ export function NewIdentityPopover({
  * New browser on `children` (its trigger, e.g. the launcher's row): a menu of `NewBrowserItems`, and "New identity…"'s
  * name field in a popover on the same trigger.
  */
-export function NewBrowserMenu({ children, side, ...props }: NewBrowserProps & { children: ReactNode; side?: 'bottom' | 'left' }) {
+export function NewBrowserMenu({
+  children,
+  side,
+  onIdentityPage,
+  ...props
+}: NewBrowserProps & { children: ReactNode; side?: 'bottom' | 'left'; onIdentityPage?: (identity: string) => void }) {
   const { naming, setNaming, onNewIdentity, onCloseAutoFocus } = useNewIdentityNaming()
   return (
-    <NewIdentityPopover project={props.project} open={naming} onOpenChange={setNaming} onOpen={props.onOpen}>
+    <NewIdentityPopover project={props.project} open={naming} onOpenChange={setNaming} onOpen={props.onOpen} onIdentityPage={onIdentityPage}>
       <DropdownMenu>
         <PopoverAnchor asChild>
           <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>

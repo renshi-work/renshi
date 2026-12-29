@@ -117,6 +117,40 @@ interface MainEvents {
   site_view_added: { undo: boolean }
   /** A browser opened from a site view. */
   site_view_opened: Record<string, never>
+  /**
+   * Import from Chrome started (never a host, a profile's name, a path or an email): from which Chromium browser, into a
+   * new identity or one that exists, Bring over again (`again`), the parts asked and how many sites' sign-ins.
+   */
+  chrome_import_started: {
+    browser: 'chrome' | 'brave' | 'edge' | 'arc' | 'vivaldi' | 'helium' | 'dia' | 'chromium'
+    into: 'new' | 'identity'
+    again: boolean
+    sites: number
+    bookmarks: boolean
+    history: boolean
+    extensions: boolean
+  }
+  /**
+   * It ended (`outcome`; `retry`: a part tried again): what came over, counted, and what didn't, by kind: partitioned
+   * sites, Google left out, the Keychain denied, Windows, extensions not from the store, parts failed.
+   */
+  chrome_import_ended: {
+    outcome: 'done' | 'missed' | 'cancelled' | 'failed'
+    retry: boolean
+    sign_ins: number
+    bookmarks: number
+    pages: number
+    extensions: number
+    partitioned: number
+    /** Cookies that couldn't come over: not decrypted, or refused by Electron. */
+    unreadable: number
+    google: boolean
+    keychain_denied: boolean
+    windows: boolean
+    not_from_store: number
+    failed_parts: number
+    duration_ms: number
+  }
   capture_added:
     | { kind: 'comment'; target: CaptureTarget }
     | { kind: 'screenshot'; scope: 'area' | 'visible' | 'full' | 'image'; marks: number; target: CaptureTarget }

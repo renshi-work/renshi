@@ -21,6 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from '@renshi/design/components/toggle-g
 import { SearchSelect } from '@/settings/SearchSelect'
 import { BookmarksEditor } from './BookmarksEditor'
 import { IdentityExtensions } from './extensions/settings/IdentityExtensions'
+import { ChromeRow } from './chrome-import/ChromeRow'
 import { DraftTextarea } from '@/settings/DraftTextarea'
 import { SettingRow } from '@/settings/SettingRow'
 import { SettingsPage } from '@/settings/SettingsPage'
@@ -39,7 +40,7 @@ const COMPUTER_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /**
  * Settings → Browser → an identity, its one editor: its name (click to rename), what it is (the agent reads it in every
- * project that has it), the projects it is given to, then what its pages get in every project and session (language,
+ * project that has it), the projects it is given to, where its things came from (Import from Chrome), then what its pages get in every project and session (language,
  * time zone, light or dark; the computer's by default), its bookmarks, its extensions, history, sign-ins and Delete. `projects`: the
  * names of the projects that have it, for Delete.
  */
@@ -128,6 +129,7 @@ export function IdentitySettings({
             />
           </SettingRow>
         )}
+        <ChromeRow identity={identity} />
         <SettingRow id="identity-language" label="Language">
           <SearchSelect
             label="Language"

@@ -118,6 +118,11 @@ function appExtensions(): BrowserExtensions {
   return extensions
 }
 
+/** The app's extension installer, a window open or not: Import from Chrome adds a profile's extensions with it. */
+export function appExtensionInstaller() {
+  return appExtensions().installer
+}
+
 export class SessionManager {
   readonly tools = new ToolServer((sessionId, chatId) => {
     const chat = this.chatsById.get(chatId)

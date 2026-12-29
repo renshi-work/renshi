@@ -16,7 +16,7 @@ import type { ContextSkill, ContextVariable } from '../../shared/core/context'
 import { isMac, isWindows, osName } from '../platform'
 import { getSettings, sessionSignIns, sessionVariableList } from '../settings'
 import { browserBriefing, identityExtensionFacts, projectIdentities } from '../../features/browsers/main'
-import { bookmarksOf, PRIVATE_BOOKMARKS, type BookmarkOwner } from '../../features/browsers/shared'
+import { agentBookmarks, bookmarksOf, PRIVATE_BOOKMARKS, type Bookmark, type BookmarkOwner } from '../../features/browsers/shared'
 import { serverTitle } from '../../features/apps/shared'
 import { appPagesBriefing, builtInTestsReason, connectorBriefing, hasPreviewSkills, testingConfigOf } from '../../features/apps/main'
 import { DOWNLOADED_FILE_BRIEFING, DOWNLOADS_INDEX, downloadsBriefing } from '../../features/downloads/main'
@@ -349,13 +349,18 @@ function browserSection(meta: SessionMeta): string {
 /** The identities given to the project and the bookmarks of each kind of browser, as `browserBriefing` lists them. */
 function browserFacts(meta: SessionMeta): SectionFacts['browsers'] {
   const settings = getSettings()
-  const bookmarks = (owner: BookmarkOwner) => bookmarksOf(settings, owner).map(({ name, url, description }) => ({ name, url, description: description?.trim() || undefined }))
+  // The ones listed (`agentBookmarks`), and how many are left out.
+  const listed = (owner: BookmarkOwner) => agentBookmarks(bookmarksOf(settings, owner))
+  const facts = (list: Bookmark[]) => list.map(({ name, url, description }) => ({ name, url, description: description?.trim() || undefined }))
+  const privateBookmarks = listed(PRIVATE_BOOKMARKS)
   return {
     identities: projectIdentities(settings, meta.project).map((i) => {
       const extensions = identityExtensionFacts(settings, i.identity)
-      return { name: i.name, description: i.description?.trim() || undefined, bookmarks: bookmarks(i.identity), ...(extensions && { extensions }) }
+      const { shown, more } = listed(i.identity)
+      return { name: i.name, description: i.description?.trim() || undefined, bookmarks: facts(shown), ...(more && { moreBookmarks: more }), ...(extensions && { extensions }) }
     }),
-    privateBookmarks: bookmarks(PRIVATE_BOOKMARKS)
+    privateBookmarks: facts(privateBookmarks.shown),
+    ...(privateBookmarks.more && { morePrivateBookmarks: privateBookmarks.more })
   }
 }
 

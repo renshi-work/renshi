@@ -315,6 +315,18 @@ describe.skipIf(process.platform === 'win32')('chatBriefing', () => {
       expect(told(change)).toMatchObject({ sections, lines })
     })
 
+    it('lists the first 50 bookmarks of an identity, and how many more: one added past them is told as the count', () => {
+      const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Page ${i}`, url: `https://shop.test/${i}` }))
+      settings.browserIdentities[0].bookmarks = pages(1200)
+      const first = chat(1, QA_PROFILE_ID)
+      const text = chatBriefing(session(first), first, { peers: [] }, connectors)
+      expect(text).toContain('- Page 49: https://shop.test/49\n- and 1150 more, not listed\n')
+      expect(text).not.toContain('Page 50:')
+      // The private browsers' two are listed whole.
+      expect(text).toContain('private:\n- Sign up: https://staging.shop.test/signup\n')
+      expect(told(() => (settings.browserIdentities[0].bookmarks = pages(1201))).sections).toEqual(['browsers'])
+    })
+
     it("lists an added skill's path only to the agents that do not load skills themselves", () => {
       const add = () => (settings.skills = [{ id: 's', name: 'log-in', description: 'Sign in', body: 'x' }])
       expect(told(add).note).toBe('Since your last message: the skill /renshi:log-in was added: Sign in')

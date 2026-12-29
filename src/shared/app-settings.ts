@@ -4,7 +4,7 @@
  */
 import type { AgentAction, AgentConnection, AgentDefaults, LoadoutModel } from '../features/agents/shared'
 import type { AppAction, AppInstallation, AppPreviewState, AppRepository } from '../features/apps/shared'
-import type { Bookmark, BookmarkOwner, BrowserIdentity, IdentityExtension, IdentityPageSettings, LinksOpenIn, SiteView } from '../features/browsers/shared'
+import type { Bookmark, BookmarkOwner, BrowserIdentity, ChromeImportRecord, IdentityExtension, IdentityPageSettings, LinksOpenIn, SiteView } from '../features/browsers/shared'
 import type { AppSkill, SkillAction } from '../features/skills/shared'
 import type { PermissionMode, ProviderId, ToolId } from './core/agents'
 import type { AgentProfile } from './core/profiles'
@@ -237,6 +237,10 @@ export type SettingsAction =
   | { type: 'extension.save'; identity: string; extension: IdentityExtension }
   /** Main only: an extension taken off the identity (its files and storage are main's to delete). */
   | { type: 'extension.remove'; identity: string; id: string }
+  /** Main only (`MAIN_ONLY_EXTENSION_ACTIONS`): what an import from Chrome brought over, as it ended (`BrowserIdentity.fromChrome`). */
+  | { type: 'identity.imported'; id: string; record: ChromeImportRecord }
+  /** Main only (`MAIN_ONLY_EXTENSION_ACTIONS`): Import from Chrome's bookmarks added to the identity's (never one removed; an address already there skipped). */
+  | { type: 'bookmark.import'; identity: string; bookmarks: { name: string; url: string; description?: string }[] }
   /**
    * "Add as a view": the page on an identity becomes a view of the project, last (the user's alone). Its address is
    * checked like a bookmark's; a view of that page already there stays as it is. `id`: Undo of Remove view puts it back.

@@ -8,6 +8,7 @@ import {
   historyPages,
   historyVisits,
   historyWritten,
+  importVisits,
   PRIVATE_HISTORY,
   recordVisit,
   retitleVisit,
@@ -145,5 +146,40 @@ describe('browser history', () => {
     expect(written).toHaveLength(1002)
     expect(written[0]).toMatchObject({ id: 'v0', title: 'First' })
     expect(written.slice(-2)).toEqual([expect.objectContaining({ id, url: 'https://shop.test/new' }), { id, title: 'New page' }])
+  })
+
+  it('imports visits in one write, cleaned, deduplicated, within 90 days, shown in every project of the identity', async () => {
+    const now = Date.now()
+    recordVisit('admin', { url: 'https://shop.test/mine', title: 'Mine', project: '/p' })
+    await historyWritten()
+    const visits = [
+      { url: 'https://me:pw@crm.test/deals?code=1&state=2', title: 'Deals', at: now - DAY, project: '', typed: true, imported: 'chrome' as const },
+      { url: 'https://crm.test/old', title: 'Old', at: now - 100 * DAY, project: '', imported: 'chrome' as const },
+      { url: 'file:///etc/passwd', title: 'x', at: now - DAY, project: '', imported: 'chrome' as const },
+      { url: 'https://crm.test/home', title: 'Home', at: now - 2 * DAY, project: '', imported: 'chrome' as const }
+    ]
+    expect(await importVisits('admin', visits)).toEqual({ visits: 2, pages: 2 })
+    // Run again (Bring over again): the same visits are already here.
+    expect(await importVisits('admin', visits)).toEqual({ visits: 0, pages: 0 })
+    await historyWritten()
+    const written = lines('admin')
+    expect(written).toHaveLength(3)
+    expect(written.slice(1)).toEqual([
+      expect.objectContaining({ url: 'https://crm.test/deals?state=2', project: '', typed: true, imported: 'chrome' }),
+      expect.objectContaining({ url: 'https://crm.test/home', project: '', imported: 'chrome' })
+    ])
+    // In every project: here, counted in the project's history; the visits of /p stay out of /q.
+    const inQ = await historyPages('admin', '/q')
+    expect(inQ.pages.map((p) => [p.url, p.here])).toEqual([
+      ['https://shop.test/mine', false],
+      ['https://crm.test/deals?state=2', true],
+      ['https://crm.test/home', true]
+    ])
+    expect((await historyVisits('admin', '/q', false, '')).visits.map((v) => v.title)).toEqual(['Deals', 'Home'])
+    expect((await historyVisits('admin', '/p', false, '')).visits.map((v) => v.title)).toEqual(['Mine', 'Deals', 'Home'])
+    // Read again at the next launch: oldest first, as ever.
+    reload()
+    expect((await historyVisits('admin', '/p', false, '')).visits.map((v) => v.title)).toEqual(['Mine', 'Deals', 'Home'])
+    await expect(importVisits(PRIVATE_HISTORY, visits)).rejects.toThrow('Private browsers keep no imported history.')
   })
 })
