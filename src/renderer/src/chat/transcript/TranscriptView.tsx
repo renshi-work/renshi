@@ -1,4 +1,5 @@
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import type { TranscriptItem } from '../../../../shared/core/transcript'
 import type { ChatId } from '../../../../shared/core/ids'
 import type { ChatBranch, SessionMeta } from '../../../../shared/core/sessions'
@@ -106,6 +107,8 @@ export const TranscriptView = memo(function TranscriptView({
   const copied = useMemo(() => copiedIds(items, branch), [branch, items])
   const lastCopied = turns.findLastIndex((turn) => turn.items.every((i) => copied.has(i.id)))
   const place = useMemo(() => ({ sessionId, chatId }), [sessionId, chatId])
+  const working = running && !waiting && !turns.at(-1)?.preparation.some((t) => t.status === 'running')
+  const workingLine = useLingering(working)
   return (
     <TranscriptPlaceContext value={place}>
       {turns.length === 0 && (
@@ -150,14 +153,34 @@ export const TranscriptView = memo(function TranscriptView({
             ]
           : [])
       ])}
-      {running && !waiting && !turns.at(-1)?.preparation.some((t) => t.status === 'running') && (
-        <MessageScrollerItem>
-          <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />
+      {workingLine && (
+        <MessageScrollerItem className={cn(!working && 'hidden')}>
+          {working && <WorkingIndicator since={turns.at(-1)?.start} className="animate-in duration-300 fade-in" />}
         </MessageScrollerItem>
       )}
     </TranscriptPlaceContext>
   )
 })
+
+/**
+ * True while `on`, and for one commit after it goes off. A turn ending makes its last note an answer block (+1) as the
+ * working line goes (-1): in one commit the scroller reads the equal count as a replaced message and jumps to an old
+ * one. Kept one commit (hidden), the line goes in a commit of its own, before any next task (a message sent then must
+ * be the last child, or the scroller misses it and never puts it at the top).
+ */
+function useLingering(on: boolean): boolean {
+  const [was, setWas] = useState(on)
+  const [lingering, setLingering] = useState(false)
+  if (was !== on) {
+    setWas(on)
+    setLingering(!on)
+  }
+  useLayoutEffect(() => {
+    // After the scroller's MutationObserver callback (queued at this commit's first DOM change).
+    if (lingering) queueMicrotask(() => flushSync(() => setLingering(false)))
+  }, [lingering])
+  return on || lingering
+}
 
 /** "Branched from ‹chat›" between the copied turns and the chat's own; the name shows that chat. */
 function BranchMarker({ branch, onShowChat }: { branch: ChatBranch; onShowChat: (chatId: ChatId) => void }) {
