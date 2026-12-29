@@ -239,6 +239,8 @@ export type SettingsAction =
   | { type: 'extension.remove'; identity: string; id: string }
   /** Main only (`MAIN_ONLY_EXTENSION_ACTIONS`): what an import from Chrome brought over, as it ended (`BrowserIdentity.fromChrome`). */
   | { type: 'identity.imported'; id: string; record: ChromeImportRecord }
+  /** Main only (`MAIN_ONLY_EXTENSION_ACTIONS`): Import from Chrome's bookmarks added to the identity's (never one removed; an address already there skipped). */
+  | { type: 'bookmark.import'; identity: string; bookmarks: { name: string; url: string; description?: string }[] }
   /**
    * "Add as a view": the page on an identity becomes a view of the project, last (the user's alone). Its address is
    * checked like a bookmark's; a view of that page already there stays as it is. `id`: Undo of Remove view puts it back.

@@ -254,6 +254,46 @@ export function recordVisit(key: string, visit: Omit<HistoryVisit, 'id' | 'at'>)
   return entry.id
 }
 
+/**
+ * Visits brought over from another browser (Import from Chrome) into an identity's history, in one write: no project
+ * of their own (`imported`: shown in every project of the identity), cleaned like any address, those past the
+ * retention and those already here (same address and time: an import run again) left out. How many visits were
+ * added, and of how many pages.
+ */
+export async function importVisits(key: string, visits: Omit<HistoryVisit, 'id'>[]): Promise<{ visits: number; pages: number }> {
+  if (key === PRIVATE_HISTORY) throw new Error('Private browsers keep no imported history.')
+  const store = await ensureLoaded(key)
+  const since = Date.now() - RETENTION_MS
+  const seen = new Set(store.visits.map((v) => `${v.at} ${v.url}`))
+  const added: HistoryVisit[] = []
+  for (const visit of visits) {
+    const url = historyUrl(visit.url)
+    if (!url || !Number.isFinite(visit.at) || visit.at < since) continue
+    const id = `${visit.at} ${url}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    added.push({
+      id: randomUUID().slice(0, 13),
+      at: visit.at,
+      url,
+      title: visit.title.slice(0, 300),
+      project: '',
+      ...(visit.typed && { typed: true }),
+      ...(visit.imported && { imported: visit.imported })
+    })
+  }
+  if (!added.length) return { visits: 0, pages: 0 }
+  store.visits = [...store.visits, ...added].sort((a, b) => a.at - b.at)
+  const dir = folder(store.key)
+  const text = added.map((v) => JSON.stringify(v)).join('\n') + '\n'
+  enqueue(store, async () => {
+    await mkdir(dir, { recursive: true })
+    await appendFile(join(dir, 'visits.jsonl'), text)
+  })
+  changed()
+  return { visits: added.length, pages: new Set(added.map((v) => v.url.replace(/#.*$/, ''))).size }
+}
+
 /** The page named itself (its title arrives after the visit is recorded). */
 export function retitleVisit(key: string, id: string, title: string) {
   const clean = title.slice(0, 300)
@@ -303,7 +343,8 @@ export async function historyPages(key: string, project: string): Promise<{ page
   const pages = new Map<string, HistoryPage>()
   for (let i = store.visits.length - 1; i >= 0; i--) {
     const v = store.visits[i]
-    const here = v.project === project
+    // An imported visit has no project: it is here in every project of the identity.
+    const here = v.project === project || (!!v.imported && key !== PRIVATE_HISTORY)
     if (key === PRIVATE_HISTORY && !here) continue
     const id = v.url.replace(/#.*$/, '')
     const page = pages.get(id)
@@ -322,7 +363,8 @@ export async function historyPages(key: string, project: string): Promise<{ page
   return { pages: list, favicons: faviconsFor(store, list.map((p) => p.url)) }
 }
 
-const inScope = (key: string, v: HistoryVisit, project: string, all: boolean) => (all && key !== PRIVATE_HISTORY) || v.project === project
+const inScope = (key: string, v: HistoryVisit, project: string, all: boolean) =>
+  (key !== PRIVATE_HISTORY && (all || !!v.imported)) || v.project === project
 
 /** Visits newest first, in the project (or every project of an identity), whose title or address holds every word of `query`. */
 export async function historyVisits(

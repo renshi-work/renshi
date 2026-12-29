@@ -31,6 +31,8 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
   (`Settings.privateBookmarks`): never per project. `bookmarksOf` reads either by `BookmarkOwner`.
 - A saved address is trimmed, given a scheme and never holds a user name or password (`checkBookmarkUrl`). The
   description is for the agent.
+- Import from Chrome merges a profile's into an identity's (`mergeBookmarks`, `bookmark.import`, main only): added
+  last, deduplicated by address, never one removed.
 
 ## Extensions
 
