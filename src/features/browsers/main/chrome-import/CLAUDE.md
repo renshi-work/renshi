@@ -38,8 +38,9 @@ Plan, decisions and board ids: `docs/architecture/chrome-import-plan.md`. Types 
   `missed.unreadable`, the cookies and the sites none of whose came.
 - Bookmarks: `bookmark.import` (merged, never removed; folders worded "Work › Clients" by `folderWords`). History: 90
   days into the identity's history, `imported: browser`, no project. Extensions: each store one not on the identity
-  through the installer (`prepare` then `install(token, { asked: true })`, each with its adding row); one not from the
-  store is named; one that fails fails the part after the others are tried.
+  through the installer (`prepare` then `install(token, { asked: false })`: no card, the dialog's tick was the consent;
+  `asked` is an agent's request; hidden from agents; each with its adding row); one not from the store is named; one
+  that fails fails the part after the others are tried.
 - `cancel` stops between items (sites, bookmarks, extensions): what came over stays, the parts not done are
   `missed.cancelled`. An identity deleted midway stops the run before the next cookie, records nothing, leaves
   `progress()`, and `forget` clears its partition and history once more (what was written as it was deleted).

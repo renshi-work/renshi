@@ -78,7 +78,8 @@ one fake user data folder for tests and try checks, read as Chrome.
 - Extensions: `<profile>/Preferences` and `Secure Preferences` → `extensions.settings`; from the store =
   `from_webstore` or `location` 1 with a store update URL; component and default ones (`location` 5, 10) left out;
   names from the manifest (`__MSG_` resolved from `_locales`). Added with the installer (`prepare({ store id })` then
-  `install(token, { asked: true })`): the import dialog's tick is the consent; each one shows its own adding row.
+  `install(token, { asked: false })`: `asked` is an agent's request; hidden from agents as any added): the import
+  dialog's tick is the consent, no card per extension; each one shows its own adding row.
 
 ## Parts
 

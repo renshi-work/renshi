@@ -465,13 +465,15 @@ export class ChromeImports {
     for (const extension of todo) {
       if (this.stopped(run)) return 'cancelled'
       try {
-        // Each shows its own adding row (the installer's progress); the import dialog's tick was the consent.
+        // Each shows its own adding row (the installer's progress); the import dialog's tick was the consent, so no
+        // card shows (`prepare` shows none). Not `asked`: that is an agent's request (`extension_added`), and hidden
+        // from agents, as every one added (`agents` off).
         const prepared = await installer.prepare(run.identity, { kind: 'store', link: extension.id })
         if (prepared?.consent.refused) {
           await installer.cancel(prepared.token).catch(() => {})
           failed.push(extension.name)
         } else if (prepared) {
-          await installer.install(prepared.token, { asked: true })
+          await installer.install(prepared.token, { asked: false })
           run.counts.extensions++
         }
       } catch {

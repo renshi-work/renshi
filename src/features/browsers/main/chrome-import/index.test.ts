@@ -164,7 +164,7 @@ describe('Import from Chrome', () => {
       'extensions',
       'prepare a'
     ])
-    expect(h.installs).toEqual([`t-${'a'.repeat(32)} {"asked":true}`])
+    expect(h.installs).toEqual([`t-${'a'.repeat(32)} {"asked":false}`])
     expect(h.visits).toEqual([{ url: 'https://crm.test/deals', title: 'Deals', at: NOW - 1000, project: '', imported: 'chrome', typed: true }])
     const work = h.settings.browserIdentities.find((i) => i.id === identity)!
     expect(work.bookmarks).toEqual([{ id: expect.any(String), name: 'Deals', url: 'https://crm.test/deals', description: 'Work › Clients' }])
