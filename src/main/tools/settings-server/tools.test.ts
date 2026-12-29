@@ -156,6 +156,19 @@ describe('set_new_session_folder', () => {
     expect(none.text).toContain("No playwright.config found in this session's folder.")
   })
 
+  it('get_project_settings lists the first 50 bookmarks of a browser identity, and says how many more', async () => {
+    const bookmarks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `b${i}`, name: `Page ${i}`, url: `https://shop.test/${i}` }))
+    store.settings.browserIdentities = [{ id: 'admin', name: 'Admin', createdAt: 0, bookmarks: bookmarks(1200) }]
+    store.settings.projects = { [PROJECT]: { browserIdentities: [{ identity: 'admin' }] } }
+    store.settings.privateBookmarks = bookmarks(2)
+    const { text } = await (await harness()).call('get_project_settings')
+    const admin = text.slice(text.indexOf('### Admin'))
+    expect(admin).toContain('- **Page 49**: https://shop.test/49\n- …and 1150 more, not listed here (Settings shows them all)\n')
+    expect(admin).not.toContain('Page 50')
+    // A short list is whole.
+    expect(text).toContain('### Private browsers\n- **Page 0**: https://shop.test/0\n- **Page 1**: https://shop.test/1\nSettings:')
+  })
+
   it('is no longer USER ONLY in get_project_settings', async () => {
     const h = await harness()
     const { text } = await h.call('get_project_settings')

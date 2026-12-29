@@ -19,6 +19,8 @@ export {
 } from './extensions'
 export { agentAccessWarning, extensionAgentWords, nameList as extensionNameList, PASSWORD_MANAGERS } from './extension-copy'
 export {
+  AGENT_BOOKMARKS,
+  agentBookmarks,
   bookmarksOf,
   browserBaseName,
   browserLabel,

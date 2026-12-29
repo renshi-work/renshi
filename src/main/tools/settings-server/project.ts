@@ -13,6 +13,7 @@ import { getProject } from '../../projects/projects'
 import { getSettings } from '../../settings'
 import { projectIdentities } from '../../../features/browsers/main'
 import {
+  agentBookmarks,
   bookmarksOf,
   checkLanguage,
   checkTimeZone,
@@ -484,8 +485,10 @@ async function projectSettingsMarkdown(ctx: SettingsToolsContext): Promise<strin
     ...identities.map((i) => ({ label: i.name, owner: i.identity, row: `identity:${i.identity}` }))
   ]
   for (const { label, owner, row } of owners) {
-    const bookmarks = bookmarksOf(settings, owner)
-    lines.push(`### ${label}`, ...(bookmarks.length ? bookmarks.map((b) => `- **${b.name}**: ${b.url}${b.description ? ` — ${b.description}` : ''}`) : ['None yet.']), `Settings: ${settingsLink({ kind: 'page', page: 'browser', row })}`)
+    const { shown, more } = agentBookmarks(bookmarksOf(settings, owner))
+    const listed = shown.map((b) => `- **${b.name}**: ${b.url}${b.description ? ` — ${b.description}` : ''}`)
+    if (more) listed.push(`- …and ${more} more, not listed here (Settings shows them all)`)
+    lines.push(`### ${label}`, ...(listed.length ? listed : ['None yet.']), `Settings: ${settingsLink({ kind: 'page', page: 'browser', row })}`)
   }
   return lines.join('\n')
 }

@@ -33,6 +33,9 @@ The rules of the `identity.*` and `bookmark.*` settings actions (`settings.ts`, 
   description is for the agent.
 - Import from Chrome merges a profile's into an identity's (`mergeBookmarks`, `bookmark.import`, main only): added
   last, deduplicated by address, never one removed.
+- The agent sees at most `AGENT_BOOKMARKS` (50) of each kind of browser's, the first in the bar's order, then "and N
+  more" (`agentBookmarks`: the briefing's Browser section and its facts, `get_project_settings`): an import can bring
+  1,000+.
 
 ## Extensions
 

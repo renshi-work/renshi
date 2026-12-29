@@ -1,4 +1,4 @@
-import { bookmarksOf, extensionNameList, PRIVATE_BOOKMARKS } from '../shared'
+import { agentBookmarks, bookmarksOf, extensionNameList, PRIVATE_BOOKMARKS } from '../shared'
 import { projectIdentities } from './identities/settings'
 import { EXTENSION_NAME, untrusted } from '../../../shared/core/untrusted'
 import type { BrowserSettings } from './identities/types'
@@ -28,8 +28,10 @@ export function bookmarksLines(settings: BrowserSettings, project: string): stri
     ...projectIdentities(settings, project).map((i) => ({ label: i.name, owner: i.identity }))
   ]
   const groups = owners.flatMap(({ label, owner }) => {
-    const bookmarks = bookmarksOf(settings, owner)
-    return bookmarks.length ? [`${label}:\n${bookmarks.map((b) => `- ${b.name}: ${b.url}${b.description ? ` — ${b.description.trim()}` : ''}`).join('\n')}`] : []
+    const { shown, more } = agentBookmarks(bookmarksOf(settings, owner))
+    const lines = shown.map((b) => `- ${b.name}: ${b.url}${b.description ? ` — ${b.description.trim()}` : ''}`)
+    if (more) lines.push(`- and ${more} more, not listed`)
+    return lines.length ? [`${label}:\n${lines.join('\n')}`] : []
   })
   if (!groups.length) return ''
   return `Bookmarks, per kind of browser (pages the user keeps at hand in every project; open them by their address in a browser of that kind, and manage them with set_bookmark / remove_bookmark only when the user asks):

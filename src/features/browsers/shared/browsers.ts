@@ -11,6 +11,14 @@ export function bookmarksOf(settings: BookmarkSettings, owner: BookmarkOwner): B
   return settings.browserIdentities?.find((i) => i.id === owner)?.bookmarks ?? []
 }
 
+/** At most this many of one kind of browser's bookmarks reach the agent (its briefing, get_project_settings): an import can bring 1,000+. */
+export const AGENT_BOOKMARKS = 50
+
+/** The bookmarks the agent is shown, the first ones in the bar's order, and how many are left out. */
+export function agentBookmarks(bookmarks: Bookmark[]): { shown: Bookmark[]; more: number } {
+  return { shown: bookmarks.slice(0, AGENT_BOOKMARKS), more: Math.max(0, bookmarks.length - AGENT_BOOKMARKS) }
+}
+
 /** An address without its hash: a site view matches a page up to it. */
 const withoutHash = (url: string) => url.replace(/#.*$/, '')
 
