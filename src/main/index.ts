@@ -14,7 +14,8 @@ import {
   chromeUserAgent,
   identityCookies,
   importVisits,
-  notWiredChromeReader,
+  createChromeReader,
+  devChromeRoot,
   onHistoryChange,
   setHistoryRoot,
   type ChromeReader
@@ -500,10 +501,8 @@ const events = {
   chromeImport: emitter(CONTRACTS.chromeImport, sendEvent)
 }
 
-/** `RENSHI_CHROME_ROOT` (never packaged): one fake user data folder, read as Chrome's (tests, `pnpm try` checks). */
-const chromeRoot = app.isPackaged ? undefined : process.env.RENSHI_CHROME_ROOT || undefined
-// TODO(chrome-import): the lead plugs `read/`'s reader in here, `createChromeReader({ root: chromeRoot })`.
-const chromeReader: ChromeReader = notWiredChromeReader({ root: chromeRoot })
+/** The Chromium browsers' profiles; `RENSHI_CHROME_ROOT` (never packaged): one fake user data folder read as Chrome's (`pnpm try` checks). */
+const chromeReader: ChromeReader = createChromeReader({ testRoot: devChromeRoot(app.isPackaged) })
 
 /** Import from Chrome (features/browsers/main/chrome-import): one for the app's life, its runs outliving a window. */
 let chromeImports: ChromeImports | null = null

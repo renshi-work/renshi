@@ -30,7 +30,7 @@ export {
   type ChromeReader
 } from './chrome-import'
 export { identityCookies } from './chrome-import/electron'
-export { notWiredChromeReader } from './chrome-import/not-wired'
+export { createChromeReader, devChromeRoot } from './chrome-import/read'
 export { chromeUserAgent } from './user-agent'
 export { dropHistory, dropProjectHistory, importVisits, onHistoryChange, setHistoryRoot } from './history/store'
 export {
