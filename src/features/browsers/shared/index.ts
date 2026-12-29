@@ -5,6 +5,8 @@ import type { BrowserKind, BrowserState, HistoryDeletion, HistoryPage, HistorySc
 
 export type * from './types'
 export type * from './extensions'
+export type * from './chrome-import'
+export { chromeImportContract, CHROMIUM_BROWSERS, chromiumBrowserName, isGoogleHost } from './chrome-import'
 export {
   browserExtensionsContract,
   CHROME_WEB_STORE_URL,

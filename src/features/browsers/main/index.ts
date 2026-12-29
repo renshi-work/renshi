@@ -36,6 +36,6 @@ export {
   useIdentity
 } from './identities/settings'
 export { checkBookmarkUrl, moveBookmark, removeBookmark, setBookmark } from './identities/bookmarks'
-export { removeExtension, saveExtension, setExtension } from './identities/extensions'
+export { recordImport, removeExtension, saveExtension, setExtension } from './identities/extensions'
 export { addSiteView, removeSiteView, renameSiteView } from './identities/site-views'
 export type { BrowserProjectSettings, BrowserSettings } from './identities/types'

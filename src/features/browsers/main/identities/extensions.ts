@@ -1,4 +1,4 @@
-import { EXTENSION_ID, type IdentityExtension } from '../../shared'
+import { EXTENSION_ID, type ChromeImportRecord, type IdentityExtension } from '../../shared'
 import type { BrowserSettings as Settings } from './types'
 
 /**
@@ -70,4 +70,12 @@ export function removeExtension(settings: Settings, identity: string, id: string
     identity,
     list.filter((e) => e.id !== id)
   )
+}
+
+/** An import from Chrome ended (`chrome-import/`): what it brought over, on the identity's Chrome row. Main's alone. */
+export function recordImport(settings: Settings, identity: string, record: ChromeImportRecord): Partial<Settings> {
+  const found = identityOf(settings, identity)
+  return {
+    browserIdentities: settings.browserIdentities.map((i) => (i.id === found.id ? { ...i, fromChrome: record } : i))
+  }
 }

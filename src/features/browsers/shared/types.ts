@@ -4,6 +4,7 @@
 import type { BrowserKind, ViewportPreset } from '../../../shared/core/browsers'
 import type { BrowserId, ChatId } from '../../../shared/core/ids'
 import type { BrowserExtensionsState, IdentityExtension } from './extensions'
+import type { ChromeImportRecord, ChromiumBrowser } from './chrome-import'
 
 export type { BrowserKind, ViewportPreset }
 
@@ -119,6 +120,8 @@ export interface HistoryVisit {
   agent?: boolean
   /** The user typed or picked the address (address bar, suggestion, bookmark), not a link. */
   typed?: boolean
+  /** Brought over from that browser's history (Import from Chrome): no project of its own, shown in every project of the identity. */
+  imported?: ChromiumBrowser
 }
 
 /** A page of a browser's history, all its visits together (address bar suggestions, the new-tab page). */
@@ -159,6 +162,8 @@ export interface BrowserIdentity {
   description?: string
   /** Its Chrome extensions, in the toolbar's order (shared/extensions.ts): in every browser on it, the user's alone to change. */
   extensions?: IdentityExtension[]
+  /** What its last import from Chrome (or another Chromium browser) brought over (shared/chrome-import.ts): Renshi's to write. */
+  fromChrome?: ChromeImportRecord
 }
 
 /** One of Renshi's browsers as a link is sent to it: a Private one, or one on an identity (its id). */

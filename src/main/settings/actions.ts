@@ -23,6 +23,7 @@ import {
   openLinksIn,
   removeBookmark,
   removeExtension,
+  recordImport,
   removeIdentity,
   removeSiteView,
   renameIdentity,
@@ -115,6 +116,7 @@ const HANDLERS: Handlers = {
   'extension.set': (s, a) => setExtension(s, a.identity, a.id, a.change),
   'extension.save': (s, a) => saveExtension(s, a.identity, a.extension),
   'extension.remove': (s, a) => removeExtension(s, a.identity, a.id),
+  'identity.imported': (s, a) => recordImport(s, a.id, a.record),
   'siteView.add': (s, a) => addSiteView(s, a.project, a.view, a.index),
   'siteView.rename': (s, a) => renameSiteView(s, a.project, a.id, a.name),
   'siteView.remove': (s, a) => removeSiteView(s, a.project, a.id)
