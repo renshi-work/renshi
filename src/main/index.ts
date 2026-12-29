@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, nativeTheme, Notification, protocol, shell, webContents, type NativeImage, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { IS_MAC } from '../shared/core/platform'
 import { profileTelemetry, resolveProfile } from '../shared/profiles'
-import { browserExtensionsHandlers, browsersHandlers, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
+import { browserExtensionsHandlers, browsersHandlers, chromeUserAgent, onHistoryChange, setHistoryRoot } from '../features/browsers/main'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, codexChatgptSignIn, configureAgents, connectionFingerprint, installAgent, onCodexSignIn, openChatCodexAppServer, invalidateProviderStatus, providerStatuses, refreshCodexSignIn, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -1107,6 +1107,8 @@ app.on('second-instance', (_event, argv) => {
 })
 // Must match the installer shortcut's id (electron-builder appId) for notifications and taskbar grouping.
 if (isWindows) app.setAppUserModelId('work.renshi.app')
+// Every page, popup and service worker, in every partition, sees plain Chrome (Teams sends `Electron/` to a 404).
+app.userAgentFallback = chromeUserAgent(app.userAgentFallback, app.getName())
 
 app.whenReady().then(async () => {
   if (!primaryInstance || quitIfLegacyAppOpen()) return
