@@ -7,7 +7,8 @@ listed as a row of `dispatch.test.ts` (the origin table; add a row with any new 
 dispatch reads and does; App builds it each render and gives the menu's subscription the latest through a ref.
 
 App is the only subscriber to main's `command` event. The setup gate holds the menu's commands but Settings, zoom and
-Edit › Undo / Redo; the palette is not gated.
+Edit › Undo / Redo; the palette is not gated. The dictate key is never gated: it goes to the message box on screen, the
+new session page's too (`composerOnScreen`), else nowhere.
 Edit › Undo / Redo goes to the find row, then the app page holding the focus (`appEditHistory`), then the focused
 editor, else main.
 Toggle Sidebar and Toggle Terminal from the menu go first to the app page whose editor claimed ⌘B / ⌘J (`appEditorKey`;

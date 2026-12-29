@@ -2,7 +2,7 @@
 
 Files the session's browsers download, by the user or the agent. Each one is a **Download** (`GLOSSARY.md`): an
 Attachable of kind `download`, saved without a dialog to `<session files folder>/downloads/<time>-<id>/<file name>` next
-to its `download.json`, listed in the Downloads tab (⌘⇧D) and in `downloads.md` of the session's context folder.
+to its `download.json`, listed in the Downloads tab (⌘⇧J; Alt+Shift+D off macOS) and in `downloads.md` of the session's context folder.
 
 ## Seams
 

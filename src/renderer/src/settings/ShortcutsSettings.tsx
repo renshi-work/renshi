@@ -49,7 +49,8 @@ export function ShortcutsSettings() {
         { label: SHORTCUTS.previousChat.label, keys: [SHORTCUTS.previousChat.keys, ...(isMac ? [CHAT_ARROWS.previous.keys] : [])] },
         { label: SHORTCUTS.goToTurn.label, keys: [SHORTCUTS.goToTurn.keys] },
         { label: SHORTCUTS.previousTurn.label, keys: [SHORTCUTS.previousTurn.keys] },
-        { label: SHORTCUTS.nextTurn.label, keys: [SHORTCUTS.nextTurn.keys] }
+        { label: SHORTCUTS.nextTurn.label, keys: [SHORTCUTS.nextTurn.keys] },
+        { label: SHORTCUTS.dictate.label, keys: [SHORTCUTS.dictate.keys] }
       ]
     },
     {

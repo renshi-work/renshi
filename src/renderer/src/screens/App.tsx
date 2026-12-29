@@ -421,6 +421,7 @@ export function App() {
     activeId: drafting ? null : activeId,
     // The new session page's too: its browsers take the menu's capture tools (`draftTakes`).
     onSessionScreen: screen.kind === 'session',
+    composerOnScreen: screen.kind === 'session',
     chat: chat && { id: chat.id, status: chat.status },
     gated: setup.blocked || screen.kind === 'onboarding' || welcome !== 'closed',
     sidebarOpen,
@@ -497,7 +498,9 @@ export function App() {
     saveFile: saveOpenFile,
     // The new session page takes what opens there (`draftTakes`); the rest comes with its first message.
     post: (request) => {
-      if (activeId && (!drafting || (openMeta?.draft && draftTakes(request, draftWorkspace(openMeta.draft))))) sessionChannel.post(activeId, request)
+      // Its message box takes the dictate key too.
+      const dictate = request.kind === 'chat' && request.command.type === 'dictate'
+      if (activeId && (!drafting || dictate || (openMeta?.draft && draftTakes(request, draftWorkspace(openMeta.draft))))) sessionChannel.post(activeId, request)
     },
     clients: {
       chats: chatsClient,
