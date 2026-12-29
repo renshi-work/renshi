@@ -19,6 +19,12 @@ export const browserSettingRows: SettingEntry[] = [
     label: 'Open links in',
     keywords: 'links link chat click open main default external browser private identity url'
   },
+  {
+    id: 'chrome-import',
+    page: 'browser',
+    label: 'Import from Chrome',
+    keywords: 'import chrome brave edge arc vivaldi chromium browser profile sign-ins cookies bookmarks history extensions bring over again keychain'
+  },
   { id: 'bookmarks-bar', page: 'browser', label: 'Bookmarks bar', keywords: 'browser bookmarks bar favorites show hide toolbar' },
   {
     id: 'identity-extensions',

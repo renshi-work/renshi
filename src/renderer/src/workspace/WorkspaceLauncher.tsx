@@ -31,7 +31,7 @@ export function WorkspaceLauncher({
   /** A list with names (else a rail of icons). */
   names: boolean
   onNames: (names: boolean) => void
-  browsers: Pick<WorkspaceBrowsers, 'project' | 'list' | 'openNew' | 'renameView' | 'removeView'>
+  browsers: Pick<WorkspaceBrowsers, 'project' | 'list' | 'openNew' | 'renameView' | 'removeView' | 'identitySettings'>
   onLaunch: (item: WorkspaceLaunchItem) => void
 }) {
   const card = useRef<HTMLDivElement>(null)
@@ -173,7 +173,7 @@ export function WorkspaceLauncher({
           }
           if (item.kind === 'new-browser') {
             trigger = (
-              <NewBrowserMenu project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} side="left">
+              <NewBrowserMenu project={browsers.project} browsers={browsers.list} onOpen={browsers.openNew} onIdentityPage={browsers.identitySettings} side="left">
                 {trigger}
               </NewBrowserMenu>
             )

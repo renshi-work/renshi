@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { PlusIcon } from 'lucide-react'
 import { BrowserKindMark } from './BrowserKindMark'
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@renshi/design/components/command'
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from '@renshi/design/components/command'
 import { Kbd } from '@renshi/design/components/kbd'
 import { applySettings, useSettings } from '@/hooks/use-settings'
 import { unusedIdentities } from './identities'
+import { BrowserMark } from './chrome-import/marks'
+import { useChromeBrowsers } from './chrome-import/store'
+import { importLabel, installedBrowsers, offersImport } from './chrome-import/words'
 import { errorMessage } from '@/lib/errors'
 import { shortcutLabel } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
@@ -14,10 +17,13 @@ import { cn } from '@/lib/utils'
  * yet (filtered while typing). The row Enter takes is the first one, highlighted and showing the key: `Create
  * "‹name›"` while no identity has that exact name, else that identity, which is attached instead of created twice
  * (cmdk highlights the first row after each keystroke, so the order is what makes Enter predictable). `onDone` gets
- * the identity's id.
+ * the identity's id. `onImport`: the last row, "Import from Chrome…" (1d), shown while a browser can be imported from.
  */
-export function NewIdentityForm({ project, onDone }: { project: string; onDone: (id: string) => void }) {
+export function NewIdentityForm({ project, onDone, onImport }: { project: string; onDone: (id: string) => void; onImport?: () => void }) {
   const settings = useSettings()
+  const browsers = useChromeBrowsers()
+  const imports = !!onImport && offersImport(browsers)
+  const importFrom = installedBrowsers(browsers) ?? []
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -48,7 +54,7 @@ export function NewIdentityForm({ project, onDone }: { project: string; onDone: 
       <Kbd>{shortcutLabel('enter')}</Kbd>
     </CommandShortcut>
   )
-  const rows = matches.length > 0 || creates
+  const rows = matches.length > 0 || creates || imports
   return (
     <Command shouldFilter={false} className={cn(!rows && !error && 'pb-2')}>
       <CommandInput
@@ -80,6 +86,17 @@ export function NewIdentityForm({ project, onDone }: { project: string; onDone: 
               </CommandItem>
             ))}
           </CommandGroup>
+          {imports && (
+            <>
+              {(matches.length > 0 || creates) && <CommandSeparator />}
+              <CommandGroup>
+                <CommandItem value="import" disabled={busy} onSelect={onImport}>
+                  <BrowserMark browser={importFrom.length === 1 ? importFrom[0].browser : 'chrome'} className="size-3.5" />
+                  <span className="truncate">{importLabel(browsers)}</span>
+                </CommandItem>
+              </CommandGroup>
+            </>
+          )}
         </CommandList>
       )}
       {error && (
