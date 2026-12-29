@@ -8,10 +8,12 @@ Plan, decisions and board ids: `docs/architecture/chrome-import-plan.md`. Types 
 
 - `types.ts`: the seams. `ChromeReader` reads a browser's files (`read/`, plain Node, its own tests on fixture profiles).
 - `index.ts`: `ChromeImports`, one for the app's life (made in `src/main/index.ts`), on a `ChromeImportHost`: the
-  reader, settings and `apply`, the identity's cookies, the history store's `importVisits`, the extension installer,
-  `progress`, `track`, `windows`. Tested in Node on a fake reader and host (`index.test.ts`).
+  reader, settings and `apply`, the identity's cookies, the history store's `importVisits`, `forget` (a deleted
+  identity's partition and history cleared again), the extension installer, `progress`, `track`, `windows`. Tested
+  in Node on a fake reader and host (`index.test.ts`).
 - `handlers.ts`: the contract, each call to `ChromeImports`. `electron.ts`: `identityCookies`, the only Electron here
-  (set on the identity's partition; Bring over again removes a host's cookies first).
+  (set on the identity's partition; Bring over again removes the site's own cookies first, `isSiteCookie`: its host's
+  and its `www.` host's, never a subdomain's).
 - macOS's Keychain: `read/keychain.ts` (`readKeychain`, the reader's `keychain` seam; tests give a fake) reads the
   "<Browser> Safe Storage" item in Renshi's process with the Security framework through koffi (`koffi` imported on
   first use, only on macOS; packed and unpacked as dictation's). The dialog names Renshi and "Always Allow" trusts
@@ -31,13 +33,16 @@ Plan, decisions and board ids: `docs/architecture/chrome-import-plan.md`. Types 
   state `failed` with the error in the person's words (the reader's), the record's `missed.errors`, the rest goes on.
 - Sign-ins: `cookieKey` first (macOS: the Keychain's dialog). Denied: `denied`, `missed.keychain`; Windows: `skipped`,
   `missed.windows` (on every import there). Cookies are set per ticked host; a host the record already has is
-  replaced (all removed before any is set). Google's are dropped again here (`isGoogleHost`); partitioned hosts named.
+  replaced, its cookies removed just before its new ones are set (a cancel between sites leaves each whole). Google's
+  are dropped again here (`isGoogleHost`); partitioned hosts named. Not decrypted or refused by Electron:
+  `missed.unreadable`, the cookies and the sites none of whose came.
 - Bookmarks: `bookmark.import` (merged, never removed; folders worded "Work › Clients" by `folderWords`). History: 90
   days into the identity's history, `imported: browser`, no project. Extensions: each store one not on the identity
   through the installer (`prepare` then `install(token, { asked: true })`, each with its adding row); one not from the
   store is named; one that fails fails the part after the others are tried.
-- `cancel` stops between items: what came over stays, the parts not done are `missed.cancelled`. An identity deleted
-  midway stops the run, records nothing and leaves `progress()`.
+- `cancel` stops between items (sites, bookmarks, extensions): what came over stays, the parts not done are
+  `missed.cancelled`. An identity deleted midway stops the run before the next cookie, records nothing, leaves
+  `progress()`, and `forget` clears its partition and history once more (what was written as it was deleted).
 - As it ends: `identity.imported` with the record (`previousAt` the old `at`, `sites` the union, this import's counts).
   `retry` runs one failed, denied or cancelled part again within the same import (same `previousAt`, counts added);
   after a relaunch it is refused: import again.

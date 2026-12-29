@@ -164,7 +164,7 @@ describe('cookies', () => {
     expect(byName.pref).toMatchObject({ url: 'http://www.example.org/docs', path: '/docs', secure: false, sameSite: 'unspecified' })
     expect(byName.pref.domain).toBeUndefined()
     expect(read.partitioned).toEqual(['app.posthog.com'])
-    expect(read.undecryptable).toBe(1)
+    expect(read.undecryptable).toEqual({ 'www.example.org': 1 })
     expect(JSON.stringify(read)).not.toMatch(/google/)
     // Nothing written in the browser's folder, and the copies are gone.
     expect(snapshot(data.root)).toEqual(before)
@@ -179,7 +179,7 @@ describe('cookies', () => {
     if (key.kind !== 'key') return
     const read = await linux.cookies('chrome', 'Default', ['github.com'], key)
     expect(read.cookies.map((c) => c.value).sort()).toEqual(['GH1.1', 'gh-session', 'yes'])
-    expect(read.undecryptable).toBe(0)
+    expect(read.undecryptable).toEqual({})
   })
 })
 

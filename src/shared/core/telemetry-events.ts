@@ -142,6 +142,8 @@ interface MainEvents {
     pages: number
     extensions: number
     partitioned: number
+    /** Cookies that couldn't come over: not decrypted, or refused by Electron. */
+    unreadable: number
     google: boolean
     keychain_denied: boolean
     windows: boolean

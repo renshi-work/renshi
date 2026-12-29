@@ -78,7 +78,7 @@ export function createChromeReader(options: ChromeReaderOptions = {}): ChromeRea
 
     async cookies(browser, dir, hosts, key) {
       const { path } = await profileOf(browser, dir)
-      const empty = { cookies: [], partitioned: [], undecryptable: 0 }
+      const empty = { cookies: [], partitioned: [], undecryptable: {} }
       return database(browser, cookiesFile(path), 'cookies', (copy) => (copy ? withDb(copy, (db) => readCookies(db, hosts, key, now())) : empty))
     },
 

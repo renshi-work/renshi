@@ -36,7 +36,7 @@ function fakeReader(over: Partial<ChromeReader> = {}) {
       return {
         cookies: [cookie('github.com', 'gh'), cookie('github.com', 'dom', '.github.com'), cookie('linear.app', 'li'), cookie('accounts.google.com', 'sid')],
         partitioned: ['embed.test'],
-        undecryptable: 0
+        undecryptable: {}
       }
     },
     bookmarks: async () => (calls.push('bookmarks'), [{ name: 'Deals', url: 'https://crm.test/deals', folders: ['Bookmarks bar', 'Work', 'Clients'] }]),
@@ -53,7 +53,16 @@ function fakeReader(over: Partial<ChromeReader> = {}) {
   return { reader, calls }
 }
 
-function harness(options: { reader?: Partial<ChromeReader>; settings?: Partial<BrowserSettings>; windows?: boolean; install?: (token: string) => Promise<void> } = {}) {
+function harness(
+  options: {
+    reader?: Partial<ChromeReader>
+    settings?: Partial<BrowserSettings>
+    windows?: boolean
+    install?: (token: string) => Promise<void>
+    /** Before each cookie is set; throwing refuses it (as Electron does). */
+    set?: (cookie: ImportCookie) => void
+  } = {}
+) {
   const { reader, calls } = fakeReader(options.reader)
   let settings: BrowserSettings = { browserIdentities: [], projects: {}, ...options.settings }
   const events: ChromeImportProgress[] = []
@@ -79,12 +88,16 @@ function harness(options: { reader?: Partial<ChromeReader>; settings?: Partial<B
     cookies: {
       set: async (identity, c) => {
         calls.push(`set ${c.name}`)
+        options.set?.(c)
         cookies.push({ identity, name: c.name })
       },
       remove: async (_identity, h) => {
         calls.push(`remove ${h}`)
         removed.push(h)
       }
+    },
+    forget: async (identity) => {
+      calls.push(`forget ${identity}`)
     },
     importVisits: async (_identity, list) => {
       visits.push(...list)
@@ -276,6 +289,60 @@ describe('Import from Chrome', () => {
     expect(h.tracked[0][1]).toMatchObject({ into: 'identity', again: true })
   })
 
+  it('Bring over again: each site’s cookies go just before its new ones come, so a cancel between two sites loses none', async () => {
+    const previous: ChromeImportRecord = {
+      browser: 'chrome',
+      profile: { dir: 'Default', name: 'Anouar' },
+      at: NOW - 1000,
+      counts: { signIns: 2, bookmarks: 0, pages: 0, extensions: 0 },
+      sites: ['github.com', 'linear.app'],
+      missed: {}
+    }
+    const settings = { browserIdentities: [{ id: 'w', name: 'Work', createdAt: 0, fromChrome: previous }] }
+    const all = harness({ settings })
+    await all.imports.start(request({ into: { kind: 'identity', id: 'w' }, bookmarks: false, history: false, extensions: false }))
+    await all.ended('w')
+    expect(all.calls.slice(2)).toEqual(['remove github.com', 'set gh', 'set dom', 'remove linear.app', 'set li'])
+    // Cancelled once github.com's came: linear.app's sign-ins are left as they were.
+    const h = harness({ settings, set: (c) => void (c.name === 'dom' && h.imports.cancel('w')) })
+    await h.imports.start(request({ into: { kind: 'identity', id: 'w' }, bookmarks: false, history: false, extensions: false }))
+    await h.ended('w')
+    expect(h.removed).toEqual(['github.com'])
+    expect(h.calls).not.toContain('set li')
+    expect(h.imports.progress()[0].parts.signIns?.state).toBe('cancelled')
+    expect(h.record('w')).toMatchObject({ sites: ['github.com', 'linear.app'], missed: { cancelled: ['signIns'] } })
+  })
+
+  it('counts the cookies that couldn’t come over, not decrypted or refused, and names the sites none of whose came', async () => {
+    const h = harness({
+      reader: {
+        cookies: async () => ({
+          cookies: [cookie('github.com', 'gh'), cookie('github.com', 'dom', '.github.com'), cookie('linear.app', 'li')],
+          partitioned: [],
+          undecryptable: { '.github.com': 2, 'broken.test': 3, 'other.test': 4 }
+        })
+      },
+      set: (c) => {
+        if (c.name === 'li') throw new Error('refused')
+      }
+    })
+    const { identity } = await h.imports.start(request({ sites: ['github.com', 'linear.app', 'broken.test'], bookmarks: false, history: false, extensions: false }))
+    await h.ended(identity)
+    // other.test wasn't asked: its cookies aren't this import's.
+    expect(h.record(identity)).toMatchObject({ sites: ['github.com'], counts: { signIns: 1 }, missed: { unreadable: { cookies: 6, hosts: ['linear.app', 'broken.test'] } } })
+    expect(h.tracked[1][1]).toMatchObject({ outcome: 'missed', unreadable: 6 })
+  })
+
+  it('sets no cookie once the identity is deleted, and clears what came', async () => {
+    const h = harness({ set: () => h.set({ ...h.settings, browserIdentities: [] }) })
+    const { identity } = await h.imports.start(request())
+    await vi.waitFor(() => expect(h.events.at(-1)?.running).toBe(false))
+    expect(h.calls.filter((c) => c.startsWith('set '))).toEqual(['set gh'])
+    expect(h.calls.at(-1)).toBe(`forget ${identity}`)
+    expect(h.calls).not.toContain('bookmarks')
+    expect(h.imports.progress()).toEqual([])
+  })
+
   it('takes one import per identity at a time; Cancel stops between items and keeps what came over', async () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -307,6 +374,8 @@ describe('Import from Chrome', () => {
     release()
     await vi.waitFor(() => expect(h.events.at(-1)?.running).toBe(false))
     expect(h.calls).not.toContain('extensions')
+    // What the parts wrote before (cookies, history) goes again with the partition and the history.
+    expect(h.calls.at(-1)).toBe(`forget ${identity}`)
     expect(h.imports.progress()).toEqual([])
     await expect(h.imports.retry(identity, 'history')).rejects.toThrow('This import ended before Renshi was last opened')
   })

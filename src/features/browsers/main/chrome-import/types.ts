@@ -38,8 +38,8 @@ export interface ReadCookies {
   cookies: ImportCookie[]
   /** Hosts with partitioned cookies (CHIPS), which Electron's cookies.set can't set: counted, named (4c). */
   partitioned: string[]
-  /** Cookies whose value couldn't be decrypted (a key that changed). */
-  undecryptable: number
+  /** Cookies whose value couldn't be decrypted (a key that changed), counted per `host_key` (".github.com"). */
+  undecryptable: Record<string, number>
 }
 
 export interface ImportBookmark {

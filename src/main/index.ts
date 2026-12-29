@@ -12,6 +12,8 @@ import {
   ChromeImports,
   chromeImportHandlers,
   chromeUserAgent,
+  clearPartition,
+  dropHistory,
   identityCookies,
   importVisits,
   createChromeReader,
@@ -20,6 +22,7 @@ import {
   setHistoryRoot,
   type ChromeReader
 } from '../features/browsers/main'
+import { identityPartition } from '../features/browsers/shared'
 import { ARTIFACT_SCHEME, ensureFilesDir, LEGACY_ARTIFACT_SCHEME, serveArtifactFile, serveSessionFile } from './sessions/files'
 import { agentsHandlers, CATALOG_PROBES, codexChatgptSignIn, configureAgents, connectionFingerprint, installAgent, onCodexSignIn, openChatCodexAppServer, invalidateProviderStatus, providerStatuses, refreshCodexSignIn, secretInUse, setConnectionSecret, signIn, startAgentCatalogs, startCodexWorkspaces, writeText } from '../features/agents/main'
 import { computerChecks, createSystemChecks } from '../features/onboarding/main'
@@ -513,6 +516,10 @@ function appChromeImports(): ChromeImports {
     apply: (action) => applySettingsAction(action).settings,
     cookies: identityCookies,
     importVisits,
+    forget: async (identity) => {
+      dropHistory(identity)
+      await clearPartition(identityPartition(identity))
+    },
     installer: appExtensionInstaller,
     progress: (progress) => events.chromeImport.progress({ progress }),
     track,

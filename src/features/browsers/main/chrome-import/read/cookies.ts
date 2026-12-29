@@ -66,7 +66,7 @@ export function readCookies(db: DatabaseSync, sites: string[], keys: CookieKeys,
     if (!site || isGoogleHost(site)) continue
     for (const key of cookieKeysFor(site)) if (present.has(key) && !isGoogleHost(key) && !owner.has(key)) owner.set(key, site)
   }
-  const out: ReadCookies = { cookies: [], partitioned: [], undecryptable: 0 }
+  const out: ReadCookies = { cookies: [], partitioned: [], undecryptable: {} }
   if (!owner.size) return out
   const version = metaVersion(db)
   const partition = hasColumn(db, 'cookies', 'top_frame_site_key') ? 'top_frame_site_key' : "''"
@@ -88,7 +88,7 @@ export function readCookies(db: DatabaseSync, sites: string[], keys: CookieKeys,
     if (!session && row.expires * 1000 <= now) continue
     const value = row.value || (row.encrypted_value?.length ? decryptCookie(row.encrypted_value, row.host_key, version, keys) : '')
     if (value === null) {
-      out.undecryptable++
+      out.undecryptable[row.host_key] = (out.undecryptable[row.host_key] ?? 0) + 1
       continue
     }
     const domainCookie = row.host_key.startsWith('.')

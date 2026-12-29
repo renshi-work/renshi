@@ -60,6 +60,11 @@ export interface ChromeImportHost {
   readonly cookies: ImportCookies
   /** The history store's `importVisits` (main/history/store.ts). */
   importVisits(identity: string, visits: Omit<HistoryVisit, 'id'>[]): Promise<{ visits: number; pages: number }>
+  /**
+   * The identity was deleted while its import ran: its partition cleared and its history dropped once more
+   * (`clearPartition`, `dropHistory`), so nothing the import wrote after the deletion outlives it.
+   */
+  forget(identity: string): Promise<void>
   installer(): ChromeImportInstaller
   /** The window hears every change (throttled while items come over). */
   readonly progress: ProgressListener
@@ -89,12 +94,16 @@ export function folderWords(folders: string[]): string | undefined {
 
 /** The asked host a cookie belongs to: its own, a subdomain's (www.), or a parent domain's cookie sent to it. */
 function hostOf(cookie: ImportCookie, hosts: string[]): string | undefined {
-  let domain: string
   try {
-    domain = (cookie.domain ?? new URL(cookie.url).hostname).replace(/^\./, '').toLowerCase()
+    return hostOfDomain(cookie.domain ?? new URL(cookie.url).hostname, hosts)
   } catch {
     return undefined
   }
+}
+
+/** The asked host a cookie's domain or `host_key` belongs to (`hostOf`). */
+function hostOfDomain(hostKey: string, hosts: string[]): string | undefined {
+  const domain = hostKey.replace(/^\./, '').toLowerCase()
   if (isGoogleHost(domain)) return undefined
   return hosts.find((h) => domain === h || domain.endsWith(`.${h}`) || h.endsWith(`.${domain}`))
 }
@@ -295,7 +304,8 @@ export class ChromeImports {
     }
     const states = Object.entries(run.progress.parts) as [ImportPart, ImportPartState][]
     if (!this.identityOf(run.identity)) {
-      // Deleted meanwhile: nothing is left to record it on.
+      // Deleted meanwhile: nothing is left to record it on, and what came after the deletion goes.
+      await this.host.forget(run.identity).catch((err: unknown) => console.warn('Import from Chrome: not cleared:', errorMessage(err)))
       for (const [, s] of states) if (s.state === 'waiting' || s.state === 'running') s.state = 'cancelled'
       run.progress.running = false
       this.emit(run)
@@ -365,30 +375,48 @@ export class ChromeImports {
       const host = hostOf(cookie, hosts)
       if (host) byHost.get(host)!.push(cookie)
     }
-    // Bring over again: a site ticked that the identity already has gets its sign-ins replaced, all removed first
-    // (a parent domain's removal reaches its subdomains).
+    // Not decrypted (a key that changed), then refused by Electron: what couldn't come over, per host.
+    const failed = new Map<string, number>()
+    for (const [hostKey, n] of Object.entries(read.undecryptable)) {
+      const host = hostOfDomain(hostKey, hosts)
+      if (host) failed.set(host, (failed.get(host) ?? 0) + n)
+    }
+    const done = new Set<string>()
+    /** Said for the sites done: the cookies lost, and the sites none of whose cookies came. */
+    const unreadable = () => {
+      const lost = [...done].filter((h) => failed.has(h))
+      const cookies = lost.reduce((sum, h) => sum + failed.get(h)!, 0)
+      if (cookies) run.missed.unreadable = { cookies, hosts: lost.filter((h) => !run.signIns.has(h)) }
+    }
+    // Bring over again: a site ticked that the identity already has gets its own cookies replaced, removed just before
+    // its new ones are set, so a cancel between two sites leaves each one whole.
     const already = new Set(run.previous?.sites ?? [])
     for (const host of hosts) {
-      if (!already.has(host) || !byHost.get(host)!.length) continue
-      if (this.stopped(run)) return 'cancelled'
-      await this.host.cookies.remove(run.identity, host)
-    }
-    for (const host of hosts) {
-      if (this.stopped(run)) return 'cancelled'
+      if (this.stopped(run)) {
+        unreadable()
+        return 'cancelled'
+      }
+      const cookies = byHost.get(host)!
+      if (already.has(host) && cookies.length) await this.host.cookies.remove(run.identity, host)
       let set = 0
-      for (const cookie of byHost.get(host)!) {
+      for (const cookie of cookies) {
+        // Deleted midway: not one more cookie on its partition (`run` clears what came).
+        if (!this.identityOf(run.identity)) return 'cancelled'
         try {
           await this.host.cookies.set(run.identity, cookie)
           set++
         } catch {
-          /* one Chromium refuses (a prefix rule): the site's others still come */
+          // Chromium refuses one (a prefix rule): counted, the site's others still come.
+          failed.set(host, (failed.get(host) ?? 0) + 1)
         }
       }
       if (set) run.signIns.add(host)
+      done.add(host)
       run.counts.signIns = run.signIns.size
       state.done++
       this.emit(run, false)
     }
+    unreadable()
     return 'done'
   }
 
@@ -416,6 +444,7 @@ export class ChromeImports {
     this.emit(run)
     if (this.stopped(run)) return 'cancelled'
     const visits = rows.map((r) => ({ url: r.url, title: r.title, at: r.at, project: '', imported: browser, ...(r.typed && { typed: true }) }))
+    // Deleted while this wrote: `run` drops the history again (`forget`).
     const added = await this.host.importVisits(run.identity, visits)
     run.counts.pages += added.pages
     state.done = state.total
@@ -480,7 +509,7 @@ export class ChromeImports {
     const states = Object.values(run.progress.parts)
     const failed = states.filter((s) => s.state === 'failed').length
     const m = run.missed
-    const missed = !!(m.partitioned?.length || m.google || m.keychain || m.windows || m.extensionsNotFromStore?.length || failed)
+    const missed = !!(m.partitioned?.length || m.unreadable?.cookies || m.google || m.keychain || m.windows || m.extensionsNotFromStore?.length || failed)
     this.host.track('chrome_import_ended', {
       outcome: run.cancelled || !this.identityOf(run.identity) ? 'cancelled' : failed === states.length ? 'failed' : missed ? 'missed' : 'done',
       retry,
@@ -489,6 +518,7 @@ export class ChromeImports {
       pages: run.counts.pages,
       extensions: run.counts.extensions,
       partitioned: m.partitioned?.length ?? 0,
+      unreadable: m.unreadable?.cookies ?? 0,
       google: !!m.google,
       keychain_denied: m.keychain === 'denied',
       windows: !!m.windows,
@@ -503,6 +533,7 @@ export class ChromeImports {
 function forget(missed: ChromeImportRecord['missed'], part: ImportPart) {
   if (part === 'signIns') {
     delete missed.partitioned
+    delete missed.unreadable
     delete missed.google
     delete missed.keychain
   }
