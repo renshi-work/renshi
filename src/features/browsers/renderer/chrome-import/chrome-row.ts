@@ -130,6 +130,16 @@ function recordOf(progress: ChromeImportProgress, now: number): ChromeImportReco
   }
 }
 
+/** "12 sign-ins of 3 sites couldn’t be read (a.com, b.com, c.com): sign in to them in Renshi." Cookies not decrypted or refused. */
+function unreadableWords(unreadable: ChromeImportRecord['missed']['unreadable']): string | null {
+  if (!unreadable?.cookies) return null
+  const { cookies, hosts } = unreadable
+  const signIns = counted(cookies, 'sign-in')
+  if (!hosts.length) return `${signIns} couldn’t be read: sign in again in Renshi where a site asks.`
+  const named = hosts.length > 3 ? `${hosts.slice(0, 3).join(', ')} and ${formatCount(hosts.length - 3)} more` : hosts.join(', ')
+  return `${signIns} of ${counted(hosts.length, 'site')} couldn’t be read (${named}): sign in to ${hosts.length === 1 ? 'it' : 'them'} in Renshi.`
+}
+
 function endedWords(input: ChromeRowInput, record: ChromeImportRecord, now: number): ChromeRowWords {
   const name = chromiumBrowserName(record.browser)
   const { missed } = record
@@ -159,6 +169,8 @@ function endedWords(input: ChromeRowInput, record: ChromeImportRecord, now: numb
   }
   if (missed.google) kept.push('Google: sign in again in Renshi.')
   if (kept.length) notes.push({ tone: 'muted', text: kept.join(' ') })
+  const unreadable = unreadableWords(missed.unreadable)
+  if (unreadable) notes.push({ tone: 'muted', text: unreadable })
   const folder = missed.extensionsNotFromStore ?? []
   if (folder.length) {
     notes.push({
