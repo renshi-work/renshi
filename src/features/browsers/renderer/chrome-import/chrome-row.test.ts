@@ -47,6 +47,17 @@ describe('the Chrome row', () => {
     expect(words.progress).toBe(34)
   })
 
+  it('a part not yet counted says only its name, never “0 of 0”', () => {
+    const progress: ChromeImportProgress = {
+      identity: 'i1',
+      browser: 'chrome',
+      profile: { dir: 'Default', name: 'Anouar' },
+      running: true,
+      parts: { signIns: { state: 'done', done: 3, total: 3 }, extensions: { state: 'running', done: 0, total: 0 } }
+    }
+    expect(row({ progress }).rest).toBe('· extensions…')
+  })
+
   it('done, what came over and what couldn’t (5)', () => {
     const words = row({ record: record({}, { partitioned: ['web.bunq.com', 'calendly.com', 'app.netlify.com'], google: true }) })
     expect(words.lead).toBe('From')

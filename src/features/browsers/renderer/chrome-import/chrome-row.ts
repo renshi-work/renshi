@@ -46,8 +46,9 @@ export interface ChromeRowInput {
 const PARTS: ImportPart[] = ['signIns', 'bookmarks', 'history', 'extensions']
 const PART_NAMES: Record<ImportPart, string> = { signIns: 'the sign-ins', bookmarks: 'the bookmarks', history: 'the history', extensions: 'the extensions' }
 
-/** "sign-ins, 96 of 142 sites" for the part running (or about to). */
+/** "sign-ins, 96 of 142 sites" for the part running (or about to); "sign-ins…" while it is not yet counted. */
 function partWords(part: ImportPart, state: ImportPartState): string {
+  if (!state.total) return `${PART_NAMES[part].replace(/^the /, '')}…`
   const of = `${formatCount(state.done)} of ${formatCount(state.total)}`
   switch (part) {
     case 'signIns':

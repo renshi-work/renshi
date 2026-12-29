@@ -125,6 +125,15 @@ const request = (over: Partial<ChromeImportRequest> = {}): ChromeImportRequest =
 })
 
 describe('Import from Chrome', () => {
+  it('sends a part’s count before its first item, while the Keychain or a download waits', async () => {
+    const h = harness()
+    const { identity } = await h.imports.start(request())
+    await h.ended(identity)
+    const counted = (part: 'signIns' | 'extensions') => h.events.find((e) => e.parts[part]?.state === 'running' && e.parts[part]!.total > 0 && e.parts[part]!.done === 0)
+    expect(counted('signIns')?.parts.signIns).toMatchObject({ done: 0, total: 2 })
+    expect(counted('extensions')?.parts.extensions).toMatchObject({ done: 0, total: 1 })
+  })
+
   it('makes the identity, runs the parts in order and records what came over', async () => {
     const h = harness()
     await h.imports.contents('chrome', 'Default')

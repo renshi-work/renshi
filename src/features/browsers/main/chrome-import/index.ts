@@ -346,6 +346,8 @@ export class ChromeImports {
     const hosts = run.request.sites
     state.total = hosts.length
     if (this.host.windows) return 'skipped'
+    // The count shows while the Keychain's dialog waits.
+    this.emit(run)
     // macOS: the Keychain's dialog shows here.
     const key = await this.host.reader.cookieKey(browser)
     if (key.kind === 'denied') {
@@ -393,6 +395,7 @@ export class ChromeImports {
   private async bookmarks(run: Run, state: ImportPartState): Promise<PartEnd> {
     const list = await this.host.reader.bookmarks(run.request.browser, run.request.profile)
     state.total = list.length
+    this.emit(run)
     if (this.stopped(run)) return 'cancelled'
     const count = (s: BrowserSettings) => s.browserIdentities.find((i) => i.id === run.identity)?.bookmarks?.length ?? 0
     const before = count(this.host.settings())
@@ -410,6 +413,7 @@ export class ChromeImports {
     const { browser, profile } = run.request
     const rows = await this.host.reader.visits(browser, profile, this.now() - HISTORY_MS)
     state.total = new Set(rows.map((r) => r.url.replace(/#.*$/, ''))).size
+    this.emit(run)
     if (this.stopped(run)) return 'cancelled'
     const visits = rows.map((r) => ({ url: r.url, title: r.title, at: r.at, project: '', imported: browser, ...(r.typed && { typed: true }) }))
     const added = await this.host.importVisits(run.identity, visits)
@@ -425,6 +429,8 @@ export class ChromeImports {
     const have = new Set((this.identityOf(run.identity)?.extensions ?? []).map((e) => e.id))
     const todo = list.filter((e) => e.fromStore && EXTENSION_ID.test(e.id) && !have.has(e.id))
     state.total = todo.length
+    // The count shows while the first one downloads.
+    this.emit(run)
     const installer = this.host.installer()
     const failed: string[] = []
     for (const extension of todo) {
