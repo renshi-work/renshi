@@ -474,7 +474,7 @@ describe('CdpBridge', () => {
     // this changes, the walls' hook on snapshots (`withFreshWalls`) must find another way in.
     const root = dirname(createRequire(import.meta.url).resolve('playwright-core/package.json'))
     const bundle = readFileSync(join(root, 'lib/coreBundle.js'), 'utf8')
-    expect(bundle).toMatch(/callOnSelector\(\{ selector: selector \|\| "body,frameset"[^]{0,200}injected\.ariaSnapshotJSON\(/)
+    expect(bundle).toMatch(/callOnSelector\(\{ selector: selector \|\| documentRootSelector[^]{0,200}injected\.ariaSnapshotJSON\(/)
     expect(bundle).toContain('functionText: String(pageFunction)')
   })
 })
