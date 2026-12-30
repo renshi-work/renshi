@@ -170,6 +170,31 @@ describe('the files the browser tools give a page', () => {
     expect(browserCallArgs('browser_paste_files', { paths: ['link/secret.png'] }, outputDir, workspace)).toEqual(refusal('link/secret.png', outputDir))
   })
 
+  it('take a route\'s response body only from the session\'s folder or the output folder', () => {
+    const { workspace, outputDir } = folders()
+    const capture = join(workspace, '.renshi', 'captures', 'shot.png')
+    const route = { pattern: '**/api', bodyFile: '.renshi/captures/shot.png' }
+    expect(browserCallArgs('browser_route', route, outputDir, workspace)).toEqual({ args: { ...route, bodyFile: capture } })
+    const inOutput = { pattern: '**/api', bodyFile: join(outputDir, 'page.png') }
+    expect(browserCallArgs('browser_route', inOutput, outputDir, workspace)).toEqual({ args: inOutput })
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: '/etc/hosts' }, outputDir, workspace)).toEqual(refusal('/etc/hosts', outputDir))
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: '../x.json' }, outputDir, workspace)).toEqual(refusal('../x.json', outputDir))
+  })
+
+  it('refuse a route\'s response body behind a link out of the session\'s folder', () => {
+    const { workspace, outputDir } = folders()
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-browser-elsewhere-'))
+    writeFileSync(join(elsewhere, 'secret.json'), '{}')
+    symlinkSync(join(elsewhere, 'secret.json'), join(workspace, 'body.json'))
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: 'body.json' }, outputDir, workspace)).toEqual(refusal('body.json', outputDir))
+  })
+
+  it('leave a route with an inline body to Playwright', () => {
+    const { workspace, outputDir } = folders()
+    const route = { pattern: '**/api', status: 200, body: '{}', contentType: 'application/json' }
+    expect(browserCallArgs('browser_route', route, outputDir, workspace)).toEqual({ args: route })
+  })
+
   it('leave a call with no paths to Playwright', () => {
     const { workspace, outputDir } = folders()
     expect(browserCallArgs('browser_file_upload', {}, outputDir, workspace)).toEqual({ args: {} })
