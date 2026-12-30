@@ -56,21 +56,20 @@ identities and bookmarks: `identities/CLAUDE.md`; history: `history/CLAUDE.md`.
 - MCP root: the session's folder. `secrets`: the agent types a name, never sees the value; `SECRET_URL_PARAMS` are
   `redactUrlParams`.
 - `browserCallArgs` drops `_meta`, keeps files the agent saves (`OUTPUT_FILE_PARAMS`) in the output folder (no hidden
-  name, only data, text or media) and refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's
-  folder and the output folder, saying to copy them in.
+  name, only data, text or media), refuses files given to a page (`INPUT_FILE_PARAMS`) outside the session's and
+  output folders, and sends a route's `bodyFile` read once, as `body`: a later link swap is moot.
 - No debugging port: packaged builds drop `--remote-debugging-*` (`src/main/shell/launch-switches.ts`), no inspect fuse.
 - Accepted: an approved `browser_navigate` takes what the agent read anywhere; controls: identities, `secrets`.
 - Only reviewed tools (`browser-tools.ts`): the bridge lists `BROWSER_TOOLS` and Renshi's `browser_paste_files`
   (`paste-files.ts`: a click, then a `paste` event holding the files; never the clipboard), refusing the rest before a
-  browser is chosen. `REVIEWED_OFF` says why one is off. `@playwright/mcp` pinned;
-  `browser-tools.test.ts` fails on a new tool or file parameter until reviewed.
+  browser is chosen. `REVIEWED_OFF` says why one is off. `browser-tools.test.ts` fails on a new tool or file
+  parameter until reviewed.
 
 ## The page (`browser.ts`, `page-menu.ts`, `agent-overlay.ts`)
 
 - HTTP sign-in: a tab answers `login` for basic and digest (never a proxy) and only once, so a refusal is not retried;
   changed sign-ins clear the partition's auth cache.
-- The favicon comes through the tab's own session as a data URL (the renderer's CSP allows only `data:` images),
-  dropped over 64 KB.
+- The favicon comes through the tab's session as a data URL (the CSP allows only `data:` images), dropped over 64 KB.
 - A tab's `webContents.debugger` is used only through a `debuggerLease` (its emulation, recordings, the picker,
   `CdpBridge`): commands sent inside its events and the last release's detach go out a turn later (crashes).
 - DevTools: a fresh view per opening through `setDevToolsWebContents`; closing tears it down here

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -168,6 +168,58 @@ describe('the files the browser tools give a page', () => {
     writeFileSync(join(elsewhere, 'secret.png'), 'png')
     symlinkSync(elsewhere, join(workspace, 'link'))
     expect(browserCallArgs('browser_paste_files', { paths: ['link/secret.png'] }, outputDir, workspace)).toEqual(refusal('link/secret.png', outputDir))
+  })
+
+  it('send a route\'s response file inline, read once from the session\'s folder or the output folder', () => {
+    const { workspace, outputDir } = folders()
+    writeFileSync(join(workspace, 'users.json'), '[{"id":1}]')
+    writeFileSync(join(outputDir, 'page.html'), '<p>hi</p>')
+    expect(browserCallArgs('browser_route', { pattern: '**/api', bodyFile: 'users.json' }, outputDir, workspace)).toEqual({
+      args: { pattern: '**/api', body: '[{"id":1}]', contentType: 'application/json' }
+    })
+    const html = { pattern: '**/', status: 404, bodyFile: join(outputDir, 'page.html'), contentType: 'text/plain' }
+    expect(browserCallArgs('browser_route', html, outputDir, workspace)).toEqual({ args: { pattern: '**/', status: 404, body: '<p>hi</p>', contentType: 'text/plain' } })
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: '.renshi/captures/shot.png' }, outputDir, workspace)).toEqual({ args: { pattern: '**', body: 'png' } })
+  })
+
+  it('refuse a route\'s response file elsewhere, missing, a folder, binary or alongside a body', () => {
+    const { workspace, outputDir } = folders()
+    const route = (bodyFile: string, more: Record<string, unknown> = {}) => browserCallArgs('browser_route', { pattern: '**', bodyFile, ...more }, outputDir, workspace)
+    const error = (text: string) => ({ refusal: { isError: true, content: [{ type: 'text', text }] } })
+    expect(route('/etc/hosts')).toEqual(refusal('/etc/hosts', outputDir))
+    expect(route('../x.json')).toEqual(refusal('../x.json', outputDir))
+    expect(route('later.json')).toEqual(error('later.json is not a file.'))
+    expect(route('.renshi')).toEqual(error('.renshi is not a file.'))
+    writeFileSync(join(workspace, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]))
+    expect(route('logo.png')).toEqual(error('logo.png is not text: a mocked response from a file must be text (JSON, HTML, …).'))
+    writeFileSync(join(workspace, 'a.json'), '{}')
+    expect(route('a.json', { body: '{}' })).toEqual(error('Options "body" and "bodyFile" are mutually exclusive'))
+  })
+
+  it('refuse a route\'s response file behind a link out of the session\'s folder', () => {
+    const { workspace, outputDir } = folders()
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-browser-elsewhere-'))
+    writeFileSync(join(elsewhere, 'secret.json'), '{}')
+    symlinkSync(join(elsewhere, 'secret.json'), join(workspace, 'body.json'))
+    expect(browserCallArgs('browser_route', { pattern: '**', bodyFile: 'body.json' }, outputDir, workspace)).toEqual(refusal('body.json', outputDir))
+  })
+
+  it('serve what was checked when a route\'s file is swapped for a link afterwards', () => {
+    const { workspace, outputDir } = folders()
+    const elsewhere = mkdtempSync(join(tmpdir(), 'renshi-browser-elsewhere-'))
+    writeFileSync(join(elsewhere, 'secret.json'), '"secret"')
+    writeFileSync(join(workspace, 'body.json'), '"mock"')
+    const call = browserCallArgs('browser_route', { pattern: '**', bodyFile: 'body.json' }, outputDir, workspace)
+    rmSync(join(workspace, 'body.json'))
+    symlinkSync(join(elsewhere, 'secret.json'), join(workspace, 'body.json'))
+    expect(call).toEqual({ args: { pattern: '**', body: '"mock"', contentType: 'application/json' } })
+    expect(JSON.stringify(call)).not.toContain('body.json')
+  })
+
+  it('leave a route with an inline body to Playwright', () => {
+    const { workspace, outputDir } = folders()
+    const route = { pattern: '**/api', status: 200, body: '{}', contentType: 'application/json' }
+    expect(browserCallArgs('browser_route', route, outputDir, workspace)).toEqual({ args: route })
   })
 
   it('leave a call with no paths to Playwright', () => {
