@@ -17,8 +17,8 @@ export function UploadLeftOutDialog({ upload, onClose }: { upload: Upload | null
       <DialogContent className="sm:max-w-lg">
         {upload && (
           <>
-            <DialogHeader>
-              <DialogTitle className="truncate">Not all of “{uploadTitle(upload)}” was copied</DialogTitle>
+            <DialogHeader className="min-w-0">
+              <DialogTitle className="truncate pr-6">Not all of “{uploadTitle(upload)}” was copied</DialogTitle>
               <DialogDescription>
                 The agent gets the folder without these. Version control folders and dependencies are never copied; other entries could not be
                 read, or are links.
