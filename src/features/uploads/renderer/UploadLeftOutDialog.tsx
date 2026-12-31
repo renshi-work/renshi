@@ -1,7 +1,6 @@
 import { UPLOAD_SKIPPED_NAMES, uploadTitle, type Upload } from '../shared'
 import { Button } from '@renshi/design/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@renshi/design/components/dialog'
-import { ScrollArea } from '@renshi/design/components/scroll-area'
 import { baseName } from '@/workspace/list-tab'
 import { notableLeftOut } from './lib'
 
@@ -24,16 +23,20 @@ export function UploadLeftOutDialog({ upload, onClose }: { upload: Upload | null
                 read, or are links.
               </DialogDescription>
             </DialogHeader>
-            <ScrollArea className="max-h-64 rounded-md border">
+            {/* Not a ScrollArea: its viewport's table wrapper grows to the longest path, widening the dialog. */}
+            <div className="max-h-64 min-w-0 overflow-y-auto rounded-md border">
               <ul className="flex flex-col py-1">
                 {leftOut.map((path) => (
                   <li key={path} className="flex items-center gap-3 px-3 py-1 text-xs">
-                    <span className="min-w-0 flex-1 truncate font-mono">{path}</span>
+                    {/* Cut from the start: the end names what was left out. */}
+                    <span dir="rtl" title={path} className="min-w-0 flex-1 truncate text-left font-mono">
+                      <bdi dir="ltr">{path}</bdi>
+                    </span>
                     <span className="shrink-0 text-muted-foreground">{UPLOAD_SKIPPED_NAMES.has(baseName(path)) ? 'Never copied' : 'Unreadable or a link'}</span>
                   </li>
                 ))}
               </ul>
-            </ScrollArea>
+            </div>
             <DialogFooter>
               <Button size="sm" onClick={onClose}>
                 OK
