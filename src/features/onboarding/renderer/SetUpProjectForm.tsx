@@ -33,6 +33,7 @@ export function SetUpProjectForm({
   const model = picked ?? startingModel(settings, providers, catalogs)
   // The session starts on the default permissions: a model or agent without that mode says so.
   const permission = settings.defaultPermissionMode
+  const location = projectLocation(project)
   const pick = (next: ModelValue, dropped?: string) => {
     setPicked(next)
     tellDropped(dropped)
@@ -40,15 +41,19 @@ export function SetUpProjectForm({
 
   return (
     <form
-      className="flex flex-col gap-5"
+      // min-w-0: a grid item (the dialog) otherwise widens to the path's full length.
+      className="flex min-w-0 flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         onStart(setupSessionRequest(project, model, settings))
       }}
     >
       <div className="flex flex-col gap-1">
-        <Title className="text-lg font-medium">Set up {project.name} with the agent</Title>
-        <p className="truncate font-mono text-xs text-muted-foreground">{projectLocation(project)}</p>
+        <Title className="pr-6 text-lg font-medium wrap-break-word">Set up {project.name} with the agent</Title>
+        {/* Cut from the start: the end of the path names the folder. */}
+        <p dir="rtl" title={location} className="truncate text-left font-mono text-xs text-muted-foreground">
+          <bdi dir="ltr">{location}</bdi>
+        </p>
       </div>
       <div className="flex items-center gap-2">
         {/* Switching agent resets the model to that agent's defaults. */}
